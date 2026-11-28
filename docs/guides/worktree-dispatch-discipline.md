@@ -33,6 +33,7 @@ Kanban 以 project 建卡时，会在 `<repo>/.worktrees/<task-id>` 创建 workt
 | 4 | 基线事实已知 | `git rev-parse --abbrev-ref HEAD; git rev-parse --short HEAD` | 分支与 HEAD 记录在卡面「基线事实」 |
 | 5 | 基线测试数已知 | `cargo test --workspace 2>&1 \| grep -E '^test result: ok\. [0-9]+ passed' \| awk '{s+=$4} END {print s}'` | 用例数写入卡面，收口时不得低于该值 |
 | 6 | worktree 从基线 HEAD 起 | `git worktree add .worktrees/<task-id> -b abe/<task-id> <基线 HEAD>` | 新 worktree 的 HEAD 等于卡面基线 HEAD |
+| 7 | 构建目录独占 | `tools/scripts/abe-gate.sh --print-env` | 打印 `PASS: 构建产物隔离`，且 `CARGO_TARGET_DIR` 不在任何 checkout 内（见 §5） |
 
 上述 1–3 条已固化为一键门禁（见 §4），其余条目是卡面必填的基线事实。
 
@@ -53,13 +54,98 @@ Kanban 以 project 建卡时，会在 `<repo>/.worktrees/<task-id>` 创建 workt
 # 派发前门禁：主树干净 + .worktrees/ 已放行 + git add -A 不卷入 worktree
 tools/scripts/check-dispatch-baseline.sh
 # 通过时退出码 0，并打印基线 HEAD；不通过时退出码 1，并逐条列出失败项
+
+# 构建门禁：独占 CARGO_TARGET_DIR + fmt + clippy + test + 产物归属审计（见 §5）
+tools/scripts/abe-gate.sh
 ```
 
-脚本只做只读检查，不执行 `add` / `commit` / `merge` / `push`。
+两个脚本都只做只读检查（`abe-gate.sh` 只写自己的 target dir 与日志），
+不执行 `add` / `commit` / `merge` / `push`。
 
-## 5. 边界（明确不做）
+## 5. 构建产物隔离：每个 checkout 独占 `CARGO_TARGET_DIR`
+
+依据 ABE-BUG-02（实测来源 ABE-TEST-01 / t_cab90ccd D4）。同一 board 上派发是并发的：
+`kanban.db` 的 `task_runs` 里就有多个 run 的 `started_at` 完全相同。共享 `target/` 时 cargo 的
+path 依赖指纹无法稳定区分来源 checkout，**门禁可能跑的是别人的二进制**。
+
+### 5.1 实测症状
+
+在 `.worktrees/t_cab90ccd` 内设 `CARGO_TARGET_DIR=/mnt/o/ABE/target`（主仓 target）后：
+
+| # | 症状 | 证据 |
+| --- | --- | --- |
+| 1 | 用例数不符 | `cargo test -p abe-validator --test fixture_matrix` 只跑出 5 个用例，本分支源码有 6 个 |
+| 2 | 跑的是别的 worktree 的二进制 | `target/debug/deps/fixture_matrix-<hash>.d` 中含 `# env-dep:CARGO_MANIFEST_DIR=/mnt/o/ABE/.worktrees/t_5c70c10a/crates/abe-validator` |
+| 3 | 构建/加载期崩溃 | `cargo test --workspace` 出现 `Inconsistency detected by ld.so ... elf_machine_rela_relative`，退出码 101 |
+
+结论：这类 target dir 上的「全绿」不是门禁证据 —— 它可能把另一个 worktree 的二进制结果
+当成本分支结果。
+
+### 5.2 规则
+
+- **一个 checkout 一个 target dir**。主仓与每个 `.worktrees/<task-id>` 各自独占；禁止复用，
+  也禁止「只读地借用」别人的构建缓存（指纹会命中别人的产物）。
+- 默认位置 `$ABE_QA_BUILD_ROOT/<task-id>`，`ABE_QA_BUILD_ROOT` 默认 `$HOME/abe-qa-build`；
+  本机即 `/home/bryan/abe-qa-build/<task-id>`。
+- **必须放在本机 ext4 上**，不能放 `/mnt/o`：那是 9p 挂载（`stat -f -c %T` 报 `v9fs`），
+  构建慢，且该盘实测只剩约 0.8–1.5 GiB 可用，放不下一次干净构建。
+- target dir **不得落在任何 checkout 内**：`<repo>/target`、`.worktrees/*/target` 都算违规。
+- 卡面「验收命令」必须写成 `tools/scripts/abe-gate.sh`（或显式 `CARGO_TARGET_DIR=<独占目录>`）。
+  裸 `cargo test --workspace` 不作为门禁证据。
+
+### 5.3 门禁包装 `tools/scripts/abe-gate.sh`
+
+```bash
+tools/scripts/abe-gate.sh              # fmt + clippy + test + 产物归属审计
+tools/scripts/abe-gate.sh --print-env  # 只打印 worktree / branch / HEAD / CARGO_TARGET_DIR 与隔离判定
+tools/scripts/abe-gate.sh --audit      # 只审计现有 target dir 的产物归属
+tools/scripts/abe-gate.sh --keep-going # 三条门禁都跑完再汇总
+tools/scripts/abe-gate.sh -- cargo test -p abe-ir --test integration   # 跑指定命令
+```
+
+开始前固定打印 `worktree / branch / HEAD / task / CARGO_TARGET_DIR / 文件系统`；任一门禁失败
+退出码 1，日志落在 `$CARGO_TARGET_DIR/abe-gate-logs/`。隔离判定 fail-closed：
+
+| target dir | 判定 |
+| --- | --- |
+| `$HOME/abe-qa-build/<task-id>`（ext4，`.abe-gate-owner` 与当前 checkout 一致） | 通过 |
+| 落在 `<repo>` 或 `.worktrees/<other>` 内 | 拒绝 |
+| 已被另一个 checkout 登记（`.abe-gate-owner` 不一致） | 拒绝 |
+| 非空且无 owner 标记（来历不明） | 拒绝 |
+| 9p / drvfs / cifs 挂载盘（`/mnt/*`） | 拒绝 |
+
+`--audit` 读 `{debug,release}/deps/*.d` 里的 `# env-dep:CARGO_MANIFEST_DIR=`；任何一条指向
+别的 checkout 即 FAIL —— 这正是 D4 中「跑的是 t_5c70c10a 的二进制」的直接指纹。
+排障时接管他处目录或挂载盘需显式 `--allow-foreign-target` / `--allow-nonlocal-fs`，两者都会打 WARN。
+
+CI（`.github/workflows/ci.yml`）保持裸 `cargo` 三步不变：runner 是每次全新分配的独占机器，
+不存在跨 checkout 共享，且 `Swatinem/rust-cache` 依赖默认 `target/` 路径。本脚本针对的是
+「一台机器上多 worktree 并发」这个本地/派发场景。
+
+### 5.4 归属标记
+
+`abe-gate.sh` 在 target dir 根写 `.abe-gate-owner`（内容为 checkout 绝对路径）。同一目录第二次
+被别的 checkout 打开时直接拒绝 —— 即使两个 worker 恰好解析出同一个路径，也不会悄悄共享。
+
+### 5.5 派发时是否强制注入 `CARGO_TARGET_DIR`：评估结论
+
+- 现状：Hermes 派发只向 worker 注入固定的 `HERMES_KANBAN_TASK / HERMES_KANBAN_BOARD /
+  HERMES_KANBAN_DB / HERMES_KANBAN_RUN_ID / HERMES_KANBAN_CLAIM_LOCK /
+  HERMES_KANBAN_WORKSPACE / HERMES_KANBAN_WORKSPACES_ROOT / HERMES_PROFILE /
+  HERMES_SESSION_SOURCE`（及 `TERMINAL_*`），`hermes kanban create` 没有 `--env` 之类
+  的逐卡环境变量入口，配置里也没有对应开关。派发进程的环境对全部 worker 是同一个值，
+  因此「在派发层按卡注入不同 `CARGO_TARGET_DIR`」目前**不可实现**（需要 Hermes 侧改动，
+  不在本仓授权范围）。
+- 本仓能做的强制手段有两条，且已落地：卡面验收命令固定为 `abe-gate.sh`；脚本对共享 /
+  挂载盘 / 来历不明的 target dir 一律 fail-closed。二者叠加后，即使 worker 想复用别人的
+  构建目录也会在门禁第一行被拒，而不是产出一份「看起来全绿」的假证据。
+- 若后续 Hermes 支持逐卡环境变量，优先注入 `CARGO_TARGET_DIR=$HOME/abe-qa-build/<task-id>`，
+  与本脚本的默认值保持一致。
+
+## 6. 边界（明确不做）
 
 - 不自动 commit / push / merge / release（卡片内的逐步 commit 由卡面单独授权）。
 - 不删除、不清理、不 `git worktree prune` 任何既有 worktree。
 - 不改动 Kanban 侧的 worktree 派生逻辑（那是 Hermes 侧行为）。
 - 不引入新的 crate。
+- `abe-gate.sh` 不清理 target dir（不 `cargo clean`）：清理会毁掉并发 worker 的缓存与证据。

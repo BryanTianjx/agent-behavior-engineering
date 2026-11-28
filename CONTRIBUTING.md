@@ -17,6 +17,16 @@ cargo build --workspace
 cargo test --workspace
 ```
 
+在派发 worktree 里（`.worktrees/<task-id>`）不要直接跑上面的裸命令：多个 worktree 共享同一个
+`target/` 时会串用构建产物，门禁结论不可信。改用包装脚本，它会给本 checkout 分配独占的
+`CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<task-id>`）并审计产物归属：
+
+```bash
+tools/scripts/abe-gate.sh
+```
+
+规则与判定见 [docs/guides/worktree-dispatch-discipline.md](docs/guides/worktree-dispatch-discipline.md) §5。
+
 ## 架构约束
 
 这些约束由规范冻结，**修改前必须先走 ADR**：
