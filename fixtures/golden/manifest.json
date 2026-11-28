@@ -1,26 +1,26 @@
 {
   "backends": [
     {
-      "artifact_digest": "2068fe5accd67446b91e414901a34a4ca1e2ff4b8d4a750fb8577011379a7a21",
+      "artifact_digest": "b971ab38436738ce35abb35e8fde4a00f3ee85ed37b390c486b8d4768535e04a",
       "backend_id": "msc",
       "backend_version": "0.1.0",
-      "golden_digest": "939863d419e06f41574627a2d220de88ab59bc2cd2a0f92d639010f235c13111",
+      "golden_digest": "6894783784bde66421cc7c4892a66adc21b532399e6102d64db50a8148b3d0fc",
       "golden_file": "msc.golden",
       "rule_set_version": "0.1.0"
     },
     {
-      "artifact_digest": "f8860e94866f9204ece62f6307f587997e4d07c342247af085af3ca66e4d4882",
+      "artifact_digest": "eeb556ec1f2da72b355f522c8048a5b33687117d5ca2b5455c4581f4bb14a65f",
       "backend_id": "sdl",
       "backend_version": "0.1.0",
-      "golden_digest": "d254ad1b49d6470186f3a9ff71447d2fa80430ab7c4fe0742a934010b172abba",
+      "golden_digest": "996052b6b62ec6f2d9471a2aa8a1e9aad63967fb46919a1a94ff2da5b628533f",
       "golden_file": "sdl.golden",
       "rule_set_version": "0.1.0"
     },
     {
-      "artifact_digest": "ad774361c050d5f5af40bdb048d7d3539f651139c4430537e0f0d3cb8c9ed501",
+      "artifact_digest": "d823fe201bcca31d886a13cbf386ef19b6611217c85a5ccea40bc8bb68351149",
       "backend_id": "bpmn",
       "backend_version": "0.1.0",
-      "golden_digest": "ad774361c050d5f5af40bdb048d7d3539f651139c4430537e0f0d3cb8c9ed501",
+      "golden_digest": "d823fe201bcca31d886a13cbf386ef19b6611217c85a5ccea40bc8bb68351149",
       "golden_file": "bpmn.golden",
       "rule_set_version": "0.1.0"
     }

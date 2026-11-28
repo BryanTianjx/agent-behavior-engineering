@@ -9,6 +9,6 @@ msc
   tool [Read-only Tool]
 ---
   // interaction read tool call
-  agent => tool : READ_REQUEST
-  tool => agent : READ_RESULT
+  message MSG-001 agent => tool : READ_REQUEST
+  message MSG-002 tool => agent : READ_RESULT
 ---
