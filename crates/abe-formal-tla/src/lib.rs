@@ -18,5 +18,5 @@ pub use projector::{
     project_to_tla, TlaActionMapping, TlaInvariantMapping, TlaProjection, TlaStateMapping,
     OMITTED_SEMANTICS,
 };
-pub use runner::{TlcOutcome, TlcRunner};
+pub use runner::{tlc_config, MaterializedTla, TlcLaunch, TlcOutcome, TlcRunner};
 pub use verifier::{TlaVerifier, TLA_SUPPORTED_PROPERTY_TYPES};

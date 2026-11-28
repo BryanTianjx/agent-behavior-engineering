@@ -16,5 +16,5 @@ pub use projector::{
     project_to_alloy, AlloyActionMapping, AlloyInvariantMapping, AlloyProjection,
     AlloyStateMapping, OMITTED_SEMANTICS,
 };
-pub use runner::{AlloyOutcome, AlloyRunner};
+pub use runner::{AlloyLaunch, AlloyOutcome, AlloyRunner};
 pub use verifier::{AlloyVerifier, ALLOY_SUPPORTED_PROPERTY_TYPES};

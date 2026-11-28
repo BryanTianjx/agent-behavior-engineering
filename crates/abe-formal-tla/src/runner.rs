@@ -5,6 +5,11 @@
 //! - 超时上限；
 //! - 内存上限；
 //! - 默认不允许网络访问。
+//!
+//! 调用形式**不**在代码里自成一套：启动器、主类、产物名与参数顺序都来自
+//! `tools/tla/tool.lock.json`，并由 `tests/argv_contract.rs` 逐 token 钉住
+//! （QA-002：此前代码把性质 ID 当成 `-config` 的文件名，与登记清单不一致，
+//! 工具装好后必然立刻失败）。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,6 +18,16 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Error, Result};
+use abe_model::Property;
+
+/// 未登记产物名时的回退值（**不是**版本声明，仅用于定位文件）。
+const FALLBACK_ARTIFACT_NAME: &str = "tla2tools.jar";
+
+/// 未登记主类时的回退值（清单缺失时工具本来就不可用）。
+const FALLBACK_MAIN_CLASS: &str = "tlc2.TLC";
+
+/// 投影模块里由转换不变量生成的不变量算子前缀（与 `projector` 一致）。
+const INVARIANT_PREFIX: &str = "Invariant_";
 
 /// TLC 执行结论。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,11 +54,39 @@ impl TlcOutcome {
     }
 }
 
+/// 启动方式。
+///
+/// 生产路径是 [`TlcLaunch::Pinned`]：`<launcher> -cp <workdir>/<artifact> <main_class> …`，
+/// 与 `tools/tla/tool.lock.json` 的 `invocation` 一一对应。
+/// [`TlcLaunch::Direct`] 只用于显式指定一个可执行文件（测试替身、本地包装脚本），
+/// 没有 `-cp` 前缀，因此**不能**被当作「与登记清单对齐」的调用。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TlcLaunch {
+    /// 按登记清单用 `<launcher> -cp <jar> <main_class>` 启动。
+    #[default]
+    Pinned,
+    /// 直接执行给定启动器（无 `-cp` 前缀）。
+    Direct,
+}
+
+/// `materialize` 落盘后的工具输入。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MaterializedTla {
+    /// 投影出的 `.tla` 模块。
+    pub module: PathBuf,
+    /// 与模块配套的 `.cfg` 配置（`-config` 的实参）。
+    pub config: PathBuf,
+}
+
 /// TLC 运行器。
 #[derive(Clone, Debug)]
 pub struct TlcRunner {
-    /// TLC 可执行文件路径。
+    /// 启动器可执行文件（`Pinned` 时是登记清单的 `launcher`，即 `java`）。
     pub binary: String,
+    /// 启动方式。
+    pub launch: TlcLaunch,
+    /// 显式指定的产物 jar；`None` 时按 `<workdir>/<artifact.name>` 定位。
+    pub jar: Option<PathBuf>,
     /// 锁定的工具版本。
     pub tool_version: String,
     /// 超时秒数。
@@ -61,11 +104,13 @@ pub struct TlcRunner {
 impl Default for TlcRunner {
     fn default() -> Self {
         Self {
-            // 启动器与版本都来自 `tools/tla/tool.lock.json`（ABE-ENG-001 §4、§11），
-            // 不在代码里写死版本字符串。
+            // 启动器、主类与版本都来自 `tools/tla/tool.lock.json`（ABE-ENG-001 §4、§11）：
+            // 不在代码里写死版本字符串，也不假设 PATH 上有一个 `tlc2` 包装脚本。
             binary: crate::toolchain::pinned_launcher()
-                .unwrap_or("tlc2")
+                .unwrap_or("java")
                 .to_string(),
+            launch: TlcLaunch::Pinned,
+            jar: None,
             tool_version: crate::toolchain::pinned_version()
                 .unwrap_or(crate::toolchain::UNREGISTERED_VERSION)
                 .to_string(),
@@ -78,12 +123,44 @@ impl Default for TlcRunner {
 }
 
 impl TlcRunner {
-    /// 构造运行器。
+    /// 构造运行器，直接使用给定启动器（[`TlcLaunch::Direct`]）。
+    ///
+    /// 显式给出启动器意味着调用方自己负责启动前缀，因此该路径不参与
+    /// 「argv 与登记清单一致」的契约；需要契约保证时用 `TlcRunner::default()`。
     pub fn new(binary: impl Into<String>) -> Self {
         Self {
             binary: binary.into(),
+            launch: TlcLaunch::Direct,
             ..Self::default()
         }
+    }
+
+    /// 设置启动方式。
+    pub fn with_launch(mut self, launch: TlcLaunch) -> Self {
+        self.launch = launch;
+        self
+    }
+
+    /// 显式指定产物 jar（覆盖 `<workdir>/<artifact.name>`）。
+    pub fn with_jar(mut self, jar: impl Into<PathBuf>) -> Self {
+        self.jar = Some(jar.into());
+        self
+    }
+
+    /// 产物 jar 路径：`with_jar` 优先，否则是登记产物名在本次工作目录下的路径。
+    pub fn jar_path(&self) -> PathBuf {
+        if let Some(jar) = &self.jar {
+            return jar.clone();
+        }
+        let artifact = crate::toolchain::pinned_artifact_name().unwrap_or(FALLBACK_ARTIFACT_NAME);
+        self.resolved_workdir().join(artifact)
+    }
+
+    /// 本次生效的工作目录（`workdir` 未设置时用系统临时目录下的固定子目录）。
+    fn resolved_workdir(&self) -> PathBuf {
+        self.workdir
+            .clone()
+            .unwrap_or_else(|| std::env::temp_dir().join("abe-formal-tla"))
     }
 
     /// 设置反例归档目录。
@@ -98,37 +175,58 @@ impl TlcRunner {
         self
     }
 
-    /// 把工具输入落盘，返回可执行路径。
+    /// 实际交给启动器的参数表（含程序名，不含任何隐式参数）。
     ///
-    /// 投影内容是**内存里的文本**；TLC 只能检查文件，因此校验前先落盘。
-    /// 文件名只由固定的投影标识构成，目录不影响被检查内容。
-    pub fn materialize(&self, artifact_id: &str, content: &str) -> std::io::Result<PathBuf> {
-        let dir = self
-            .workdir
-            .clone()
-            .unwrap_or_else(|| std::env::temp_dir().join("abe-formal-tla"));
-        std::fs::create_dir_all(&dir)?;
-        let stem: String = artifact_id
-            .chars()
-            .map(|ch| {
-                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.' {
-                    ch
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let stem = if stem.is_empty() {
-            "projection".to_string()
-        } else {
-            stem
-        };
-        let path = dir.join(format!("{stem}.tla"));
-        std::fs::write(&path, content)?;
-        Ok(path)
+    /// 这是与 `tools/tla/tool.lock.json` 的 `invocation` 对齐的**唯一**构造点：
+    /// `run()` 直接用它拼 `Command`，契约用例也断言它，因此「测试绿」与
+    /// 「真实调用形式」不可能各说各话。
+    pub fn command_argv(&self, config: &Path, module: &Path, timeout_seconds: u64) -> Vec<String> {
+        let mut argv = Vec::new();
+        match self.launch {
+            TlcLaunch::Pinned => {
+                let main_class = crate::toolchain::pinned_main_class()
+                    .unwrap_or(FALLBACK_MAIN_CLASS)
+                    .to_string();
+                argv.push(self.binary.clone());
+                argv.push("-cp".to_string());
+                argv.push(self.jar_path().to_string_lossy().to_string());
+                argv.push(main_class);
+            }
+            TlcLaunch::Direct => argv.push(self.binary.clone()),
+        }
+        argv.push("-config".to_string());
+        argv.push(config.to_string_lossy().to_string());
+        argv.push("-workers".to_string());
+        argv.push("1".to_string());
+        argv.push("-deadlock".to_string());
+        argv.push("-timeout".to_string());
+        argv.push(timeout_seconds.to_string());
+        argv.push(module.to_string_lossy().to_string());
+        argv
     }
 
-    /// 运行 TLC。
+    /// 把工具输入落盘（`.tla` 模块 + 与它配套的 `.cfg` 配置）。
+    ///
+    /// 投影内容是**内存里的文本**；TLC 只能检查文件，因此校验前先落盘。
+    /// `-config` 只接受配置文件，所以性质 ID 不能直接交给工具：配置按模块里
+    /// 真实定义的算子生成（见 [`tlc_config`]）。
+    pub fn materialize(
+        &self,
+        artifact_id: &str,
+        content: &str,
+        properties: &[Property],
+    ) -> std::io::Result<MaterializedTla> {
+        let dir = self.resolved_workdir();
+        std::fs::create_dir_all(&dir)?;
+        let stem = sanitized_stem(artifact_id);
+        let module = dir.join(format!("{stem}.tla"));
+        std::fs::write(&module, content)?;
+        let config = dir.join(format!("{stem}.cfg"));
+        std::fs::write(&config, tlc_config(content, properties))?;
+        Ok(MaterializedTla { module, config })
+    }
+
+    /// 运行 TLC（墙钟超时由 ABE 监督，`-timeout` 只是工具侧的附加约束）。
     ///
     /// 工具不可用时返回 `ToolUnavailable`，**不得**当作通过。
     ///
@@ -136,7 +234,7 @@ impl TlcRunner {
     pub fn run(
         &self,
         module_path: &Path,
-        spec: &str,
+        config_path: &Path,
         timeout_seconds: u64,
     ) -> Result<(TlcOutcome, String)> {
         if !module_path.exists() {
@@ -145,16 +243,16 @@ impl TlcRunner {
                 module_path.display()
             )));
         }
-        let mut command = Command::new(&self.binary);
+        if !config_path.exists() {
+            return Err(Error::Other(format!(
+                "tla config {} does not exist",
+                config_path.display()
+            )));
+        }
+        let argv = self.command_argv(config_path, module_path, timeout_seconds);
+        let mut command = Command::new(&argv[0]);
         command
-            .arg("-config")
-            .arg(spec)
-            .arg("-workers")
-            .arg("1")
-            .arg("-deadlock")
-            .arg("-timeout")
-            .arg(timeout_seconds.to_string())
-            .arg(module_path)
+            .args(&argv[1..])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -221,14 +319,266 @@ impl TlcRunner {
     }
 
     /// 工具是否可用。
+    ///
+    /// `Pinned` 模式下「可用」必须同时满足两件事：登记的启动器能跑起来，**且**
+    /// 登记的产物 jar 真的在工作目录里。只探测 `java` 会把「有 JVM、没 jar」
+    /// 说成可用，随后必然得到工具错误——那等于把不可用伪装成可验证。
     pub fn is_available(&self) -> bool {
-        Command::new(&self.binary)
-            .arg("-help")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
+        match self.launch {
+            TlcLaunch::Pinned => {
+                let jar = self.jar_path();
+                let jar_ok = jar
+                    .metadata()
+                    .map(|meta| meta.is_file() && meta.len() > 0)
+                    .unwrap_or(false);
+                // `java -version` 退出码 0；`-help` 在部分启动器上不是有效参数。
+                jar_ok && launcher_answers(&self.binary, "-version")
+            }
+            // 直接启动器（`tlc2`、包装脚本）沿用 `-help` 探测。
+            TlcLaunch::Direct => launcher_answers(&self.binary, "-help"),
+        }
+    }
+}
+
+/// 启动器是否对探测参数给出成功退出码。
+fn launcher_answers(binary: &str, probe: &str) -> bool {
+    Command::new(binary)
+        .arg(probe)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+
+/// 把投影标识转成安全的文件名主干。
+fn sanitized_stem(artifact_id: &str) -> String {
+    let stem: String = artifact_id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if stem.is_empty() {
+        "projection".to_string()
+    } else {
+        stem
+    }
+}
+
+/// 模块里定义的算子名（按出现顺序，去重）。
+fn operator_names(module: &str) -> Vec<&str> {
+    let mut names: Vec<&str> = Vec::new();
+    for line in module.lines() {
+        let trimmed = line.trim();
+        let Some((name, _)) = trimmed.split_once(" ==") else {
+            continue;
+        };
+        let name = name.trim_end();
+        let valid = !name.is_empty()
+            && name
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+            && !name.starts_with(|ch: char| ch.is_ascii_digit());
+        if valid && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// 由投影模块推导 TLC 配置文件（`.cfg`）。
+///
+/// 硬约束（ABE-ENG-001 §8.3、§11）：
+/// - `-config` 只接受**配置文件**，把性质 ID 当文件名传过去只会得到一个工具错误；
+/// - 配置只引用模块里**真实定义**的算子（`Spec` / `Invariant_*`），不伪造检查点；
+/// - 被投影成逐字文本行的性质（尚未投影为可检查算子，见 E3-02 的 QA-001 后续卡）
+///   在配置里明确声明「未被本配置引用」，不因为它们存在就假装检查过。
+pub fn tlc_config(module: &str, properties: &[Property]) -> String {
+    let defined = operator_names(module);
+    let mut config = String::new();
+    config.push_str("\\* Generated by abe-formal-tla from the projected module; do not edit.\n");
+    if !properties.is_empty() {
+        let listed = properties
+            .iter()
+            .map(|property| {
+                format!(
+                    "{} [{}]",
+                    property.property_id,
+                    property.property_type.as_deref().unwrap_or("unspecified")
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        config.push_str(&format!("\\* Selected properties: {listed}\n"));
+        config.push_str(
+            "\\* Properties are projected as literal text lines, not as operators: this configuration does not reference them.\n",
+        );
+    }
+
+    if defined.contains(&"Spec") {
+        config.push_str("SPECIFICATION Spec\n");
+    } else {
+        if defined.contains(&"Init") {
+            config.push_str("INIT Init\n");
+        }
+        if defined.contains(&"Next") {
+            config.push_str("NEXT Next\n");
+        }
+    }
+
+    for name in defined
+        .iter()
+        .filter(|name| name.starts_with(INVARIANT_PREFIX))
+    {
+        config.push_str(&format!("INVARIANT {name}\n"));
+    }
+    config
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn property(id: &str, kind: &str) -> Property {
+        Property {
+            property_id: id.to_string(),
+            name: id.to_string(),
+            expression: "TRUE".to_string(),
+            property_type: Some(kind.to_string()),
+        }
+    }
+
+    const MODULE: &str = "\
+---- MODULE ABehavior ----
+States == {\"S1\"}
+Invariant_TR_1_1 == TRUE \\* IR invariant
+Invariant_TR_2_1 == TRUE \\* IR invariant
+VARIABLE state
+vars == <<state>>
+Init == state \\in States
+Next == /\\ state' \\in States
+Spec == Init /\\ [][Next]_vars
+====
+";
+
+    #[test]
+    fn config_references_the_module_not_the_property_id() {
+        let config = tlc_config(MODULE, &[property("P-default", "invariant")]);
+        assert!(config.contains("SPECIFICATION Spec"), "got:\n{config}");
+        assert!(
+            config.contains("INVARIANT Invariant_TR_1_1"),
+            "every projected invariant must be checked, got:\n{config}"
+        );
+        assert!(config.contains("INVARIANT Invariant_TR_2_1"));
+        assert!(
+            !config.contains("INVARIANT P-default"),
+            "the property id must not be used as a cfg file or invariant name, got:\n{config}"
+        );
+        // 性质体仍是逐字文本：配置必须明确声明它没有被引用，而不是假装检查过。
+        assert!(config.contains("does not reference them"), "got:\n{config}");
+    }
+
+    #[test]
+    fn config_falls_back_to_init_and_next_without_a_spec_operator() {
+        let module = "---- MODULE M ----\nInit == TRUE\nNext == TRUE\n====\n";
+        let config = tlc_config(module, &[]);
+        assert!(config.contains("INIT Init"), "got:\n{config}");
+        assert!(config.contains("NEXT Next"), "got:\n{config}");
+        assert!(!config.contains("SPECIFICATION"), "got:\n{config}");
+        assert!(!config.contains("INVARIANT"), "got:\n{config}");
+    }
+
+    #[test]
+    fn config_is_deterministic_for_the_same_module() {
+        let first = tlc_config(MODULE, &[property("P-default", "invariant")]);
+        let second = tlc_config(MODULE, &[property("P-default", "invariant")]);
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn operator_scan_ignores_non_definition_lines() {
+        let names = operator_names("a == 1\n  b == 2\nnot a definition\n");
+        assert_eq!(names, vec!["a", "b"]);
+    }
+
+    #[test]
+    fn pinned_argv_uses_the_registered_jar_and_config_path() {
+        let workdir = PathBuf::from("/tmp/abe-argv-unit");
+        let runner = TlcRunner::default().with_workdir(&workdir);
+        let config = workdir.join("tla_pkg.cfg");
+        let module = workdir.join("tla_pkg.tla");
+        let argv = runner.command_argv(&config, &module, 30);
+        assert_eq!(
+            argv,
+            vec![
+                "java".to_string(),
+                "-cp".to_string(),
+                workdir.join("tla2tools.jar").to_string_lossy().to_string(),
+                "tlc2.TLC".to_string(),
+                "-config".to_string(),
+                config.to_string_lossy().to_string(),
+                "-workers".to_string(),
+                "1".to_string(),
+                "-deadlock".to_string(),
+                "-timeout".to_string(),
+                "30".to_string(),
+                module.to_string_lossy().to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn explicit_jar_overrides_the_workdir_artifact() {
+        let runner = TlcRunner::default()
+            .with_workdir("/tmp/abe-argv-unit")
+            .with_jar("/opt/tla/tla2tools.jar");
+        assert_eq!(runner.jar_path(), PathBuf::from("/opt/tla/tla2tools.jar"));
+        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"), 60);
+        assert_eq!(argv[2], "/opt/tla/tla2tools.jar");
+    }
+
+    #[test]
+    fn direct_launcher_argv_has_no_classpath_prefix() {
+        let runner = TlcRunner::new("/usr/local/bin/tlc2");
+        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"), 5);
+        assert_eq!(argv[0], "/usr/local/bin/tlc2");
+        assert!(!argv.contains(&"-cp".to_string()));
+        assert_eq!(argv[1], "-config");
+    }
+
+    #[test]
+    fn pinned_availability_requires_both_launcher_and_jar() {
+        let dir = std::env::temp_dir().join(format!("abe-tla-avail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+
+        let mut runner = TlcRunner::default().with_workdir(&dir);
+        // `/bin/true` 一定存在且对 `-version` 退出 0，用来把「启动器可用」与
+        // 「产物是否存在」两个条件分开验证。
+        runner.binary = "/bin/true".to_string();
+        assert!(
+            !runner.is_available(),
+            "a missing jar must not count as an available tool"
+        );
+
+        std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+        assert!(
+            runner.is_available(),
+            "launcher + jar must both be required, not just the launcher"
+        );
+
+        runner.binary = "abe-nonexistent-java-for-tests".to_string();
+        assert!(
+            !runner.is_available(),
+            "a missing launcher must not count as an available tool"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

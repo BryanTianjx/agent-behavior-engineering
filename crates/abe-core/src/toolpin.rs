@@ -44,6 +44,12 @@ pub struct ToolPin {
     pub launcher: String,
     /// 锁定版本（**不得**为占位值）。
     pub version: String,
+    /// 以 jar 形式启动时交给启动器的主类（如 `tlc2.TLC`）。
+    ///
+    /// 只有「启动器是通用运行时（`java`）+ 产物是 jar」的工具需要它；登记在这里
+    /// 而不是写死在代码里，避免 `invocation` 与实现的启动前缀各自漂移。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main_class: Option<String>,
     /// 发行产物（jar / 二进制包等）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<ToolArtifact>,
@@ -110,6 +116,13 @@ impl ToolPin {
         if self.launcher.trim().is_empty() {
             return Err(format!("{}: launcher must not be empty", self.tool_id));
         }
+        if self
+            .main_class
+            .as_deref()
+            .is_some_and(|main_class| main_class.trim().is_empty())
+        {
+            return Err(format!("{}: main_class must not be empty", self.tool_id));
+        }
         let version = self.version.trim();
         if version.is_empty() {
             return Err(format!("{}: version must not be empty", self.tool_id));
@@ -164,6 +177,7 @@ mod tests {
             tool_name: "TLA+ TLC".to_string(),
             launcher: "tlc2".to_string(),
             version: version.to_string(),
+            main_class: None,
             artifact: None,
             requirements: BTreeMap::new(),
             invocation: None,
@@ -195,6 +209,17 @@ mod tests {
         let mut pin = pin("1.7.4");
         pin.schema = "abe.toolpin/v2".to_string();
         assert!(pin.validate().is_err());
+    }
+
+    #[test]
+    fn blank_main_class_is_rejected() {
+        let mut pin = pin("1.7.4");
+        pin.main_class = Some("  ".to_string());
+        let err = pin.validate().expect_err("blank main class rejected");
+        assert!(err.contains("main_class"), "unexpected error: {err}");
+
+        pin.main_class = Some("tlc2.TLC".to_string());
+        assert_eq!(pin.validate(), Ok(()));
     }
 
     #[test]

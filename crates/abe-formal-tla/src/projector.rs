@@ -281,7 +281,10 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
     module.push_str("VARIABLE state\n");
     module.push_str("vars == <<state>>\n");
     module.push_str("Init == state \\in States\n");
-    module.push_str("Next == \\E a \\in Actions: state' \\in States\n\n");
+    module.push_str("Next == \\E a \\in Actions: state' \\in States\n");
+    // `SPECIFICATION Spec` 是 TLC 配置里的标准入口；模块必须真的定义 `Spec`，
+    // 否则「配置与代码对齐」之后工具仍会因为未知算子而失败（QA-002）。
+    module.push_str("Spec == Init /\\ [][Next]_vars\n\n");
 
     module.push_str("====\n");
 
