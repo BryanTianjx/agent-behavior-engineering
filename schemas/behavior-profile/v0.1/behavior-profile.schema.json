@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abe.dev/schemas/behavior-profile/v0.1/behavior-profile.schema.json",
+  "title": "ABE Behavior Profile v0.1",
+  "description": "按风险与复杂度选择模型与验证强度的策略配置（ABE-ARCH-001 §7）；不是新的行为事实来源。",
+  "type": "object",
+  "required": [
+    "profile_id",
+    "profile_version",
+    "required_models",
+    "verification_levels"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "profile_id": {
+      "type": "string"
+    },
+    "profile_version": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "required_models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recommended_models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "optional_models": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "allowed_approximation_mappings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "verification_levels": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "evidence_requirements": {
+      "type": "array"
+    },
+    "deployment_gates": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

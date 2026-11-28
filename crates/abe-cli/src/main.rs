@@ -1,0 +1,817 @@
+//! `abe` 可执行入口。
+
+use std::path::{Path, PathBuf};
+
+use abe_cli::commands::{Cli, Command};
+use abe_cli::output::{render_diagnostics, render_json};
+use clap::Parser;
+
+use abe_backend_bpmn::BpmnBackend;
+use abe_backend_msc::MscBackend;
+use abe_backend_sdl::SdlBackend;
+use abe_compiler::{CompilationGate, Compiler};
+use abe_conformance::ConformanceEngine;
+use abe_contract::{RuntimeCompatibility, RuntimeContract};
+use abe_core::{StableId, Version};
+use abe_diagnostics::Diagnostic;
+use abe_ir::CanonicalIrPackage;
+use abe_model::{FormalVerifier, ModelBackend};
+use abe_project::{
+    ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ProjectPackage,
+    ToolchainVersions,
+};
+use abe_schema::SchemaValidator;
+use abe_storage::FileStore;
+use abe_validator::Validator;
+
+fn main() -> std::process::ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!("error: {message}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
+    match cli.command {
+        Command::Init(args) => run_init(args),
+        Command::Validate(args) => run_validate(args),
+        Command::Model(command) => run_model(command),
+        Command::Visualize(args) => run_visualize(args),
+        Command::Run(args) => run_reference_runtime(args),
+        Command::CrossCheck(args) => run_cross_check(args),
+        Command::Verify(args) => run_verify(args),
+        Command::Compile(args) => run_compile(args),
+        Command::Conformance(args) => run_conformance(args),
+        Command::Report(args) => run_report(args),
+    }
+}
+
+fn run_init(args: abe_cli::commands::InitArgs) -> Result<std::process::ExitCode, String> {
+    let project_id = StableId::new(format!("project:{}", args.project_id))
+        .map_err(|e| format!("invalid project id: {e}"))?;
+    let manifest = ProjectManifest {
+        id: project_id,
+        name: args.name.clone(),
+        project_version: Version::new(0, 1, 0),
+        ir_schema_version: Version::new(0, 1, 0),
+        behavior_profile: BehaviorProfileRef {
+            id: "BP-01".to_string(),
+            version: "0.1.0".to_string(),
+        },
+        artifacts: ArtifactPaths {
+            canonical_ir: "models/canonical-ir.json".to_string(),
+            requirements: "requirements/requirements.yaml".to_string(),
+            msc: Some("generated/msc/".to_string()),
+            sdl: Some("generated/sdl/".to_string()),
+            bpmn: Some("generated/bpmn/".to_string()),
+        },
+        toolchain: ToolchainVersions {
+            abe_version: env!("CARGO_PKG_VERSION").to_string(),
+            backends: Default::default(),
+        },
+        assurance: AssurancePolicy {
+            required_checks: vec![
+                abe_project::RequiredCheck::Schema,
+                abe_project::RequiredCheck::Semantic,
+                abe_project::RequiredCheck::CrossModel,
+                abe_project::RequiredCheck::RuntimeConformance,
+            ],
+        },
+    };
+
+    let root = PathBuf::from(&args.output);
+    let store = FileStore::new(&root);
+    let package = ProjectPackage {
+        manifest,
+        artifact_graph: Default::default(),
+    };
+    let stored = store
+        .save_package(&package)
+        .map_err(|e| format!("cannot save project: {e}"))?;
+
+    println!("created project skeleton at {}", stored.package_path);
+    println!("  template: {}", args.template);
+    println!("  project:  {}", args.project_id);
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn run_validate(args: abe_cli::commands::ValidateArgs) -> Result<std::process::ExitCode, String> {
+    // 先读入原始 JSON：结构层错误必须以结构化诊断报出，
+    // 不得以一条 stderr 字符串掩盖（ABE-ENG-001 §10：
+    // 「所有验证和转换命令均应支持机器可读 JSON 诊断」）。
+    let raw =
+        std::fs::read_to_string(&args.ir).map_err(|e| format!("cannot read {}: {e}", args.ir))?;
+
+    let instance: serde_json::Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            let diagnostic = Diagnostic::error(
+                abe_diagnostics::DiagnosticCode::new(abe_diagnostics::DiagnosticCategory::Parse, 1),
+                format!("the input is not valid JSON: {e}"),
+            )
+            .source_artifact(args.ir.clone())
+            .remediation("fix the JSON syntax so the input can be parsed")
+            .build();
+            if args.json {
+                println!("{}", render_json(std::slice::from_ref(&diagnostic)));
+            } else {
+                print!("{}", render_diagnostics(std::slice::from_ref(&diagnostic)));
+            }
+            return Ok(std::process::ExitCode::FAILURE);
+        }
+    };
+
+    let mut diagnostics: Vec<Diagnostic> = Vec::new();
+
+    // Schema 校验（对原始 JSON 做结构校验，字段缺失/类型错误在此暴露）
+    let schema_path = Path::new("schemas/canonical-ir/v0.1/canonical-ir.schema.json");
+    if schema_path.exists() {
+        let schema_raw =
+            std::fs::read_to_string(schema_path).map_err(|e| format!("cannot read schema: {e}"))?;
+        let schema: serde_json::Value =
+            serde_json::from_str(&schema_raw).map_err(|e| format!("invalid schema json: {e}"))?;
+        let validator = SchemaValidator::new("canonical-ir/v0.1", schema);
+        let report = validator.validate(&instance);
+        diagnostics.extend(report.diagnostics);
+    }
+
+    // 语义校验仅在结构可反序列化时进行
+    let ir = match CanonicalIrPackage::from_json(&raw) {
+        Ok(ir) => Some(ir),
+        Err(e) => {
+            let diagnostic = Diagnostic::error(
+                abe_diagnostics::DiagnosticCode::new(abe_diagnostics::DiagnosticCategory::Parse, 2),
+                format!("the input does not match the Canonical IR structure: {e}"),
+            )
+            .source_artifact(args.ir.clone())
+            .remediation("fix the fields that do not match the Canonical IR schema")
+            .build();
+            diagnostics.push(diagnostic);
+            None
+        }
+    };
+
+    if let Some(ir) = ir.as_ref() {
+        let validator = Validator::builtin();
+        let report = validator.validate(ir);
+        diagnostics.extend(report.diagnostics());
+    }
+
+    let has_error = diagnostics.iter().any(|d| d.is_blocking());
+    let has_warning = diagnostics
+        .iter()
+        .any(|d| d.severity == abe_core::Severity::Warning);
+    let failed = has_error || (args.strict && has_warning);
+
+    if args.json {
+        println!("{}", render_json(&diagnostics));
+    } else {
+        print!("{}", render_diagnostics(&diagnostics));
+        println!(
+            "\n{} diagnostic(s); schema + semantic {}",
+            diagnostics.len(),
+            if failed { "FAILED" } else { "PASSED" }
+        );
+    }
+
+    Ok(if failed {
+        std::process::ExitCode::FAILURE
+    } else {
+        std::process::ExitCode::SUCCESS
+    })
+}
+
+fn run_model(command: abe_cli::commands::ModelCommand) -> Result<std::process::ExitCode, String> {
+    match command {
+        abe_cli::commands::ModelCommand::Generate(args) => {
+            let ir = load_ir(&args.ir)?;
+            let options = abe_model::BackendOptions::default();
+            let (artifact, backend_id) = match args.backend.as_str() {
+                "msc" => {
+                    let backend = MscBackend::new();
+                    let generated = backend.generate(&ir, &options).map_err(|d| {
+                        format!("msc generation failed: {}", render_diagnostics(&d))
+                    })?;
+                    (generated.artifact, "msc")
+                }
+                "sdl" => {
+                    let backend = SdlBackend::new();
+                    let generated = backend.generate(&ir, &options).map_err(|d| {
+                        format!("sdl generation failed: {}", render_diagnostics(&d))
+                    })?;
+                    (generated.artifact, "sdl")
+                }
+                "bpmn" => {
+                    let backend = BpmnBackend::new();
+                    let generated = backend.generate(&ir, &options).map_err(|d| {
+                        format!("bpmn generation failed: {}", render_diagnostics(&d))
+                    })?;
+                    (generated.artifact, "bpmn")
+                }
+                other => {
+                    return Err(format!(
+                        "unknown backend `{other}` (expected msc, sdl or bpmn)"
+                    ))
+                }
+            };
+
+            let dir = PathBuf::from(&args.output).join(backend_id);
+            std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {dir:?}: {e}"))?;
+            let path = dir.join(format!(
+                "{}.{}",
+                artifact.kind.extension(),
+                ir.project_id.local_part()
+            ));
+            std::fs::write(&path, &artifact.content)
+                .map_err(|e| format!("cannot write {path:?}: {e}"))?;
+
+            println!(
+                "generated {} artifact: {} (backend {}@{}, digest {})",
+                backend_id,
+                path.display(),
+                artifact.backend_id,
+                artifact.backend_version,
+                artifact.digest
+            );
+            Ok(std::process::ExitCode::SUCCESS)
+        }
+        abe_cli::commands::ModelCommand::Check(args) => {
+            let content = std::fs::read_to_string(&args.model)
+                .map_err(|e| format!("cannot read {}: {e}", args.model))?;
+            let artifact = abe_model::ModelArtifact::new(
+                StableId::new("artifact:check").map_err(|e| e.to_string())?,
+                match args.backend.as_str() {
+                    "msc" => abe_model::ModelArtifactKind::Msc,
+                    "sdl" => abe_model::ModelArtifactKind::Sdl,
+                    "bpmn" => abe_model::ModelArtifactKind::Bpmn,
+                    other => return Err(format!("unknown backend `{other}`")),
+                },
+                args.backend.clone(),
+                "0.1.0",
+                content,
+                abe_core::Digest::of_str("check"),
+                "0.1.0",
+            );
+            let options = abe_model::ParseOptions::default();
+            let (document, backend_id) = match args.backend.as_str() {
+                "msc" => {
+                    let backend = MscBackend::new();
+                    let doc = backend
+                        .parse(&artifact, &options)
+                        .map_err(|d| format!("msc parse failed: {}", render_diagnostics(&d)))?;
+                    (doc, "msc")
+                }
+                "sdl" => {
+                    let backend = SdlBackend::new();
+                    let doc = backend
+                        .parse(&artifact, &options)
+                        .map_err(|d| format!("sdl parse failed: {}", render_diagnostics(&d)))?;
+                    (doc, "sdl")
+                }
+                "bpmn" => {
+                    let backend = BpmnBackend::new();
+                    let doc = backend
+                        .parse(&artifact, &options)
+                        .map_err(|d| format!("bpmn parse failed: {}", render_diagnostics(&d)))?;
+                    (doc, "bpmn")
+                }
+                other => return Err(format!("unknown backend `{other}`")),
+            };
+
+            println!(
+                "parsed {} model: {} message(s), {} state(s), {} transition(s)",
+                backend_id,
+                document.ast.messages.len(),
+                document.ast.states.len(),
+                document.ast.transitions.len()
+            );
+            Ok(std::process::ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process::ExitCode, String> {
+    let ir = load_ir(&args.ir)?;
+
+    let views: Vec<abe_model::ViewKind> = if args.view.is_empty() {
+        vec![
+            abe_model::ViewKind::Sequence,
+            abe_model::ViewKind::State,
+            abe_model::ViewKind::Flowchart,
+        ]
+    } else {
+        let mut parsed = Vec::new();
+        for raw in &args.view {
+            let view = match raw.as_str() {
+                "sequence" => abe_model::ViewKind::Sequence,
+                "state" => abe_model::ViewKind::State,
+                "flowchart" => abe_model::ViewKind::Flowchart,
+                other => {
+                    return Err(format!(
+                        "unknown view `{other}` (expected sequence, state or flowchart)"
+                    ))
+                }
+            };
+            parsed.push(view);
+        }
+        parsed
+    };
+
+    let backend = abe_model::MermaidBackend::new();
+    let descriptor = abe_model::VisualizationBackend::descriptor(&backend);
+
+    let out = PathBuf::from(&args.output);
+    std::fs::create_dir_all(&out).map_err(|e| format!("cannot create {out:?}: {e}"))?;
+
+    println!(
+        "visualization backend {}@{} (derived view, not authoritative)",
+        descriptor.visualization_id, descriptor.visualization_version
+    );
+    for loss in &descriptor.known_semantic_losses {
+        println!("  semantic loss: {loss}");
+    }
+
+    for view in views {
+        let artifact = abe_model::VisualizationBackend::render(&backend, &ir, view)
+            .map_err(|d| format!("visualization failed: {}", render_diagnostics(&d)))?;
+        // 文件名必须包含视图种类：不同视图是不同产物，不能相互覆盖
+        let path = out.join(format!(
+            "{}.{}.{}",
+            ir.project_id.local_part(),
+            view.as_str(),
+            artifact.kind.extension()
+        ));
+        std::fs::write(&path, &artifact.content)
+            .map_err(|e| format!("cannot write {path:?}: {e}"))?;
+        println!("  wrote {} ({} view)", path.display(), view.as_str());
+    }
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitCode, String> {
+    let ir = load_ir(&args.ir)?;
+    let property = abe_model::Property {
+        property_id: args
+            .property
+            .clone()
+            .unwrap_or_else(|| "P-default".to_string()),
+        name: args
+            .property
+            .clone()
+            .unwrap_or_else(|| "P_default".to_string()),
+        expression: "TRUE".to_string(),
+        property_type: Some("invariant".to_string()),
+    };
+    let limits = abe_model::VerificationLimits {
+        timeout_seconds: args.timeout,
+        memory_limit_mb: Some(2048),
+        max_states: None,
+    };
+
+    let reports = match args.verifier.as_str() {
+        "tla" => {
+            let verifier = abe_formal_tla::TlaVerifier::with_default_runner();
+            let artifact = verifier
+                .project(&ir, std::slice::from_ref(&property))
+                .map_err(|d| format!("tla projection failed: {}", render_diagnostics(&d)))?;
+            verifier
+                .verify(&artifact, &limits)
+                .map_err(|d| format!("tla verification failed: {}", render_diagnostics(&d)))?
+        }
+        "alloy" => {
+            let verifier = abe_formal_alloy::AlloyVerifier::default();
+            let artifact = verifier
+                .project(&ir, std::slice::from_ref(&property))
+                .map_err(|d| format!("alloy projection failed: {}", render_diagnostics(&d)))?;
+            verifier
+                .verify(&artifact, &limits)
+                .map_err(|d| format!("alloy verification failed: {}", render_diagnostics(&d)))?
+        }
+        other => {
+            return Err(format!(
+                "unknown verifier `{other}` (expected tla or alloy)"
+            ))
+        }
+    };
+
+    let mut all_passed = true;
+    for report in &reports {
+        println!(
+            "{} -> {:?} (tool {})",
+            report.property_id, report.outcome, report.tool_version
+        );
+        if !report.is_verified() {
+            all_passed = false;
+        }
+    }
+    // UNKNOWN / TIMEOUT 不得当作通过
+    Ok(if all_passed {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    })
+}
+
+fn run_compile(args: abe_cli::commands::CompileArgs) -> Result<std::process::ExitCode, String> {
+    let ir = load_ir(&args.ir)?;
+    let validator = Validator::builtin();
+    let validation = validator.validate(&ir);
+    let passed = validation.passed();
+
+    let compatibility = RuntimeCompatibility {
+        runtime_id: args.target_runtime.clone(),
+        min_contract_version: Version::new(0, 1, 0),
+        max_contract_version: Version::new(0, 1, 0),
+        enforced_features: vec![
+            "state_machine".to_string(),
+            "action_authorization".to_string(),
+            "capability_check".to_string(),
+        ],
+        declared_unenforced_features: Vec::new(),
+    };
+
+    let compiler = Compiler::new(
+        CompilationGate::default(),
+        "0.1.0",
+        Version::new(0, 1, 0),
+        compatibility,
+    );
+    let result = compiler.compile(&ir, Some(passed), &validation.diagnostics());
+
+    let out = PathBuf::from(&args.output);
+    std::fs::create_dir_all(&out).map_err(|e| format!("cannot create {out:?}: {e}"))?;
+
+    if let Some(contract) = &result.contract {
+        let json = contract
+            .to_canonical_json()
+            .map_err(|e| format!("cannot serialize contract: {e}"))?;
+        let path = out.join(format!("{}.contract.json", ir.project_id.local_part()));
+        std::fs::write(&path, &json).map_err(|e| format!("cannot write {path:?}: {e}"))?;
+        println!("generated runtime contract: {}", path.display());
+    } else {
+        println!("compilation DENIED by the gate:");
+        for reason in &result.gate_reasons {
+            println!("  - {reason}");
+        }
+    }
+
+    let manifest_path = out.join(format!("{}.manifest.json", ir.project_id.local_part()));
+    let manifest_json = serde_json::to_string_pretty(&result.manifest)
+        .map_err(|e| format!("cannot serialize manifest: {e}"))?;
+    std::fs::write(&manifest_path, &manifest_json)
+        .map_err(|e| format!("cannot write {manifest_path:?}: {e}"))?;
+
+    Ok(if result.released() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    })
+}
+
+fn run_conformance(
+    args: abe_cli::commands::ConformanceArgs,
+) -> Result<std::process::ExitCode, String> {
+    let contract_raw = std::fs::read_to_string(&args.contract)
+        .map_err(|e| format!("cannot read {}: {e}", args.contract))?;
+    let contract: RuntimeContract = serde_json::from_str(&contract_raw)
+        .map_err(|e| format!("invalid runtime contract json: {e}"))?;
+
+    let events_raw = std::fs::read_to_string(&args.events)
+        .map_err(|e| format!("cannot read {}: {e}", args.events))?;
+    let events: Vec<abe_conformance::RuntimeEvent> = serde_json::from_str(&events_raw)
+        .map_err(|e| format!("invalid runtime events json: {e}"))?;
+
+    let evidence_raw = std::fs::read_to_string(&args.evidence)
+        .map_err(|e| format!("cannot read {}: {e}", args.evidence))?;
+    let evidence: Vec<abe_evidence::EvidenceEnvelope> =
+        serde_json::from_str(&evidence_raw).map_err(|e| format!("invalid evidence json: {e}"))?;
+
+    let engine = ConformanceEngine::new();
+    let report = engine.check(&contract, &events, &evidence);
+
+    if args.json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
+        );
+    } else {
+        println!("conformance: {:?}", report.status);
+        println!(
+            "  checked {} event(s), {} evidence item(s)",
+            report.checked_events, report.checked_evidence
+        );
+        for violation in &report.violations {
+            println!("  violation: {}", violation.description);
+        }
+        print!("{}", render_diagnostics(&report.diagnostics));
+    }
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn run_report(args: abe_cli::commands::ReportArgs) -> Result<std::process::ExitCode, String> {
+    let input = PathBuf::from(&args.input);
+    let mut files: Vec<PathBuf> = Vec::new();
+    if input.is_dir() {
+        let entries =
+            std::fs::read_dir(&input).map_err(|e| format!("cannot read {input:?}: {e}"))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_file() {
+                files.push(path);
+            }
+        }
+        files.sort();
+    } else {
+        files.push(input);
+    }
+
+    match args.format.as_str() {
+        "json" => {
+            let mut summary = serde_json::Map::new();
+            summary.insert("artifacts".to_string(), serde_json::json!(files.len()));
+            summary.insert(
+                "files".to_string(),
+                serde_json::json!(files
+                    .iter()
+                    .map(|f| f.to_string_lossy().to_string())
+                    .collect::<Vec<_>>()),
+            );
+            let text = serde_json::to_string_pretty(&summary)
+                .map_err(|e| format!("cannot serialize report: {e}"))?;
+            emit(args.out.as_deref(), &text)?;
+        }
+        "md" => {
+            let mut text = String::from("# ABE Assurance Report\n\n");
+            text.push_str(&format!("- artifacts: {}\n", files.len()));
+            for file in &files {
+                text.push_str(&format!("- `{}`\n", file.display()));
+            }
+            emit(args.out.as_deref(), &text)?;
+        }
+        other => {
+            return Err(format!(
+                "unsupported report format `{other}` (expected json or md)"
+            ))
+        }
+    }
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn emit(out: Option<&str>, content: &str) -> Result<(), String> {
+    match out {
+        Some(path) => {
+            std::fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))?;
+            println!("wrote {path}");
+        }
+        None => println!("{content}"),
+    }
+    Ok(())
+}
+
+fn run_reference_runtime(
+    args: abe_cli::commands::RuntimeArgs,
+) -> Result<std::process::ExitCode, String> {
+    let contract_raw = std::fs::read_to_string(&args.contract)
+        .map_err(|e| format!("cannot read {}: {e}", args.contract))?;
+    let contract: abe_contract::RuntimeContract = serde_json::from_str(&contract_raw)
+        .map_err(|e| format!("invalid runtime contract json: {e}"))?;
+
+    let execution_id =
+        StableId::new(&args.execution_id).map_err(|e| format!("invalid execution id: {e}"))?;
+
+    // 先取出派发目标（随后 contract 会被移入 runtime）
+    let dispatch_target = contract
+        .allowed_actions
+        .iter()
+        .find(|a| a.action_id.as_str() == "dispatch_read_tool")
+        .or_else(|| contract.allowed_actions.first())
+        .map(|a| a.action_id.clone());
+
+    let mut runtime = abe_conformance::ReferenceRuntime::new(contract, execution_id)
+        .map_err(|e| format!("cannot start the reference runtime: {e}"))?;
+
+    if let Some(capability) = &args.grant_capability {
+        runtime.grant_capability(capability.clone(), None);
+        println!("granted capability `{capability}`");
+    }
+
+    // 先在**当前状态**尝试派发，演示「非法状态下被拒绝」的强制执行。
+    // 此时 runtime 处于契约的初始状态（CREATED）。
+    let mut dispatch_result = String::new();
+    if let Some(action_id) = dispatch_target.clone() {
+        let decision =
+            runtime.dispatch(&action_id, Some("tc-0"), &abe_conformance::NoopToolExecutor);
+        match &decision {
+            abe_conformance::DispatchDecision::Allow => {
+                dispatch_result = format!("{action_id}: allowed");
+            }
+            abe_conformance::DispatchDecision::Reject { reason, message } => {
+                dispatch_result =
+                    format!("{action_id}: REJECTED ({}) — {message}", reason.as_str());
+            }
+        }
+    }
+
+    // 按契约允许的转换顺序推进；在动作**合法的状态**上尝试派发，
+    // 以便真实演示 capability 强制执行。
+    let states = ["READY", "RUNNING", "WAITING_TOOL"];
+    let mut transitions = Vec::new();
+    for target in states {
+        let decision = runtime.transition(&StableId::new(target).map_err(|e| e.to_string())?);
+        match &decision {
+            abe_conformance::DispatchDecision::Allow => {
+                transitions.push(format!("{target}: allowed"));
+            }
+            abe_conformance::DispatchDecision::Reject { message, .. } => {
+                transitions.push(format!("{target}: REJECTED — {message}"));
+            }
+        }
+    }
+
+    // 此时处于 WAITING_TOOL —— dispatch_read_tool 在此状态下是合法的，
+    // 因此拒绝原因只能是缺少 capability。
+    if let Some(action_id) = dispatch_target.clone() {
+        let decision =
+            runtime.dispatch(&action_id, Some("tc-1"), &abe_conformance::NoopToolExecutor);
+        match &decision {
+            abe_conformance::DispatchDecision::Allow => {
+                dispatch_result.push_str(&format!(" | {action_id} at WAITING_TOOL: allowed"));
+            }
+            abe_conformance::DispatchDecision::Reject { reason, message } => {
+                dispatch_result.push_str(&format!(
+                    " | {action_id} at WAITING_TOOL: REJECTED ({}) — {message}",
+                    reason.as_str()
+                ));
+            }
+        }
+    }
+
+    // 继续走完流程
+    for target in ["RUNNING", "COMPLETING", "SUCCEEDED"] {
+        let decision = runtime.transition(&StableId::new(target).map_err(|e| e.to_string())?);
+        match &decision {
+            abe_conformance::DispatchDecision::Allow => {
+                transitions.push(format!("{target}: allowed"));
+            }
+            abe_conformance::DispatchDecision::Reject { message, .. } => {
+                transitions.push(format!("{target}: REJECTED — {message}"));
+            }
+        }
+    }
+
+    let out = PathBuf::from(&args.output);
+    std::fs::create_dir_all(&out).map_err(|e| format!("cannot create {out:?}: {e}"))?;
+
+    let events_path = out.join("events.json");
+    let events_json = serde_json::to_string_pretty(runtime.events())
+        .map_err(|e| format!("cannot serialize events: {e}"))?;
+    std::fs::write(&events_path, &events_json)
+        .map_err(|e| format!("cannot write {events_path:?}: {e}"))?;
+
+    let evidence_path = out.join("evidence.json");
+    let evidence_json = serde_json::to_string_pretty(runtime.evidence())
+        .map_err(|e| format!("cannot serialize evidence: {e}"))?;
+    std::fs::write(&evidence_path, &evidence_json)
+        .map_err(|e| format!("cannot write {evidence_path:?}: {e}"))?;
+
+    println!("reference runtime executed against {}", args.contract);
+    for line in &transitions {
+        println!("  transition {line}");
+    }
+    if !dispatch_result.is_empty() {
+        println!("  dispatch {dispatch_result}");
+    }
+    println!(
+        "  wrote {} ({} event(s))",
+        events_path.display(),
+        runtime.events().len()
+    );
+    println!(
+        "  wrote {} ({} evidence item(s))",
+        evidence_path.display(),
+        runtime.evidence().len()
+    );
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn run_cross_check(
+    args: abe_cli::commands::CrossCheckArgs,
+) -> Result<std::process::ExitCode, String> {
+    let ir = load_ir(&args.ir)?;
+
+    let msc = match &args.msc {
+        Some(path) => Some(parse_model(path, "msc")?),
+        None => None,
+    };
+    let sdl = match &args.sdl {
+        Some(path) => Some(parse_model(path, "sdl")?),
+        None => None,
+    };
+    let bpmn = match &args.bpmn {
+        Some(path) => Some(parse_model(path, "bpmn")?),
+        None => None,
+    };
+    let contract = match &args.contract {
+        Some(path) => {
+            let raw =
+                std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+            Some(
+                serde_json::from_str::<abe_contract::RuntimeContract>(&raw)
+                    .map_err(|e| format!("invalid runtime contract json: {e}"))?,
+            )
+        }
+        None => None,
+    };
+
+    let evidence: Vec<abe_evidence::EvidenceEnvelope> = Vec::new();
+    let events: Vec<abe_validator::EventRef<'_>> = Vec::new();
+
+    let input = abe_validator::CrossModelInput {
+        ir: &ir,
+        msc: msc.as_ref(),
+        sdl: sdl.as_ref(),
+        bpmn: bpmn.as_ref(),
+        contract: contract.as_ref(),
+        evidence: &evidence,
+        events: &events,
+    };
+
+    let mut validator = abe_validator::CrossModelValidator::new();
+    validator
+        .register(Box::new(abe_validator::Cv002Rule))
+        .register(Box::new(abe_validator::Cv003Rule))
+        .register(Box::new(abe_validator::Cv004Rule))
+        .register(Box::new(abe_validator::Cv009Rule));
+
+    let report = validator.validate(&input);
+
+    if args.json {
+        println!("{}", render_json(&report.diagnostics));
+    } else {
+        print!("{}", render_diagnostics(&report.diagnostics));
+        println!(
+            "\n{} cross-model diagnostic(s); rules evaluated: {}",
+            report.diagnostics.len(),
+            report.rules_evaluated.join(", ")
+        );
+    }
+
+    Ok(if report.passed() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    })
+}
+
+/// 解析一个模型文件为内部 AST。
+fn parse_model(path: &str, backend: &str) -> Result<abe_model::ModelAst, String> {
+    let content = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    let kind = match backend {
+        "msc" => abe_model::ModelArtifactKind::Msc,
+        "sdl" => abe_model::ModelArtifactKind::Sdl,
+        "bpmn" => abe_model::ModelArtifactKind::Bpmn,
+        other => return Err(format!("unknown backend `{other}`")),
+    };
+    let artifact = abe_model::ModelArtifact::new(
+        StableId::new("artifact:cli-check").map_err(|e| e.to_string())?,
+        kind,
+        backend,
+        "0.1.0",
+        content,
+        abe_core::Digest::of_str("cli-check"),
+        "0.1.0",
+    );
+    let options = abe_model::ParseOptions::default();
+    let document = match backend {
+        "msc" => {
+            let b = abe_backend_msc::MscBackend::new();
+            b.parse(&artifact, &options)
+                .map_err(|d| format!("msc parse failed: {}", render_diagnostics(&d)))?
+        }
+        "sdl" => {
+            let b = abe_backend_sdl::SdlBackend::new();
+            b.parse(&artifact, &options)
+                .map_err(|d| format!("sdl parse failed: {}", render_diagnostics(&d)))?
+        }
+        "bpmn" => {
+            let b = abe_backend_bpmn::BpmnBackend::new();
+            b.parse(&artifact, &options)
+                .map_err(|d| format!("bpmn parse failed: {}", render_diagnostics(&d)))?
+        }
+        _ => unreachable!("backend 已校验"),
+    };
+    Ok(document.ast)
+}
+
+fn load_ir(path: &str) -> Result<CanonicalIrPackage, String> {
+    let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    CanonicalIrPackage::from_json(&raw).map_err(|e| format!("invalid canonical ir json: {e}"))
+}

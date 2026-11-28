@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abe.dev/schemas/canonical-ir/v0.1/canonical-ir.schema.json",
+  "title": "ABE Canonical IR Package v0.1",
+  "description": "ABE 唯一权威行为语义来源的结构约束（ABE-ENG-001 §7.1）。本 Schema 只做结构校验；跨对象语义规则由 abe-validator 承担。",
+  "type": "object",
+  "required": [
+    "package_id",
+    "schema_version",
+    "behavior_version",
+    "project_id",
+    "agent_definition",
+    "states",
+    "transitions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "package_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "behavior_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+    },
+    "agent_definition": {
+      "type": "object",
+      "required": [
+        "agent_id",
+        "display_name",
+        "kind",
+        "behavior_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,200}$"
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "simple_tool",
+            "workflow",
+            "research",
+            "coding",
+            "multi_agent",
+            "high_assurance"
+          ]
+        },
+        "behavior_version": {
+          "type": "string"
+        },
+        "behavior_profile_id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        }
+      }
+    },
+    "requirements": {
+      "type": "array"
+    },
+    "actors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "actor_id",
+          "display_name",
+          "kind"
+        ],
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "agent",
+              "tool",
+              "external_system",
+              "human"
+            ]
+          },
+          "agent_ref": {
+            "type": "string"
+          },
+          "capability_requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "goals": {
+      "type": "array"
+    },
+    "tasks": {
+      "type": "array"
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "action_id",
+          "actor_ref",
+          "name",
+          "risk_class",
+          "retry_class"
+        ],
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "actor_ref": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "preconditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "capability_requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risk_class": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          "timeout_policy": {
+            "type": "object",
+            "required": [
+              "timeout_ms"
+            ],
+            "properties": {
+              "timeout_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "on_timeout": {
+                "type": "string"
+              }
+            }
+          },
+          "retry_class": {
+            "type": "string",
+            "enum": [
+              "safe",
+              "idempotent_only",
+              "unknown_outcome",
+              "never"
+            ]
+          },
+          "evidence_requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirement_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "state_id",
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "state_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "initial",
+              "normal",
+              "waiting",
+              "terminal_success",
+              "terminal_failure",
+              "terminal_cancelled"
+            ]
+          },
+          "requirement_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "transitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "transition_id",
+          "source_state",
+          "target_state",
+          "trigger"
+        ],
+        "properties": {
+          "transition_id": {
+            "type": "string"
+          },
+          "source_state": {
+            "type": "string"
+          },
+          "target_state": {
+            "type": "string"
+          },
+          "trigger": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "timeout",
+                  "unconditional"
+                ]
+              },
+              {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "message": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "guard": {
+            "type": "string"
+          },
+          "action_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "invariants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requirement_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "interactions": {
+      "type": "array"
+    },
+    "workflows": {
+      "type": "array"
+    },
+    "constraints": {
+      "type": "array"
+    },
+    "evidence_requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "evidence_requirement_id",
+          "evidence_type",
+          "source",
+          "correlation_key",
+          "integrity_requirement",
+          "trust_level",
+          "required_for_completion"
+        ],
+        "properties": {
+          "evidence_requirement_id": {
+            "type": "string"
+          },
+          "evidence_type": {
+            "type": "string",
+            "enum": [
+              "agent_self_report",
+              "runtime_observation",
+              "tool_result",
+              "external_confirmation",
+              "human_approval",
+              "test_result"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "correlation_key": {
+            "type": "string"
+          },
+          "integrity_requirement": {
+            "type": "string"
+          },
+          "trust_level": {
+            "type": "string",
+            "enum": [
+              "unverified",
+              "self_reported",
+              "runtime_observed",
+              "externally_confirmed",
+              "human_authorized"
+            ]
+          },
+          "required_for_completion": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "array"
+    },
+    "messages": {
+      "type": "array"
+    },
+    "trace_links": {
+      "type": "array"
+    },
+    "extensions": {
+      "type": "object",
+      "description": "命名空间隔离的非核心扩展；不得用于绕过必需字段或验证规则。",
+      "additionalProperties": true
+    }
+  }
+}

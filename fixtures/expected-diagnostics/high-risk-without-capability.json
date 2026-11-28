@@ -1,0 +1,23 @@
+{
+  "fixture": "high-risk-without-capability.json",
+  "note": "期望诊断。这些样例只产生 warning 级诊断，在 `abe validate --strict` 下阻断，非 strict 下不阻断；因此它们位于 fixtures/warnings/ 而非 fixtures/invalid/。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-SEM-004",
+      "severity": "warning",
+      "category": "semantic",
+      "element_refs": [
+        "action:validate_request"
+      ]
+    },
+    {
+      "code": "ABE-SEM-005",
+      "severity": "warning",
+      "category": "semantic",
+      "element_refs": [
+        "action:validate_request"
+      ]
+    }
+  ],
+  "severity_class": "warning"
+}

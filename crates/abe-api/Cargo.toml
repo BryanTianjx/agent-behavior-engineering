@@ -1,0 +1,27 @@
+[package]
+name = "abe-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ABE abe-api: see ABE-ENG-001 R1.0 §5 for crate responsibilities."
+
+[dependencies]
+abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
+abe-ir = { path = "../abe-ir", version = "0.1.0" }
+abe-project = { path = "../abe-project", version = "0.1.0" }
+abe-contract = { path = "../abe-contract", version = "0.1.0" }
+abe-evidence = { path = "../abe-evidence", version = "0.1.0" }
+abe-validator = { path = "../abe-validator", version = "0.1.0" }
+abe-compiler = { path = "../abe-compiler", version = "0.1.0" }
+abe-conformance = { path = "../abe-conformance", version = "0.1.0" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+axum = "0.8.9"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[lints]
+workspace = true

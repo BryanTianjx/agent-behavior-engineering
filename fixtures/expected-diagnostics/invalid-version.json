@@ -1,0 +1,18 @@
+{
+  "fixture": "invalid-version.json",
+  "note": "期望诊断。实际诊断必须包含这里列出的每一项；实际诊断可以有额外项。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-SCHEMA-001",
+      "severity": "error",
+      "category": "schema",
+      "element_refs": []
+    },
+    {
+      "code": "ABE-PARSE-002",
+      "severity": "error",
+      "category": "parse",
+      "element_refs": []
+    }
+  ]
+}

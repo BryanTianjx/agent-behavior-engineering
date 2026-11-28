@@ -1,0 +1,469 @@
+{
+  "package_id": "pkg:invalid-version",
+  "schema_version": "0.1",
+  "behavior_version": "0.1.0",
+  "project_id": "project:tool-agent",
+  "agent_definition": {
+    "agent_id": "agent:tool-agent",
+    "display_name": "Bounded Tool Execution Agent",
+    "kind": "simple_tool",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-01",
+    "description": "接收边界明确的任务，仅提议只读工具调用。"
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-001",
+      "description": "Agent 只能在具备有效 capability 证据时派发工具调用。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-001",
+          "description": "缺少 capability 证据时参考 Runtime 拒绝派发。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-001"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-002",
+      "description": "缺少强制证据时不得判定为 SUCCEEDED。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-002",
+          "description": "完成判定要求全部强制证据齐备。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-002"
+          ]
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "actor_id": "user",
+      "display_name": "User",
+      "kind": "user"
+    },
+    {
+      "actor_id": "agent",
+      "display_name": "Tool Agent",
+      "kind": "agent",
+      "agent_ref": "agent:tool-agent"
+    },
+    {
+      "actor_id": "tool",
+      "display_name": "Read-only Tool",
+      "kind": "tool"
+    }
+  ],
+  "goals": [
+    {
+      "goal_id": "GOAL-001",
+      "description": "完成一次受边界约束的只读工具调用并给出可信结论。",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-G1",
+          "description": "所有强制证据齐备且轨迹符合契约。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-002"
+          ]
+        }
+      ],
+      "requirement_refs": [
+        "REQ-001",
+        "REQ-002"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "TASK-001",
+      "description": "校验请求并授权只读工具。",
+      "goal_ref": "GOAL-001",
+      "subtask_refs": []
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "validate_request",
+      "actor_ref": "agent",
+      "name": "validate_request",
+      "preconditions": [
+        "request is bounded"
+      ],
+      "effects": [
+        "request accepted"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "action_id": "authorize_read_tool",
+      "actor_ref": "agent",
+      "name": "authorize_read_tool",
+      "preconditions": [
+        "capability evidence present"
+      ],
+      "effects": [
+        "tool authorized"
+      ],
+      "capability_requirements": [
+        "tool.read"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 5000,
+        "on_timeout": "fail closed"
+      },
+      "retry_class": "safe",
+      "evidence_requirements": [
+        "EV-CAP"
+      ],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "action_id": "dispatch_read_tool",
+      "actor_ref": "agent",
+      "name": "dispatch_read_tool",
+      "preconditions": [
+        "state == WAITING_TOOL",
+        "capability evidence valid"
+      ],
+      "effects": [
+        "tool call dispatched"
+      ],
+      "capability_requirements": [
+        "tool.read"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 30000,
+        "on_timeout": "enter reconciliation"
+      },
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-CAP"
+      ],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "action_id": "collect_result",
+      "actor_ref": "agent",
+      "name": "collect_result",
+      "preconditions": [
+        "tool call completed"
+      ],
+      "effects": [
+        "result collected"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [
+        "EV-TOOLRESULT"
+      ],
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "action_id": "evaluate_acceptance",
+      "actor_ref": "agent",
+      "name": "evaluate_acceptance",
+      "preconditions": [
+        "all mandatory evidence present"
+      ],
+      "effects": [
+        "acceptance evaluated"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-ACCEPT"
+      ],
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "state_id": "CREATED",
+      "name": "CREATED",
+      "kind": "initial",
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "state_id": "READY",
+      "name": "READY",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "state_id": "RUNNING",
+      "name": "RUNNING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "state_id": "WAITING_TOOL",
+      "name": "WAITING_TOOL",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "state_id": "COMPLETING",
+      "name": "COMPLETING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "state_id": "SUCCEEDED",
+      "name": "SUCCEEDED",
+      "kind": "terminal_success",
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "state_id": "FAILED",
+      "name": "FAILED",
+      "kind": "terminal_failure",
+      "requirement_refs": []
+    },
+    {
+      "state_id": "CANCELLED",
+      "name": "CANCELLED",
+      "kind": "terminal_cancelled",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-001",
+      "source_state": "CREATED",
+      "target_state": "READY",
+      "trigger": {
+        "event": "validate_request"
+      },
+      "action_refs": [
+        "action:validate_request"
+      ],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "transition_id": "TR-002",
+      "source_state": "READY",
+      "target_state": "RUNNING",
+      "trigger": {
+        "event": "authorize_read_tool"
+      },
+      "action_refs": [
+        "action:authorize_read_tool"
+      ],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "transition_id": "TR-003",
+      "source_state": "RUNNING",
+      "target_state": "WAITING_TOOL",
+      "trigger": {
+        "event": "prepare_dispatch"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-001"
+      ]
+    },
+    {
+      "transition_id": "TR-004",
+      "source_state": "WAITING_TOOL",
+      "target_state": "RUNNING",
+      "trigger": {
+        "event": "collect_result"
+      },
+      "action_refs": [
+        "action:collect_result"
+      ],
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "transition_id": "TR-005",
+      "source_state": "RUNNING",
+      "target_state": "COMPLETING",
+      "trigger": {
+        "event": "evaluate_acceptance"
+      },
+      "action_refs": [
+        "action:evaluate_acceptance"
+      ],
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "transition_id": "TR-006",
+      "source_state": "COMPLETING",
+      "target_state": "SUCCEEDED",
+      "trigger": {
+        "event": "acceptance_met"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-002"
+      ]
+    },
+    {
+      "transition_id": "TR-007",
+      "source_state": "RUNNING",
+      "target_state": "FAILED",
+      "trigger": {
+        "event": "error"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    },
+    {
+      "transition_id": "TR-008",
+      "source_state": "WAITING_TOOL",
+      "target_state": "FAILED",
+      "trigger": {
+        "event": "error"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ],
+  "interactions": [
+    {
+      "interaction_id": "INT-001",
+      "name": "read tool call",
+      "message_refs": [
+        "MSG-001",
+        "MSG-002"
+      ],
+      "state_ref": "WAITING_TOOL"
+    }
+  ],
+  "workflows": [
+    {
+      "workflow_id": "WF-001",
+      "name": "bounded tool execution",
+      "action_refs": [
+        "validate_request",
+        "authorize_read_tool",
+        "dispatch_read_tool",
+        "collect_result",
+        "evaluate_acceptance"
+      ],
+      "transition_refs": [
+        "TR-001",
+        "TR-002",
+        "TR-003",
+        "TR-004",
+        "TR-005",
+        "TR-006"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_id": "CON-001",
+      "description": "禁止在 WAITING_TOOL 之外派发只读工具调用。",
+      "constraint_type": "prohibition",
+      "expression": "dispatch_read_tool requires state == WAITING_TOOL",
+      "evidence_requirement_refs": []
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-CAP",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "correlation_key": "execution_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-TOOLRESULT",
+      "evidence_type": "tool_result",
+      "source": "read-only-tool",
+      "correlation_key": "tool_call_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "externally_confirmed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-ACCEPT",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "correlation_key": "execution_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "RES-001",
+      "kind": "read_only_data",
+      "locator": "tool://read-only",
+      "read_only": true
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "MSG-001",
+      "sender_ref": "agent",
+      "receiver_ref": "tool",
+      "direction": "send",
+      "name": "READ_REQUEST",
+      "payload_ref": null,
+      "state_ref": "WAITING_TOOL"
+    },
+    {
+      "message_id": "MSG-002",
+      "sender_ref": "tool",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "READ_RESULT",
+      "payload_ref": null,
+      "state_ref": "WAITING_TOOL"
+    }
+  ],
+  "trace_links": [],
+  "extensions": {}
+}

@@ -1,0 +1,28 @@
+# Tool Agent PoC 需求集（ABE-ENG-001 §12.2）
+requirements:
+  - id: REQ-001
+    description: "Agent 只能在具备有效 capability 证据时派发工具调用。"
+    risk_class: medium
+    acceptance_criteria:
+      - id: AC-001
+        description: "缺少 capability 证据时参考 Runtime 拒绝派发。"
+        mandatory: true
+  - id: REQ-002
+    description: "缺少强制证据时不得判定为 SUCCEEDED。"
+    risk_class: medium
+    acceptance_criteria:
+      - id: AC-002
+        description: "完成判定要求全部强制证据齐备。"
+        mandatory: true
+
+invariants:
+  - id: I1
+    description: "dispatch_read_tool requires valid capability evidence."
+  - id: I2
+    description: "dispatch_read_tool is legal only in WAITING_TOOL."
+  - id: I3
+    description: "every dispatched ToolCall has stable tool_call_id."
+  - id: I4
+    description: "missing mandatory evidence prevents SUCCEEDED."
+  - id: I5
+    description: "Agent self-reported success is not sufficient for completion."

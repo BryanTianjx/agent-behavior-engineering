@@ -1,0 +1,27 @@
+project:
+  id: "project:tool-agent"
+  name: "Bounded Tool Execution Agent"
+  project_version: "0.1.0"
+  ir_schema_version: "0.1.0"
+  behavior_profile:
+    id: "BP-01"
+    version: "0.1.0"
+  artifacts:
+    canonical_ir: "models/canonical-ir.json"
+    requirements: "requirements/requirements.yaml"
+    generated:
+      msc: "generated/msc/"
+      sdl: "generated/sdl/"
+      bpmn: "generated/bpmn/"
+  toolchain:
+    abe_version: "0.1.0"
+    backends:
+      msc: "locked-version"
+      sdl: "locked-version"
+      bpmn: "locked-version"
+  assurance:
+    required_checks:
+      - schema
+      - semantic
+      - cross_model
+      - runtime_conformance

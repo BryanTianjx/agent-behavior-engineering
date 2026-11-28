@@ -1,0 +1,19 @@
+[package]
+name = "abe-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ABE abe-core: see ABE-ENG-001 R1.0 §5 for crate responsibilities."
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+semver = { version = "1.0.28", features = ["serde"] }
+sha2 = "0.11.2"
+hex = "0.4.3"
+
+[lints]
+workspace = true

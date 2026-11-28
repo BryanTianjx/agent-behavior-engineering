@@ -1,0 +1,27 @@
+{
+  "manifest_id": "manifest:project:tool-agent",
+  "source_ir_digest": "5400b52f69f1433a5e75b8c449dfbe763671f1c746b510f9392aefed68d82294",
+  "records": [
+    {
+      "transformation_id": "transform:ir-to-contract",
+      "source_model_id": "pkg:tool-agent",
+      "source_version": "0.1.0",
+      "target_model_id": "contract:project:tool-agent",
+      "target_version": "0.1.0",
+      "rule_set_version": "0.1.0",
+      "mapping_type": "projection",
+      "assumptions": [
+        "runtime enforces the contract; ABE does not execute tool calls",
+        "capability tokens are issued and validated by the runtime, not by ABE"
+      ],
+      "semantic_loss": [
+        {
+          "description": "guards are carried as opaque expressions and are not evaluated by ABE",
+          "risk": "runtime must evaluate guards itself or reject unguarded transitions"
+        }
+      ],
+      "verification_status": "compiled",
+      "toolchain_version": "abe-compiler/0.1.0"
+    }
+  ]
+}

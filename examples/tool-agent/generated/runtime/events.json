@@ -1,0 +1,101 @@
+[
+  {
+    "event_id": "evt-1",
+    "kind": "action_rejected",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "rejection:action_not_allowed_in_state",
+      "state:CREATED",
+      "action:dispatch_read_tool",
+      "rejection_detail:action `dispatch_read_tool` is not allowed in the current state `CREATED`"
+    ],
+    "source_state": "CREATED",
+    "action_id": "dispatch_read_tool"
+  },
+  {
+    "event_id": "evt-2",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:CREATED",
+      "state:READY"
+    ],
+    "source_state": "CREATED",
+    "target_state": "READY"
+  },
+  {
+    "event_id": "evt-3",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:READY",
+      "state:RUNNING"
+    ],
+    "source_state": "READY",
+    "target_state": "RUNNING"
+  },
+  {
+    "event_id": "evt-4",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:RUNNING",
+      "state:WAITING_TOOL"
+    ],
+    "source_state": "RUNNING",
+    "target_state": "WAITING_TOOL"
+  },
+  {
+    "event_id": "evt-5",
+    "kind": "tool_call",
+    "execution_id": "exec:local",
+    "tool_call_id": "tc-1",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "action:dispatch_read_tool"
+    ],
+    "source_state": "WAITING_TOOL",
+    "target_state": "WAITING_TOOL",
+    "action_id": "dispatch_read_tool"
+  },
+  {
+    "event_id": "evt-6",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:WAITING_TOOL",
+      "state:RUNNING"
+    ],
+    "source_state": "WAITING_TOOL",
+    "target_state": "RUNNING"
+  },
+  {
+    "event_id": "evt-7",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:RUNNING",
+      "state:COMPLETING"
+    ],
+    "source_state": "RUNNING",
+    "target_state": "COMPLETING"
+  },
+  {
+    "event_id": "evt-8",
+    "kind": "state_transition",
+    "execution_id": "exec:local",
+    "observed_at": "1970-01-01T00:00:00Z",
+    "behavior_element_refs": [
+      "state:COMPLETING",
+      "state:SUCCEEDED"
+    ],
+    "source_state": "COMPLETING",
+    "target_state": "SUCCEEDED"
+  }
+]

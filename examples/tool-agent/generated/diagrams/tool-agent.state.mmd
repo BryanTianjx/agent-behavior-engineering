@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> CREATED
+    SUCCEEDED --> [*]
+    FAILED --> [*]
+    CANCELLED --> [*]
+    CREATED --> READY: validate_request
+    READY --> RUNNING: authorize_read_tool
+    RUNNING --> WAITING_TOOL: prepare_dispatch
+    WAITING_TOOL --> RUNNING: collect_result
+    RUNNING --> COMPLETING: evaluate_acceptance
+    COMPLETING --> SUCCEEDED: acceptance_met
+    RUNNING --> FAILED: error
+    WAITING_TOOL --> FAILED: error

@@ -1,0 +1,15 @@
+{
+  "fixture": "terminal-state-outgoing-transition.json",
+  "note": "期望诊断。实际诊断必须包含这里列出的每一项；实际诊断可以有额外项。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-SEM-002",
+      "severity": "error",
+      "category": "semantic",
+      "element_refs": [
+        "state:SUCCEEDED",
+        "transition:TR-BAD"
+      ]
+    }
+  ]
+}

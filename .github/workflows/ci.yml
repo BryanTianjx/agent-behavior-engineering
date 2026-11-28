@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # 每次变更：fmt、clippy、build、test、依赖审计（ABE-ENG-001 §14）
+  quality:
+    name: Format / Lint / Build / Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      - name: Clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build
+        run: cargo build --workspace --locked
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Dependency audit
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
+  # Schema fixture：验证 Schema 与示例资产一致（ABE-ENG-001 §14）
+  schema-fixtures:
+    name: Schema Fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Validate the shipped example against the Canonical IR schema
+        run: |
+          cargo build --workspace --locked
+          ./target/debug/abe validate \
+            --ir examples/tool-agent/canonical-ir.json \
+            --strict
+
+      - name: Cross-model generation must be reproducible
+        run: |
+          cargo build --workspace --locked
+          for backend in msc sdl bpmn; do
+            ./target/debug/abe model generate \
+              --ir examples/tool-agent/canonical-ir.json \
+              --backend "$backend" \
+              --output /tmp/abe-ci-check
+            diff -r "/tmp/abe-ci-check/$backend" "examples/tool-agent/generated/$backend"
+          done
+
+  # 变更门禁：IR Schema 变更必须产出兼容性报告，禁止静默破坏既有项目包
+  ir-schema-compatibility:
+    name: IR Schema Compatibility
+    runs-on: ubuntu-latest
+    if: |
+      github.event_name == 'pull_request' &&
+      contains(github.event.pull_request.title, '[schema]')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --workspace --locked
+
+      - name: Compatibility report required
+        run: |
+          if [ ! -f docs/specifications/ir-schema-compatibility-report.md ]; then
+            echo "::error::IR Schema 变更必须提供兼容性报告 (docs/specifications/ir-schema-compatibility-report.md)"
+            exit 1
+          fi
+          echo "compatibility report present"
+
+  # 发布：生成 SBOM、二进制摘要与变更日志（ABE-ENG-001 §14）
+  release-artifacts:
+    name: Release Artifacts
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --workspace --release --locked
+
+      - name: Generate SBOM
+        run: |
+          cargo install cargo-cyclonedx --locked
+          cargo cyclonedx --workspace
+
+      - name: Binary digests
+        run: |
+          mkdir -p dist
+          sha256sum target/release/abe > dist/abe.sha256
+          cat dist/abe.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: abe-release-artifacts
+          path: |
+            target/release/abe
+            dist/abe.sha256
+            target/*.cdx.json

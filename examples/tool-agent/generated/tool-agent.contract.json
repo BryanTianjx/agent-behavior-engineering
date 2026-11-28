@@ -1,0 +1,265 @@
+{
+  "contract_id": "contract:project:tool-agent",
+  "contract_version": "0.1.0",
+  "source_ir_id": "pkg:tool-agent",
+  "source_ir_digest": "5400b52f69f1433a5e75b8c449dfbe763671f1c746b510f9392aefed68d82294",
+  "behavior_profile_id": "BP-01",
+  "profile_version": "0.1.0",
+  "runtime_compatibility": {
+    "runtime_id": "reference",
+    "min_contract_version": "0.1.0",
+    "max_contract_version": "0.1.0",
+    "enforced_features": [
+      "state_machine",
+      "action_authorization",
+      "capability_check"
+    ]
+  },
+  "allowed_states": [
+    {
+      "state_id": "CREATED",
+      "initial": true,
+      "terminal": false,
+      "ir_element_ref": "state:CREATED"
+    },
+    {
+      "state_id": "READY",
+      "initial": false,
+      "terminal": false,
+      "ir_element_ref": "state:READY"
+    },
+    {
+      "state_id": "RUNNING",
+      "initial": false,
+      "terminal": false,
+      "ir_element_ref": "state:RUNNING"
+    },
+    {
+      "state_id": "WAITING_TOOL",
+      "initial": false,
+      "terminal": false,
+      "ir_element_ref": "state:WAITING_TOOL"
+    },
+    {
+      "state_id": "COMPLETING",
+      "initial": false,
+      "terminal": false,
+      "ir_element_ref": "state:COMPLETING"
+    },
+    {
+      "state_id": "SUCCEEDED",
+      "initial": false,
+      "terminal": true,
+      "ir_element_ref": "state:SUCCEEDED"
+    },
+    {
+      "state_id": "FAILED",
+      "initial": false,
+      "terminal": true,
+      "ir_element_ref": "state:FAILED"
+    },
+    {
+      "state_id": "CANCELLED",
+      "initial": false,
+      "terminal": true,
+      "ir_element_ref": "state:CANCELLED"
+    }
+  ],
+  "allowed_transitions": [
+    {
+      "transition_id": "TR-001",
+      "source_state": "CREATED",
+      "target_state": "READY",
+      "trigger": "validate_request",
+      "ir_element_ref": "transition:TR-001"
+    },
+    {
+      "transition_id": "TR-002",
+      "source_state": "READY",
+      "target_state": "RUNNING",
+      "trigger": "authorize_read_tool",
+      "ir_element_ref": "transition:TR-002"
+    },
+    {
+      "transition_id": "TR-003",
+      "source_state": "RUNNING",
+      "target_state": "WAITING_TOOL",
+      "trigger": "prepare_dispatch",
+      "ir_element_ref": "transition:TR-003"
+    },
+    {
+      "transition_id": "TR-004",
+      "source_state": "WAITING_TOOL",
+      "target_state": "RUNNING",
+      "trigger": "message:MSG-002",
+      "ir_element_ref": "transition:TR-004"
+    },
+    {
+      "transition_id": "TR-005",
+      "source_state": "RUNNING",
+      "target_state": "COMPLETING",
+      "trigger": "evaluate_acceptance",
+      "ir_element_ref": "transition:TR-005"
+    },
+    {
+      "transition_id": "TR-006",
+      "source_state": "COMPLETING",
+      "target_state": "SUCCEEDED",
+      "trigger": "acceptance_met",
+      "ir_element_ref": "transition:TR-006"
+    },
+    {
+      "transition_id": "TR-007",
+      "source_state": "RUNNING",
+      "target_state": "FAILED",
+      "trigger": "error",
+      "ir_element_ref": "transition:TR-007"
+    },
+    {
+      "transition_id": "TR-008",
+      "source_state": "WAITING_TOOL",
+      "target_state": "FAILED",
+      "trigger": "error",
+      "ir_element_ref": "transition:TR-008"
+    }
+  ],
+  "allowed_actions": [
+    {
+      "action_id": "validate_request",
+      "actor_ref": "agent",
+      "risk_class": "low",
+      "ir_element_ref": "action:validate_request"
+    },
+    {
+      "action_id": "authorize_read_tool",
+      "actor_ref": "agent",
+      "risk_class": "medium",
+      "ir_element_ref": "action:authorize_read_tool"
+    },
+    {
+      "action_id": "dispatch_read_tool",
+      "actor_ref": "agent",
+      "risk_class": "medium",
+      "ir_element_ref": "action:dispatch_read_tool"
+    },
+    {
+      "action_id": "collect_result",
+      "actor_ref": "agent",
+      "risk_class": "low",
+      "ir_element_ref": "action:collect_result"
+    },
+    {
+      "action_id": "evaluate_acceptance",
+      "actor_ref": "agent",
+      "risk_class": "low",
+      "ir_element_ref": "action:evaluate_acceptance"
+    }
+  ],
+  "action_constraints": [
+    {
+      "action_id": "validate_request",
+      "allowed_in_states": [
+        "CREATED"
+      ],
+      "requires_capability": false,
+      "ir_element_ref": "action:validate_request"
+    },
+    {
+      "action_id": "authorize_read_tool",
+      "allowed_in_states": [
+        "READY"
+      ],
+      "requires_capability": true,
+      "ir_element_ref": "action:authorize_read_tool"
+    },
+    {
+      "action_id": "dispatch_read_tool",
+      "allowed_in_states": [
+        "WAITING_TOOL"
+      ],
+      "requires_capability": true,
+      "ir_element_ref": "action:dispatch_read_tool"
+    },
+    {
+      "action_id": "collect_result",
+      "allowed_in_states": [
+        "WAITING_TOOL"
+      ],
+      "requires_capability": false,
+      "ir_element_ref": "action:collect_result"
+    },
+    {
+      "action_id": "evaluate_acceptance",
+      "allowed_in_states": [
+        "RUNNING"
+      ],
+      "requires_capability": false,
+      "ir_element_ref": "action:evaluate_acceptance"
+    }
+  ],
+  "capability_requirements": [
+    {
+      "action_id": "authorize_read_tool",
+      "capability": "tool.read"
+    },
+    {
+      "action_id": "dispatch_read_tool",
+      "capability": "tool.read"
+    }
+  ],
+  "retry_and_timeout_policies": [
+    {
+      "action_id": "validate_request",
+      "retry_class": "safe"
+    },
+    {
+      "action_id": "authorize_read_tool",
+      "retry_class": "safe",
+      "timeout_ms": 5000
+    },
+    {
+      "action_id": "dispatch_read_tool",
+      "retry_class": "idempotent_only",
+      "timeout_ms": 30000
+    },
+    {
+      "action_id": "collect_result",
+      "retry_class": "safe"
+    },
+    {
+      "action_id": "evaluate_acceptance",
+      "retry_class": "never"
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-CAP",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-TOOLRESULT",
+      "evidence_type": "tool_result",
+      "source": "read-only-tool",
+      "trust_level": "externally_confirmed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-ACCEPT",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    }
+  ],
+  "prohibited_behaviors": [
+    {
+      "prohibition_id": "CON-001",
+      "description": "禁止在 WAITING_TOOL 之外派发只读工具调用。",
+      "ir_element_ref": "constraint:CON-001"
+    }
+  ],
+  "mapping_manifest_ref": "generated/manifests/project:tool-agent.json"
+}

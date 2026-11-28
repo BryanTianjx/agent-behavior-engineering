@@ -1,0 +1,16 @@
+//! `abe-formal-tla` — 性质投影、TLC 调用与反例解析。
+//!
+//! 约束（ABE-ENG-001 §5、§11）：
+//! - **不**声称未建模环境性质已被证明；
+//! - 外部工具以受限子进程运行：固定版本、超时、内存与网络限制；
+//! - `UNKNOWN` / `TIMEOUT` **不得**映射为通过。
+
+#![forbid(unsafe_code)]
+
+pub mod projector;
+pub mod runner;
+pub mod verifier;
+
+pub use projector::{project_to_tla, TlaProjection};
+pub use runner::{TlcOutcome, TlcRunner};
+pub use verifier::{TlaVerifier, TLA_SUPPORTED_PROPERTY_TYPES};

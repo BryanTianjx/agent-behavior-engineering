@@ -1,0 +1,21 @@
+[package]
+name = "abe-contract"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ABE abe-contract: see ABE-ENG-001 R1.0 §5 for crate responsibilities."
+
+[dependencies]
+abe-core = { path = "../abe-core", version = "0.1.0" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+semver = { version = "1.0.28", features = ["serde"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json = "1.0.154"

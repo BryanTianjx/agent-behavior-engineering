@@ -1,0 +1,238 @@
+//! CLI 命令定义。
+
+use clap::{Args, Parser, Subcommand};
+
+/// ABE 命令行入口。
+#[derive(Debug, Parser)]
+#[command(
+    name = "abe",
+    version,
+    about = "ABE — Agent Behavior Engineering & Assurance System",
+    long_about = "Independent behaviour engineering project: Canonical IR first, \
+                  multi-paradigm model views, layered validation, Runtime Contract \
+                  compilation and conformance checking."
+)]
+pub struct Cli {
+    /// 子命令。
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// 子命令集合。
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// 创建项目骨架。
+    Init(InitArgs),
+    /// 验证 IR / 项目。
+    Validate(ValidateArgs),
+    /// 模型视图生成与检查。
+    #[command(subcommand)]
+    Model(ModelCommand),
+    /// 运行参考 Runtime（强制执行契约并产出事件与证据）。
+    Run(RuntimeArgs),
+    /// 执行跨模型一致性检查。
+    CrossCheck(CrossCheckArgs),
+    /// 生成派生可视化视图（Mermaid 等）。
+    ///
+    /// 可视化产物**不是**事实来源：权威模型仍由 `model generate` 产出的
+    /// 原生格式承载。
+    Visualize(VisualizeArgs),
+    /// 执行形式化验证。
+    Verify(VerifyArgs),
+    /// 生成 Runtime Contract。
+    Compile(CompileArgs),
+    /// 检查执行轨迹。
+    Conformance(ConformanceArgs),
+    /// 汇总 Assurance 报告。
+    Report(ReportArgs),
+}
+
+/// `abe init` 参数。
+#[derive(Debug, Args)]
+pub struct InitArgs {
+    /// 项目标识。
+    #[arg(long)]
+    pub project_id: String,
+    /// 项目名称。
+    #[arg(long)]
+    pub name: String,
+    /// 输出目录。
+    #[arg(long, default_value = ".")]
+    pub output: String,
+    /// 项目模板。
+    #[arg(long, default_value = "tool-agent")]
+    pub template: String,
+}
+
+/// `abe validate` 参数。
+#[derive(Debug, Args)]
+pub struct ValidateArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// 行为画像标识。
+    #[arg(long)]
+    pub profile: Option<String>,
+    /// 严格模式：警告也视为失败。
+    #[arg(long)]
+    pub strict: bool,
+    /// 以 JSON 输出诊断。
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// 模型子命令。
+#[derive(Debug, Subcommand)]
+pub enum ModelCommand {
+    /// 生成模型视图。
+    Generate(ModelGenerateArgs),
+    /// 解析 / 检查模型。
+    Check(ModelCheckArgs),
+}
+
+/// `abe runtime` 参数。
+#[derive(Debug, Args)]
+pub struct RuntimeArgs {
+    /// Runtime Contract 文件路径。
+    #[arg(long)]
+    pub contract: String,
+    /// 执行标识。
+    #[arg(long, default_value = "exec:local")]
+    pub execution_id: String,
+    /// 是否授予 `tool.read` capability（用于演示强制执行）。
+    #[arg(long)]
+    pub grant_capability: Option<String>,
+    /// 输出目录（写出事件与证据 JSON）。
+    #[arg(long, default_value = "generated/runtime")]
+    pub output: String,
+}
+
+/// `abe cross-check` 参数。
+#[derive(Debug, Args)]
+pub struct CrossCheckArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// MSC 模型文件路径（可选）。
+    #[arg(long)]
+    pub msc: Option<String>,
+    /// SDL 模型文件路径（可选）。
+    #[arg(long)]
+    pub sdl: Option<String>,
+    /// BPMN 模型文件路径（可选）。
+    #[arg(long)]
+    pub bpmn: Option<String>,
+    /// Runtime Contract 文件路径（可选）。
+    #[arg(long)]
+    pub contract: Option<String>,
+    /// 以 JSON 输出诊断。
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `abe visualize` 参数。
+#[derive(Debug, Args)]
+pub struct VisualizeArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// 可视化后端：mermaid。
+    #[arg(long, default_value = "mermaid")]
+    pub backend: String,
+    /// 视图种类：sequence / state / flowchart（可重复）。
+    #[arg(long, value_delimiter = ',')]
+    pub view: Vec<String>,
+    /// 输出目录。
+    #[arg(long, default_value = "generated/diagrams")]
+    pub output: String,
+}
+
+/// `abe model generate` 参数。
+#[derive(Debug, Args)]
+pub struct ModelGenerateArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// Backend：msc / sdl / bpmn。
+    #[arg(long)]
+    pub backend: String,
+    /// 输出目录。
+    #[arg(long, default_value = "generated")]
+    pub output: String,
+}
+
+/// `abe model check` 参数。
+#[derive(Debug, Args)]
+pub struct ModelCheckArgs {
+    /// 模型文件路径。
+    #[arg(long)]
+    pub model: String,
+    /// Backend：msc / sdl / bpmn。
+    #[arg(long)]
+    pub backend: String,
+}
+
+/// `abe verify` 参数。
+#[derive(Debug, Args)]
+pub struct VerifyArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// 性质标识。
+    #[arg(long)]
+    pub property: Option<String>,
+    /// Verifier：tla / alloy。
+    #[arg(long)]
+    pub verifier: String,
+    /// 超时秒数。
+    #[arg(long, default_value_t = 60)]
+    pub timeout: u64,
+}
+
+/// `abe compile` 参数。
+#[derive(Debug, Args)]
+pub struct CompileArgs {
+    /// Canonical IR 文件路径。
+    #[arg(long)]
+    pub ir: String,
+    /// 目标 Runtime。
+    #[arg(long, default_value = "reference")]
+    pub target_runtime: String,
+    /// 行为画像。
+    #[arg(long)]
+    pub profile: Option<String>,
+    /// 输出目录。
+    #[arg(long, default_value = "generated")]
+    pub output: String,
+}
+
+/// `abe conformance` 参数。
+#[derive(Debug, Args)]
+pub struct ConformanceArgs {
+    /// Runtime Contract 文件路径。
+    #[arg(long)]
+    pub contract: String,
+    /// Runtime Event 文件路径（JSON 数组）。
+    #[arg(long)]
+    pub events: String,
+    /// Evidence 文件路径（JSON 数组）。
+    #[arg(long)]
+    pub evidence: String,
+    /// 以 JSON 输出报告。
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `abe report` 参数。
+#[derive(Debug, Args)]
+pub struct ReportArgs {
+    /// 输入目录。
+    #[arg(long, default_value = "generated")]
+    pub input: String,
+    /// 输出格式：json / md / html。
+    #[arg(long, default_value = "json")]
+    pub format: String,
+    /// 输出文件。
+    #[arg(long)]
+    pub out: Option<String>,
+}

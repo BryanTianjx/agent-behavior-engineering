@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abe.dev/schemas/evidence/v0.1/evidence.schema.json",
+  "title": "ABE Evidence Envelope v0.1",
+  "description": "证据封装结构（ABE-ENG-001 §7.3）。Envelope 本身不意味着 ABE 已验证 payload 真实性；信任等级由验证策略决定。",
+  "type": "object",
+  "required": [
+    "evidence_id",
+    "evidence_type",
+    "producer",
+    "producer_kind",
+    "execution_id",
+    "observed_at",
+    "correlation_id",
+    "source_ref",
+    "integrity_digest",
+    "trust_level",
+    "verification_status",
+    "payload_media_type",
+    "payload_ref"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "evidence_id": {
+      "type": "string"
+    },
+    "evidence_type": {
+      "type": "string",
+      "enum": [
+        "agent_self_report",
+        "runtime_observation",
+        "tool_result",
+        "external_confirmation",
+        "human_approval",
+        "test_result"
+      ]
+    },
+    "producer": {
+      "type": "string"
+    },
+    "producer_kind": {
+      "type": "string",
+      "enum": [
+        "agent",
+        "runtime",
+        "tool",
+        "external_system",
+        "human",
+        "test_harness"
+      ]
+    },
+    "execution_id": {
+      "type": "string"
+    },
+    "attempt_id": {
+      "type": "string"
+    },
+    "tool_call_id": {
+      "type": "string"
+    },
+    "behavior_element_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "observed_at": {
+      "type": "string"
+    },
+    "correlation_id": {
+      "type": "string"
+    },
+    "source_ref": {
+      "type": "string"
+    },
+    "integrity_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "trust_level": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "self_reported",
+        "runtime_observed",
+        "externally_confirmed",
+        "human_authorized"
+      ]
+    },
+    "verification_status": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "verified",
+        "failed",
+        "inconclusive"
+      ]
+    },
+    "payload_media_type": {
+      "type": "string"
+    },
+    "payload_ref": {
+      "type": "string"
+    }
+  }
+}

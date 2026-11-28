@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://abe.dev/schemas/runtime-contract/v0.1/runtime-contract.schema.json",
+  "title": "ABE Runtime Contract v0.1",
+  "description": "ABE 交付给接入方 Runtime 的不可变发布物（ABE-ENG-001 §7.2）。只描述允许行为与约束，不得携带密钥或 Capability Token。",
+  "type": "object",
+  "required": [
+    "contract_id",
+    "contract_version",
+    "source_ir_id",
+    "source_ir_digest",
+    "behavior_profile_id",
+    "profile_version",
+    "runtime_compatibility",
+    "mapping_manifest_ref"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "contract_id": {
+      "type": "string"
+    },
+    "contract_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "source_ir_id": {
+      "type": "string"
+    },
+    "source_ir_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "behavior_profile_id": {
+      "type": "string"
+    },
+    "profile_version": {
+      "type": "string"
+    },
+    "runtime_compatibility": {
+      "type": "object",
+      "required": [
+        "runtime_id",
+        "min_contract_version",
+        "max_contract_version"
+      ],
+      "properties": {
+        "runtime_id": {
+          "type": "string"
+        },
+        "min_contract_version": {
+          "type": "string"
+        },
+        "max_contract_version": {
+          "type": "string"
+        },
+        "enforced_features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "declared_unenforced_features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Runtime 声明不强制执行的契约特性；未实现的约束不得伪装为已执行。"
+        }
+      }
+    },
+    "allowed_states": {
+      "type": "array"
+    },
+    "allowed_transitions": {
+      "type": "array"
+    },
+    "allowed_actions": {
+      "type": "array"
+    },
+    "action_constraints": {
+      "type": "array"
+    },
+    "capability_requirements": {
+      "type": "array"
+    },
+    "retry_and_timeout_policies": {
+      "type": "array"
+    },
+    "evidence_requirements": {
+      "type": "array"
+    },
+    "prohibited_behaviors": {
+      "type": "array"
+    },
+    "mapping_manifest_ref": {
+      "type": "string"
+    },
+    "validation_report_refs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "abe-formal-alloy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ABE abe-formal-alloy: see ABE-ENG-001 R1.0 §5 for crate responsibilities."
+
+[dependencies]
+abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
+abe-ir = { path = "../abe-ir", version = "0.1.0" }
+abe-model = { path = "../abe-model", version = "0.1.0" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[lints]
+workspace = true

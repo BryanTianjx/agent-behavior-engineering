@@ -1,0 +1,35 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+Cargo.lock.orig
+
+# 仓库根目录下的临时生成目录不入库。
+# 注意：examples/ 下的生成产物**要入库** —— 它们同时是文档示例、Golden Test
+# 输入与兼容性回归资产（ABE-ENG-001 §6「示例目录同时作为文档示例、
+# Golden Test 输入和兼容性回归资产」）。
+/generated/
+/reports/
+
+# 外部工具缓存（大型生成缓存不入库）
+/tools/**/target/
+/tools/**/.cache/
+/tools/**/node_modules/
+
+# 运行时数据库（本地索引，不是行为事实来源）
+*.db
+*.sqlite
+*.sqlite3
+
+# 编辑器与系统
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 密钥与本地配置（ABE-ENG-001 §11：ABE 不持有长期凭据）
+.env
+.env.*
+*.pem
+*.key
+secrets/

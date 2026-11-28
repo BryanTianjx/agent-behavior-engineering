@@ -1,0 +1,67 @@
+[
+  {
+    "event_id": "e1",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:00Z",
+    "behavior_element_refs": [],
+    "source_state": "CREATED",
+    "target_state": "READY"
+  },
+  {
+    "event_id": "e2",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:01Z",
+    "behavior_element_refs": [],
+    "source_state": "READY",
+    "target_state": "RUNNING"
+  },
+  {
+    "event_id": "e3",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:02Z",
+    "behavior_element_refs": [],
+    "source_state": "RUNNING",
+    "target_state": "WAITING_TOOL"
+  },
+  {
+    "event_id": "e4",
+    "kind": "tool_call",
+    "execution_id": "exec-1",
+    "tool_call_id": "tc-1",
+    "observed_at": "2026-11-28T10:00:03Z",
+    "behavior_element_refs": [],
+    "action_id": "dispatch_read_tool",
+    "source_state": "WAITING_TOOL",
+    "target_state": "WAITING_TOOL"
+  },
+  {
+    "event_id": "e5",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:04Z",
+    "behavior_element_refs": [],
+    "source_state": "WAITING_TOOL",
+    "target_state": "RUNNING"
+  },
+  {
+    "event_id": "e6",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:05Z",
+    "behavior_element_refs": [],
+    "source_state": "RUNNING",
+    "target_state": "COMPLETING"
+  },
+  {
+    "event_id": "e7",
+    "kind": "state_transition",
+    "execution_id": "exec-1",
+    "observed_at": "2026-11-28T10:00:06Z",
+    "behavior_element_refs": [],
+    "source_state": "COMPLETING",
+    "target_state": "SUCCEEDED"
+  }
+]

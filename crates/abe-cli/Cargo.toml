@@ -1,0 +1,52 @@
+[package]
+name = "abe-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ABE abe-cli: see ABE-ENG-001 R1.0 §5 for crate responsibilities."
+
+[dependencies]
+abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
+abe-ir = { path = "../abe-ir", version = "0.1.0" }
+abe-model = { path = "../abe-model", version = "0.1.0" }
+abe-project = { path = "../abe-project", version = "0.1.0" }
+abe-storage = { path = "../abe-storage", version = "0.1.0" }
+abe-schema = { path = "../abe-schema", version = "0.1.0" }
+abe-validator = { path = "../abe-validator", version = "0.1.0" }
+abe-transform = { path = "../abe-transform", version = "0.1.0" }
+abe-compiler = { path = "../abe-compiler", version = "0.1.0" }
+abe-conformance = { path = "../abe-conformance", version = "0.1.0" }
+abe-contract = { path = "../abe-contract", version = "0.1.0" }
+abe-evidence = { path = "../abe-evidence", version = "0.1.0" }
+abe-backend-msc = { path = "../abe-backend-msc", version = "0.1.0" }
+abe-backend-sdl = { path = "../abe-backend-sdl", version = "0.1.0" }
+abe-backend-bpmn = { path = "../abe-backend-bpmn", version = "0.1.0" }
+abe-formal-tla = { path = "../abe-formal-tla", version = "0.1.0" }
+abe-formal-alloy = { path = "../abe-formal-alloy", version = "0.1.0" }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde_yaml_ng = "0.10.0"
+clap = { version = "4.6.10", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+[[bin]]
+name = "abe"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+abe-validator = { path = "../abe-validator", version = "0.1.0" }
+abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-ir = { path = "../abe-ir", version = "0.1.0" }
+abe-model = { path = "../abe-model", version = "0.1.0" }
+abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
+abe-contract = { path = "../abe-contract", version = "0.1.0" }
+serde_json = "1.0.154"

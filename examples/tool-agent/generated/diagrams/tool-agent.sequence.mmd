@@ -1,0 +1,6 @@
+sequenceDiagram
+    participant user as User
+    participant agent as Tool Agent
+    participant tool as Read-only Tool
+    agent->>tool: READ_REQUEST
+    tool->>agent: READ_RESULT

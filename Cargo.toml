@@ -1,0 +1,83 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/abe-core",
+    "crates/abe-domain",
+    "crates/abe-diagnostics",
+    "crates/abe-ir",
+    "crates/abe-model",
+    "crates/abe-schema",
+    "crates/abe-validator",
+    "crates/abe-transform",
+    "crates/abe-backend-msc",
+    "crates/abe-backend-sdl",
+    "crates/abe-backend-bpmn",
+    "crates/abe-analysis-petri",
+    "crates/abe-formal-tla",
+    "crates/abe-formal-alloy",
+    "crates/abe-compiler",
+    "crates/abe-contract",
+    "crates/abe-evidence",
+    "crates/abe-conformance",
+    "crates/abe-project",
+    "crates/abe-storage",
+    "crates/abe-api",
+    "crates/abe-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/abe-project/abe"
+authors = ["ABE Project Team"]
+
+[workspace.dependencies]
+abe-core = { path = "crates/abe-core", version = "0.1.0" }
+abe-domain = { path = "crates/abe-domain", version = "0.1.0" }
+abe-diagnostics = { path = "crates/abe-diagnostics", version = "0.1.0" }
+abe-ir = { path = "crates/abe-ir", version = "0.1.0" }
+abe-model = { path = "crates/abe-model", version = "0.1.0" }
+abe-schema = { path = "crates/abe-schema", version = "0.1.0" }
+abe-validator = { path = "crates/abe-validator", version = "0.1.0" }
+abe-transform = { path = "crates/abe-transform", version = "0.1.0" }
+abe-backend-msc = { path = "crates/abe-backend-msc", version = "0.1.0" }
+abe-backend-sdl = { path = "crates/abe-backend-sdl", version = "0.1.0" }
+abe-backend-bpmn = { path = "crates/abe-backend-bpmn", version = "0.1.0" }
+abe-analysis-petri = { path = "crates/abe-analysis-petri", version = "0.1.0" }
+abe-formal-tla = { path = "crates/abe-formal-tla", version = "0.1.0" }
+abe-formal-alloy = { path = "crates/abe-formal-alloy", version = "0.1.0" }
+abe-compiler = { path = "crates/abe-compiler", version = "0.1.0" }
+abe-contract = { path = "crates/abe-contract", version = "0.1.0" }
+abe-evidence = { path = "crates/abe-evidence", version = "0.1.0" }
+abe-conformance = { path = "crates/abe-conformance", version = "0.1.0" }
+abe-project = { path = "crates/abe-project", version = "0.1.0" }
+abe-storage = { path = "crates/abe-storage", version = "0.1.0" }
+abe-api = { path = "crates/abe-api", version = "0.1.0" }
+abe-cli = { path = "crates/abe-cli", version = "0.1.0" }
+
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+serde_yaml_ng = "0.10.0"
+thiserror = "2.0.21"
+semver = { version = "1.0.28", features = ["serde"] }
+sha2 = "0.11.2"
+hex = "0.4.3"
+clap = { version = "4.6.10", features = ["derive"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+axum = "0.8.9"
+jsonschema = { version = "0.63.2", default-features = false }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+quick-xml = "0.42.0"
+petgraph = "0.8.3"
+tracing = "0.1.44"
+tracing-subscriber = "0.3.23"
+
+# 禁止意外引入不需要的 feature，保持依赖面最小
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
