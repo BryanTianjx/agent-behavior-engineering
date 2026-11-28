@@ -1327,6 +1327,36 @@ fn bpmn_sequence_flows_cover_every_ir_transition() {
     );
 }
 
+/// 缺口 9：顺序流必须直接连接 IR 源 / 目标状态节点（而不是由动作先后启发式推导）。
+#[test]
+fn bpmn_sequence_flow_wiring_matches_ir_state_graph() {
+    let ir = load_fixture_ir();
+    let content = BackendId::Bpmn.generate(&ir).content;
+
+    // 端点必须真实存在，否则顺序流是悬空引用。
+    for state in &ir.states {
+        assert!(
+            content.contains(&format!("id=\"State_{}\"", state.state_id)),
+            "状态 `{}` 必须有对应的流程节点",
+            state.state_id
+        );
+    }
+
+    for transition in &ir.transitions {
+        let expected = format!(
+            "sourceRef=\"State_{}\" targetRef=\"State_{}\" name=\"{}\"",
+            transition.source_state,
+            transition.target_state,
+            transition.trigger.name()
+        );
+        assert!(
+            content.contains(&expected),
+            "顺序流 `{}` 必须直接连接 IR 源 / 目标状态节点：缺少 `{expected}`",
+            transition.transition_id
+        );
+    }
+}
+
 /// 缺口 4 / 5：SDL 的 `trigger` 不得包含效果后缀，且后缀被解析为独立字段。
 #[test]
 fn sdl_trigger_is_separated_from_effect_suffix() {
