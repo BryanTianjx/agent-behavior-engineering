@@ -1,6 +1,12 @@
 //! Alloy Verifier 适配。
+//!
+//! 报告必须携带可复现证据：工具版本、模型输入摘要、资源配置与假设边界
+//! （ABE-ENG-001 §8.3）。Analyzer 不可用时结论固定为 `UNKNOWN`，
+//! **不得**映射为通过。
 
-use abe_core::FeatureSet;
+use std::path::PathBuf;
+
+use abe_core::{Digest, FeatureSet};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 use abe_model::{
@@ -8,6 +14,7 @@ use abe_model::{
     VerificationReport, VerifierDescriptor,
 };
 
+use crate::counterexample;
 use crate::projector::project_to_alloy;
 use crate::runner::{AlloyOutcome, AlloyRunner};
 
@@ -25,6 +32,51 @@ impl AlloyVerifier {
     pub fn new(runner: AlloyRunner) -> Self {
         Self { runner }
     }
+
+    /// 设置反例归档目录；实例被检出时轨迹会落盘为可读 JSON。
+    pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.runner = self.runner.with_archive_dir(dir);
+        self
+    }
+
+    /// 设置模型落盘目录。
+    pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.runner = self.runner.with_workdir(dir);
+        self
+    }
+
+    /// 本次验证实际生效的资源限制。
+    fn effective_limits(&self, limits: &VerificationLimits) -> VerificationLimits {
+        VerificationLimits {
+            timeout_seconds: if limits.timeout_seconds > 0 {
+                limits.timeout_seconds
+            } else {
+                self.runner.timeout_seconds
+            },
+            memory_limit_mb: limits.memory_limit_mb.or(Some(2048)),
+            max_states: limits.max_states,
+        }
+    }
+}
+
+/// 报告里必须披露的模型边界：投影显式省略的维度逐条列出。
+fn model_boundary(artifact: &FormalArtifact) -> String {
+    let mut boundary = String::from("the model carries only the projected structural relations");
+    if !artifact.omitted_semantics.is_empty() {
+        boundary.push_str("; omitted dimensions (not modelled, not claimed): ");
+        boundary.push_str(&artifact.omitted_semantics.join("; "));
+    }
+    boundary
+}
+
+/// 报告里必须披露的假设。
+fn assumptions() -> Vec<String> {
+    vec![
+        "the model covers only the projected structural relations of the Canonical IR".to_string(),
+        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
+            .to_string(),
+        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher".to_string(),
+    ]
 }
 
 impl FormalVerifier for AlloyVerifier {
@@ -60,15 +112,20 @@ impl FormalVerifier for AlloyVerifier {
             content: projection.model,
             input_digest: projection.input_digest,
             properties: projection.properties,
+            omitted_semantics: projection.omitted_semantics,
         })
     }
 
     fn verify(
         &self,
         artifact: &FormalArtifact,
-        _limits: &VerificationLimits,
+        limits: &VerificationLimits,
     ) -> Result<Vec<VerificationReport>, Vec<Diagnostic>> {
         let mut reports = Vec::new();
+        let limits_used = self.effective_limits(limits);
+        let boundary = model_boundary(artifact);
+        let input_digest = Digest::of_str(&artifact.content);
+        let source_ir_digest = artifact.input_digest.clone();
 
         if !self.runner.is_available() {
             // 诊断必须随报告一起返回：调用方需要「为什么是 UNKNOWN」的结构化证据。
@@ -76,6 +133,7 @@ impl FormalVerifier for AlloyVerifier {
                 DiagnosticCode::new(DiagnosticCategory::Formal, 3),
                 "the alloy analyzer is not available on this machine; verification cannot be claimed",
             )
+            .remediation("install the pinned tool version or record the property as UNKNOWN")
             .build();
             for property in &artifact.properties {
                 reports.push(VerificationReport {
@@ -85,43 +143,124 @@ impl FormalVerifier for AlloyVerifier {
                     assumptions: vec![
                         "the external analyzer was not available; no conclusion is implied"
                             .to_string(),
+                        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
+                            .to_string(),
                     ],
-                    model_boundary: None,
+                    model_boundary: Some(boundary.clone()),
                     tool_version: self.runner.tool_version.clone(),
+                    input_digest: Some(input_digest.clone()),
+                    source_ir_digest: Some(source_ir_digest.clone()),
+                    resource_limits: limits_used.clone(),
+                    omitted_semantics: artifact.omitted_semantics.clone(),
                     diagnostics: vec![unavailable.clone()],
                 });
             }
             return Ok(reports);
         }
 
-        for property in &artifact.properties {
-            let outcome = self
-                .runner
-                .run(std::path::Path::new(&artifact.content))
-                .map(|(outcome, _)| outcome)
-                .unwrap_or(AlloyOutcome::ToolUnavailable);
+        let model_path = match self
+            .runner
+            .materialize(&artifact.artifact_id, &artifact.content)
+        {
+            Ok(path) => path,
+            Err(error) => {
+                let diagnostic = Diagnostic::error(
+                    DiagnosticCode::new(DiagnosticCategory::Formal, 14),
+                    format!(
+                        "the projected Alloy model could not be written to disk: {error}; verification cannot be claimed"
+                    ),
+                )
+                .remediation("fix the work directory permissions or record the property as UNKNOWN")
+                .build();
+                for property in &artifact.properties {
+                    reports.push(VerificationReport {
+                        property_id: property.property_id.clone(),
+                        outcome: VerificationOutcome::Unknown,
+                        counterexample: None,
+                        assumptions: assumptions(),
+                        model_boundary: Some(boundary.clone()),
+                        tool_version: self.runner.tool_version.clone(),
+                        input_digest: Some(input_digest.clone()),
+                        source_ir_digest: Some(source_ir_digest.clone()),
+                        resource_limits: limits_used.clone(),
+                        omitted_semantics: artifact.omitted_semantics.clone(),
+                        diagnostics: vec![diagnostic.clone()],
+                    });
+                }
+                return Ok(reports);
+            }
+        };
 
-            let mapped = match outcome {
-                AlloyOutcome::Unsatisfiable => VerificationOutcome::Verified,
-                AlloyOutcome::Satisfiable => VerificationOutcome::CounterexampleFound,
-                AlloyOutcome::Timeout => VerificationOutcome::Timeout,
-                AlloyOutcome::Unknown => VerificationOutcome::Unknown,
-                AlloyOutcome::ToolError => VerificationOutcome::ToolError,
-                AlloyOutcome::ToolUnavailable => VerificationOutcome::Unknown,
+        for property in &artifact.properties {
+            let mut diagnostics = Vec::new();
+            let (outcome, runner_output) = match self
+                .runner
+                .run(&model_path, limits_used.timeout_seconds)
+            {
+                Ok((outcome, output)) => (outcome, output),
+                Err(error) => {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(DiagnosticCategory::Formal, 15),
+                            format!(
+                                "the alloy analyzer could not be executed: {error}; verification cannot be claimed"
+                            ),
+                        )
+                        .element_ref(property.property_id.clone())
+                        .build(),
+                    );
+                    (AlloyOutcome::ToolUnavailable, String::new())
+                }
+            };
+
+            let (mapped, counterexample) = match outcome {
+                AlloyOutcome::Unsatisfiable => (VerificationOutcome::Verified, None),
+                AlloyOutcome::Satisfiable => {
+                    let example = counterexample::parse_output(
+                        &property.property_id,
+                        &self.runner.tool_version,
+                        &runner_output,
+                    );
+                    if let Some(dir) = &self.runner.archive_dir {
+                        if let Err(error) = counterexample::write_archive(&example, dir) {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    DiagnosticCode::new(DiagnosticCategory::Formal, 16),
+                                    format!(
+                                        "the counterexample for `{}` could not be archived to {}: {error}",
+                                        property.property_id,
+                                        dir.display()
+                                    ),
+                                )
+                                .element_ref(property.property_id.clone())
+                                .build(),
+                            );
+                        }
+                    }
+                    (
+                        VerificationOutcome::CounterexampleFound,
+                        Some(example.render()),
+                    )
+                }
+                AlloyOutcome::Timeout => (VerificationOutcome::Timeout, None),
+                AlloyOutcome::Unknown => (VerificationOutcome::Unknown, None),
+                AlloyOutcome::ToolError => (VerificationOutcome::ToolError, None),
+                // 工具不可用绝不等于通过。
+                AlloyOutcome::ToolUnavailable => (VerificationOutcome::Unknown, None),
             };
 
             reports.push(VerificationReport {
                 property_id: property.property_id.clone(),
                 outcome: mapped,
-                counterexample: None,
-                assumptions: vec![
-                    "the model covers only the projected structural relations".to_string()
-                ],
-                model_boundary: Some(
-                    "temporal behaviour and guard semantics are not modelled".to_string(),
-                ),
+                counterexample,
+                assumptions: assumptions(),
+                model_boundary: Some(boundary.clone()),
                 tool_version: self.runner.tool_version.clone(),
-                diagnostics: Vec::new(),
+                input_digest: Some(input_digest.clone()),
+                source_ir_digest: Some(source_ir_digest.clone()),
+                resource_limits: limits_used.clone(),
+                omitted_semantics: artifact.omitted_semantics.clone(),
+                diagnostics,
             });
         }
 
