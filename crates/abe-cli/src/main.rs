@@ -482,7 +482,10 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
 
     let reports = match args.verifier.as_str() {
         "tla" => {
-            let verifier = abe_formal_tla::TlaVerifier::with_default_runner();
+            let mut verifier = abe_formal_tla::TlaVerifier::with_default_runner();
+            if let Some(dir) = &args.archive_dir {
+                verifier = verifier.with_archive_dir(dir);
+            }
             let artifact = verifier
                 .project(&ir, std::slice::from_ref(&property))
                 .map_err(|d| format!("tla projection failed: {}", render_diagnostics(&d)))?;
@@ -491,7 +494,10 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
                 .map_err(|d| format!("tla verification failed: {}", render_diagnostics(&d)))?
         }
         "alloy" => {
-            let verifier = abe_formal_alloy::AlloyVerifier::default();
+            let mut verifier = abe_formal_alloy::AlloyVerifier::default();
+            if let Some(dir) = &args.archive_dir {
+                verifier = verifier.with_archive_dir(dir);
+            }
             let artifact = verifier
                 .project(&ir, std::slice::from_ref(&property))
                 .map_err(|d| format!("alloy projection failed: {}", render_diagnostics(&d)))?;
@@ -534,9 +540,37 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
             "{} -> {:?} (tool {})",
             report.property_id, report.outcome, report.tool_version
         );
+        // 可复现证据：模型输入摘要 + 源 IR 摘要 + 资源限制（ABE-ENG-001 §8.3）。
+        if let Some(digest) = &report.input_digest {
+            println!("  model input digest: {digest}");
+        }
+        if let Some(digest) = &report.source_ir_digest {
+            println!("  source ir digest: {digest}");
+        }
+        println!(
+            "  resource limits: timeout={}s memory={:?}MB max_states={:?}",
+            report.resource_limits.timeout_seconds,
+            report.resource_limits.memory_limit_mb,
+            report.resource_limits.max_states
+        );
+        for assumption in &report.assumptions {
+            println!("  assumption: {assumption}");
+        }
+        if let Some(boundary) = &report.model_boundary {
+            println!("  model boundary: {boundary}");
+        }
+        if !report.omitted_semantics.is_empty() {
+            println!(
+                "  omitted semantics: {}",
+                report.omitted_semantics.join("; ")
+            );
+        }
         // UNKNOWN / TIMEOUT 不得当作通过；诊断必须显式输出，便于复核「为什么是 UNKNOWN」。
         if let Some(counterexample) = &report.counterexample {
             println!("  counterexample: {counterexample}");
+            if let Some(dir) = &args.archive_dir {
+                println!("  counterexample archive dir: {dir}");
+            }
         }
         for diagnostic in &report.diagnostics {
             eprintln!("  diagnostic: {}", diagnostic.message);

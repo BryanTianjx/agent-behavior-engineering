@@ -7,11 +7,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod counterexample;
 pub mod projector;
 pub mod runner;
 pub mod toolchain;
 pub mod verifier;
 
-pub use projector::{project_to_tla, TlaProjection};
+pub use counterexample::{parse_output, write_archive};
+pub use projector::{
+    project_to_tla, TlaActionMapping, TlaInvariantMapping, TlaProjection, TlaStateMapping,
+    OMITTED_SEMANTICS,
+};
 pub use runner::{TlcOutcome, TlcRunner};
 pub use verifier::{TlaVerifier, TLA_SUPPORTED_PROPERTY_TYPES};

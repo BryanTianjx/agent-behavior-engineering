@@ -201,6 +201,9 @@ pub struct VerifyArgs {
     /// 超时秒数。
     #[arg(long, default_value_t = 60)]
     pub timeout: u64,
+    /// 反例归档目录。给出时，`COUNTEREXAMPLE_FOUND` 的轨迹落盘为可读 JSON。
+    #[arg(long)]
+    pub archive_dir: Option<String>,
 }
 
 /// `abe compile` 参数。
