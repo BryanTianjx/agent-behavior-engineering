@@ -1,0 +1,45 @@
+# Durable ToolCall 示例需求集（PoC 场景 C，ABE-IMPL-001 §3 / §15）
+#
+# 与 canonical-ir.json 中的 requirements / evidence_requirements 一一对应。
+# P4 是本场景的核心不变量：UNKNOWN_OUTCOME 不得被自动重试。
+requirements:
+  - id: REQ-D1
+    description: "每次外部调用必须携带稳定的幂等键，崩溃恢复后可据此对账。"
+    risk_class: high
+    acceptance_criteria:
+      - id: AC-D1
+        description: "同一事务的重复调用复用同一幂等键。"
+        mandatory: true
+  - id: REQ-D2
+    description: "结果未知（UNKNOWN_OUTCOME）时不得自动重试；必须先对账确认。"
+    risk_class: high
+    acceptance_criteria:
+      - id: AC-D2
+        description: "恢复流程进入对账，而不是再次派发外部调用。"
+        mandatory: true
+  - id: REQ-D3
+    description: "只有外部系统确认或对账确认已提交后才允许判定 SUCCEEDED。"
+    risk_class: high
+    acceptance_criteria:
+      - id: AC-D3
+        description: "缺少外部确认证据时不得判定完成。"
+        mandatory: true
+  - id: REQ-D4
+    description: "对账不可得时进入人工处理，不得默认为成功或失败。"
+    risk_class: medium
+    acceptance_criteria:
+      - id: AC-D4
+        description: "人工决议必须留下可核验的审批证据。"
+        mandatory: true
+
+invariants:
+  - id: P4
+    description: "UNKNOWN_OUTCOME must never be retried automatically — reconciliation, idempotent confirmation or a human decision is required first."
+  - id: I1
+    description: "Every invoke_external_system call carries a stable idempotency key."
+  - id: I2
+    description: "redispatch_with_idempotency_key is legal only in RECONCILING."
+  - id: I3
+    description: "SUCCEEDED requires EV-EXTERNAL-RESULT (external confirmation)."
+  - id: I4
+    description: "When reconciliation is unavailable the transaction escalates to MANUAL_REVIEW; it is never assumed succeeded or failed."

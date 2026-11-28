@@ -1,0 +1,6 @@
+{
+  "execution_id": "exec-d1",
+  "action": "invoke_external_system",
+  "idempotency_key": "idem-1",
+  "dispatched_at": "2026-11-29T10:00:02Z"
+}

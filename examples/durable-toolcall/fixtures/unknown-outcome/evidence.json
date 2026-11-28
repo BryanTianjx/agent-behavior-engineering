@@ -1,0 +1,39 @@
+[
+  {
+    "evidence_id": "ev-dispatch-2",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-d2",
+    "tool_call_id": "tc-ext-1",
+    "behavior_element_refs": [
+      "action:invoke_external_system"
+    ],
+    "observed_at": "2026-11-29T10:00:02Z",
+    "correlation_id": "exec-d2",
+    "source_ref": "runtime://exec-d2/dispatch",
+    "integrity_digest": "1605d43882896dcd0874fb0f7477f6565b01a45220d3fddcdb70f194ca0793de",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/dispatch-record.json"
+  },
+  {
+    "evidence_id": "ev-reconciliation-2",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-d2",
+    "behavior_element_refs": [
+      "action:reconcile_external_call"
+    ],
+    "observed_at": "2026-11-29T10:05:02Z",
+    "correlation_id": "idem-1",
+    "source_ref": "runtime://exec-d2/reconciliation",
+    "integrity_digest": "43f9762953377e45925bc54c6a682ccc9c8aa09d04fc8544ee3d6b72f3ddaf33",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/reconciliation-attempt.json"
+  }
+]
