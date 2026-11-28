@@ -180,7 +180,15 @@ impl TlcRunner {
     /// 这是与 `tools/tla/tool.lock.json` 的 `invocation` 对齐的**唯一**构造点：
     /// `run()` 直接用它拼 `Command`，契约用例也断言它，因此「测试绿」与
     /// 「真实调用形式」不可能各说各话。
-    pub fn command_argv(&self, config: &Path, module: &Path, timeout_seconds: u64) -> Vec<String> {
+    ///
+    /// 两处刻意**不出现**的参数（QA-002 / QA-003）：
+    /// - `-deadlock`：TLC 的参数说明是「if specified, DO NOT CHECK FOR DEADLOCK」。
+    ///   带上它会让 ABE 解析的 `Deadlock reached` 分支永不可达，并把存在死锁的
+    ///   规格报成「没有错误」。TLC 默认检查死锁，正是这里要的语义。
+    /// - `-timeout`：TLC 1.7.4 的官方参数表里没有这个 CLI 选项。墙钟超时由
+    ///   ABE 的子进程监督强制（见 [`TlcRunner::run`]），结论映射为 `TIMEOUT`；
+    ///   塞进一个未经确认的 token 只会让真实执行的每一次都变成工具错误。
+    pub fn command_argv(&self, config: &Path, module: &Path) -> Vec<String> {
         let mut argv = Vec::new();
         match self.launch {
             TlcLaunch::Pinned => {
@@ -198,9 +206,6 @@ impl TlcRunner {
         argv.push(config.to_string_lossy().to_string());
         argv.push("-workers".to_string());
         argv.push("1".to_string());
-        argv.push("-deadlock".to_string());
-        argv.push("-timeout".to_string());
-        argv.push(timeout_seconds.to_string());
         argv.push(module.to_string_lossy().to_string());
         argv
     }
@@ -210,23 +215,44 @@ impl TlcRunner {
     /// 投影内容是**内存里的文本**；TLC 只能检查文件，因此校验前先落盘。
     /// `-config` 只接受配置文件，所以性质 ID 不能直接交给工具：配置按模块里
     /// 真实定义的算子生成（见 [`tlc_config`]）。
+    ///
+    /// 文件名取模块头里的 `MODULE <name>`：TLC/SANY 要求文件 stem 与根模块名
+    /// 一致，不一致的输入会在解析阶段被拒绝（QA-001）。模块头还必须等于
+    /// [`crate::projector::module_name`] 由投影标识算出的名字——两者不一致说明
+    /// 投影与文件名约定已经分叉，此时**失败关闭**，不把一个注定被工具拒绝的
+    /// 输入当成「已就绪」。
     pub fn materialize(
         &self,
         artifact_id: &str,
         content: &str,
         properties: &[Property],
     ) -> std::io::Result<MaterializedTla> {
+        let declared = crate::projector::declared_module_name(content).ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "the projected module declares no `---- MODULE <name> ----` header; TLC cannot parse it",
+            )
+        })?;
+        let expected = crate::projector::module_name(artifact_id);
+        if declared != expected {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!(
+                    "the module declares `{declared}` but the artifact id `{artifact_id}` names it `{expected}`; TLC requires the file stem to match the top level module name"
+                ),
+            ));
+        }
+
         let dir = self.resolved_workdir();
         std::fs::create_dir_all(&dir)?;
-        let stem = sanitized_stem(artifact_id);
-        let module = dir.join(format!("{stem}.tla"));
+        let module = dir.join(format!("{declared}.tla"));
         std::fs::write(&module, content)?;
-        let config = dir.join(format!("{stem}.cfg"));
+        let config = dir.join(format!("{declared}.cfg"));
         std::fs::write(&config, tlc_config(content, properties))?;
         Ok(MaterializedTla { module, config })
     }
 
-    /// 运行 TLC（墙钟超时由 ABE 监督，`-timeout` 只是工具侧的附加约束）。
+    /// 运行 TLC（墙钟超时由 ABE 监督，工具侧没有超时参数）。
     ///
     /// 工具不可用时返回 `ToolUnavailable`，**不得**当作通过。
     ///
@@ -249,7 +275,7 @@ impl TlcRunner {
                 config_path.display()
             )));
         }
-        let argv = self.command_argv(config_path, module_path, timeout_seconds);
+        let argv = self.command_argv(config_path, module_path);
         let mut command = Command::new(&argv[0]);
         command
             .args(&argv[1..])
@@ -352,25 +378,6 @@ fn launcher_answers(binary: &str, probe: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// 把投影标识转成安全的文件名主干。
-fn sanitized_stem(artifact_id: &str) -> String {
-    let stem: String = artifact_id
-        .chars()
-        .map(|ch| {
-            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.' {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if stem.is_empty() {
-        "projection".to_string()
-    } else {
-        stem
-    }
-}
-
 /// 模块里定义的算子名（按出现顺序，去重）。
 fn operator_names(module: &str) -> Vec<&str> {
     let mut names: Vec<&str> = Vec::new();
@@ -455,7 +462,7 @@ mod tests {
     }
 
     const MODULE: &str = "\
----- MODULE ABehavior ----
+---- MODULE tla_pkg_tool_agent ----
 States == {\"S1\"}
 Invariant_TR_1_1 == TRUE \\* IR invariant
 Invariant_TR_2_1 == TRUE \\* IR invariant
@@ -513,7 +520,7 @@ Spec == Init /\\ [][Next]_vars
         let runner = TlcRunner::default().with_workdir(&workdir);
         let config = workdir.join("tla_pkg.cfg");
         let module = workdir.join("tla_pkg.tla");
-        let argv = runner.command_argv(&config, &module, 30);
+        let argv = runner.command_argv(&config, &module);
         assert_eq!(
             argv,
             vec![
@@ -525,12 +532,13 @@ Spec == Init /\\ [][Next]_vars
                 config.to_string_lossy().to_string(),
                 "-workers".to_string(),
                 "1".to_string(),
-                "-deadlock".to_string(),
-                "-timeout".to_string(),
-                "30".to_string(),
                 module.to_string_lossy().to_string(),
             ]
         );
+        // `-deadlock` 在 TLC 里是「不检查死锁」，`-timeout` 不是 TLC 1.7.4 的
+        // CLI 选项：两者都不得出现在真实调用里（QA-002 / QA-003）。
+        assert!(!argv.contains(&"-deadlock".to_string()));
+        assert!(!argv.contains(&"-timeout".to_string()));
     }
 
     #[test]
@@ -539,17 +547,65 @@ Spec == Init /\\ [][Next]_vars
             .with_workdir("/tmp/abe-argv-unit")
             .with_jar("/opt/tla/tla2tools.jar");
         assert_eq!(runner.jar_path(), PathBuf::from("/opt/tla/tla2tools.jar"));
-        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"), 60);
+        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"));
         assert_eq!(argv[2], "/opt/tla/tla2tools.jar");
     }
 
     #[test]
     fn direct_launcher_argv_has_no_classpath_prefix() {
         let runner = TlcRunner::new("/usr/local/bin/tlc2");
-        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"), 5);
+        let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"));
         assert_eq!(argv[0], "/usr/local/bin/tlc2");
         assert!(!argv.contains(&"-cp".to_string()));
         assert_eq!(argv[1], "-config");
+    }
+
+    #[test]
+    fn materialize_names_the_file_after_the_declared_module() {
+        let dir = std::env::temp_dir().join(format!("abe-tla-name-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runner = TlcRunner::default().with_workdir(&dir);
+        let artifact_id = "tla:pkg:tool-agent";
+
+        let materialized = runner
+            .materialize(artifact_id, MODULE, &[property("P-default", "invariant")])
+            .expect("materialize names the file after the module header");
+        assert_eq!(
+            materialized.module.file_stem().and_then(|s| s.to_str()),
+            Some("tla_pkg_tool_agent"),
+            "the file stem must be the sanitized projection id, got {:?}",
+            materialized.module
+        );
+        assert_eq!(
+            crate::projector::declared_module_name(MODULE),
+            Some("tla_pkg_tool_agent")
+        );
+        assert_eq!(
+            crate::projector::module_name(artifact_id),
+            "tla_pkg_tool_agent"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn materialize_rejects_a_module_name_that_disagrees_with_the_artifact_id() {
+        let dir = std::env::temp_dir().join(format!("abe-tla-mismatch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let runner = TlcRunner::default().with_workdir(&dir);
+        // 模块头写回 `ABehavior`（QA-001 修复前的形态）：TLC 会因文件名与模块名
+        // 不一致拒绝解析，因此这里必须失败关闭，而不是把文件落盘。
+        let stale = MODULE.replace("tla_pkg_tool_agent", "ABehavior");
+        let error = runner
+            .materialize("tla:pkg:tool-agent", &stale, &[])
+            .expect_err("a module name that does not match the artifact id must be rejected");
+        assert!(
+            error
+                .to_string()
+                .contains("TLC requires the file stem to match"),
+            "got: {error}"
+        );
+        assert!(!dir.join("ABehavior.tla").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
