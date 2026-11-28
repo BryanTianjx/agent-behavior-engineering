@@ -7,7 +7,26 @@ use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_model::{InteractionNode, ModelAst, ModelDocument, ModelNode, ModelNodeKind};
 
+/// MSC 子集中的声明 / 指令关键字。
+///
+/// 这些行以关键字开头，语义上不是参与者声明。缺了这层行类型判别，
+/// 生成物里的 `hscale auto` 会被登记成名为 `hscale` 的参与者（ABE-BUG-01 D3）。
+const MSC_DIRECTIVES: [&str; 8] = [
+    "msc", "endmsc", "hscale", "vscale", "height", "width", "scale", "time",
+];
+
+/// 该行是否为 MSC 声明 / 指令行（首词命中 [`MSC_DIRECTIVES`]）。
+fn is_msc_directive(line: &str) -> bool {
+    let first = line.split_whitespace().next().unwrap_or_default();
+    MSC_DIRECTIVES.contains(&first)
+}
+
 /// 解析 MSC 文本为内部 AST。
+///
+/// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
+/// 半成品文档；只有告警时返回 `Ok`，并把告警挂在
+/// [`ModelDocument::diagnostics`] 上（ABE-ENG-001 §10：错误状态不得通过空报告
+/// 或默认成功掩盖）。
 pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut messages = Vec::new();
@@ -73,6 +92,9 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
             });
         } else if line.starts_with("//") {
             continue;
+        } else if is_msc_directive(line) {
+            // `hscale auto` 等声明 / 指令行：不是参与者，也不产生 AST 节点。
+            continue;
         } else {
             // participant 声明行
             let first = line.split_whitespace().next().unwrap_or_default();
@@ -92,6 +114,11 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         );
     }
 
+    // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+    if diagnostics.iter().any(Diagnostic::is_blocking) {
+        return Err(diagnostics);
+    }
+
     Ok(ModelDocument {
         backend_id: "msc".to_string(),
         backend_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -100,5 +127,6 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
             transitions: Vec::new(),
             messages,
         },
+        diagnostics,
     })
 }

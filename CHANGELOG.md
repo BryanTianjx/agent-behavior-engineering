@@ -167,6 +167,18 @@
   契约无法表达不变量 I2「只能在 WAITING_TOOL 派发」；
   `TR-004` 的触发器语义错误（用了动作触发而非消息触发）。
 
+### 本轮修复（ABE-BUG-01：解析诊断与 SDL round-trip）
+
+- **三个 Backend 解析器不再丢弃诊断**（违反 ENG-001 §10 的 P1 缺陷）：
+  MSC / BPMN / SDL 的 `parse` 过去把 error 级 `ABE-PARSE-*` 诊断在返回
+  `Ok(ModelDocument)` 时丢弃，畸形输入被静默接受。现在存在阻断级诊断时返回
+  `Err(Vec<Diagnostic>)`，不交出半成品文档；非阻断告警挂在新增的
+  `ModelDocument::diagnostics` 上（serde 兼容旧数据，缺字段即空）。
+- **SDL `generate → parse` 丢失 `INITIAL`**：状态行行尾 `;` 未剥离导致种类被读成
+  `INITIAL;`，从 SDL 派生的后续模型看不到初始态；现按行剥离终止符后再判种类。
+- **MSC `hscale` 行被当成参与者**：解析器把任何不含 `=>` 的行都当参与者声明，
+  生成物里的 `hscale auto` 因此被登记为参与者；现按首词判别声明 / 指令行。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：

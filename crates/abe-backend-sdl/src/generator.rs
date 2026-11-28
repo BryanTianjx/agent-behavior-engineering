@@ -172,6 +172,10 @@ impl ModelBackend for SdlBackend {
                 continue;
             }
             if let Some(rest) = line.strip_prefix("state ") {
+                // 生成器的状态行以 `;` 结尾（`state CREATED INITIAL;`），解析器必须
+                // 先剥离行尾终止符，否则种类会被读成 `INITIAL;`，`initial` 标记
+                // 在 generate → parse 后丢失（ABE-BUG-01 D2）。
+                let rest = rest.trim_end_matches(';');
                 let mut parts = rest.split_whitespace();
                 if let Some(id) = parts.next() {
                     let kind = parts.next().unwrap_or("NORMAL");
@@ -248,6 +252,11 @@ impl ModelBackend for SdlBackend {
             }
         }
 
+        // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+        if diagnostics.iter().any(Diagnostic::is_blocking) {
+            return Err(diagnostics);
+        }
+
         Ok(ModelDocument {
             backend_id: "sdl".to_string(),
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -256,6 +265,7 @@ impl ModelBackend for SdlBackend {
                 transitions,
                 messages: Vec::new(),
             },
+            diagnostics,
         })
     }
 

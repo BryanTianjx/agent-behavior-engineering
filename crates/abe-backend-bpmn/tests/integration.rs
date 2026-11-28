@@ -176,6 +176,11 @@ fn positive_parse_recovers_activities_and_ir_element_refs() {
         .expect("parse generated bpmn");
 
     assert_eq!(document.backend_id, "bpmn");
+    assert!(
+        document.diagnostics.is_empty(),
+        "合法生成物不应产生解析诊断：{:?}",
+        document.diagnostics
+    );
     assert_eq!(
         document.ast.messages.len(),
         2,
@@ -207,27 +212,30 @@ fn positive_validate_accepts_generated_model() {
 }
 
 #[test]
-fn negative_parse_malformed_xml_yields_no_activities() {
+fn negative_parse_malformed_xml_returns_parse_diagnostics() {
     // 负向输入：结束标签与开始标签不匹配。
-    // 已知缺陷（记录在 ABE-TEST-01 卡面，按 out-of-scope 不修实现）：
-    // `parse_bpmn` 收集到的 ABE-PARSE 诊断在返回 `Ok(ModelDocument)` 时被丢弃。
-    // 本用例断言安全性质：畸形输入不得被解析出活动节点。
-    let document =
-        parse_bpmn("<?xml version=\"1.0\"?><definitions></wrong>").expect("parse returns Ok");
+    // ABE-BUG-01 D1：`parse_bpmn` 必须先收集诊断再决定返回，畸形 XML 不得被
+    // 静默接受。阻断级诊断（ABE-PARSE-002）必须走 `Err`，让调用方看到代码与级别。
+    let diagnostics = parse_bpmn("<?xml version=\"1.0\"?><definitions></wrong>")
+        .expect_err("畸形 XML 必须返回 Err 诊断，不得静默成功");
 
-    assert!(
-        document.ast.is_empty(),
-        "畸形 XML 不得产生任何 AST 节点：{:?}",
-        document.ast
-    );
+    let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
+    assert_eq!(blocking.len(), 1, "畸形 XML 必须产生恰好一条阻断诊断");
+    assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-002");
+    assert_eq!(blocking[0].severity, Severity::Error);
 }
 
 #[test]
 fn negative_parse_does_not_register_illegal_activity_identifier() {
-    let document = parse_bpmn("<definitions><task id=\"bad id\"></task></definitions>")
-        .expect("parse returns Ok");
+    // ABE-BUG-01 D1：非法活动标识过去的诊断被丢弃；现在必须以 ABE-PARSE-001
+    // 的 error 级诊断返回，且不得登记活动节点（Err 不交出半成品文档）。
+    let diagnostics = parse_bpmn("<definitions><task id=\"bad id\"></task></definitions>")
+        .expect_err("非法活动标识必须返回 Err 诊断");
 
-    assert!(document.ast.messages.is_empty(), "非法标识不得被登记为活动");
+    let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
+    assert_eq!(blocking.len(), 1, "只应有一条阻断诊断：{:?}", diagnostics);
+    assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-001");
+    assert_eq!(blocking[0].severity, Severity::Error);
 }
 
 #[test]
@@ -243,11 +251,16 @@ fn negative_validate_warns_when_no_activity_is_parsed() {
 }
 
 #[test]
-fn boundary_parse_empty_document_yields_empty_ast() {
+fn boundary_parse_empty_document_yields_empty_ast_with_warning() {
+    // ABE-BUG-01 D1：空文档的告警（ABE-PARSE-003）过去被丢弃，现在挂在
+    // `ModelDocument::diagnostics` 上 —— 解析成功不等于无诊断。
     let document = parse_bpmn("").expect("parse empty input");
 
     assert!(document.ast.is_empty());
     assert_eq!(document.backend_id, "bpmn");
+    assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
+    assert_eq!(document.diagnostics[0].code.to_string(), "ABE-PARSE-003");
+    assert_eq!(document.diagnostics[0].severity, Severity::Warning);
 }
 
 #[test]
@@ -273,13 +286,32 @@ fn boundary_generate_without_actions_keeps_valid_skeleton() {
 }
 
 #[test]
-fn boundary_parse_truncated_document_yields_no_activities() {
+fn boundary_parse_truncated_document_yields_no_activities_but_reports_warnings() {
+    // ABE-BUG-01 D1：未闭合活动（ABE-PARSE-004）与空文档（ABE-PARSE-003）都是
+    // 非阻断告警，必须随文档一起透出，而不是被丢弃。
     let document = parse_bpmn("<definitions><task id=\"T1\">").expect("parse truncated document");
 
     assert!(
         document.ast.is_empty(),
         "未闭合的活动不得被登记：{:?}",
         document.ast
+    );
+    let codes: Vec<String> = document
+        .diagnostics
+        .iter()
+        .map(|d| d.code.to_string())
+        .collect();
+    assert!(
+        codes.contains(&"ABE-PARSE-004".to_string()),
+        "未闭合活动必须产生 ABE-PARSE-004：{codes:?}"
+    );
+    assert!(
+        document
+            .diagnostics
+            .iter()
+            .all(|d| d.severity == Severity::Warning),
+        "未闭合 / 空文档属于告警级，不应阻断：{:?}",
+        document.diagnostics
     );
 }
 
