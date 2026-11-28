@@ -43,8 +43,8 @@ Adapter **不再**假设 `PATH` 上有一个叫 `tlc2` 的包装脚本，而是�
 
 ```bash
 java -cp <workdir>/tla2tools.jar tlc2.TLC \
-     -config <workdir>/<projection>.cfg -workers 1 -deadlock -timeout <seconds> \
-     <workdir>/<projection>.tla
+     -config <workdir>/<module>.cfg -workers 1 \
+     <workdir>/<module>.tla
 ```
 
 - `launcher`（`java`）与 `main_class`（`tlc2.TLC`）都来自 `tool.lock.json`；
@@ -55,6 +55,17 @@ java -cp <workdir>/tla2tools.jar tlc2.TLC \
   `cp tools/tla/artifacts/tla2tools.jar "${TMPDIR:-/tmp}/abe-formal-tla/"`。
 - `-config` 收到的是 `materialize` 生成的 `.cfg`（`SPECIFICATION Spec` +
   模块里每条 `Invariant_*`）。TLC 的 `-config` 只接受配置文件，性质 ID 从来不是文件名。
+- `materialize` 落盘的 `.tla` **文件名 stem 等于模块头里的 `MODULE <name>`**
+  （模块名是投影标识归一化后的标识符，如 `tla:pkg:tool-agent` → `tla_pkg_tool_agent`）。
+  TLC/SANY 对不一致的输入报
+  `File name '<stem>' does not match the name '<module>' of the top level module it contains.`，
+  因此 `materialize` 会核对两者，不一致即失败关闭（QA-001）。
+- **`-deadlock` 刻意不传**：TLC 的参数说明是 “if specified, DO NOT CHECK FOR DEADLOCK”。
+  传了它，ABE 解析 `Deadlock reached` 的分支就永不可达，存在死锁的规格可能被报成
+  「没有错误」；不传即恢复 TLC 默认的死锁检查（QA-002）。
+- **`-timeout` 刻意不传**：TLC 1.7.4 的 `-help` / 官方参数表没有这个 CLI 选项。
+  墙钟超时由 ABE 的子进程监督强制，结论映射为 `TIMEOUT`；TLC 侧的
+  `-Dtlc2.TLC.stopAfter` 并未使用，超时的权威判定属于 ABE（QA-003）。
 - 参数顺序即契约，由 `crates/abe-formal-tla/tests/argv_contract.rs` 与
   `tools/tla/tool.lock.json` 的 `invocation` 逐 token 比对钉住。
 

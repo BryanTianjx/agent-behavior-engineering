@@ -255,6 +255,26 @@
   `VERIFIED`；`UNKNOWN` / `TIMEOUT` 到 `VerificationOutcome` 的映射未变。
 >>>>>>> 3bb0eec (docs(formal): 说明 jar 启动形式、cfg 生成与产物放置位置)
 
+### 复审整改（QA-001 / QA-002 / QA-003：让「工具可用 ⇒ 可复现验证」真的成立）
+
+- **QA-001 落盘模块名与文件名一致**：`project_to_tla` 不再固定输出
+  `---- MODULE ABehavior ----`，改为按投影标识归一化出的 TLA+ 标识符
+  （`tla:pkg:tool-agent` → `tla_pkg_tool_agent`）；`TlcRunner::materialize` 用
+  **同一个** `projector::module_name()` 命名 `.tla` / `.cfg`，并核对模块头与它一致，
+  不一致即失败关闭。此前文件名是 `tla_pkg_tool-agent.tla`、模块头却是 `ABehavior`，
+  TLC/SANY 会以「File name … does not match the name … of the top level module」
+  拒绝解析——`-config` 修对了也一样跑不起来。
+- **QA-002 移除清单里的 `-deadlock`**：TLC 的 `-deadlock` 含义是「**不**检查死锁」。
+  带上它，`TlcRunner` 解析 `Deadlock reached` 的分支永不可达，存在死锁的规格可能被
+  报成「没有错误」。现在不传该 flag，恢复 TLC 默认的死锁检查；新增假工具用例
+  断言「输出 `Deadlock reached` ⇒ `CounterexampleFound`」。
+- **QA-003 移除清单里的 `-timeout`**：TLC 1.7.4 的 `-help` / 官方参数表没有这个
+  CLI 选项。墙钟超时一直由 ABE 的子进程监督强制（结论 `TIMEOUT`），因此调用里不再
+  携带未经真机确认的 token；`tool.lock.json` 与 `tools/tla/README.md` 写明了理由。
+- **契约用例加强**：`argv_contract.rs` 增加「清单与 argv 都不得包含 `-deadlock` /
+  `-timeout`」以及「落盘 `.tla` 的文件名 stem == 模块头里的模块名 == 投影标识
+  归一化结果」两条不依赖真实工具的结构性断言。
+
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 
 - **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`
