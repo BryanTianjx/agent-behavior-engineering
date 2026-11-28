@@ -90,6 +90,7 @@ dependencies = [
  "abe-contract",
  "abe-core",
  "abe-diagnostics",
+ "abe-domain",
  "abe-evidence",
  "abe-formal-alloy",
  "abe-formal-tla",
