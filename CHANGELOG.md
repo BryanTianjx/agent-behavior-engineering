@@ -64,6 +64,32 @@
     否则 Runtime Contract 无法约束其可派发状态，
     不变量（如 I2）会被静默丢失 —— 「转换伪无损」风险变体。
 
+### 本轮补齐（CV 规则：CV-001 / CV-005 / CV-006 / CV-007 / CV-008 / CV-010）
+
+- `abe-validator::cross_model` 新增六条 `CrossModelRule`，至此 ABE-ARCH-001 §9
+  的跨模型检查表 10 条规则全部可执行：
+  - **CV-001 HTN ↔ BPMN**：BPMN 活动必须解析到 IR，并被 `decomposes_to`
+    追溯链接（`task:*` → 目标元素）覆盖；未映射活动必须在 IR 扩展
+    `abe:unmappedBpmnActivities` 中显式声明。
+  - **CV-005 SDL ↔ Petri Net**：每个 IR 状态必须有对应位所；迁移弧不得悬空；
+    声明 IR 映射的迁移必须消耗源状态位所、产出目标状态位所；
+    多输入同步迁移必须携带映射；非只读资源必须有容量为 1 的互斥位所。
+  - **CV-006 IR ↔ DMN/Policy**：决策规则必须引用存在的动作、结果限于
+    `allow`/`deny`；允许动作时必须声明其全部 capability 需求，
+    并显式承认约束该动作的 `prohibition`。
+  - **CV-007 IR ↔ TLA+**：模块必须记录来源 IR 摘要、保留 `Init`/`Next` 骨架，
+    且每个 IR 状态、转换与不变量都可追溯；**不**把投影成功当作验证通过。
+  - **CV-008 IR ↔ UPPAAL**：带超时策略的动作必须有时钟且上界一致，
+    时间触发转换必须有显式时钟，时钟假设不得为空，同一元素不得重复绑定。
+  - **CV-010 Runtime ↔ Evidence**：必需证据必须满足类型、来源、完整性
+    （sha256）、可信级别、`Verified` 状态与事件关联；事件引用不得悬空。
+    缺证据一律报告 error，不产生「通过」。
+- 新增 L3 局部投影 DTO（`PetriView` / `DecisionView` / `TlaView` / `UppaalView`）：
+  `abe-validator` 不得反向依赖 L4 投影 crate，故以稳定 DTO + 上层填充的方式组合。
+- 新增 13 份 `fixtures/cross-model/` 样例与 6 份期望诊断，
+  `crates/abe-cli/tests/cross_model.rs` 覆盖每条规则的负向/正向用例
+  （含「缺证据不得判定成功」「时间触发转换缺时钟」）。
+
 ### 本轮修复的真实缺陷
 
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
@@ -82,6 +108,9 @@
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
   在此之前 `abe verify` 返回 `UNKNOWN`。
-- 跨模型验证规则引擎（CV-001…CV-010）尚未实现；当前仅有单模型语义校验。
+- 跨模型规则的结论是**映射与覆盖**判定，不构成形式化验证结论；
+  形式化性质仍需由 Verifier 产出（工具不可用时为 `UNKNOWN`）。
+- CV-005 / CV-006 / CV-007 / CV-008 的视图需要上层（L5+）在完成投影后填充；
+  `abe cross-check` 目前只接线 CV-002/003/004/009（其余视图尚未加载）。
 - 参考 Runtime 尚未实现，PoC 的「Runtime 拒绝非法动作」仍由契约比对替代。
 - `research-agent` 与 `durable-toolcall` 示例尚未落地。
