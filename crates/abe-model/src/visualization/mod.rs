@@ -21,12 +21,14 @@
 
 pub mod dependency;
 pub mod diagram;
+pub mod export;
 pub mod mermaid;
 
 pub use diagram::{
     DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode, DiagramNodeType,
     DiagramTraceIndex,
 };
+pub use export::{export_diagram, ExportFormat, ExportedFile};
 pub use mermaid::MermaidBackend;
 
 use serde::{Deserialize, Serialize};

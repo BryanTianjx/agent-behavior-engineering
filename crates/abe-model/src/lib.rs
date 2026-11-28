@@ -26,6 +26,7 @@ pub use verifier::{
     VerificationReport, VerifierDescriptor,
 };
 pub use visualization::{
-    DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode, DiagramNodeType,
-    DiagramTraceIndex, MermaidBackend, ViewKind, VisualizationBackend, VisualizationDescriptor,
+    export_diagram, DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode,
+    DiagramNodeType, DiagramTraceIndex, ExportFormat, ExportedFile, MermaidBackend, ViewKind,
+    VisualizationBackend, VisualizationDescriptor,
 };

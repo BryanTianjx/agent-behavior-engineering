@@ -114,6 +114,15 @@ impl DiagramParts {
         }
     }
 
+    /// 仅在属性缺失时写入（同一动作属于多个工作流时保留首个归属）。
+    fn annotate_once(&mut self, node_id: &str, key: &str, value: impl Into<String>) {
+        if let Some(node) = self.nodes.iter_mut().find(|n| n.node_id == node_id) {
+            node.attributes
+                .entry(key.to_string())
+                .or_insert_with(|| value.into());
+        }
+    }
+
     /// 去重节点、规范化边 id（稳定且唯一）。
     fn finalize(mut self) -> Self {
         let mut seen_nodes: BTreeSet<String> = BTreeSet::new();
@@ -590,7 +599,7 @@ fn workflow_parts(ir: &CanonicalIrPackage) -> DiagramParts {
                 continue;
             }
             let action_id = ElementRef::new(ElementRefKind::Action, action_ref).to_string();
-            parts.annotate(&action_id, "workflow_ref", workflow_node_id.clone());
+            parts.annotate_once(&action_id, "workflow_ref", workflow_node_id.clone());
             parts.edges.push(DiagramEdge::new(
                 workflow_node_id.clone(),
                 action_id.clone(),
@@ -830,6 +839,11 @@ fn render_flowchart(
         }
     }
     for edge in &parts.edges {
+        // 工作流视图的包含关系由 subgraph membership 表达（见视图语义损失声明），
+        // 不再重复画箭头，避免出现「subgraph → 其内部节点」的歧义连线。
+        if view == ViewKind::Workflow && edge.relation == DiagramEdgeRelation::Contains {
+            continue;
+        }
         if let Some(line) = edge_line(edge, ids) {
             out.push_str(&line);
         }
