@@ -2,6 +2,7 @@
 //!
 //! 覆盖 ABE-ENG-001 §4 要求的三类用例：
 //! - 正向：状态 / 转换 / 守卫 / 动作被生成，解析回内部 AST，校验通过；
+//!   generate → parse 后 `initial` / `terminal` 标记完整保留（ABE-BUG-01 D2）；
 //! - 负向：格式错误的转换行与非法状态标识必须返回 ABE-PARSE 的 error 级诊断
 //!   （ABE-BUG-01 D1），悬空状态引用必须校验失败；
 //! - 边界：空 IR 仍产出完整 STATES...END_STATESPACE 骨架、注释与空行被忽略。
@@ -207,11 +208,9 @@ fn positive_parse_recovers_transitions_from_generated_content() {
 }
 
 #[test]
-fn negative_round_trip_does_not_preserve_initial_flag() {
-    // 已知缺陷（ABE-BUG-01 D2，本卡后续提交修复）：
-    // 生成器输出 `state CREATED INITIAL;`，解析器按空白切分后把种类读成
-    // `INITIAL;`（未剥离终止符），于是 INITIAL 标记在 generate → parse 后丢失。
-    // 本用例先把该丢失显式钉住，避免缺陷被悄悄「修好」或反向恶化而无人发现。
+fn positive_round_trip_preserves_initial_and_terminal_flags() {
+    // ABE-BUG-01 D2：生成器输出 `state CREATED INITIAL;`，解析器必须先剥离行尾
+    // 终止符再判种类，否则 `initial` 在 generate → parse 后丢失。
     let backend = SdlBackend::new();
     let generated = backend
         .generate(&ir_with_states(), &BackendOptions::default())
@@ -220,13 +219,24 @@ fn negative_round_trip_does_not_preserve_initial_flag() {
         .parse(&generated.artifact, &ParseOptions::default())
         .expect("parse generated sdl");
 
+    assert_eq!(document.ast.states.len(), 3);
     let created = document.ast.state("CREATED").expect("CREATED parsed");
     assert!(
-        !created.initial,
-        "若此断言失败说明缺陷已修复：请更新用例并移除缺陷记录"
+        created.initial,
+        "generate → parse 必须保留 INITIAL 标记：{:?}",
+        document.ast.states
     );
-    // 终态标记以 `TERMINAL` 前缀判定，因此不受终止符影响
-    assert!(document.ast.state("DONE").expect("DONE parsed").terminal);
+    assert!(!created.terminal);
+    let done = document.ast.state("DONE").expect("DONE parsed");
+    assert!(done.terminal, "终态标记必须保留");
+    assert!(!done.initial);
+    let running = document.ast.state("RUNNING").expect("RUNNING parsed");
+    assert!(!running.initial && !running.terminal);
+    assert!(
+        document.diagnostics.is_empty(),
+        "合法生成物不应产生解析诊断：{:?}",
+        document.diagnostics
+    );
 }
 
 #[test]
