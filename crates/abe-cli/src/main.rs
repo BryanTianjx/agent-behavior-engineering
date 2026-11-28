@@ -46,6 +46,7 @@ fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
         Command::Verify(args) => run_verify(args),
         Command::Compile(args) => run_compile(args),
         Command::Conformance(args) => run_conformance(args),
+        Command::Trace(args) => run_trace(args),
         Command::Report(args) => run_report(args),
     }
 }
@@ -662,6 +663,201 @@ fn run_conformance(
         }
         if let Some(note) = &report.assurance_note {
             println!("  note: {note}");
+        }
+    }
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// `abe trace`：从 Runtime 事件重建执行时间线与动态视图。
+///
+/// 事件的发生时间取自事件自身的 `observed_at`；采集时间在本次运行中打戳。
+/// 时间线按发生时间排序，符合性结论原样复用 `ConformanceEngine`。
+fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCode, String> {
+    let contract_raw = std::fs::read_to_string(&args.contract)
+        .map_err(|e| format!("cannot read {}: {e}", args.contract))?;
+    let contract: RuntimeContract = serde_json::from_str(&contract_raw)
+        .map_err(|e| format!("invalid runtime contract json: {e}"))?;
+
+    let events_raw = std::fs::read_to_string(&args.events)
+        .map_err(|e| format!("cannot read {}: {e}", args.events))?;
+    let events: Vec<abe_conformance::RuntimeEvent> = serde_json::from_str(&events_raw)
+        .map_err(|e| format!("invalid runtime events json: {e}"))?;
+
+    let evidence: Vec<abe_evidence::EvidenceEnvelope> = match args.evidence.as_deref() {
+        Some(path) => {
+            let raw =
+                std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+            serde_json::from_str(&raw).map_err(|e| format!("invalid evidence json: {e}"))?
+        }
+        None => Vec::new(),
+    };
+
+    // 采集：保留事件自身的发生时间，另行打采集时间戳。
+    let mut collector = abe_conformance::RuntimeEventCollector::new();
+    let mut source = events;
+    let batch = collector.collect(&mut source);
+
+    // 轨迹持久化（可选）：幂等追加，不改变事件内容。
+    let stored = match args.store.as_deref() {
+        Some(path) => {
+            let store = abe_storage::TraceStore::open(Path::new(path))
+                .map_err(|e| format!("cannot open trace store `{path}`: {e}"))?;
+            let inserted = store
+                .append(collector.collected())
+                .map_err(|e| format!("cannot append to trace store `{path}`: {e}"))?;
+            Some(inserted)
+        }
+        None => None,
+    };
+
+    // 视图解析：未知名称直接失败（不静默回退）。
+    let kinds: Vec<abe_conformance::RuntimeViewKind> = if args.view.is_empty() {
+        abe_conformance::RuntimeViewKind::all().to_vec()
+    } else {
+        let mut parsed: Vec<abe_conformance::RuntimeViewKind> = Vec::new();
+        for raw in &args.view {
+            if raw == "all" {
+                for kind in abe_conformance::RuntimeViewKind::all() {
+                    if !parsed.contains(&kind) {
+                        parsed.push(kind);
+                    }
+                }
+                continue;
+            }
+            let kind = abe_conformance::RuntimeViewKind::parse(raw).ok_or_else(|| {
+                format!(
+                    "unknown view `{raw}` (expected timeline, sequence, agent_state, \
+                     tool_trace, recovery or all)"
+                )
+            })?;
+            if !parsed.contains(&kind) {
+                parsed.push(kind);
+            }
+        }
+        parsed
+    };
+
+    let timelines = match args.payload_root.as_deref() {
+        Some(root) => {
+            if !Path::new(root).is_dir() {
+                return Err(format!("payload root `{root}` is not a directory"));
+            }
+            let payloads = DirectoryPayloadRepository::new(root);
+            abe_conformance::reconstruct_with_engine_and_payloads(
+                &ConformanceEngine::new(),
+                &contract,
+                collector.collected(),
+                &evidence,
+                &payloads,
+            )
+        }
+        None => abe_conformance::reconstruct_execution_timelines(
+            &contract,
+            collector.collected(),
+            &evidence,
+        ),
+    };
+
+    if timelines.is_empty() {
+        return Err("no runtime events to reconstruct".to_string());
+    }
+
+    let mut summaries = Vec::new();
+    let mut rendered = Vec::new();
+    for timeline in &timelines {
+        let diagnostics: Vec<Diagnostic> = timeline.diagnostics().cloned().collect();
+        summaries.push(serde_json::json!({
+            "execution_id": timeline.execution_id,
+            "events": timeline.entries.len(),
+            "duration_seconds": timeline.duration_seconds,
+            "order_established": timeline.order_established,
+            "out_of_order": timeline.out_of_order,
+            "late_events": timeline.late_events,
+            "max_collection_lag_seconds": timeline.max_collection_lag_seconds,
+            "status": timeline.status(),
+            "source_trace_digest": timeline.source_digest.as_str(),
+            "diagnostics": diagnostics.iter().map(|diagnostic| diagnostic.code.to_string()).collect::<Vec<_>>(),
+        }));
+        for kind in &kinds {
+            rendered.push(abe_conformance::render_runtime_view(*kind, timeline));
+        }
+    }
+
+    if args.json {
+        let value = serde_json::json!({
+            "collection": {
+                "accepted": batch.accepted,
+                "duplicates": batch.duplicates,
+            },
+            "store_inserted": stored,
+            "timelines": summaries,
+            "views": rendered,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value)
+                .map_err(|e| format!("cannot serialise trace output: {e}"))?
+        );
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+
+    println!(
+        "trace: {} execution(s), {} event(s) collected, {} duplicate(s) ignored",
+        timelines.len(),
+        collector.collected().len(),
+        collector.duplicate_event_ids().len()
+    );
+    if let Some(inserted) = stored {
+        println!("  trace store: {inserted} new event(s) persisted");
+    }
+    for timeline in &timelines {
+        println!(
+            "  execution {}: {} event(s), span {}, order established: {}, out of order: {}, late: {}",
+            timeline.execution_id,
+            timeline.entries.len(),
+            timeline
+                .duration_seconds
+                .map_or_else(|| "unknown".to_string(), |span| format!("{span}s")),
+            timeline.order_established,
+            timeline.out_of_order,
+            timeline.late_events,
+        );
+        println!("    status: {}", conformance_status_name(timeline.status()));
+        let diagnostics: Vec<Diagnostic> = timeline.diagnostics().cloned().collect();
+        let rendered_diagnostics = render_diagnostics(&diagnostics);
+        for line in rendered_diagnostics.lines() {
+            println!("    {line}");
+        }
+    }
+
+    if let Some(dir) = &args.out_dir {
+        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create `{dir}`: {e}"))?;
+        for view in &rendered {
+            let file_name = format!(
+                "{}.{}.mmd",
+                view.execution_id.replace(
+                    |character: char| !character.is_ascii_alphanumeric()
+                        && character != '-'
+                        && character != '_'
+                        && character != '.',
+                    "_"
+                ),
+                view.kind.as_str()
+            );
+            let path = Path::new(dir).join(file_name);
+            std::fs::write(&path, &view.content)
+                .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+            println!("    wrote {}", path.display());
+        }
+    } else {
+        for view in &rendered {
+            println!(
+                "--- {} / {} (derived view) ---",
+                view.execution_id,
+                view.kind.as_str()
+            );
+            println!("{}", view.content);
         }
     }
 
