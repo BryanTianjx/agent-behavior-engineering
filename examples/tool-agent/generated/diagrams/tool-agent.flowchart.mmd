@@ -1,19 +1,22 @@
 flowchart TD
-    validate_request[validate_request]
-    authorize_read_tool[authorize_read_tool]
-    dispatch_read_tool[dispatch_read_tool]
-    collect_result[collect_result]
-    evaluate_acceptance[evaluate_acceptance]
-    validate_request --> validate_request
-    authorize_read_tool --> authorize_read_tool
-    dispatch_read_tool --> dispatch_read_tool
-    collect_result --> collect_result
-    evaluate_acceptance --> evaluate_acceptance
-    CREATED(validate_request) --> READY(validate_request)
-    READY(authorize_read_tool) --> RUNNING(authorize_read_tool)
-    RUNNING(prepare_dispatch) --> WAITING_TOOL(prepare_dispatch)
-    WAITING_TOOL(collect_result) --> RUNNING(collect_result)
-    RUNNING(evaluate_acceptance) --> COMPLETING(evaluate_acceptance)
-    COMPLETING(acceptance_met) --> SUCCEEDED(acceptance_met)
-    RUNNING(error) --> FAILED(error)
-    WAITING_TOOL(error) --> FAILED(error)
+    CREATED(["CREATED"])
+    READY(["READY"])
+    RUNNING(["RUNNING"])
+    WAITING_TOOL(["WAITING_TOOL"])
+    COMPLETING(["COMPLETING"])
+    SUCCEEDED(["SUCCEEDED"])
+    FAILED(["FAILED"])
+    CANCELLED(["CANCELLED"])
+    validate_request[["validate_request"]]
+    authorize_read_tool[["authorize_read_tool"]]
+    dispatch_read_tool[["dispatch_read_tool"]]
+    collect_result[["collect_result"]]
+    evaluate_acceptance[["evaluate_acceptance"]]
+    CREATED --> READY: validate_request
+    READY --> RUNNING: authorize_read_tool
+    RUNNING --> WAITING_TOOL: prepare_dispatch
+    WAITING_TOOL --> RUNNING: message:MSG-002
+    RUNNING --> COMPLETING: evaluate_acceptance
+    COMPLETING --> SUCCEEDED: acceptance_met
+    RUNNING --> FAILED: error
+    WAITING_TOOL --> FAILED: error
