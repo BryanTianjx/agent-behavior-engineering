@@ -5,7 +5,7 @@
 //! - 负向：畸形消息行不得被凭空补成合法交互，且必须返回可见的 ABE-PARSE-001
 //!   error 级诊断（ABE-BUG-01 D1）；
 //! - 边界：无消息的 IR 只产出骨架（并给出映射告警）、空输入不产生节点但透出
-//!   告警诊断、注释被忽略。
+//!   告警诊断、注释与 `hscale` 等声明行被忽略（ABE-BUG-01 D3）。
 
 use std::collections::BTreeMap;
 
@@ -291,6 +291,25 @@ fn boundary_parse_empty_input_yields_empty_ast_with_warning() {
     assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
     assert_eq!(document.diagnostics[0].code.to_string(), "ABE-PARSE-002");
     assert_eq!(document.diagnostics[0].severity, Severity::Warning);
+}
+
+#[test]
+fn boundary_parse_does_not_treat_hscale_directive_as_participant() {
+    // ABE-BUG-01 D3：生成物里的 `  hscale auto` 是声明行，不是参与者。
+    // 判别回归可见性：若 `hscale` 被当成参与者，输入就被视为「有参与者」，
+    // ABE-PARSE-002 告警便不会出现 —— 本用例用该告警钉住行类型判别。
+    let document = parse_msc("msc\n  hscale auto\n---\n").expect("parse directive-only input");
+
+    assert!(document.ast.is_empty(), "声明行不得产生 AST 节点");
+    assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
+    assert_eq!(document.diagnostics[0].code.to_string(), "ABE-PARSE-002");
+    assert!(
+        document.diagnostics[0]
+            .message
+            .contains("neither participants"),
+        "`hscale` 不得被登记为参与者：{}",
+        document.diagnostics[0].message
+    );
 }
 
 #[test]

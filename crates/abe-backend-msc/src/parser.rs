@@ -7,6 +7,20 @@ use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_model::{InteractionNode, ModelAst, ModelDocument, ModelNode, ModelNodeKind};
 
+/// MSC 子集中的声明 / 指令关键字。
+///
+/// 这些行以关键字开头，语义上不是参与者声明。缺了这层行类型判别，
+/// 生成物里的 `hscale auto` 会被登记成名为 `hscale` 的参与者（ABE-BUG-01 D3）。
+const MSC_DIRECTIVES: [&str; 8] = [
+    "msc", "endmsc", "hscale", "vscale", "height", "width", "scale", "time",
+];
+
+/// 该行是否为 MSC 声明 / 指令行（首词命中 [`MSC_DIRECTIVES`]）。
+fn is_msc_directive(line: &str) -> bool {
+    let first = line.split_whitespace().next().unwrap_or_default();
+    MSC_DIRECTIVES.contains(&first)
+}
+
 /// 解析 MSC 文本为内部 AST。
 ///
 /// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
@@ -77,6 +91,9 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
                 }),
             });
         } else if line.starts_with("//") {
+            continue;
+        } else if is_msc_directive(line) {
+            // `hscale auto` 等声明 / 指令行：不是参与者，也不产生 AST 节点。
             continue;
         } else {
             // participant 声明行
