@@ -52,7 +52,25 @@ abe model generate --ir models/canonical-ir.json --backend bpmn
 
 # 派生可视化视图（不是权威产物）
 abe visualize --ir models/canonical-ir.json
+
+# 全部 IR 派生视图 + 导出 SVG / PNG / PDF
+abe visualize --ir models/canonical-ir.json \
+  --view sequence,state,flowchart,activity,workflow \
+  --format mermaid,svg,png,pdf
+
+# 架构 / 依赖视图：复用架构门禁的机器可读依赖事实（ABE-VIS-001 §9 Phase 1）
+abe visualize --view architecture,dependency --architecture-root .
+
+# 节点级追溯：每个节点的 node_id 与 ir_element_ref
+abe visualize --ir models/canonical-ir.json --view state --json
 ```
+
+产物 `generated/diagrams/<project>.<view>.{mmd,svg,png,pdf}` 均为**派生视图**：
+
+- Mermaid 文本是可读视图，SVG / PNG / PDF 是同一节点的图形化输出；
+- 每个节点带稳定 `node_id`，IR 派生节点带 `ir_element_ref`，可在 Canonical IR 中解析；
+- 视图与产物都声明 `is_derived_view` 与 `known_semantic_losses`，**不得**进入
+  Runtime Contract / Evidence / Conformance 链路（ABE-ADR-011 决策 4）。
 
 ## 5. 形式化验证（可选）
 

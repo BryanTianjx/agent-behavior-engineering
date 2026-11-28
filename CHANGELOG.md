@@ -64,6 +64,31 @@
     否则 Runtime Contract 无法约束其可派发状态，
     不变量（如 I2）会被静默丢失 —— 「转换伪无损」风险变体。
 
+### 本轮新增（ABE VIS Phase 1：静态模型可视化）
+
+- **统一节点标识**（`abe-model::visualization::diagram`）
+  - `DiagramNode`（`node_id` + `ir_element_ref` + 属性）与 `DiagramEdge`
+    （`source` / `target` / `relation` / `ir_element_ref`）：节点 id 由 IR 元素引用
+    或 crate 名派生，**不依赖** Mermaid 行号或图形坐标；同一 IR 元素在不同视图中
+    得到同一 `node_id`。
+  - `DiagramArtifact`：携带 `source_ir_digest` / `source_facts_digest`、
+    `is_derived_view`、`known_semantic_losses`，并可从 IR 派生视图无损转换为
+    `ModelArtifact`（两条渲染路径共用同一份内容，不允许漂移）。
+  - `DiagramTraceIndex`：节点 ⇄ IR 元素**双向**定位索引。
+- **视图扩展**：`sequence` / `state` / `flowchart` / `activity` / `workflow` /
+  `architecture` / `dependency`（原三种视图的输出保持兼容）。
+- **架构事实单一来源**（`abe_core::architecture`）：crate 分层表与内部 path 依赖
+  从架构门禁测试中抽出，门禁与依赖视图消费同一份事实，视图不可能与门禁结论漂移；
+  未登记分层的 crate 会让事实构造直接失败，而不是让规则静默失效。
+- **IR 引用补齐**：`ElementRefKind` 增加 `Message` / `Resource`（IR 已存在但此前
+  无法引用）；新增 `CanonicalIrPackage::contains_element` 作为「节点可定位到 IR 元素」
+  的判据入口。
+- **导出**：`svg` / `png` / `pdf` 三种格式，内置确定性布局与写出器（PNG 使用内置
+  光栅器 + stored-deflate 编码器，PDF 使用基础字体），**不依赖外部工具**；
+  PNG / PDF 的非 ASCII 标签降级为 `?` 并写入导出 `warnings`（文本保真用 SVG）。
+- **CLI**：`abe visualize --view <v>` / `--format <f>` / `--architecture-root <root>` /
+  `--json`（打印节点级追溯索引）。
+
 ### 本轮修复的真实缺陷
 
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，

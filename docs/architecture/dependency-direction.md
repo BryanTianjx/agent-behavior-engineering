@@ -46,6 +46,22 @@ cargo tree -p abe-ir     --depth 1 | grep -E 'abe-(api|storage|backend|formal|an
 cargo test -p abe-core --test architecture
 ```
 
+## 机器可读事实（门禁与视图同源）
+
+分层表与「每个 crate 声明了哪些内部 path 依赖」这一事实只在**一处**用代码表达：
+`abe_core::architecture`（`CRATE_LAYERS` + `ArchitectureFacts`）。
+
+- 架构门禁测试 `crates/abe-core/tests/architecture.rs` 消费它做判定；
+- 依赖视图 `abe visualize --view architecture,dependency` 消费它做投影
+  （ABE-VIS-001 §9 Phase 1：「依赖视图复用 architecture 测试的机器可读依赖事实」）。
+
+因此视图不可能与门禁结论漂移：新增 crate 若未登记分层，事实构造直接失败，
+而不是让规则静默失效。事实摘要由 `ArchitectureFacts::digest()` 给出，
+架构视图产物携带 `source_facts_digest` 以便回溯核对。
+
+> 口径提醒：事实扫描包含 `[dev-dependencies]` 的内部 path 依赖，
+> 与既有门禁口径一致；外部依赖与依赖种类（normal / dev / build）不在事实内。
+
 ## 插件边界
 
 `abe-model` 定义两类插件契约：
