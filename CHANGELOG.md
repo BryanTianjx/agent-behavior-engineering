@@ -99,8 +99,20 @@
 
 ### 已知限制
 
-- 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
-  在此之前 `abe verify` 返回 `UNKNOWN`。
-- 跨模型验证规则引擎（CV-001…CV-010）尚未实现；当前仅有单模型语义校验。
-- 参考 Runtime 尚未实现，PoC 的「Runtime 拒绝非法动作」仍由契约比对替代。
-- `research-agent` 与 `durable-toolcall` 示例尚未落地。
+- 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
+  `crates/abe-formal-tla/src/runner.rs` 与 `crates/abe-formal-alloy/src/runner.rs`
+  的 `tool_version` 仍是占位值 `"pinned"`；工具不可用时 `abe verify` 返回
+  `UNKNOWN`，不当作通过（`abe-formal-tla` / `abe-formal-alloy` 的 verifier
+  都把 `ToolUnavailable` 映射为 `VerificationOutcome::Unknown`）。
+- 跨模型规则引擎已落地 CV-002 / CV-003 / CV-004 / CV-009
+  （`crates/abe-validator/src/cross_model.rs`）；ABE-ARCH-001 §9 检查表中
+  CV-001 / CV-005 / CV-006 / CV-007 / CV-008 / CV-010 尚未实现：
+  `abe cross-check` 只注册这四条（`crates/abe-cli/src/main.rs::run_cross_check`），
+  其余规则所需的 HTN / Petri Net / DMN / TLA+ / UPPAAL 视图也未接入
+  `CrossModelInput`；CLI 传入的 runtime 事件与证据目前仍是空输入。
+- 跨模型规则的结论是「映射与覆盖」判定，不构成形式化验证结论；
+  `crates/abe-validator/src/cross_model.rs` 明确本层不调用外部形式化工具，
+  形式化性质仍需 Verifier 产出（工具不可用时为 `UNKNOWN`）。
+- `research-agent` 与 `durable-toolcall` 示例尚未落地：
+  `examples/research-agent/`、`examples/durable-toolcall/` 下只有 `README.md`
+  与「状态：未实现」说明，可运行样例仅有 `examples/tool-agent/`。
