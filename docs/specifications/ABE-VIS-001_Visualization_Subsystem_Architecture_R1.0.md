@@ -448,7 +448,7 @@ flowchart TD
 | VisualizationProject | project_id、version | 项目 | `abe_project::ProjectManifest` |
 | ModelArtifact | model_id、model_type、ir_ref | 模型工件 | `abe_model::ModelArtifact` |
 | DiagramArtifact | diagram_id、format、content_ref | 图形工件 | `abe_model::ModelArtifact`（`Mermaid` kind） |
-| DiagramNode | node_id、ir_node_id、attributes | 图形节点 | ✅ `abe_model::visualization::DiagramNode`（`node_id` + `ir_element_ref`） |
+| DiagramNode | node_id、ir_element_ref、attributes | 图形节点 | ✅ `abe_model::visualization::DiagramNode`（`node_id` + `ir_element_ref`） |
 | DiagramEdge | edge_id、source、target、relation | 图形关系 | ✅ `abe_model::visualization::DiagramEdge` |
 | RuntimeTrace | trace_id、execution_id | 执行轨迹 | `abe_conformance::RuntimeEvent` |
 | RuntimeEvent | event_id、timestamp、event_type | 运行事件 | `abe_conformance::RuntimeEvent` |

@@ -76,7 +76,13 @@
     `ModelArtifact`（两条渲染路径共用同一份内容，不允许漂移）。
   - `DiagramTraceIndex`：节点 ⇄ IR 元素**双向**定位索引。
 - **视图扩展**：`sequence` / `state` / `flowchart` / `activity` / `workflow` /
-  `architecture` / `dependency`（原三种视图的输出保持兼容）。
+  `architecture` / `dependency`。`sequence` / `state` 的视图文面保持不变；
+  `flowchart` 的文面已随统一节点模型重写（节点改用形状语法内联标签、转换改用
+  `A --> B: label` 标签位，并去掉按 `action_refs` 生成的 5 条无意义动作自环），
+  原因是旧文面把状态与动作混写在同一节点语法里，自环也不表达任何 IR 关系。
+  仓库内示例产物 `examples/tool-agent/generated/diagrams/*.mmd` 已用新 CLI 重新生成，
+  同时修正了 `state` 视图 `WAITING_TOOL --> RUNNING` 标签的基线遗留漂移
+  （旧文件写 `collect_result`，工具输出为 `message:MSG-002`）。
 - **架构事实单一来源**（`abe_core::architecture`）：crate 分层表与内部 path 依赖
   从架构门禁测试中抽出，门禁与依赖视图消费同一份事实，视图不可能与门禁结论漂移；
   未登记分层的 crate 会让事实构造直接失败，而不是让规则静默失效。
