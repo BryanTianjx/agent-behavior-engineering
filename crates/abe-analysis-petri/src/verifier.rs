@@ -119,6 +119,8 @@ impl FormalVerifier for PetriVerifier {
             input_digest: ir.digest(),
             properties: properties.to_vec(),
             omitted_semantics: OMITTED_SEMANTICS.iter().map(|s| (*s).to_string()).collect(),
+            // P/T 网分析真的求值 deadlock / reachability，而不是只投影原文。
+            properties_encoded: true,
         })
     }
 
@@ -227,6 +229,7 @@ impl FormalVerifier for PetriVerifier {
                 source_ir_digest: Some(source_ir_digest.clone()),
                 resource_limits: limits_used.clone(),
                 omitted_semantics: artifact.omitted_semantics.clone(),
+                properties_encoded: artifact.properties_encoded,
                 diagnostics,
             });
         }

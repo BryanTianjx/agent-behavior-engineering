@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use abe_core::Digest;
 use abe_ir::CanonicalIrPackage;
-use abe_model::Property;
+use abe_model::{Property, UNENCODED_MODEL_DISCLOSURE};
 
 /// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
 pub const OMITTED_SEMANTICS: &[&str] = &[
@@ -82,6 +82,13 @@ pub struct TlaProjection {
     /// 不变量映射（IR 不变量 → 模块行）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_mappings: Vec<TlaInvariantMapping>,
+    /// 性质与不变量体是否被编码为可判定的 TLA+ 谓词。
+    ///
+    /// 当前恒为 `false`：IR 的不变量是自然语言，投影只给出可追溯注释
+    /// （[`UNENCODED_MODEL_DISCLOSURE`]）。调用方**不得**把工具报告的
+    /// 「没有错误」当成性质成立。
+    #[serde(default)]
+    pub properties_encoded: bool,
     /// 投影输入摘要（Canonical IR 摘要）。
     pub input_digest: Digest,
 }
@@ -96,6 +103,11 @@ impl TlaProjection {
 /// 把字符串转义为 TLA+ 字符串字面量内容。
 fn tla_escape(raw: &str) -> String {
     raw.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// 把 IR 原文压成一行并中和注释结束符，避免破坏 `(* … *)` 块。
+fn tla_comment_safe(raw: &str) -> String {
+    raw.replace(['\n', '\r'], " ").replace("*)", "* )")
 }
 
 /// 把 Canonical IR 投影为 TLA+ 模块。
@@ -200,7 +212,15 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
     module.push_str("]\n\n");
 
     // 不变量：IR 是判据；投影必须让每条不变量可逐字追溯（CV-007）。
+    //
+    // IR 里的不变量是自然语言/受控文本，无法机械转写为可判定谓词。
+    // 伪造 `Invariant_X == TRUE`（或任何恒真定义）会制造「名字存在 =
+    // 已被检查」的假象：一旦它被写进 `.cfg` 的 `INVARIANT` 列表，TLC 会
+    // 检查一个恒真谓词并报告「没有错误」（ABE-ENG-001 §8.3）。
+    // 因此这里只保留**注释**形式的可追溯原文，不生成任何 TLA+ 定义，
+    // 与之绑定的是 `properties_encoded == false`。
     let mut invariant_mappings = Vec::new();
+    let mut invariant_lines = Vec::new();
     for transition in &ir.transitions {
         for (index, invariant) in transition.invariants.iter().enumerate() {
             let name = format!(
@@ -212,10 +232,12 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
                 index + 1
             );
             let projected_as = format!(
-                "{name} == TRUE \\* IR invariant of transition:{}: {invariant}",
-                transition.transition_id
+                "invariant {name}: transition:{} #{}: {}",
+                transition.transition_id,
+                index + 1,
+                tla_comment_safe(invariant)
             );
-            module.push_str(&format!("{projected_as}\n"));
+            invariant_lines.push(projected_as.clone());
             invariant_mappings.push(TlaInvariantMapping {
                 ir_element_ref: format!("transition:{}", transition.transition_id),
                 transition_id: transition.transition_id.as_str().to_string(),
@@ -224,23 +246,42 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
             });
         }
     }
-    if !invariant_mappings.is_empty() {
-        module.push('\n');
+
+    let property_lines: Vec<String> = properties
+        .iter()
+        .map(|property| {
+            format!(
+                "property {} [{}]: {}",
+                property.name,
+                property.property_type.as_deref().unwrap_or("unspecified"),
+                tla_comment_safe(&property.expression)
+            )
+        })
+        .collect();
+
+    if !invariant_lines.is_empty() || !property_lines.is_empty() {
+        module.push_str("(* ===== Unencoded obligations (declared, NOT evaluated) =====\n");
+        module.push_str(&format!("   {UNENCODED_MODEL_DISCLOSURE}\n"));
+        module.push_str(
+            "   The Canonical IR states invariants and properties as opaque text, so this module\n",
+        );
+        module.push_str(
+            "   defines no TLA+ predicate for them and is paired with no `.cfg` INVARIANT or\n",
+        );
+        module.push_str(
+            "   SPECIFICATION entry. The lines below are inert comments kept for traceability;\n",
+        );
+        module.push_str("   they are NOT definitions.\n");
+        for line in invariant_lines.iter().chain(property_lines.iter()) {
+            module.push_str(&format!("   {line}\n"));
+        }
+        module.push_str("   ===== *)\n\n");
     }
 
     module.push_str("VARIABLE state\n");
     module.push_str("vars == <<state>>\n");
     module.push_str("Init == state \\in States\n");
     module.push_str("Next == \\E a \\in Actions: state' \\in States\n\n");
-
-    for property in properties {
-        module.push_str(&format!(
-            "(* Property: {} [{}] *)\n{}\n",
-            property.name,
-            property.property_type.as_deref().unwrap_or("unspecified"),
-            property.expression
-        ));
-    }
 
     module.push_str("====\n");
 
@@ -252,6 +293,7 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
         state_variables,
         actions,
         invariant_mappings,
+        properties_encoded: false,
         input_digest: ir.digest(),
     }
 }

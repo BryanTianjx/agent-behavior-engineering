@@ -11,7 +11,7 @@ use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 use abe_model::{
     FormalArtifact, FormalVerifier, Property, VerificationLimits, VerificationOutcome,
-    VerificationReport, VerifierDescriptor,
+    VerificationReport, VerifierDescriptor, UNENCODED_MODEL_DISCLOSURE,
 };
 
 use crate::counterexample;
@@ -62,6 +62,10 @@ impl AlloyVerifier {
 /// 报告里必须披露的模型边界：投影显式省略的维度逐条列出。
 fn model_boundary(artifact: &FormalArtifact) -> String {
     let mut boundary = String::from("the model carries only the projected structural relations");
+    if !artifact.properties_encoded {
+        // 语义完备性缺口必须写在最前面：读者不该读完整段才发现「没检查」。
+        boundary = format!("{}; {boundary}", UNENCODED_MODEL_DISCLOSURE);
+    }
     if !artifact.omitted_semantics.is_empty() {
         boundary.push_str("; omitted dimensions (not modelled, not claimed): ");
         boundary.push_str(&artifact.omitted_semantics.join("; "));
@@ -70,13 +74,23 @@ fn model_boundary(artifact: &FormalArtifact) -> String {
 }
 
 /// 报告里必须披露的假设。
-fn assumptions() -> Vec<String> {
-    vec![
+fn assumptions(artifact: &FormalArtifact) -> Vec<String> {
+    let mut assumptions = Vec::new();
+    if !artifact.properties_encoded {
+        assumptions.push(UNENCODED_MODEL_DISCLOSURE.to_string());
+    }
+    assumptions.push(
         "the model covers only the projected structural relations of the Canonical IR".to_string(),
+    );
+    assumptions.push(
         "omitted semantic dimensions are not modelled and no conclusion is implied for them"
             .to_string(),
-        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher".to_string(),
-    ]
+    );
+    assumptions.push(
+        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher"
+            .to_string(),
+    );
+    assumptions
 }
 
 impl FormalVerifier for AlloyVerifier {
@@ -113,6 +127,7 @@ impl FormalVerifier for AlloyVerifier {
             input_digest: projection.input_digest,
             properties: projection.properties,
             omitted_semantics: projection.omitted_semantics,
+            properties_encoded: projection.properties_encoded,
         })
     }
 
@@ -135,23 +150,24 @@ impl FormalVerifier for AlloyVerifier {
             )
             .remediation("install the pinned tool version or record the property as UNKNOWN")
             .build();
+            // 报告里仍然要披露「性质体没有被评估」，否则读者只会看到「工具缺失」。
+            let mut unavailable_assumptions = assumptions(artifact);
+            unavailable_assumptions.push(
+                "the external analyzer was not available; no conclusion is implied".to_string(),
+            );
             for property in &artifact.properties {
                 reports.push(VerificationReport {
                     property_id: property.property_id.clone(),
                     outcome: VerificationOutcome::Unknown,
                     counterexample: None,
-                    assumptions: vec![
-                        "the external analyzer was not available; no conclusion is implied"
-                            .to_string(),
-                        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
-                            .to_string(),
-                    ],
+                    assumptions: unavailable_assumptions.clone(),
                     model_boundary: Some(boundary.clone()),
                     tool_version: self.runner.tool_version.clone(),
                     input_digest: Some(input_digest.clone()),
                     source_ir_digest: Some(source_ir_digest.clone()),
                     resource_limits: limits_used.clone(),
                     omitted_semantics: artifact.omitted_semantics.clone(),
+                    properties_encoded: artifact.properties_encoded,
                     diagnostics: vec![unavailable.clone()],
                 });
             }
@@ -177,13 +193,14 @@ impl FormalVerifier for AlloyVerifier {
                         property_id: property.property_id.clone(),
                         outcome: VerificationOutcome::Unknown,
                         counterexample: None,
-                        assumptions: assumptions(),
+                        assumptions: assumptions(artifact),
                         model_boundary: Some(boundary.clone()),
                         tool_version: self.runner.tool_version.clone(),
                         input_digest: Some(input_digest.clone()),
                         source_ir_digest: Some(source_ir_digest.clone()),
                         resource_limits: limits_used.clone(),
                         omitted_semantics: artifact.omitted_semantics.clone(),
+                        properties_encoded: artifact.properties_encoded,
                         diagnostics: vec![diagnostic.clone()],
                     });
                 }
@@ -214,6 +231,21 @@ impl FormalVerifier for AlloyVerifier {
             };
 
             let (mapped, counterexample) = match outcome {
+                // 「模型生成成功」不等于「模型验证通过」：没有 `assert`/`check`
+                // 时，「未找到反例」只是在说一个空规格没有反例。
+                AlloyOutcome::Unsatisfiable if !artifact.properties_encoded => {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(DiagnosticCategory::Formal, 17),
+                            format!(
+                                "the analyzer reported no counterexample, but no property or invariant body is encoded in the projection ({UNENCODED_MODEL_DISCLOSURE}); this is NOT a pass"
+                            ),
+                        )
+                        .element_ref(property.property_id.clone())
+                        .build(),
+                    );
+                    (VerificationOutcome::Unknown, None)
+                }
                 AlloyOutcome::Unsatisfiable => (VerificationOutcome::Verified, None),
                 AlloyOutcome::Satisfiable => {
                     let example = counterexample::parse_output(
@@ -253,13 +285,14 @@ impl FormalVerifier for AlloyVerifier {
                 property_id: property.property_id.clone(),
                 outcome: mapped,
                 counterexample,
-                assumptions: assumptions(),
+                assumptions: assumptions(artifact),
                 model_boundary: Some(boundary.clone()),
                 tool_version: self.runner.tool_version.clone(),
                 input_digest: Some(input_digest.clone()),
                 source_ir_digest: Some(source_ir_digest.clone()),
                 resource_limits: limits_used.clone(),
                 omitted_semantics: artifact.omitted_semantics.clone(),
+                properties_encoded: artifact.properties_encoded,
                 diagnostics,
             });
         }
