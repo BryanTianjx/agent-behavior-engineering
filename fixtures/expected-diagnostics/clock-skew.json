@@ -1,0 +1,16 @@
+{
+  "fixture": "clock-skew",
+  "description": "工具结果证据比对应工具调用事件早 1 小时，超过时钟偏差容差",
+  "expected_status": "PARTIAL",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CONF-015",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "evidence:ev-tool-1",
+        "event:e4"
+      ]
+    }
+  ]
+}

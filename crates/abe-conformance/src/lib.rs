@@ -10,9 +10,12 @@
 pub mod events;
 pub mod report;
 pub mod runtime;
+pub mod timeline;
 
 pub use events::{RuntimeEvent, RuntimeEventKind};
-pub use report::{ConformanceEngine, ConformanceReport, ConformanceStatus, Violation};
+pub use report::{
+    ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository, Violation,
+};
 pub use runtime::{
     DispatchDecision, NoopToolExecutor, ReferenceRuntime, RejectionReason, RuntimeState,
     ToolExecutor,

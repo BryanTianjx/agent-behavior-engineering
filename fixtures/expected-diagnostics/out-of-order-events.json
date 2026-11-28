@@ -1,0 +1,16 @@
+{
+  "fixture": "out-of-order-events",
+  "description": "e3 的 observed_at 晚于其后声明的 e4：轨迹声明顺序与时间序矛盾",
+  "expected_status": "PARTIAL",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CONF-013",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "event:e3",
+        "event:e4"
+      ]
+    }
+  ]
+}

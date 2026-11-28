@@ -1,0 +1,15 @@
+{
+  "fixture": "trust-escalation",
+  "description": "Agent 自述证据声明 trust_level=human_authorized，越过生产者上界",
+  "expected_status": "NON_CONFORMANT",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CONF-017",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "evidence:ev-forged-1"
+      ]
+    }
+  ]
+}

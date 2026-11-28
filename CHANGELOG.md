@@ -64,6 +64,25 @@
     否则 Runtime Contract 无法约束其可派发状态，
     不变量（如 I2）会被静默丢失 —— 「转换伪无损」风险变体。
 
+### 本轮补强（E5 符合性负向测试面）
+
+- **Conformance 负向检测**（`abe-conformance`）
+  - 事件乱序 `ABE-CONF-013`、事件缺失 `ABE-CONF-014`、时钟偏差 `ABE-CONF-015`
+    均为 error 级诊断 → 结论只能是 `PARTIAL`（缺可信观测时不得判定完整符合）。
+  - 证据伪造 `ABE-CONF-016`（载荷摘要与 `integrity_digest` 不符）与
+    `ABE-CONF-017`（`trust_level` 越过生产者类别的可声明上界）记为违规 →
+    结论为 `NON_CONFORMANT`。
+  - 新增 `PayloadRepository` 与 `check_with_payloads`：只有重算载荷摘要才可能
+    声称完整性已校验；未提供载荷时 `assurance_note` 明确披露该限制。
+- **四态序列化名称**修正为规范写法 `CONFORMANT` / `NON_CONFORMANT` /
+  `PARTIAL` / `INCONCLUSIVE`（此前 `Conforming` 被序列化为 `CONFORMING`，
+  与 ABE-ADR-011 的四态命名不一致）。
+- **负向 fixture**：`fixtures/conformance/` 新增 5 份轨迹
+  （乱序 / 缺失 / 时钟偏差 / 摘要不符 / 信任越级），
+  期望诊断在 `fixtures/expected-diagnostics/<同名>.json`；
+  `crates/abe-conformance/tests/negative_trajectories.rs` 逐份校验
+  「具体态 + 非 CONFORMANT + error 级诊断」。
+
 ### 本轮修复的真实缺陷
 
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
