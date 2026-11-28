@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- BPMN fixture for CV-001 (task decomposition coverage) -->
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:abe="https://abe.dev/bpmn/extension" id="Definitions_cv001" targetNamespace="https://abe.dev/bpmn">
+  <process id="Process_ABE" isExecutable="false">
+    <task id="Task_validate_request" name="validate_request">
+      <extensionElements><abe:irElementRef kind="action" id="validate_request"/></extensionElements>
+    </task>
+    <task id="Task_authorize" name="authorize_read_tool">
+      <extensionElements><abe:irElementRef kind="action" id="authorize_read_tool"/></extensionElements>
+    </task>
+    <task id="Task_declared_orphan" name="declared_orphan">
+    </task>
+    <task id="Task_orphan_activity" name="orphan_activity">
+    </task>
+  </process>
+</definitions>

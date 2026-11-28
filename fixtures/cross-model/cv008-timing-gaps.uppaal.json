@@ -1,0 +1,23 @@
+{
+  "model_id": "uppaal:pkg:cross-model-missing-response",
+  "clocks": [
+    {
+      "clock_id": "c_authorize",
+      "ir_element_ref": "action:authorize_read_tool",
+      "bound_ms": 5000,
+      "assumption": ""
+    },
+    {
+      "clock_id": "c_dispatch",
+      "ir_element_ref": "action:dispatch_read_tool",
+      "bound_ms": 10000,
+      "assumption": "monotonic clock, 1 ms granularity, no drift"
+    },
+    {
+      "clock_id": "c_ghost",
+      "ir_element_ref": "action:ghost_action",
+      "bound_ms": 1000,
+      "assumption": "monotonic clock"
+    }
+  ]
+}

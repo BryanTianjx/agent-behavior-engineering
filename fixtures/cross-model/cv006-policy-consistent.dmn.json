@@ -1,0 +1,30 @@
+{
+  "decision_id": "DMN-001",
+  "rules": [
+    {
+      "rule_id": "R-001",
+      "outcome": "allow",
+      "action_ref": "validate_request"
+    },
+    {
+      "rule_id": "R-002",
+      "outcome": "allow",
+      "action_ref": "authorize_read_tool",
+      "capability": "tool.read"
+    },
+    {
+      "rule_id": "R-003",
+      "outcome": "allow",
+      "action_ref": "dispatch_read_tool",
+      "capability": "tool.read",
+      "constraint_refs": [
+        "CON-001"
+      ]
+    },
+    {
+      "rule_id": "R-004",
+      "outcome": "deny",
+      "action_ref": "collect_result"
+    }
+  ]
+}

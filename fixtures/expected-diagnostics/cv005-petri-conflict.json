@@ -1,0 +1,40 @@
+{
+  "fixture": "cv005-petri-conflict.petri.json",
+  "note": "CV-005 负向用例：并发状态缺位置、同步弧悬空、可变资源互斥容量不足。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CROSS-005",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": [
+        "state:COMPLETING"
+      ]
+    },
+    {
+      "code": "ABE-CROSS-005",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": [
+        "place:place_NOWHERE"
+      ]
+    },
+    {
+      "code": "ABE-CROSS-005",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": [
+        "resource:RES-002",
+        "place:place_RES-002"
+      ]
+    },
+    {
+      "code": "ABE-CROSS-005",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": [
+        "state:RUNNING",
+        "place:place_RUNNING"
+      ]
+    }
+  ]
+}

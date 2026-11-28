@@ -1,0 +1,142 @@
+{
+  "places": [
+    {
+      "place_id": "place_CREATED",
+      "name": "CREATED",
+      "initial_tokens": 1,
+      "ir_element_ref": "state:CREATED"
+    },
+    {
+      "place_id": "place_READY",
+      "name": "READY",
+      "initial_tokens": 0,
+      "ir_element_ref": "state:READY"
+    },
+    {
+      "place_id": "place_RUNNING",
+      "name": "RUNNING",
+      "initial_tokens": 1,
+      "ir_element_ref": "state:RUNNING"
+    },
+    {
+      "place_id": "place_WAITING_TOOL",
+      "name": "WAITING_TOOL",
+      "initial_tokens": 0,
+      "ir_element_ref": "state:WAITING_TOOL"
+    },
+    {
+      "place_id": "place_SUCCEEDED",
+      "name": "SUCCEEDED",
+      "initial_tokens": 0,
+      "ir_element_ref": "state:SUCCEEDED"
+    },
+    {
+      "place_id": "place_FAILED",
+      "name": "FAILED",
+      "initial_tokens": 0,
+      "ir_element_ref": "state:FAILED"
+    },
+    {
+      "place_id": "place_CANCELLED",
+      "name": "CANCELLED",
+      "initial_tokens": 0,
+      "ir_element_ref": "state:CANCELLED"
+    },
+    {
+      "place_id": "place_RES-002",
+      "name": "scratch buffer",
+      "initial_tokens": 2,
+      "ir_element_ref": "resource:RES-002"
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "trans_TR-001",
+      "name": "validate_request",
+      "consumes": [
+        "place_CREATED"
+      ],
+      "produces": [
+        "place_READY"
+      ],
+      "ir_element_ref": "transition:TR-001"
+    },
+    {
+      "transition_id": "trans_TR-002",
+      "name": "authorize_read_tool",
+      "consumes": [
+        "place_READY"
+      ],
+      "produces": [
+        "place_RUNNING"
+      ],
+      "ir_element_ref": "transition:TR-002"
+    },
+    {
+      "transition_id": "trans_TR-003",
+      "name": "prepare_dispatch",
+      "consumes": [
+        "place_RUNNING"
+      ],
+      "produces": [
+        "place_WAITING_TOOL"
+      ],
+      "ir_element_ref": "transition:TR-003"
+    },
+    {
+      "transition_id": "trans_TR-004",
+      "name": "collect_result",
+      "consumes": [
+        "place_WAITING_TOOL"
+      ],
+      "produces": [
+        "place_RUNNING"
+      ],
+      "ir_element_ref": "transition:TR-004"
+    },
+    {
+      "transition_id": "trans_TR-005",
+      "name": "evaluate_acceptance",
+      "consumes": [
+        "place_RUNNING"
+      ],
+      "produces": [
+        "place_COMPLETING"
+      ],
+      "ir_element_ref": "transition:TR-005"
+    },
+    {
+      "transition_id": "trans_TR-006",
+      "name": "acceptance_met",
+      "consumes": [
+        "place_COMPLETING"
+      ],
+      "produces": [
+        "place_SUCCEEDED"
+      ],
+      "ir_element_ref": "transition:TR-006"
+    },
+    {
+      "transition_id": "trans_TR-007",
+      "name": "error",
+      "consumes": [
+        "place_RUNNING"
+      ],
+      "produces": [
+        "place_NOWHERE"
+      ],
+      "ir_element_ref": "transition:TR-007"
+    },
+    {
+      "transition_id": "trans_TR-008",
+      "name": "error",
+      "consumes": [
+        "place_WAITING_TOOL"
+      ],
+      "produces": [
+        "place_FAILED"
+      ],
+      "ir_element_ref": "transition:TR-008"
+    }
+  ]
+}
