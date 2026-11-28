@@ -193,6 +193,39 @@
 - **CLI**：`abe visualize --view <v>` / `--format <f>` / `--architecture-root <root>` /
   `--json`（打印节点级追溯索引）。
 
+### 本轮新增（ABE VIS Phase 3：Runtime 动态可视化）
+
+- **Runtime Event Collector**（`abe_conformance::trace`）
+  - `RuntimeEventSource` 契约：参考 Runtime 适配器（`ReferenceRuntimeSource`）
+    按游标增量交付真实执行事件，`Vec<RuntimeEvent>` 亦可作为事件源。
+  - `CollectedEvent` 把**发生时间**（事件自身 `observed_at`）与**采集时间**
+    （`collected_at`）分开记录，另带采集到达序号 `arrival_seq`；
+    时间线只按发生时间排序，采集时间只用于诊断迟到与采集滞后。
+  - 按 `(execution_id, event_id)` 幂等去重；重复事件沿用
+    `ABE-CONF-012`「重复标识忽略」规则（warning），不另立规则。
+- **执行时间线**（`ExecutionTimeline`）
+  - 按 `execution_id` 分组，给出每条事件的发生偏移、到下一事件的耗时、
+    迟到标记/迟到量、采集滞后，以及整条轨迹的跨度摘要；
+  - 时间戳不可解析时 `order_established = false`，事件退回采集顺序排在末尾
+    （fail-closed，不伪造时间序）；
+  - 符合性结论**原样**来自 `ConformanceEngine`（同一代码路径，可用
+    `reconstruct_with_engine_and_payloads` 走载荷完整性重算），
+    因此 `ABE-CONF-011/012/013/014/015/016/017` 与 `abe conformance` 完全一致。
+- **Execution Trace Store**（`abe_storage::TraceStore`）
+  - 复用 `abe-storage` 的本地 SQLite 形态，事件级持久化执行轨迹；
+    主键 `(execution_id, event_id)` 保证追加幂等，载入按 `arrival_seq` 还原采集顺序，
+    两个时间字段原样往返。
+- **Runtime 视图**（`abe_conformance::trace_view`）
+  - `timeline` / `sequence` / `agent_state` / `tool_trace` / `recovery` 五类 Mermaid
+    派生视图；每个产物都带 `is_derived_view = true`、
+    `known_semantic_losses` 与来源轨迹摘要 `source_trace_digest`。
+  - `recovery` 只在 `attempt_id` 发生变化时显示恢复边界；
+    没有 attempt 元数据时明确写「未观察到恢复边界」，**不**虚构恢复过程。
+- **CLI**：`abe trace --contract <c> --events <e> [--evidence <ev>] [--payload-root <r>]`
+  `[--view <v>] [--store <sqlite>] [--out-dir <dir>] [--json]`。
+- **Fixture**：`fixtures/vis/runtime/recovery-events.json`（Durable Execution
+  两 attempt 场景），用于验证恢复边界与工具重试的展示。
+
 ### 本轮修复的真实缺陷
 
 - **参考 Runtime 证据信任等级自证**：`record_tool_evidence` 把工具结果直接写成
@@ -260,6 +293,11 @@
 - `research-agent` 与 `durable-toolcall` 示例尚未落地：
   `examples/research-agent/`、`examples/durable-toolcall/` 下只有 `README.md`
   与「状态：未实现」说明，可运行样例仅有 `examples/tool-agent/`。
+- Runtime 动态视图的恢复过程只能从 `attempt_id` 变化推断：参考 Runtime 当前
+  始终写入 `attempt_id = None`，也不产生 checkpoint 事件，因此对参考 Runtime 的
+  真实执行，`recovery` 视图会明确显示「未观察到恢复边界」。checkpoint 内容、
+  工具输入输出与参与者身份同样不在 `RuntimeEvent` 契约内，视图已在
+  `known_semantic_losses` 中逐条声明，不得据此声称已展示完整恢复过程。
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
   在此之前 `abe verify` 返回 `UNKNOWN`。
