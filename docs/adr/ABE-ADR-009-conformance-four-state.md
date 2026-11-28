@@ -1,0 +1,81 @@
+# ABE-ADR-009 — Conformance 四态
+
+- 状态：**Under Review**（评审材料已成文，待人工评审人签署；签署前不得作为实现判据）
+- 决策主题（ENG-001 §16）：Conformance 四态
+- §16 初始建议：CONFORMANT / NON_CONFORMANT / PARTIAL / INCONCLUSIVE
+- 起草日期：2026-11-28
+- 上位依据：ABE-ENG-001 R1.0 §7.2、§8.3（六态验证结果）、§12.4（POC-008/009/010/011）、§12.5（PoC 完成定义）、§17（虚假安全感）
+- 关联决策：ABE-ADR-007（Contract 责任）、ABE-ADR-008（Evidence 信任模型）、ABE-ADR-011（覆盖度与符合性分离）
+- 关联文档：[证据策略](../architecture/evidence-policy.md) §6
+- 评审记录：见 §6
+
+## 1. 背景
+
+符合性不是一个布尔值。接入方的可观测性天然有缺口：事件可能缺失、无法关联 IR 元素、证据不全。若只有「符合 / 不符合」，缺口会被迫归入其中一端——要么掩盖问题（判为符合），要么误伤（判为不符合）。同时「符合」与「覆盖度」是两件事，必须分开表达。
+
+## 2. 决策
+
+1. **四态枚举固定。** `CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` / `INCONCLUSIVE`，不得增加或合并。
+2. **判定优先级固定。** 出现违规（禁止行为 / 非法转换 / 非授权动作）→ `NON_CONFORMANT`；无违规但强制证据缺失或事件无法关联 → `PARTIAL`；无违规且证据齐备 → `CONFORMANT`；信息不足 → `INCONCLUSIVE`。
+3. **「部分符合」不得读作「基本通过」。** `PARTIAL` 表示可观测性不足，永远不蕴含「完整符合」。
+4. **符合性四态只表达符合性，不表达覆盖度。** 可视化中的 `Uncovered`、覆盖率指标不得进入 `ConformanceReport.status`（ADR-011 决策 8）。
+5. **缺证据不得判定成功。** 强制证据缺失时不得给出 `CONFORMANT`（POC-010）。
+6. **报告必须携带统计与说明。** `checked_events`、`checked_evidence`、`assurance_note` 为必填语义字段，用于解释结论强度。
+
+## 3. 备选方案与冲突处置
+
+| 方案 | 冲突点 | 处置 |
+| --- | --- | --- |
+| 二元（符合 / 不符合） | 可观测性缺口被迫归边，产生虚假安全感（§17） | 不采纳 |
+| 三态（并入「部分符合」为不符合） | 无法区分「违规」与「证据不足」，整改方向相反 | 不采纳 |
+| 引入第五态（如「超出范围」） | §16 与 §12.5 已冻结四态；新增态会破坏下游契约 | 不采纳（范围外情况用 `INCONCLUSIVE` + 诊断表达） |
+| 四态 + 优先级 + 统计字段 | 与 §12.4 / §12.5 一致 | **采纳** |
+
+## 4. 后果
+
+- **正面**：结论强度可解释；证据缺口与违规分离，整改方向明确；与 ADR-011 的覆盖度指标解耦。
+- **代价**：下游消费方必须处理四种状态，不能只判断 `== CONFORMANT` 的反面。
+- **风险与缓解**：`INCONCLUSIVE` 被滥用为「逃避判定」 → 要求报告必须给出诊断说明为何无法判定，不得空报告。
+
+## 5. 实施状态（实测）
+
+| 项 | 状态 | 落点 |
+| --- | --- | --- |
+| 四态枚举 | 已实现 | `crates/abe-conformance/src/report.rs`（`ConformanceStatus`，`SCREAMING_SNAKE_CASE` 序列化） |
+| 违规 → `NON_CONFORMANT` | 已实现 | 同上（`violations` 非空分支） |
+| 强制证据缺失 → `PARTIAL` + 阻塞诊断 | 已实现 | 同上（`ABE-CONF-10`） |
+| 事件无法关联 IR → 至少 `PARTIAL` | 已实现（以 `behavior_element_refs` 为空计） | 同上（`unlinked_events`，`ABE-CONF-11`） |
+| 统计与说明字段 | 已实现 | `checked_events` / `checked_evidence` / `assurance_note` |
+| `INCONCLUSIVE` 产生路径 | **未实现**：枚举存在但引擎不会返回 | 见证据策略 GAP-EV-04 |
+| 负向轨迹用例（POC-008..011） | 已实现 | `crates/abe-conformance/tests/poc_conformance.rs` |
+
+> 差距说明：当前 `INCONCLUSIVE` 不可达，信息不足时退化为 `PARTIAL`（语义偏强）。修复前，`PARTIAL` 应读作「最多部分符合」。
+
+## 6. 评审记录
+
+### 6.1 评审范围与依据
+
+- 评审对象：本 ADR 第 2 节决策 1–6。
+- 评审判据：`docs/guides/adr-process.md`「评审判据」四条。
+- 证据来源：`crates/abe-conformance/src/report.rs`、`crates/abe-conformance/tests/poc_conformance.rs`。
+
+### 6.2 评审判据核对
+
+| 判据 | 核对结果 | 说明 |
+| --- | --- | --- |
+| 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
+| 不采纳方案说明为何不违反基线 | ✅ | 引用 §12.5 冻结的四态 |
+| 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、4、5 为硬性判据 |
+| 后果含风险及缓解 | ✅ | §4 `INCONCLUSIVE` 滥用 → 必须附诊断 |
+
+### 6.3 结论建议（Agent 整理，**不是**评审结论）
+
+与 §16 初始建议一致。存在一项实现差距（`INCONCLUSIVE` 不可达）。**建议 Accepted 并附整改条件**：补齐不可判定路径后，四态才完整可用。该建议不构成评审结论。
+
+### 6.4 签署
+
+| 项 | 值 |
+| --- | --- |
+| 结论（Accepted / Rejected） | 待评审人填写 |
+| 评审人署名 | 待评审人填写 |
+| 日期 | 待评审人填写 |
