@@ -1,0 +1,20 @@
+{
+  "schema": "abe.toolpin/v1",
+  "tool_id": "alloy",
+  "tool_name": "Alloy Analyzer",
+  "launcher": "java",
+  "version": "6.2.0",
+  "artifact": {
+    "name": "org.alloytools.alloy.dist.jar",
+    "url": "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar",
+    "checksum": {
+      "algorithm": "sha256",
+      "value": null,
+      "source": "upstream publishes no checksum for v6.2.0; the installer must record the observed digest before the tool counts as installed"
+    }
+  },
+  "requirements": {
+    "java": ">=11"
+  },
+  "invocation": "java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>"
+}

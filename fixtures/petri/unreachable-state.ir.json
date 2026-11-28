@@ -1,0 +1,29 @@
+{
+  "package_id": "pkg:petri-unreachable-state",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:petri-fixtures",
+  "agent_definition": {
+    "agent_id": "agent:petri-fixture",
+    "display_name": "Petri fixture agent (unreachable state)",
+    "kind": "simple_tool",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-01",
+    "description": "投影后存在从初始态不可达的状态 ORPHAN（无入边），用于可达性负向用例。"
+  },
+  "states": [
+    { "state_id": "CREATED", "name": "CREATED", "kind": "initial", "requirement_refs": [] },
+    { "state_id": "DONE", "name": "DONE", "kind": "terminal_success", "requirement_refs": [] },
+    { "state_id": "ORPHAN", "name": "ORPHAN", "kind": "normal", "requirement_refs": [] }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-UNREACH-1",
+      "source_state": "CREATED",
+      "target_state": "DONE",
+      "trigger": { "event": "finish" },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ]
+}

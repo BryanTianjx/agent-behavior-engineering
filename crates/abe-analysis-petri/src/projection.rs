@@ -1,85 +1,37 @@
-//! Petri 网投影。
+//! Petri 网投影：Canonical IR → P/T 网。
+//!
+//! 投影是 `Projection` 映射类型（ABE-ARCH-001 §8）：被省略的语义维度必须显式
+//! 声明，不得隐式丢弃。本投影只承载**状态机骨架**：
+//!
+//! | IR 概念 | P/T 网元素 | 说明 |
+//! | --- | --- | --- |
+//! | `BehaviorState` | 位置（Place） | `initial` 状态放 1 个 token；终态位置标记为 `final_marking` |
+//! | `BehaviorTransition` | 迁移（Transition） | 单输入 / 单输出，弧权重 1 |
+//! | 并发、守卫、动作、消息 | **不建模** | 见 [`OMITTED_SEMANTICS`] |
+//!
+//! IR v0.1 的状态转换是单源单目标，因此投影结果是 1-safe 状态机语义；真正的
+//! 并发 P/T 网用例由 `fixtures/petri/` 直接以网结构提供，用于验证分析器本身
+//! （ABE-ENG-001 §12.4 POC-014）。
 
-use petgraph::graph::DiGraph;
-use serde::{Deserialize, Serialize};
-
+use abe_domain::StateKind;
 use abe_ir::CanonicalIrPackage;
 
-/// 一个 Petri 网节点（位置 Place）。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PetriPlace {
-    /// 位置标识。
-    pub place_id: String,
-    /// 位置名称。
-    pub name: String,
-    /// 初始标记。
-    pub initial_tokens: usize,
-    /// 映射回 IR 元素。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ir_element_ref: Option<String>,
-}
+use crate::net::{PetriNet, PetriPlace, PetriTransition};
 
-/// 一个 Petri 网迁移（Transition）。
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PetriTransition {
-    /// 迁移标识。
-    pub transition_id: String,
-    /// 迁移名称。
-    pub name: String,
-    /// 消耗弧（输入位置）。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub consumes: Vec<String>,
-    /// 产生弧（输出位置）。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub produces: Vec<String>,
-    /// 映射回 IR 元素。
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ir_element_ref: Option<String>,
-}
-
-/// 内部 Petri 网。
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PetriNet {
-    /// 位置。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub places: Vec<PetriPlace>,
-    /// 迁移。
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub transitions: Vec<PetriTransition>,
-}
-
-impl PetriNet {
-    /// 构建用于可达性分析的图结构（位置 → 迁移 → 位置）。
-    ///
-    /// 节点顺序保证：**前 `places.len()` 个节点是位置，其后是迁移**，
-    /// 分析器依赖这一不变式。
-    pub fn to_graph(&self) -> DiGraph<String, ()> {
-        let mut graph: DiGraph<String, ()> = DiGraph::new();
-        let mut place_nodes: Vec<(String, petgraph::graph::NodeIndex)> = Vec::new();
-        for place in &self.places {
-            let node = graph.add_node(place.place_id.clone());
-            place_nodes.push((place.place_id.clone(), node));
-        }
-        for transition in &self.transitions {
-            let t_node = graph.add_node(transition.transition_id.clone());
-            for input in &transition.consumes {
-                if let Some((_, node)) = place_nodes.iter().find(|(id, _)| id == input) {
-                    graph.add_edge(*node, t_node, ());
-                }
-            }
-            for output in &transition.produces {
-                if let Some((_, node)) = place_nodes.iter().find(|(id, _)| id == output) {
-                    graph.add_edge(t_node, *node, ());
-                }
-            }
-        }
-        graph
-    }
-}
+/// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
+pub const OMITTED_SEMANTICS: &[&str] = &[
+    "concurrency within a state (IR has no parallel regions in v0.1)",
+    "guard expressions (carried as opaque text, never evaluated)",
+    "actions and their effects",
+    "messages and their ordering",
+    "time and timeout semantics",
+    "capability and authorisation constraints",
+];
 
 /// 从 Canonical IR 投影 Petri 网。
 ///
-/// 投影是 `Projection` 映射类型：省略的部分必须在 Mapping Manifest 中声明。
+/// 每个 `BehaviorState` 生成一个位置、每个 `BehaviorTransition` 生成一个迁移；
+/// 初始态持有 1 个 token，终态位置标记为合法结束位置。
 pub fn project_to_petri_net(ir: &CanonicalIrPackage) -> PetriNet {
     let mut net = PetriNet::default();
 
@@ -87,7 +39,8 @@ pub fn project_to_petri_net(ir: &CanonicalIrPackage) -> PetriNet {
         net.places.push(PetriPlace {
             place_id: format!("place_{}", state.state_id),
             name: state.name.clone(),
-            initial_tokens: usize::from(matches!(state.kind, abe_domain::StateKind::Initial)),
+            initial_tokens: usize::from(matches!(state.kind, StateKind::Initial)),
+            final_marking: state.kind.is_terminal(),
             ir_element_ref: Some(format!("state:{}", state.state_id)),
         });
     }
@@ -103,4 +56,52 @@ pub fn project_to_petri_net(ir: &CanonicalIrPackage) -> PetriNet {
     }
 
     net
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn projection_marks_initial_and_terminal_places() {
+        let raw = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/tool-agent/canonical-ir.json"
+        ))
+        .expect("example IR readable");
+        let ir = CanonicalIrPackage::from_json(&raw).expect("example IR parses");
+        let net = project_to_petri_net(&ir);
+
+        let created = net
+            .places
+            .iter()
+            .find(|p| p.place_id == "place_CREATED")
+            .expect("CREATED projected");
+        assert_eq!(created.initial_tokens, 1);
+        assert!(!created.final_marking);
+
+        for terminal in ["place_SUCCEEDED", "place_FAILED", "place_CANCELLED"] {
+            let place = net
+                .places
+                .iter()
+                .find(|p| p.place_id == terminal)
+                .unwrap_or_else(|| panic!("{terminal} projected"));
+            assert!(place.final_marking, "{terminal} must be a final marking");
+            assert_eq!(place.initial_tokens, 0);
+        }
+
+        let waiting = net
+            .places
+            .iter()
+            .find(|p| p.place_id == "place_WAITING_TOOL")
+            .expect("WAITING_TOOL projected");
+        assert!(
+            !waiting.final_marking,
+            "waiting must not be treated as a normal end"
+        );
+
+        assert_eq!(net.transitions.len(), ir.transitions.len());
+        assert_eq!(net.initial_marking().len(), 1);
+        assert_eq!(OMITTED_SEMANTICS.len(), 6);
+    }
 }

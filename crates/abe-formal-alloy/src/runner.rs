@@ -38,8 +38,14 @@ pub struct AlloyRunner {
 impl Default for AlloyRunner {
     fn default() -> Self {
         Self {
-            binary: "java".to_string(),
-            tool_version: "pinned".to_string(),
+            // 启动器与版本都来自 `tools/alloy/tool.lock.json`（ABE-ENG-001 §4、§11），
+            // 不在代码里写死版本字符串。
+            binary: crate::toolchain::pinned_launcher()
+                .unwrap_or("java")
+                .to_string(),
+            tool_version: crate::toolchain::pinned_version()
+                .unwrap_or(crate::toolchain::UNREGISTERED_VERSION)
+                .to_string(),
             timeout_seconds: 60,
         }
     }

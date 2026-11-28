@@ -12,6 +12,7 @@ pub mod error;
 pub mod feature;
 pub mod id;
 pub mod severity;
+pub mod toolpin;
 pub mod version;
 
 pub use digest::{Digest, DigestAlgorithm};
@@ -19,4 +20,5 @@ pub use error::{Error, Result};
 pub use feature::FeatureSet;
 pub use id::StableId;
 pub use severity::Severity;
+pub use toolpin::ToolPin;
 pub use version::Version;
