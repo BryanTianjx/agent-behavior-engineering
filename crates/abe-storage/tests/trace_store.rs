@@ -110,6 +110,42 @@ fn appending_is_idempotent_per_execution_and_event() {
 }
 
 #[test]
+fn failed_append_leaves_no_partial_rows() {
+    // QA-003：批量的第二行 arrival_seq = u64::MAX 无法表示为 SQLite INTEGER，
+    // 写入必然失败。整批必须回滚 —— 否则重放时会把半份轨迹当成完整采集。
+    let store = TraceStore::in_memory().expect("in-memory trace store opens");
+    let batch: Vec<abe_conformance::CollectedEvent> = collected()
+        .into_iter()
+        .filter(|event| event.event.execution_id.as_str() == "exec-1")
+        .take(2)
+        .collect();
+    assert_eq!(batch.len(), 2, "the fixture must provide two exec-1 events");
+
+    let mut damaged = batch.clone();
+    damaged[1].arrival_seq = u64::MAX;
+
+    let error = store.append(&damaged).expect_err("the batch must fail");
+    assert!(
+        error.to_string().contains("arrival_seq out of range"),
+        "unexpected error: {error}"
+    );
+    assert_eq!(
+        store.count("exec-1").expect("count exec-1"),
+        0,
+        "a failed batch must not persist any row"
+    );
+    assert!(
+        store.executions().expect("executions").is_empty(),
+        "a failed batch must not register the execution"
+    );
+
+    // 回滚后连接仍可用：同一批事件修正 arrival_seq 后整批写入。
+    assert_eq!(store.append(&batch).expect("retry after rollback"), 2);
+    assert_eq!(store.count("exec-1").expect("count exec-1"), 2);
+    assert_eq!(store.load("exec-1").expect("load exec-1"), batch);
+}
+
+#[test]
 fn trace_store_persists_across_reopen() {
     let path = std::env::temp_dir().join(format!(
         "abe-trace-store-{}-{}.sqlite",

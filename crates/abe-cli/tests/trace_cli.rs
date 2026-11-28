@@ -169,6 +169,66 @@ fn out_dir_and_store_are_written_idempotently() {
 }
 
 #[test]
+fn source_trace_digest_is_identical_across_two_cli_runs() {
+    // QA-004 的原始观察：同一份事件两次 `abe trace` 曾给出不同摘要（采集时间是墙钟）。
+    // 摘要现在是事件集身份，两次真实 CLI 运行必须一致，且每个视图的摘要与时间线一致。
+    let events = fixture("out-of-order-events", "events.json");
+    let args = [
+        "trace",
+        "--contract",
+        CONTRACT,
+        "--events",
+        &events,
+        "--json",
+    ];
+
+    let first = run(&args);
+    assert!(
+        first.status.success(),
+        "first run failed: {}",
+        stderr(&first)
+    );
+    // 采集时间戳是秒精度的墙钟：两次运行跨过一秒边界，本用例才能真正区分
+    // 「摘要含采集时间」与「摘要 = 事件集身份」。否则两次打戳相同，用例对前者不敏感。
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    let second = run(&args);
+    assert!(
+        second.status.success(),
+        "second run failed: {}",
+        stderr(&second)
+    );
+
+    let first_value: serde_json::Value =
+        serde_json::from_str(&stdout(&first)).expect("first stdout is valid JSON");
+    let second_value: serde_json::Value =
+        serde_json::from_str(&stdout(&second)).expect("second stdout is valid JSON");
+    let digest_of = |value: &serde_json::Value| -> String {
+        value["timelines"][0]["source_trace_digest"]
+            .as_str()
+            .expect("the timeline carries a source trace digest")
+            .to_string()
+    };
+    let first_digest = digest_of(&first_value);
+    assert!(!first_digest.is_empty(), "the digest must not be empty");
+    assert_eq!(
+        first_digest,
+        digest_of(&second_value),
+        "the trace digest is the event-set identity: it must be reproducible across runs"
+    );
+
+    for view in first_value["views"].as_array().expect("views is an array") {
+        assert_eq!(
+            view["source_trace_digest"]
+                .as_str()
+                .expect("view digest is a string"),
+            first_digest,
+            "view {} must carry the timeline digest",
+            view["kind"]
+        );
+    }
+}
+
+#[test]
 fn unknown_view_and_missing_payload_root_fail_explicitly() {
     let output = run(&[
         "trace",

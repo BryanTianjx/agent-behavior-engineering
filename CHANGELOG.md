@@ -303,6 +303,29 @@
   参考 Runtime 的证据自报名改为契约声明的来源（`read-only-tool` 而非内部代号
   `reference-tool`），否则它自己产出的证据满足不了自己消费的契约。
 
+### 本轮修复（ABE-VIS-03-FU：轨迹原子性 / 摘要身份 / 视图断言）
+
+- **`TraceStore::append` 非原子**：批量写入过去逐行提交，中途某行失败（如
+  `arrival_seq` 超出 SQLite INTEGER 的表示范围）时，已写入的行留在库里 ——
+  返回 `Err` 却留下半份轨迹，重放时会被误读成一次完整采集。现在整批写入包在
+  一个事务里，任一行失败即整批回滚，失败后连接仍可整批重试（`crates/abe-storage`；
+  新增用例 `failed_append_leaves_no_partial_rows` 断言失败后 `count == 0`）。
+- **`source_trace_digest` 含采集时间**：摘要曾把 `collected_at`（每次运行的墙钟）
+  算进规范文本，同一份事件两次运行得到不同摘要，因此不能作为「视图 ↔ 轨迹」的
+  跨运行身份。现移除采集时间，摘要口径 = **事件集身份**（执行标识 + 事件标识 +
+  到达序 + 发生时间 + 事件种类）：同一份事件输入（同一到达序）在任意一次运行中
+  得到相同摘要，到达序变化仍视为另一条轨迹。新增用例
+  `source_digest_is_reproducible_across_runs_of_the_same_event_set`（不同采集时钟
+  摘要相同 / 倒序到达摘要不同）与 CLI 级
+  `source_trace_digest_is_identical_across_two_cli_runs`（两次真实运行摘要一致，
+  且每个视图的摘要等于时间线摘要）钉住该性质。
+- **视图声明未被断言**：`tool_trace` 的语义损失句「箭头只表达发生序，拒绝与它阻断
+  的调用之间没有因果边」与拒绝节点的 `rejected` 样式过去没有任何用例钉住（删掉
+  仍绿）。现由 `runtime_views_are_derived_and_declare_semantic_losses`（句子）与
+  `tool_trace_paints_rejected_nodes_with_the_rejected_style`（`classDef rejected`
+  与 `class reject0 rejected`，且调用节点不得被着色）分别断言，并用单点变异验证
+  两条断言各自的敏感性。
+
 ### 本轮修复（ABE-BUG-01：解析诊断与 SDL round-trip）
 
 - **三个 Backend 解析器不再丢弃诊断**（违反 ENG-001 §10 的 P1 缺陷）：

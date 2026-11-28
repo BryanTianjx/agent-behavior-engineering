@@ -58,15 +58,25 @@ impl TraceStore {
     }
 
     /// 追加事件；返回实际新增的行数（重复事件被幂等忽略）。
+    ///
+    /// **原子性**：整批事件在同一个事务内写入。任一行失败（`arrival_seq` 无法
+    /// 表示为 SQLite INTEGER、事件序列化失败、SQLite 报错）都会回滚整批，
+    /// 不留下部分行 —— 半份轨迹在重放时会被误读成一次完整采集（QA-003）。
+    /// 失败后连接仍可继续使用，调用方可整批重试。
     pub fn append(&self, events: &[CollectedEvent]) -> Result<usize> {
+        // `unchecked_transaction` 只需要 `&self`：批量写入要么全进，要么全不进，
+        // 不需要独占 `&mut self` 的 API 也不放宽并发语义。
+        let transaction = self
+            .conn
+            .unchecked_transaction()
+            .map_err(|e| Error::Other(format!("trace store transaction failed: {e}")))?;
         let mut inserted = 0usize;
         for event in events {
             let execution_id = event.event.execution_id.as_str();
             let event_id = event.event.event_id.as_str();
             let payload = serde_json::to_string(&event.event)
                 .map_err(|e| Error::Serialization(e.to_string()))?;
-            let changed = self
-                .conn
+            let changed = transaction
                 .execute(
                     "INSERT INTO execution_trace_events
                          (execution_id, event_id, arrival_seq, occurred_at, collected_at, event_json)
@@ -85,6 +95,9 @@ impl TraceStore {
                 .map_err(|e| Error::Other(format!("trace store append failed: {e}")))?;
             inserted += changed;
         }
+        transaction
+            .commit()
+            .map_err(|e| Error::Other(format!("trace store commit failed: {e}")))?;
         Ok(inserted)
     }
 
