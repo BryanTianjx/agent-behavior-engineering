@@ -15,6 +15,7 @@
 | 脚本 | 用途 |
 | --- | --- |
 | `check-dispatch-baseline.sh` | 派发前基线门禁：主树干净、`.worktrees/` 已放行、`git add -A` 不卷入 worktree（ABE-GOV-03） |
+| `abe-gate.sh` | 构建门禁包装：为本 checkout 解析独占 `CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<task-id>`），打印 worktree / HEAD / target dir，跑 fmt + clippy + test 并审计产物归属（ABE-BUG-02） |
 
 要求（ABE-ENG-001 §4、§11）：
 
