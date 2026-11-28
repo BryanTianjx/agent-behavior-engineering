@@ -38,14 +38,30 @@ tools/scripts/verify-tool.sh tla
 
 ## 运行方式
 
-TLC 不在 `PATH` 上时，Adapter 的 `is_available()` 为 `false`，`abe verify
---verifier tla` 对每条性质输出 `UNKNOWN` 并以非 0 退出码结束 —— 这是既定语义
-（ABE-ENG-001 §8.3：`UNKNOWN` 不得映射为通过）。
+Adapter **不再**假设 `PATH` 上有一个叫 `tlc2` 的包装脚本，而是按登记清单直接启动
+通用运行时 + 登记的 jar：
 
-本仓库的 `TlcRunner` 期望 `PATH` 上存在名为 `tlc2` 的启动器（一个包装
-`java -cp tla2tools.jar tlc2.TLC "$@"` 的脚本，或 TLC 官方发行提供的等价入口）。
-`tool.lock.json` 的 `invocation` 字段记录规范化调用形式，供编排与人工复核使用；
-Adaper 不解析该字段来执行命令。
+```bash
+java -cp <workdir>/tla2tools.jar tlc2.TLC \
+     -config <workdir>/<projection>.cfg -workers 1 -deadlock -timeout <seconds> \
+     <workdir>/<projection>.tla
+```
+
+- `launcher`（`java`）与 `main_class`（`tlc2.TLC`）都来自 `tool.lock.json`；
+  代码不另写一份启动前缀。
+- `<workdir>` 是 `TlcRunner` 的工作目录（默认 `<system temp>/abe-formal-tla`）。
+  `install-tool.sh` 把产物放到 `tools/tla/artifacts/tla2tools.jar`，因此实际使用前
+  要么把它放进工作目录，要么用 `TlcRunner::with_jar(<path>)` 指定：
+  `cp tools/tla/artifacts/tla2tools.jar "${TMPDIR:-/tmp}/abe-formal-tla/"`。
+- `-config` 收到的是 `materialize` 生成的 `.cfg`（`SPECIFICATION Spec` +
+  模块里每条 `Invariant_*`）。TLC 的 `-config` 只接受配置文件，性质 ID 从来不是文件名。
+- 参数顺序即契约，由 `crates/abe-formal-tla/tests/argv_contract.rs` 与
+  `tools/tla/tool.lock.json` 的 `invocation` 逐 token 比对钉住。
+
+`java` 或登记的 jar 任一缺失时，`is_available()` 为 `false`，`abe verify
+--verifier tla` 对每条性质输出 `UNKNOWN` 并以非 0 退出码结束 —— 这是既定语义
+（ABE-ENG-001 §8.3：`UNKNOWN` 不得映射为通过）。只探测 `java` 会把「有 JVM、没 jar」
+说成可用，因此可用性同时要求启动器可执行且产物文件存在。
 
 ## 版本升级流程
 

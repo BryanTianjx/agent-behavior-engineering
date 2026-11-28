@@ -175,6 +175,34 @@
 - **硬约束不变**：工具不可用、执行失败或输出无法判定时结论均为 `UNKNOWN`，
   `counterexample` 为空；**不**把「模型生成成功」当作「模型验证通过」。
 
+### 本轮修复（QA-002：形式化工具调用参数与登记清单对齐）
+
+- **TLC 调用形式与 `tools/tla/tool.lock.json` 一致**
+  - `TlcRunner` 默认按清单启动 `java -cp <workdir>/tla2tools.jar tlc2.TLC …`：
+    `launcher`（`java`）与新增的 `main_class`（`tlc2.TLC`）都登记在清单里，
+    代码只读取、不另写一份启动前缀。
+  - `materialize` 现在同时落盘 `.tla` 与配套 `.cfg`（`SPECIFICATION Spec`），
+    `-config` 收到的是 `.cfg` 路径。此前传的是性质 ID（如 `P-default`），
+    TLC 会把它当文件名找不到而立刻失败。
+  - 配置**只引用模块里真实定义的算子**（`operator_names(module)` 动态检测，
+    `Spec` 缺失时退回 `INIT` / `NEXT`），不伪造检查点；未被编码为 TLA+ 谓词的
+    性质与不变量在配置里明确声明「未被引用」，不因为它们存在就假装检查过。
+  - 投影模块补上 `Spec == Init /\ [][Next]_vars`，使配置里的 `SPECIFICATION Spec`
+    指向真实算子。
+  - `is_available()` 在 `Pinned` 模式下同时要求启动器可执行**且**登记的 jar
+    存在（只探测 `java` 会把「有 JVM、没 jar」说成可用）。
+- **Alloy 调用形式与 `tools/alloy/tool.lock.json` 一致**
+  - `AlloyRunner` 现在传 `java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>`；
+    此前把 `.als` 直接放在 `-jar` 之后，java 会报 `Unable to access jarfile`。
+- **契约被结构性钉住**：`crates/abe-formal-tla/tests/argv_contract.rs` /
+  `crates/abe-formal-alloy/tests/argv_contract.rs` 用清单自己的占位符展开
+  `invocation`，与实际拼出的 argv 逐 token 比对，不依赖真实工具是否安装；
+  另有「假 `java` + 占位 jar」的端到端用例断言真正 spawn 出去的参数表。
+- `TlcRunner::new(binary)` / `AlloyRunner::new(binary)` 仍是「直接启动给定可执行文件」
+  （`Direct`，测试替身/本地包装脚本），不参与清单契约；生产路径是默认构造的 `Pinned`。
+- 未执行真实 TLC / Alloy：本机没有 Java 与登记的 jar，因此本轮**不**宣称任何
+  `VERIFIED`；`UNKNOWN` / `TIMEOUT` 到 `VerificationOutcome` 的映射未变。
+
 ### 本轮补强（E3 投影语义完备性：未编码即声明，QA-001 / QA-004）
 
 - **投影不再伪造可检查的不变量 / 性质**（`abe-formal-tla` / `abe-formal-alloy`）
@@ -200,6 +228,32 @@
   - 投影落盘失败（workdir 不可写）⇒ `UNKNOWN`、`counterexample` 为空、不建归档目录；
   - 可用性探针通过但可执行文件随后消失 ⇒ `ToolUnavailable` 分支 ⇒ `UNKNOWN`；
   - 两处分支各自做 `Unknown → Verified` 变异后用例均变红。
+=======
+### 本轮修复（QA-002：形式化工具调用参数与登记清单对齐）
+
+- **TLC 调用形式与 `tools/tla/tool.lock.json` 一致**
+  - `TlcRunner` 默认按清单启动 `java -cp <workdir>/tla2tools.jar tlc2.TLC …`：
+    `launcher`（`java`）与新增的 `main_class`（`tlc2.TLC`）都登记在清单里，
+    代码只读取、不另写一份启动前缀。
+  - `materialize` 现在同时落盘 `.tla` 与配套 `.cfg`（`SPECIFICATION Spec` +
+    模块里每条 `Invariant_*`），`-config` 收到的是 `.cfg` 路径。
+    此前传的是性质 ID（如 `P-default`），TLC 会把它当文件名找不到而立刻失败。
+  - 投影模块补上 `Spec == Init /\ [][Next]_vars`，使配置里的 `SPECIFICATION Spec`
+    指向真实算子；被投影成逐字文本行的性质在配置里明确声明「未被引用」。
+  - `is_available()` 在 `Pinned` 模式下同时要求启动器可执行**且**登记的 jar
+    存在（只探测 `java` 会把「有 JVM、没 jar」说成可用）。
+- **Alloy 调用形式与 `tools/alloy/tool.lock.json` 一致**
+  - `AlloyRunner` 现在传 `java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>`；
+    此前把 `.als` 直接放在 `-jar` 之后，java 会报 `Unable to access jarfile`。
+- **契约被结构性钉住**：`crates/abe-formal-tla/tests/argv_contract.rs` /
+  `crates/abe-formal-alloy/tests/argv_contract.rs` 用清单自己的占位符展开
+  `invocation`，与实际拼出的 argv 逐 token 比对，不依赖真实工具是否安装；
+  另有「假 `java` + 占位 jar」的端到端用例断言真正 spawn 出去的参数表。
+- `TlcRunner::new(binary)` / `AlloyRunner::new(binary)` 仍是「直接启动给定可执行文件」
+  （`Direct`，测试替身/本地包装脚本），不参与清单契约；生产路径是默认构造的 `Pinned`。
+- 未执行真实 TLC / Alloy：本机没有 Java 与登记的 jar，因此本轮**不**宣称任何
+  `VERIFIED`；`UNKNOWN` / `TIMEOUT` 到 `VerificationOutcome` 的映射未变。
+>>>>>>> 3bb0eec (docs(formal): 说明 jar 启动形式、cfg 生成与产物放置位置)
 
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 
