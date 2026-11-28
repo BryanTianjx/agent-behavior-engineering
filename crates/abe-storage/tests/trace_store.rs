@@ -1,0 +1,137 @@
+//! Execution Trace Store 验收测试（ABE-VIS-001 §9 Phase 3）。
+//!
+//! 断言轨迹事件可持久化、幂等追加，并按采集到达序号原样往返；
+//! 「发生时间」与「采集时间」两个字段都不得在存储层丢失或互换。
+
+use abe_conformance::{RuntimeEvent, RuntimeEventCollector, RuntimeEventKind};
+use abe_core::StableId;
+use abe_storage::TraceStore;
+
+fn event(id: &str, execution: &str, kind: RuntimeEventKind, observed_at: &str) -> RuntimeEvent {
+    RuntimeEvent {
+        event_id: StableId::new(id).expect("valid event id"),
+        kind,
+        execution_id: StableId::new(execution).expect("valid execution id"),
+        attempt_id: None,
+        tool_call_id: None,
+        observed_at: observed_at.to_string(),
+        behavior_element_refs: vec!["state:CREATED".to_string()],
+        source_state: None,
+        target_state: None,
+        action_id: None,
+    }
+}
+
+fn collected() -> Vec<abe_conformance::CollectedEvent> {
+    let events = vec![
+        event(
+            "e1",
+            "exec-1",
+            RuntimeEventKind::StateTransition,
+            "2026-11-28T10:00:00Z",
+        ),
+        event(
+            "e2",
+            "exec-1",
+            RuntimeEventKind::ToolCall,
+            "2026-11-28T10:00:01Z",
+        ),
+        event(
+            "e3",
+            "exec-1",
+            RuntimeEventKind::ExecutionCompleted,
+            "2026-11-28T10:00:02Z",
+        ),
+        event(
+            "e1",
+            "exec-2",
+            RuntimeEventKind::StateTransition,
+            "2026-11-28T10:00:00Z",
+        ),
+        event(
+            "e2",
+            "exec-2",
+            RuntimeEventKind::StateTransition,
+            "2026-11-28T10:00:01Z",
+        ),
+    ];
+    let mut collector = RuntimeEventCollector::with_clock(|| "2030-01-01T00:00:00Z".to_string());
+    let mut source = events;
+    collector.collect(&mut source);
+    collector.into_collected()
+}
+
+#[test]
+fn trace_events_round_trip_with_both_timestamps() {
+    let store = TraceStore::in_memory().expect("in-memory trace store opens");
+    let events = collected();
+    let exec_1: Vec<_> = events
+        .iter()
+        .filter(|event| event.event.execution_id.as_str() == "exec-1")
+        .cloned()
+        .collect();
+    let exec_2: Vec<_> = events
+        .iter()
+        .filter(|event| event.event.execution_id.as_str() == "exec-2")
+        .cloned()
+        .collect();
+
+    assert_eq!(store.append(&exec_1).expect("append exec-1"), 3);
+    assert_eq!(store.append(&exec_2).expect("append exec-2"), 2);
+    assert_eq!(store.count("exec-1").expect("count exec-1"), 3);
+
+    let loaded = store.load("exec-1").expect("load exec-1");
+    assert_eq!(loaded, exec_1, "the stored trace must round-trip verbatim");
+
+    for event in &loaded {
+        assert_ne!(
+            event.occurred_at(),
+            event.collected_at(),
+            "storage must keep occurrence and collection timestamps apart"
+        );
+        assert_eq!(event.occurred_at(), event.event.observed_at);
+        assert_eq!(event.collected_at(), "2030-01-01T00:00:00Z");
+    }
+    assert_eq!(
+        store.executions().expect("executions"),
+        vec!["exec-1".to_string(), "exec-2".to_string()]
+    );
+}
+
+#[test]
+fn appending_is_idempotent_per_execution_and_event() {
+    let store = TraceStore::in_memory().expect("in-memory trace store opens");
+    let events = collected();
+    assert_eq!(store.append(&events).expect("first append"), 5);
+    assert_eq!(store.append(&events).expect("second append"), 0);
+    assert_eq!(store.count("exec-1").expect("count"), 3);
+    assert_eq!(store.count("exec-2").expect("count"), 2);
+    assert_eq!(store.load("exec-1").expect("load"), events[..3].to_vec());
+}
+
+#[test]
+fn trace_store_persists_across_reopen() {
+    let path = std::env::temp_dir().join(format!(
+        "abe-trace-store-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0)
+    ));
+    let events = collected();
+
+    {
+        let store = TraceStore::open(&path).expect("file trace store opens");
+        assert_eq!(store.append(&events).expect("append"), 5);
+    }
+    let reopened = TraceStore::open(&path).expect("file trace store reopens");
+    assert_eq!(reopened.load("exec-1").expect("load"), events[..3].to_vec());
+    assert_eq!(reopened.executions().expect("executions").len(), 2);
+    assert!(reopened
+        .load("exec-unknown")
+        .expect("load unknown")
+        .is_empty());
+
+    let _ = std::fs::remove_file(&path);
+}

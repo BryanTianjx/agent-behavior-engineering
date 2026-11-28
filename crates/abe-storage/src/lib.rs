@@ -10,6 +10,8 @@
 
 pub mod file_store;
 pub mod sqlite_index;
+pub mod trace_store;
 
 pub use file_store::{FileStore, StoredProject};
 pub use sqlite_index::{IndexRow, SqliteIndex};
+pub use trace_store::TraceStore;

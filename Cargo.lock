@@ -259,6 +259,7 @@ dependencies = [
 name = "abe-storage"
 version = "0.1.0"
 dependencies = [
+ "abe-conformance",
  "abe-core",
  "abe-project",
  "rusqlite",

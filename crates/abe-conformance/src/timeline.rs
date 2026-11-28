@@ -84,6 +84,31 @@ pub fn parse_rfc3339_utc(raw: &str) -> Option<i64> {
     )
 }
 
+/// 把 Unix 秒格式化为 RFC 3339 UTC（`YYYY-MM-DDThh:mm:ssZ`）。
+///
+/// 与 [`parse_rfc3339_utc`] 互为逆运算（秒级精度），用于给采集时间打戳。
+pub fn format_rfc3339_utc(unix_seconds: i64) -> String {
+    let days = unix_seconds.div_euclid(86_400);
+    let seconds_of_day = unix_seconds.rem_euclid(86_400);
+    let (year, month, day) = civil_from_days(days);
+    let hour = seconds_of_day / 3600;
+    let minute = (seconds_of_day % 3600) / 60;
+    let second = seconds_of_day % 60;
+    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
+}
+
+/// 当前系统时间（UTC，秒精度，RFC 3339）。
+///
+/// 系统时钟早于 Unix 纪元时返回纪元时刻 —— 时间戳只用于「何时被采集」，
+/// 不得反过来影响判定（判定只看 `observed_at`）。
+pub fn now_rfc3339() -> String {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
+        .unwrap_or(0);
+    format_rfc3339_utc(seconds)
+}
+
 /// 两个时间戳之间的绝对偏差（秒）。
 pub fn absolute_skew_seconds(left: &str, right: &str) -> Option<u64> {
     let left = parse_rfc3339_utc(left)?;
@@ -134,6 +159,34 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let day_of_year = (153 * shifted_month + 2) / 5 + i64::from(day) - 1;
     let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
+}
+
+/// 自 1970-01-01 起的天数 → 公历日期（`days_from_civil` 的逆运算）。
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = if month <= 2 { year + 1 } else { year };
+    (
+        year,
+        u32::try_from(month).unwrap_or(1),
+        u32::try_from(day).unwrap_or(1),
+    )
 }
 
 #[cfg(test)]
@@ -213,5 +266,32 @@ mod tests {
             Some(3_599)
         );
         assert_eq!(absolute_skew_seconds("nope", "2026-11-28T10:00:03Z"), None);
+    }
+
+    #[test]
+    fn formats_the_unix_epoch() {
+        assert_eq!(format_rfc3339_utc(0), "1970-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn formatting_round_trips_with_parsing() {
+        for raw in [
+            "1970-01-01T00:00:00Z",
+            "2000-02-29T23:59:59Z",
+            "2026-11-28T10:00:00Z",
+            "2100-12-31T00:00:00Z",
+        ] {
+            let seconds = parse_rfc3339_utc(raw).expect("parses");
+            assert_eq!(format_rfc3339_utc(seconds), raw);
+        }
+    }
+
+    #[test]
+    fn now_is_parseable() {
+        let now = now_rfc3339();
+        assert!(
+            parse_rfc3339_utc(&now).is_some(),
+            "system clock must format as RFC 3339: {now}"
+        );
     }
 }
