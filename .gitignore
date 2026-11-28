@@ -1,3 +1,7 @@
+# Kanban 派发产生的 worktree 是**派发产物**，不是仓库内容。
+# 不放行的话 `git add -A` 会把整个 worktree 卷进提交（ABE-GOV-03）。
+/.worktrees/
+
 # Rust / Cargo
 /target/
 **/*.rs.bk
