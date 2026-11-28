@@ -10,6 +10,7 @@ description = "ABE abe-storage: see ABE-ENG-001 R1.0 §5 for crate responsibilit
 
 [dependencies]
 abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-conformance = { path = "../abe-conformance", version = "0.1.0" }
 abe-project = { path = "../abe-project", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
