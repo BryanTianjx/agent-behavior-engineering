@@ -6,7 +6,7 @@
 # 区分来源 checkout，构建产物会互相覆盖/复用，门禁可能跑的是**别的 worktree 的
 # 二进制**（实测：fixture_matrix 只跑出 5 个用例而源码有 6 个；`.d` 文件的
 # `# env-dep:CARGO_MANIFEST_DIR=` 指向另一个 worktree；并伴随 ld.so 崩溃）。
-# 纪律文档：docs/guides/worktree-dispatch-discipline.md §6。
+# 纪律文档：docs/guides/worktree-dispatch-discipline.md §5。
 #
 # 用法：
 #   tools/scripts/abe-gate.sh                  # 默认三条门禁 + 产物归属审计
