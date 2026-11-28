@@ -25,4 +25,7 @@ pub use verifier::{
     FormalArtifact, FormalVerifier, Property, VerificationLimits, VerificationOutcome,
     VerificationReport, VerifierDescriptor,
 };
-pub use visualization::{MermaidBackend, ViewKind, VisualizationBackend, VisualizationDescriptor};
+pub use visualization::{
+    DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode, DiagramNodeType,
+    DiagramTraceIndex, MermaidBackend, ViewKind, VisualizationBackend, VisualizationDescriptor,
+};
