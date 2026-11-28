@@ -328,8 +328,11 @@ fn render_agent_state(timeline: &ExecutionTimeline) -> String {
         else {
             continue;
         };
-        let trigger = transition_ref(entry).unwrap_or("transition");
-        let label = format!("{trigger} @{}", clock(&entry.occurred_at));
+        let trigger = transition_ref(entry);
+        let label = match trigger {
+            Some(trigger) => format!("{trigger} @{}", clock(&entry.occurred_at)),
+            None => format!("@{}", clock(&entry.occurred_at)),
+        };
         output.push_str(&format!(
             "  {} --> {}: {}\n",
             mermaid_id(source.as_str()),
@@ -414,12 +417,6 @@ fn render_tool_trace(timeline: &ExecutionTimeline) -> String {
         output.push_str(&format!("  {node}[\"{}\"]\n", mermaid_label(&label)));
         if let Some(previous) = &previous_node {
             output.push_str(&format!("  {previous} -.-> {node}\n"));
-        }
-    }
-    if timeline.violations().is_empty() {
-        output.push_str("  classDef ok fill:#e6f4ea,stroke:#2f9e44,color:#1a1a1a\n");
-        if !calls.is_empty() {
-            output.push_str("  class call0 ok\n");
         }
     }
     output
