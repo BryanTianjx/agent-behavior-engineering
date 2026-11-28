@@ -41,4 +41,6 @@
 
 - 每个场景都必须判定为四态中的**具体一态**，且**不得**是 `CONFORMANT`；
 - 证据完整性必须重算摘要（`PayloadRepository`），缺载荷时不得声称完整性已校验；
+- 证据的 `trust_level` 必须是策略值（`TrustPolicy::evaluate`）：`tool_result`
+  （`producer_kind = tool`）只能是 `self_reported`，声明更高即触发 `ABE-CONF-017`；
 - 校验入口：`crates/abe-conformance/tests/negative_trajectories.rs`。

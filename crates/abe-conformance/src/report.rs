@@ -17,7 +17,7 @@ const CONF_MISSING_EVENT: u16 = 14;
 const CONF_CLOCK_SKEW: u16 = 15;
 /// 证据伪造：载荷摘要与声明的 `integrity_digest` 不一致（或载荷不可得）。
 const CONF_FORGED_DIGEST: u16 = 16;
-/// 证据伪造：`trust_level` 越过生产者类别的可声明上界。
+/// 证据伪造：`trust_level` 越过该条证据的策略值（`TrustPolicy::evaluate`）。
 const CONF_TRUST_ESCALATION: u16 = 17;
 
 /// 默认的时钟偏差容差（秒）。
@@ -388,18 +388,23 @@ impl ConformanceEngine {
             }
         }
 
-        // 证据伪造：信任等级越级（生产者不得自行声明超出其类别的等级）。
+        // 证据伪造：信任等级越级（声明的等级不得高于该条证据的策略值）。
         for envelope in &unique_evidence {
             if TrustPolicy::is_trust_escalation(envelope) {
-                let ceiling = TrustPolicy::max_assertable(envelope.producer_kind);
+                let ceiling = TrustPolicy::max_assertable(
+                    envelope.producer_kind,
+                    envelope.evidence_type,
+                    envelope.verification_status,
+                );
                 violations.push(Violation {
                     description: format!(
-                        "evidence `{}` declares trust_level `{}` which exceeds the ceiling `{}` \
-                         for producer kind `{:?}` — the trust level is self-asserted",
+                        "evidence `{}` declares trust_level `{}` which exceeds the policy value `{}` \
+                         for {:?} / {:?} — the trust level is self-asserted",
                         envelope.evidence_id,
                         envelope.trust_level.as_str(),
                         ceiling.as_str(),
-                        envelope.producer_kind
+                        envelope.producer_kind,
+                        envelope.evidence_type
                     ),
                     event_id: None,
                     element_refs: vec![format!("evidence:{}", envelope.evidence_id.as_str())],
@@ -411,12 +416,13 @@ impl ConformanceEngine {
                             CONF_TRUST_ESCALATION,
                         ),
                         format!(
-                            "evidence `{}` escalates trust_level to `{}` beyond the `{}` ceiling \
-                             of producer kind `{:?}`",
+                            "evidence `{}` escalates trust_level to `{}` beyond the `{}` policy \
+                             value for {:?} / {:?}",
                             envelope.evidence_id,
                             envelope.trust_level.as_str(),
                             ceiling.as_str(),
-                            envelope.producer_kind
+                            envelope.producer_kind,
+                            envelope.evidence_type
                         ),
                     )
                     .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))

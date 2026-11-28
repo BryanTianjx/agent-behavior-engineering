@@ -424,7 +424,7 @@
       "source": "read-only-tool",
       "correlation_key": "tool_call_id",
       "integrity_requirement": "sha256",
-      "trust_level": "externally_confirmed",
+      "trust_level": "self_reported",
       "required_for_completion": true
     },
     {

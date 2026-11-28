@@ -79,33 +79,34 @@ impl TrustPolicy {
         }
     }
 
-    /// 某类生产者**可以声明**的信任上界。
+    /// 一条证据**最多可以声明**的信任等级。
     ///
-    /// 与 [`TrustPolicy::evaluate`] 的区别：`evaluate` 给出生效等级（还取决于
-    /// 证据类型与验证状态），`max_assertable` 给出「该生产者类别自身能够支撑的
-    /// 最高等级」——它只用于识别**越级声明**，不用于给证据评级。
+    /// 可声明上界**就是**策略值 [`TrustPolicy::evaluate`]：信任等级只由验证策略
+    /// 决定（ABE-ENG-001 §11「证据可信度不得由 Agent 自己声明提升；信任等级由
+    /// 验证策略决定」）。因此不存在「生产者类别自带的额外额度」——`evaluate`
+    /// 既是生效等级，也是可声明上界，声明更高即为越级（伪造）。
     ///
-    /// 依据 ABE-ENG-001 §11：信任等级由验证策略决定，**Agent 不得自行声明提升**。
-    /// 因此 `Agent` 的上界是 `SelfReported`：无论其 `verification_status` 写什么，
-    /// 声明高于 `SelfReported` 即为越级（伪造）。
-    ///
-    /// 已知边界：`Tool` 之上的外部确认需要独立的确认方，本函数把
-    /// `ExternallyConfirmed` 作为 Tool 的可声明上界（工具可代理外部系统回执），
-    /// 更强的一致性判定需要外部确认链，属后续工作（ABE-E6）。
-    pub fn max_assertable(producer_kind: ProducerKind) -> TrustLevel {
-        match producer_kind {
-            ProducerKind::Agent => TrustLevel::SelfReported,
-            ProducerKind::Runtime => TrustLevel::RuntimeObserved,
-            ProducerKind::Tool => TrustLevel::ExternallyConfirmed,
-            ProducerKind::ExternalSystem => TrustLevel::ExternallyConfirmed,
-            ProducerKind::Human => TrustLevel::HumanAuthorized,
-            ProducerKind::TestHarness => TrustLevel::ExternallyConfirmed,
-        }
+    /// 条件放宽只有一处，且由**证据类型**承载，不由生产者类别承载：
+    /// `Tool` 只有在证据类型为 [`EvidenceType::ExternalConfirmation`]（工具只是
+    /// **代理**外部系统的确认回执）时才可声明 `ExternallyConfirmed`；同为 `Tool`
+    /// 的 `tool_result` 只是工具自己的说法，上界是 `SelfReported`。这样既不误报
+    /// 合法的「工具转呈外部确认」，也不会让工具用自己的产物给自己升两级。
+    pub fn max_assertable(
+        producer_kind: ProducerKind,
+        evidence_type: EvidenceType,
+        verification_status: VerificationStatus,
+    ) -> TrustLevel {
+        Self::evaluate(producer_kind, evidence_type, verification_status)
     }
 
-    /// 声明的 `trust_level` 是否越过了该生产者类别的上界。
+    /// 声明的 `trust_level` 是否越过了该条证据的策略上界。
     pub fn is_trust_escalation(envelope: &EvidenceEnvelope) -> bool {
-        envelope.trust_level > Self::max_assertable(envelope.producer_kind)
+        envelope.trust_level
+            > Self::max_assertable(
+                envelope.producer_kind,
+                envelope.evidence_type,
+                envelope.verification_status,
+            )
     }
 }
 
@@ -176,7 +177,11 @@ mod tests {
         );
         assert!(TrustPolicy::is_trust_escalation(&forged));
         assert_eq!(
-            TrustPolicy::max_assertable(ProducerKind::Agent),
+            TrustPolicy::max_assertable(
+                ProducerKind::Agent,
+                EvidenceType::AgentSelfReport,
+                VerificationStatus::Verified
+            ),
             TrustLevel::SelfReported
         );
     }
@@ -203,15 +208,124 @@ mod tests {
         assert!(TrustPolicy::is_trust_escalation(&forged));
     }
 
+    /// AC1 对照表：策略值即参考实现应产出的值（`evaluate` == `max_assertable`）。
     #[test]
-    fn tool_result_may_assert_its_ceiling() {
-        // 既有轨迹 fixture（examples/tool-agent）使用该组合，必须保持不误报
-        let shipped = envelope(
+    fn policy_value_is_the_assertable_ceiling_for_every_producer_and_type() {
+        let table = [
+            (
+                ProducerKind::Agent,
+                EvidenceType::AgentSelfReport,
+                TrustLevel::SelfReported,
+            ),
+            (
+                ProducerKind::Runtime,
+                EvidenceType::RuntimeObservation,
+                TrustLevel::RuntimeObserved,
+            ),
+            (
+                ProducerKind::Runtime,
+                EvidenceType::ToolResult,
+                TrustLevel::RuntimeObserved,
+            ),
+            (
+                ProducerKind::Tool,
+                EvidenceType::ToolResult,
+                TrustLevel::SelfReported,
+            ),
+            (
+                ProducerKind::Tool,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+            ),
+            (
+                ProducerKind::ExternalSystem,
+                EvidenceType::ToolResult,
+                TrustLevel::ExternallyConfirmed,
+            ),
+            (
+                ProducerKind::Human,
+                EvidenceType::HumanApproval,
+                TrustLevel::HumanAuthorized,
+            ),
+            (
+                ProducerKind::TestHarness,
+                EvidenceType::TestResult,
+                TrustLevel::ExternallyConfirmed,
+            ),
+        ];
+        for (producer_kind, evidence_type, expected) in table {
+            assert_eq!(
+                TrustPolicy::evaluate(producer_kind, evidence_type, VerificationStatus::Verified),
+                expected,
+                "evaluate({producer_kind:?}, {evidence_type:?}) 与策略表不一致"
+            );
+            assert_eq!(
+                TrustPolicy::max_assertable(
+                    producer_kind,
+                    evidence_type,
+                    VerificationStatus::Verified
+                ),
+                expected,
+                "可声明上界必须等于策略值（{producer_kind:?}, {evidence_type:?}）"
+            );
+        }
+    }
+
+    #[test]
+    fn tool_result_at_its_ceiling_is_not_an_escalation() {
+        // 诚实产出：工具结果按策略只能自述（SelfReported），恰好在上界上
+        let honest = envelope(
+            ProducerKind::Tool,
+            EvidenceType::ToolResult,
+            TrustLevel::SelfReported,
+            VerificationStatus::Verified,
+        );
+        assert!(!TrustPolicy::is_trust_escalation(&honest));
+    }
+
+    #[test]
+    fn tool_result_cannot_claim_external_confirmation() {
+        // 回归：参考 Runtime 曾经把 tool_result 直接写成 externally_confirmed，
+        // 比策略值高两级 —— 该声明现在必须被识别为越级（ABE-CONF-017）。
+        let forged = envelope(
             ProducerKind::Tool,
             EvidenceType::ToolResult,
             TrustLevel::ExternallyConfirmed,
             VerificationStatus::Verified,
         );
-        assert!(!TrustPolicy::is_trust_escalation(&shipped));
+        assert!(TrustPolicy::is_trust_escalation(&forged));
+        assert_eq!(
+            TrustPolicy::max_assertable(
+                ProducerKind::Tool,
+                EvidenceType::ToolResult,
+                VerificationStatus::Verified
+            ),
+            TrustLevel::SelfReported
+        );
+    }
+
+    #[test]
+    fn tool_relayed_external_confirmation_is_not_an_escalation() {
+        // 有条件放宽：工具**代理**外部确认（证据类型本身是 external_confirmation）
+        // 时才能声明 externally_confirmed，这种情况不得误报。
+        let relayed = envelope(
+            ProducerKind::Tool,
+            EvidenceType::ExternalConfirmation,
+            TrustLevel::ExternallyConfirmed,
+            VerificationStatus::Verified,
+        );
+        assert!(!TrustPolicy::is_trust_escalation(&relayed));
+    }
+
+    #[test]
+    fn failed_verification_cannot_assert_a_trust_level() {
+        // 验证失败时策略值为 unverified，任何更高的声明都是自证
+        let forged = envelope(
+            ProducerKind::Tool,
+            EvidenceType::ToolResult,
+            TrustLevel::SelfReported,
+            VerificationStatus::Failed,
+        );
+        assert!(TrustPolicy::is_trust_escalation(&forged));
     }
 }

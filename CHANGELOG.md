@@ -70,7 +70,7 @@
   - 事件乱序 `ABE-CONF-013`、事件缺失 `ABE-CONF-014`、时钟偏差 `ABE-CONF-015`
     均为 error 级诊断 → 结论只能是 `PARTIAL`（缺可信观测时不得判定完整符合）。
   - 证据伪造 `ABE-CONF-016`（载荷摘要与 `integrity_digest` 不符）与
-    `ABE-CONF-017`（`trust_level` 越过生产者类别的可声明上界）记为违规 →
+    `ABE-CONF-017`（`trust_level` 越过该条证据的策略值）记为违规 →
     结论为 `NON_CONFORMANT`。
   - 新增 `PayloadRepository` 与 `check_with_payloads`：只有重算载荷摘要才可能
     声称完整性已校验；未提供载荷时 `assurance_note` 明确披露该限制。
@@ -143,6 +143,18 @@
 
 ### 本轮修复的真实缺陷
 
+- **参考 Runtime 证据信任等级自证**：`record_tool_evidence` 把工具结果直接写成
+  `trust_level = externally_confirmed`，而 `TrustPolicy::evaluate(Tool, ToolResult,
+  Verified)` 的策略值只有 `self_reported` —— Runtime 自己产出的证据按策略评级比
+  其声明低两级，等于工具给自己升了两级。现改为**一律取策略值**
+  （`record_runtime_evidence` 同样改走 `evaluate`），并把 `ABE-CONF-017` 的上界
+  从「生产者类别的固定上限」收紧为「该条证据的策略值」：
+  `Tool` 只有在 `evidence_type = external_confirmation`（工具代理外部系统的确认
+  回执）时才能声明 `externally_confirmed`，`tool_result` 声明更高即为越级。
+- **契约 `EV-TOOLRESULT` 的信任要求**：原 `externally_confirmed` 只有依赖
+  「自证」才能满足，属不可诚实达成的要求；修正为 `self_reported`，与
+  `TrustPolicy::evaluate` 一致。工具结果的保证改由 `integrity_digest`
+  （`ABE-CONF-016`）、`tool_call_id` 关联与时钟偏差（`ABE-CONF-015`）承担。
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
   导致 receiver 恒为空，**所有 MSC 消息都解析失败**。
 - **SDL 解析器**：用未 trim 的目标状态构造 `StableId`，所有转换都解析失败。

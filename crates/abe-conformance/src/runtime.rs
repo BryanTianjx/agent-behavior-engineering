@@ -17,7 +17,7 @@
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
-use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel, VerificationStatus};
+use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustPolicy, VerificationStatus};
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 
@@ -431,7 +431,11 @@ impl ReferenceRuntime {
             format!("runtime://{}", self.execution_id.as_str()),
             digest,
         );
-        envelope.trust_level = TrustLevel::RuntimeObserved;
+        envelope.trust_level = TrustPolicy::evaluate(
+            ProducerKind::Runtime,
+            evidence_type,
+            VerificationStatus::Verified,
+        );
         envelope.verification_status = VerificationStatus::Verified;
         envelope.payload_media_type = "application/json".to_string();
         envelope.payload_ref = format!("evidence/{}.json", envelope.evidence_id);
@@ -468,7 +472,14 @@ impl ReferenceRuntime {
         envelope
             .behavior_element_refs
             .push(format!("action:{action_str}"));
-        envelope.trust_level = TrustLevel::ExternallyConfirmed;
+        // 信任等级由策略决定，不硬编码（ABE-ENG-001 §11）：
+        // `Tool` + `tool_result` 只是工具自己的说法 → `SelfReported`。
+        // 工具若要代理外部确认，必须产出 `EvidenceType::ExternalConfirmation`。
+        envelope.trust_level = TrustPolicy::evaluate(
+            ProducerKind::Tool,
+            EvidenceType::ToolResult,
+            VerificationStatus::Verified,
+        );
         envelope.verification_status = VerificationStatus::Verified;
         envelope.payload_media_type = "application/json".to_string();
         envelope.payload_ref = format!("evidence/{}.json", envelope.evidence_id);
@@ -696,5 +707,66 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    /// AC1：Runtime 产出的证据，其 `trust_level` 必须等于 `TrustPolicy::evaluate` 的值。
+    ///
+    /// | 证据 | producer_kind | evidence_type | evaluate(...) | envelope 实际值 |
+    /// | --- | --- | --- | --- | --- |
+    /// | Runtime 观测 | runtime | runtime_observation | runtime_observed | runtime_observed |
+    /// | Tool 结果 | tool | tool_result | self_reported | self_reported |
+    #[test]
+    fn runtime_evidence_trust_levels_are_the_policy_values() {
+        let mut runtime =
+            ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
+        runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
+        runtime.grant_capability("tool.read", None);
+        runtime.record_runtime_evidence(
+            abe_evidence::EvidenceType::RuntimeObservation,
+            Some("authorize_read_tool"),
+        );
+        assert!(runtime
+            .dispatch(
+                &StableId::new("dispatch_read_tool").unwrap(),
+                Some("tc-1"),
+                &NoopToolExecutor,
+            )
+            .is_allowed());
+
+        assert_eq!(runtime.evidence().len(), 2);
+        for envelope in runtime.evidence() {
+            let policy_value = TrustPolicy::evaluate(
+                envelope.producer_kind,
+                envelope.evidence_type,
+                envelope.verification_status,
+            );
+            assert_eq!(
+                envelope.trust_level,
+                policy_value,
+                "证据 `{}`（{:?}/{:?}）声明 {}，策略值是 {}",
+                envelope.evidence_id,
+                envelope.producer_kind,
+                envelope.evidence_type,
+                envelope.trust_level.as_str(),
+                policy_value.as_str()
+            );
+            assert!(
+                !TrustPolicy::is_trust_escalation(envelope),
+                "Runtime 自己的产出不得被判为越级：`{}`",
+                envelope.evidence_id
+            );
+        }
+
+        let tool_evidence = runtime
+            .evidence()
+            .iter()
+            .find(|envelope| envelope.producer_kind == ProducerKind::Tool)
+            .expect("派发成功必须产出工具证据");
+        assert_eq!(tool_evidence.evidence_type, EvidenceType::ToolResult);
+        assert_eq!(
+            tool_evidence.trust_level,
+            abe_evidence::TrustLevel::SelfReported,
+            "tool_result 只能是工具自述，不得声明 externally_confirmed"
+        );
     }
 }

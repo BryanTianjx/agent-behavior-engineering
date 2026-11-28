@@ -2,7 +2,7 @@
   "contract_id": "contract:project:tool-agent",
   "contract_version": "0.1.0",
   "source_ir_id": "pkg:tool-agent",
-  "source_ir_digest": "5400b52f69f1433a5e75b8c449dfbe763671f1c746b510f9392aefed68d82294",
+  "source_ir_digest": "34d808ddf10ca812c44a24064ea7c38f57c2e418b0bbee28fa20b375f4386ad7",
   "behavior_profile_id": "BP-01",
   "profile_version": "0.1.0",
   "runtime_compatibility": {
@@ -243,7 +243,7 @@
       "evidence_requirement_id": "EV-TOOLRESULT",
       "evidence_type": "tool_result",
       "source": "read-only-tool",
-      "trust_level": "externally_confirmed",
+      "trust_level": "self_reported",
       "required_for_completion": true
     },
     {

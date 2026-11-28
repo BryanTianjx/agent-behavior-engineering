@@ -1,6 +1,6 @@
 {
   "manifest_id": "manifest:project:tool-agent",
-  "source_ir_digest": "5400b52f69f1433a5e75b8c449dfbe763671f1c746b510f9392aefed68d82294",
+  "source_ir_digest": "34d808ddf10ca812c44a24064ea7c38f57c2e418b0bbee28fa20b375f4386ad7",
   "records": [
     {
       "transformation_id": "transform:ir-to-contract",
