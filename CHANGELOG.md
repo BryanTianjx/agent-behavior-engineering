@@ -241,6 +241,39 @@
 - **MSC `hscale` 行被当成参与者**：解析器把任何不含 `=>` 的行都当参与者声明，
   生成物里的 `hscale auto` 因此被登记为参与者；现按首词判别声明 / 指令行。
 
+### 本轮新增（E6 集成样例与外部 Runtime 接入契约）
+
+- **五个接入目录落地契约资产**（`integrations/`）：`codex` / `hermes` / `claude` /
+  `generic` / `runtime-contract` 各含 `README.md`（事件模型 / 可观测性能力 / 证据来源 /
+  已知限制）、`events.example.json`、`evidence.example.json`、`capability-declaration.md`
+  与 `payload/`（证据载荷，用于重算 `integrity_digest`）。
+- **Contract Feature 词表与状态词表**（`integrations/README.md`）：十项特性取自
+  ABE-ENG-001 §7.2 / §7.3 / §11 的契约字段；状态区分 `enforced` / `conditional` /
+  `native-unbound` / `not-enforced` / `unknown`。`RuntimeCompatibility` 只有
+  `enforced_features` 与 `declared_unenforced_features` 两个字段，因此后三类在机器可读层
+  一律落到「未声明为已强制」—— 未实现不得伪装为已执行（§7.2）。
+- **`runtime-contract/`（参考 Runtime 的消费样例）如实披露强制面**：
+  `state_machine` / `action_authorization` / `capability_check` 有真实强制点
+  （`ReferenceRuntime::transition` / `dispatch`）；`prohibited_behaviors`、
+  `retry_timeout_policies`、`contract_integrity` **没有任何强制执行点**，因此不进
+  `enforced_features`；`evidence_integrity` / `trust_ceiling` / `evidence_requirements` /
+  `ir_traceability` 只在 ABE 侧特定路径生效（`conditional`）。
+- **`codex` / `hermes` / `claude` / `generic` 不声明任何强制特性**：本仓库没有它们的接入
+  实现，`enforced_features` 为空。Hermes 的危险命令审批系统（`hermes approvals`）是
+  命令级、可被 `--yolo` 关闭、且未与契约绑定，记为 `native-unbound` 而非 `enforced`；
+  codex / claude 侧未核实的能力记为 `unknown`。
+- **新增验收测试** `crates/abe-conformance/tests/integration_examples.rs`（11 个用例）：
+  - 五份事件样例用 `abe_conformance::RuntimeEvent`、五份证据样例用
+    `abe_evidence::EvidenceEnvelope` 解析成功；
+  - `StableId` 合法性、RFC 3339 时间戳、事件顺序与时间序一致、`behavior_element_refs` 非空；
+  - `integrity_digest` 与随仓载荷字节逐一一致（摘要不可编造）；
+  - 样例无信任越级（`TrustPolicy::is_trust_escalation`）；
+  - 声明可解析为 `RuntimeCompatibility`，且 `enforced` ∪ `unenforced` 恰好覆盖十项词表、
+    不重叠；无接入实现的目录不得声明 `enforced`；
+  - 参考目录的声明与 `examples/tool-agent/generated/tool-agent.contract.json` 的
+    `runtime_compatibility.enforced_features` 交叉一致；
+  - 参考目录样例在随仓契约 + 载荷仓库下判为 `CONFORMANT`。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
@@ -260,6 +293,12 @@
 - `research-agent` 与 `durable-toolcall` 示例尚未落地：
   `examples/research-agent/`、`examples/durable-toolcall/` 下只有 `README.md`
   与「状态：未实现」说明，可运行样例仅有 `examples/tool-agent/`。
+- `integrations/*/` 只有接入**契约与样例**，没有采集器/适配器：`codex` / `hermes` /
+  `claude` / `generic` 的 `enforced_features` 为空，符合性结论不会因此判任何 Runtime 符合；
+  真正接入需后续阶段，并提供「违规动作被拒绝」的可复跑证据。
+- `prohibited_behaviors` 与 `retry_and_timeout_policies` 在契约里有字段，但
+  `abe-conformance` 与参考 Runtime 都**没有**对应的强制执行点；把样例判为 `CONFORMANT`
+  不构成「禁止行为已被检查」的证据。
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
   在此之前 `abe verify` 返回 `UNKNOWN`。
