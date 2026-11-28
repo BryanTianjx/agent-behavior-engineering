@@ -64,9 +64,9 @@ tools/scripts/abe-gate.sh
 
 ## 5. 构建产物隔离：每个 checkout 独占 `CARGO_TARGET_DIR`
 
-依据 ABE-BUG-02（实测来源 ABE-TEST-01 / t_cab90ccd D4）。同一 board 上经常有多个 worker
-并发执行（本 board 实测同一秒派发 6 个 run，`task_runs.started_at` 全部为 `1795868697`）。
-共享 `target/` 时 cargo 的 path 依赖指纹无法稳定区分来源 checkout，**门禁可能跑的是别人的二进制**。
+依据 ABE-BUG-02（实测来源 ABE-TEST-01 / t_cab90ccd D4）。同一 board 上派发是并发的：
+`kanban.db` 的 `task_runs` 里就有多个 run 的 `started_at` 完全相同。共享 `target/` 时 cargo 的
+path 依赖指纹无法稳定区分来源 checkout，**门禁可能跑的是别人的二进制**。
 
 ### 5.1 实测症状
 
