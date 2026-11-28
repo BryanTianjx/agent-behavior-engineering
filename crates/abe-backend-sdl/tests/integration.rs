@@ -141,10 +141,10 @@ fn positive_generate_emits_states_transitions_and_guards() {
     assert!(content.contains("state DONE TERMINAL_SUCCESS;"));
     assert!(content.contains("END_STATESPACE;"));
     assert!(
-        content.contains("transition CREATED -> RUNNING : validate_request [guard(\"request is bounded\"), action(do_work)];"),
-        "守卫与动作必须被保留：{content}"
+        content.contains("transition TR-001 CREATED -> RUNNING : validate_request [guard(\"request is bounded\"), action(do_work)];"),
+        "守卫、动作与转换标识必须被保留：{content}"
     );
-    assert!(content.contains("transition RUNNING -> DONE : unconditional;"));
+    assert!(content.contains("transition TR-002 RUNNING -> DONE : unconditional;"));
     assert!(content.contains(&format!("subset {SDL_SUBSET_VERSION}")));
 
     let descriptor = backend.descriptor();
@@ -277,8 +277,10 @@ fn negative_validate_rejects_transition_to_unknown_state() {
                 target_state: id("MISSING"),
                 trigger: "go".to_string(),
                 guard: None,
+                action_refs: Vec::new(),
             }],
             messages: Vec::new(),
+            participants: Vec::new(),
         },
         diagnostics: Vec::new(),
     };

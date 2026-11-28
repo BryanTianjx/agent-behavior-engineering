@@ -1,4 +1,4 @@
-//! Backend 往返与语义损失基线（ABE-CV-02 / wi_87ec5f139b8c4f2a）。
+//! Backend 往返与语义损失基线（ABE-CV-02 / ABE-CV-02-FU）。
 //!
 //! 本文件是 Golden 基线、往返等价性检查与逐 Backend 语义损失报告的唯一实现处。
 //! 三件事在同一处定义，避免「报告、基线、测试」三处说法不同：
@@ -8,13 +8,14 @@
 //!    （`fixtures/golden/manifest.json`）。快照用仓内固定文件实现，不引入新的
 //!    测试框架依赖（卡面 out of scope 明确禁止 `insta`）。
 //! 2. **往返等价性**：`IR → 模型 → AST → 语义投影`，在**声明支持的语义子集**上
-//!    要求等价（卡面「仅对声明支持的语义子集要求等价」）。子集由
-//!    [`contract_for`] 逐维度声明（`Compared` / `Omitted`），并有负向用例证明
-//!    等价性检查对被篡改的模型是**敏感**的 —— 否则「全绿」只是空转。
+//!    要求等价。子集由 [`contract_for`] 逐维度声明（比较哪些字段 / 不比较），
+//!    并有负向用例证明等价性检查对被篡改的模型是**敏感**的 —— 否则「全绿」
+//!    只是空转。
 //! 3. **语义损失报告**：`docs/reports/backend-semantic-losses.md`。其「声明损失」
 //!    小节逐条等于各 Backend 的 `BackendDescriptor.known_semantic_losses`
 //!    （ABE-ENG-001 §8.2），由 `semantic_loss_report_declared_losses_match_descriptor`
-//!    逐条断言；整个文件由本文件的生成器渲染，禁止手工编辑。
+//!    逐条断言；「观测缺口」小节每条都必须**逐字命中**某个声明损失
+//!    （`semantic_loss_report_observed_gaps_are_tracked`），不允许「未声明」残留。
 //!
 //! 硬约束（卡面「基线事实」）：
 //!
@@ -67,12 +68,6 @@ const GOLDEN_DIR: &str = "fixtures/golden";
 /// 逐 Backend 语义损失报告（本文件生成，禁止手工编辑）。
 const REPORT_PATH: &str = "docs/reports/backend-semantic-losses.md";
 
-/// 观测缺口（往返测试暴露、但尚未写进 `known_semantic_losses`）的后续卡。
-///
-/// 卡面 out of scope 写明「不改各 Backend 的生成语义（等价性问题另开卡）」，
-/// 因此这些缺口只做**记录 + 追踪**，不在本卡内修复。
-const FOLLOW_UP_CARD: &str = "ABE-CV-02-FU — Backend 往返等价性缺口修复（SDL trigger/action、BPMN sequenceFlow、MSC 状态与转换）";
-
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -89,6 +84,51 @@ fn load_fixture_ir() -> CanonicalIrPackage {
     let raw = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("读取固定 IR `{path:?}` 失败：{e}"));
     CanonicalIrPackage::from_json(&raw).unwrap_or_else(|e| panic!("固定 IR 必须可解析：{e}"))
+}
+
+/// 覆盖「守卫 + 动作引用 + 六种状态种类」的补充 IR。
+///
+/// 固定 IR 没有守卫，只靠它无法证明 `guard` 真的被恢复；本 IR 在测试内联声明，
+/// 不写进 `fixtures/golden/`（Golden 基线只对固定 IR 负责）。
+const GUARDED_IR_JSON: &str = r#"{
+  "package_id": "pkg:guarded",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:guarded",
+  "agent_definition": {
+    "agent_id": "agent:guarded",
+    "display_name": "Guarded Agent",
+    "kind": "simple_tool",
+    "behavior_version": "0.1.0"
+  },
+  "actors": [
+    {"actor_id": "agent", "display_name": "Guarded Agent", "kind": "agent"},
+    {"actor_id": "tool", "display_name": "Read-only Tool", "kind": "tool"}
+  ],
+  "actions": [
+    {"action_id": "do_work", "actor_ref": "agent", "name": "do_work", "risk_class": "low", "retry_class": "safe"},
+    {"action_id": "collect", "actor_ref": "agent", "name": "collect", "risk_class": "low", "retry_class": "safe"}
+  ],
+  "states": [
+    {"state_id": "CREATED", "name": "CREATED", "kind": "initial"},
+    {"state_id": "RUNNING", "name": "RUNNING", "kind": "normal"},
+    {"state_id": "WAITING_TOOL", "name": "WAITING_TOOL", "kind": "waiting"},
+    {"state_id": "DONE", "name": "DONE", "kind": "terminal_success"},
+    {"state_id": "FAILED", "name": "FAILED", "kind": "terminal_failure"},
+    {"state_id": "CANCELLED", "name": "CANCELLED", "kind": "terminal_cancelled"}
+  ],
+  "transitions": [
+    {"transition_id": "TR-001", "source_state": "CREATED", "target_state": "RUNNING", "trigger": {"event": "do_work"}, "guard": "request is bounded", "action_refs": ["action:do_work"]},
+    {"transition_id": "TR-002", "source_state": "RUNNING", "target_state": "WAITING_TOOL", "trigger": {"message": "message:MSG-001"}, "action_refs": ["action:do_work", "action:collect"]},
+    {"transition_id": "TR-003", "source_state": "WAITING_TOOL", "target_state": "DONE", "trigger": "unconditional"},
+    {"transition_id": "TR-004", "source_state": "RUNNING", "target_state": "FAILED", "trigger": {"event": "error"}, "guard": "attempts >= 3"},
+    {"transition_id": "TR-005", "source_state": "RUNNING", "target_state": "CANCELLED", "trigger": {"event": "cancel"}}
+  ]
+}"#;
+
+fn load_guarded_ir() -> CanonicalIrPackage {
+    CanonicalIrPackage::from_json(GUARDED_IR_JSON)
+        .unwrap_or_else(|e| panic!("内联守卫 IR 必须可解析：{e}"))
 }
 
 fn update_mode(variable: &str) -> bool {
@@ -154,7 +194,7 @@ impl BackendId {
         }
     }
 
-    /// `IR → 模型`：调用 Backend 自己的生成器（本文件不改变生成语义）。
+    /// `IR → 模型`：调用 Backend 自己的生成器。
     fn generate(self, ir: &CanonicalIrPackage) -> ModelArtifact {
         let options = BackendOptions::default();
         let generated = match self {
@@ -216,15 +256,6 @@ fn capability_name(capability: BackendCapability) -> &'static str {
 // 语义投影：IR 侧与 AST 侧投影到同一可比较结构
 // ---------------------------------------------------------------------------
 
-/// 往返保真度：一个维度要么参与等价比较，要么**显式**不参与。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Fidelity {
-    /// 参与等价比较（比较字段见 [`Dimension::compared_fields`]）。
-    Compared,
-    /// 不参与等价比较；原因必须写在报告的「往返保真契约」与「观测缺口」两节。
-    Omitted,
-}
-
 /// 参与往返比较的语义维度。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Dimension {
@@ -232,14 +263,16 @@ enum Dimension {
     Transitions,
     Messages,
     Activities,
+    Participants,
 }
 
 impl Dimension {
-    const ALL: [Dimension; 4] = [
+    const ALL: [Dimension; 5] = [
         Dimension::States,
         Dimension::Transitions,
         Dimension::Messages,
         Dimension::Activities,
+        Dimension::Participants,
     ];
 
     fn label(self) -> &'static str {
@@ -248,46 +281,60 @@ impl Dimension {
             Dimension::Transitions => "transitions",
             Dimension::Messages => "messages",
             Dimension::Activities => "activities",
-        }
-    }
-
-    /// `Compared` 时的比较字段（同时说明被降级/丢弃的字段）。
-    fn compared_fields(self) -> &'static str {
-        match self {
-            Dimension::States => {
-                "`id` + `initial` + `terminal`（IR `StateKind` 的六值降级为两位：\
-                 `INITIAL` 与 `TERMINAL_*` 保留，`WAITING`/`NORMAL` 与三种终态之间的区分不比较）"
-            }
-            Dimension::Transitions => {
-                "`source` + `target`（按 IR 顺序；`trigger` / `guard` / `action_refs` 不比较）"
-            }
-            Dimension::Messages => {
-                "`sender` + `receiver` + `name`（按 IR 顺序；消息标识 `MSG-*` 不比较）"
-            }
-            Dimension::Activities => "`ir_element_ref`（IR 动作标识）+ `name`（按 IR 顺序）",
+            Dimension::Participants => "participants",
         }
     }
 }
 
-/// 单个 Backend 的往返保真契约：声明哪些维度要求等价。
+/// 状态维度的比较字段（`id` / `initial` / `terminal` 恒比较，`kind` 可选）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct StateFields {
+    /// 是否比较 IR `StateKind` 的六个取值。
+    kind: bool,
+}
+
+/// 转换维度的比较字段（`source` / `target` 恒比较）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TransitionFields {
+    /// 是否比较 IR 转换标识。
+    id: bool,
+    /// 是否比较触发事件。
+    trigger: bool,
+    /// 是否比较守卫表达式。
+    guard: bool,
+    /// 是否比较动作引用。
+    action_refs: bool,
+}
+
+/// 消息维度的比较字段（`sender` / `receiver` / `name` 恒比较）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MessageFields {
+    /// 是否比较 IR 消息标识（`MSG-*`）。
+    id: bool,
+}
+
+/// 单个 Backend 的往返保真契约：声明哪些维度、哪些字段要求等价。
 ///
 /// 只声明**实测保持**的子集（见各条 `round_trip_*` 用例与报告的「观测缺口」）。
-/// 未列入比较的维度不是「顺便通过」，而是明确不参与等价 —— 缺口另开卡修复。
+/// 未列入比较的维度不是「顺便通过」，而是明确不参与等价并逐条声明为语义损失。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RoundTripContract {
-    states: Fidelity,
-    transitions: Fidelity,
-    messages: Fidelity,
-    activities: Fidelity,
+    states: Option<StateFields>,
+    transitions: Option<TransitionFields>,
+    messages: Option<MessageFields>,
+    activities: bool,
+    participants: bool,
     rationale: &'static str,
 }
 
 impl RoundTripContract {
-    fn fidelity(&self, dimension: Dimension) -> Fidelity {
+    fn compares(&self, dimension: Dimension) -> bool {
         match dimension {
-            Dimension::States => self.states,
-            Dimension::Transitions => self.transitions,
-            Dimension::Messages => self.messages,
+            Dimension::States => self.states.is_some(),
+            Dimension::Transitions => self.transitions.is_some(),
+            Dimension::Messages => self.messages.is_some(),
             Dimension::Activities => self.activities,
+            Dimension::Participants => self.participants,
         }
     }
 
@@ -295,67 +342,141 @@ impl RoundTripContract {
     fn compared_dimensions(&self) -> Vec<Dimension> {
         Dimension::ALL
             .into_iter()
-            .filter(|dimension| self.fidelity(*dimension) == Fidelity::Compared)
+            .filter(|dimension| self.compares(*dimension))
             .collect()
+    }
+
+    /// 报告表格里「比较字段 / 说明」一列的内容（逐 Backend 精确描述）。
+    fn fields_text(&self, dimension: Dimension) -> Option<String> {
+        match dimension {
+            Dimension::States => self.states.map(|fields| {
+                if fields.kind {
+                    "`id` + `kind`（IR `StateKind` 六值）+ `initial` / `terminal`（按 IR 顺序）"
+                        .to_string()
+                } else {
+                    "`id` + `initial` + `terminal`（按 IR 顺序）".to_string()
+                }
+            }),
+            Dimension::Transitions => self.transitions.map(|fields| {
+                let mut compared = vec!["`source`", "`target`"];
+                if fields.id {
+                    compared.push("`id`");
+                }
+                if fields.trigger {
+                    compared.push("`trigger`");
+                }
+                if fields.guard {
+                    compared.push("`guard`（文本按去首尾空白比较）");
+                }
+                if fields.action_refs {
+                    compared.push("`action_refs`");
+                }
+                format!("{}（按 IR 顺序）", compared.join(" + "))
+            }),
+            Dimension::Messages => self.messages.map(|fields| {
+                if fields.id {
+                    "`id`（IR `MSG-*`）+ `sender` + `receiver` + `name`（按 IR 顺序）".to_string()
+                } else {
+                    "`sender` + `receiver` + `name`（按 IR 顺序）".to_string()
+                }
+            }),
+            Dimension::Activities => self
+                .activities
+                .then(|| "`ir_element_ref`（IR 动作标识）+ `name`（按 IR 顺序）".to_string()),
+            Dimension::Participants => self
+                .participants
+                .then(|| "`id` + `name`（IR `display_name`）+ 声明顺序".to_string()),
+        }
     }
 }
 
 fn contract_for(backend: BackendId) -> RoundTripContract {
     match backend {
-        // MSC 子集只承载参与者与消息：消息（发送方/接收方/名称）是可验证的等价维度。
+        // MSC 子集承载参与者声明与消息序列：两者都要求等价，消息还比较 IR 标识。
         BackendId::Msc => RoundTripContract {
-            states: Fidelity::Omitted,
-            transitions: Fidelity::Omitted,
-            messages: Fidelity::Compared,
-            activities: Fidelity::Omitted,
-            rationale: "MSC 子集输出只包含参与者声明与消息序列；states / transitions / actions 不进入模型",
+            states: None,
+            transitions: None,
+            messages: Some(MessageFields { id: true }),
+            activities: false,
+            participants: true,
+            rationale: "MSC 子集输出参与者声明与消息序列（含 IR 消息标识）；\
+                        states / transitions / actions 不进入模型，已逐条声明为语义损失",
         },
-        // SDL 子集承载状态机骨架：状态（降级为 initial/terminal）与转换（source/target）可比。
+        // SDL 子集承载完整状态机骨架。
         BackendId::Sdl => RoundTripContract {
-            states: Fidelity::Compared,
-            transitions: Fidelity::Compared,
-            messages: Fidelity::Omitted,
-            activities: Fidelity::Omitted,
-            rationale: "SDL 子集输出状态机骨架：状态与转换（source/target）保持；trigger 文本被效果后缀污染，不参与比较",
+            states: Some(StateFields { kind: true }),
+            transitions: Some(TransitionFields {
+                id: true,
+                trigger: true,
+                guard: true,
+                action_refs: true,
+            }),
+            messages: None,
+            activities: false,
+            participants: false,
+            rationale: "SDL 子集输出状态机骨架：状态标识 + 精确种类，转换标识 + 端点 + \
+                        触发事件 + 守卫 + 动作引用（效果后缀与触发事件已分离）",
         },
-        // BPMN 子集只把动作映射为 task：活动（IR 动作引用 + 名称）可比。
+        // BPMN 子集用流程节点承载状态、顺序流承载转换、task 承载动作。
         BackendId::Bpmn => RoundTripContract {
-            states: Fidelity::Omitted,
-            transitions: Fidelity::Omitted,
-            messages: Fidelity::Omitted,
-            activities: Fidelity::Compared,
-            rationale: "BPMN 子集把动作映射为 task；sequenceFlow 解析后不恢复为转换，状态与转换不参与比较",
+            states: Some(StateFields { kind: true }),
+            transitions: Some(TransitionFields {
+                id: true,
+                trigger: true,
+                guard: true,
+                action_refs: true,
+            }),
+            messages: None,
+            activities: true,
+            participants: false,
+            rationale: "BPMN 子集用流程节点承载状态（`abe:irElementRef kind=\"state\"`）、\
+                        顺序流承载转换（`abe:irTransition` 记录标识 / 端点 / 动作引用，\
+                        `conditionExpression` 记录守卫）、task 承载动作",
         },
     }
 }
 
-/// 投影后的状态：`id` + `initial` + `terminal`。
+/// 投影后的状态。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectedState {
     id: String,
+    kind: Option<StateKind>,
     initial: bool,
     terminal: bool,
 }
 
-/// 投影后的转换：`source` → `target`。
+/// 投影后的转换。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectedTransition {
+    id: Option<String>,
     source: String,
     target: String,
+    trigger: Option<String>,
+    /// `Some(None)` 表示「比较守卫且该转换没有守卫」。
+    guard: Option<Option<String>>,
+    action_refs: Option<Vec<String>>,
 }
 
-/// 投影后的消息：`sender` → `receiver` : `name`。
+/// 投影后的消息。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectedMessage {
+    id: Option<String>,
     sender: String,
     receiver: String,
     name: String,
 }
 
-/// 投影后的活动：IR 动作引用 + 名称。
+/// 投影后的活动。
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ProjectedActivity {
     action_ref: String,
+    name: String,
+}
+
+/// 投影后的参与者。
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ProjectedParticipant {
+    id: String,
     name: String,
 }
 
@@ -366,16 +487,18 @@ struct SemanticProjection {
     transitions: Option<Vec<ProjectedTransition>>,
     messages: Option<Vec<ProjectedMessage>>,
     activities: Option<Vec<ProjectedActivity>>,
+    participants: Option<Vec<ProjectedParticipant>>,
 }
 
 impl SemanticProjection {
     /// 参与比较的维度在 IR 侧必须非空：空集合之间的「相等」不构成证据。
     fn assert_not_vacuous(&self, backend: BackendId) {
-        let compare: [(&str, Option<usize>); 4] = [
+        let compare: [(&str, Option<usize>); 5] = [
             ("states", self.states.as_ref().map(Vec::len)),
             ("transitions", self.transitions.as_ref().map(Vec::len)),
             ("messages", self.messages.as_ref().map(Vec::len)),
             ("activities", self.activities.as_ref().map(Vec::len)),
+            ("participants", self.participants.as_ref().map(Vec::len)),
         ];
         let mut compared = 0usize;
         for (dimension, length) in compare {
@@ -396,44 +519,79 @@ impl SemanticProjection {
     }
 }
 
-/// `IR → 语义投影`：只投影契约声明要比较的维度，保持 IR 声明顺序。
+/// 守卫文本的比较口径：生成物承载的是受控文本，行尾空白不构成语义。
+fn guarded_text(text: &str) -> String {
+    text.trim().to_string()
+}
+
+/// `IR → 语义投影`：只投影契约声明要比较的维度与字段，保持 IR 声明顺序。
 fn project_ir(ir: &CanonicalIrPackage, contract: &RoundTripContract) -> SemanticProjection {
     SemanticProjection {
-        states: (contract.states == Fidelity::Compared).then(|| {
+        states: contract.states.map(|fields| {
             ir.states
                 .iter()
                 .map(|state| ProjectedState {
                     id: state.state_id.as_str().to_string(),
+                    kind: fields.kind.then_some(state.kind),
                     initial: matches!(state.kind, StateKind::Initial),
                     terminal: state.kind.is_terminal(),
                 })
                 .collect()
         }),
-        transitions: (contract.transitions == Fidelity::Compared).then(|| {
+        transitions: contract.transitions.map(|fields| {
             ir.transitions
                 .iter()
                 .map(|transition| ProjectedTransition {
+                    id: fields
+                        .id
+                        .then(|| transition.transition_id.as_str().to_string()),
                     source: transition.source_state.as_str().to_string(),
                     target: transition.target_state.as_str().to_string(),
+                    trigger: fields
+                        .trigger
+                        .then(|| transition.trigger.name().to_string()),
+                    guard: fields.guard.then(|| {
+                        transition
+                            .guard
+                            .as_ref()
+                            .map(|guard| guarded_text(guard.as_str()))
+                    }),
+                    action_refs: fields.action_refs.then(|| {
+                        transition
+                            .action_refs
+                            .iter()
+                            .map(|action_ref| action_ref.id().to_string())
+                            .collect()
+                    }),
                 })
                 .collect()
         }),
-        messages: (contract.messages == Fidelity::Compared).then(|| {
+        messages: contract.messages.map(|fields| {
             ir.messages
                 .iter()
                 .map(|message| ProjectedMessage {
+                    id: fields.id.then(|| message.message_id.as_str().to_string()),
                     sender: message.sender_ref.as_str().to_string(),
                     receiver: message.receiver_ref.as_str().to_string(),
                     name: message.name.clone(),
                 })
                 .collect()
         }),
-        activities: (contract.activities == Fidelity::Compared).then(|| {
+        activities: contract.activities.then(|| {
             ir.actions
                 .iter()
                 .map(|action| ProjectedActivity {
                     action_ref: action.action_id.as_str().to_string(),
                     name: action.name.clone(),
+                })
+                .collect()
+        }),
+        participants: contract.participants.then(|| {
+            ir.actors
+                .iter()
+                .map(|actor| ProjectedParticipant {
+                    id: actor.actor_id.as_str().to_string(),
+                    name: actor.display_name.clone(),
                 })
                 .collect()
         }),
@@ -443,37 +601,53 @@ fn project_ir(ir: &CanonicalIrPackage, contract: &RoundTripContract) -> Semantic
 /// `AST → 语义投影`：与 [`project_ir`] 使用同一契约与同一字段，才可比。
 fn project_ast(ast: &ModelAst, contract: &RoundTripContract) -> SemanticProjection {
     SemanticProjection {
-        states: (contract.states == Fidelity::Compared).then(|| {
+        states: contract.states.map(|fields| {
             ast.states
                 .iter()
                 .map(|state| ProjectedState {
                     id: state.node.node_id.as_str().to_string(),
+                    kind: fields.kind.then_some(state.kind).flatten(),
                     initial: state.initial,
                     terminal: state.terminal,
                 })
                 .collect()
         }),
-        transitions: (contract.transitions == Fidelity::Compared).then(|| {
+        transitions: contract.transitions.map(|fields| {
             ast.transitions
                 .iter()
                 .map(|transition| ProjectedTransition {
+                    id: fields
+                        .id
+                        .then(|| transition.node.node_id.as_str().to_string()),
                     source: transition.source_state.as_str().to_string(),
                     target: transition.target_state.as_str().to_string(),
+                    trigger: fields.trigger.then(|| transition.trigger.clone()),
+                    guard: fields
+                        .guard
+                        .then(|| transition.guard.as_deref().map(guarded_text)),
+                    action_refs: fields.action_refs.then(|| {
+                        transition
+                            .action_refs
+                            .iter()
+                            .map(|action| action.as_str().to_string())
+                            .collect()
+                    }),
                 })
                 .collect()
         }),
-        messages: (contract.messages == Fidelity::Compared).then(|| {
+        messages: contract.messages.map(|fields| {
             ast.messages
                 .iter()
                 .filter(|message| message.node.kind == ModelNodeKind::Message)
                 .map(|message| ProjectedMessage {
+                    id: fields.id.then(|| message.node.node_id.as_str().to_string()),
                     sender: message.sender.as_str().to_string(),
                     receiver: message.receiver.as_str().to_string(),
                     name: message.node.name.clone(),
                 })
                 .collect()
         }),
-        activities: (contract.activities == Fidelity::Compared).then(|| {
+        activities: contract.activities.then(|| {
             ast.messages
                 .iter()
                 .filter(|activity| activity.node.kind == ModelNodeKind::Activity)
@@ -488,12 +662,20 @@ fn project_ast(ast: &ModelAst, contract: &RoundTripContract) -> SemanticProjecti
                 })
                 .collect()
         }),
+        participants: contract.participants.then(|| {
+            ast.participants
+                .iter()
+                .map(|participant| ProjectedParticipant {
+                    id: participant.node_id.as_str().to_string(),
+                    name: participant.name.clone(),
+                })
+                .collect()
+        }),
     }
 }
 
 /// 执行一次完整往返并断言声明子集等价。
-fn assert_round_trip(backend: BackendId) {
-    let ir = load_fixture_ir();
+fn assert_round_trip_with(backend: BackendId, ir: &CanonicalIrPackage) {
     let contract = contract_for(backend);
 
     // 前置：契约必须至少声明一个可比维度，否则「等价性」是空转。
@@ -504,9 +686,9 @@ fn assert_round_trip(backend: BackendId) {
         backend.id()
     );
 
-    let artifact = backend.generate(&ir);
+    let artifact = backend.generate(ir);
     let document = backend.parse(&artifact);
-    let from_ir = project_ir(&ir, &contract);
+    let from_ir = project_ir(ir, &contract);
     let from_ast = project_ast(&document.ast, &contract);
 
     // 前置：参与比较的维度在 IR 侧必须有内容，否则「相等」是空集合之间的空转。
@@ -520,6 +702,10 @@ fn assert_round_trip(backend: BackendId) {
         compared.iter().map(|d| d.label()).collect::<Vec<_>>(),
         contract.rationale
     );
+}
+
+fn assert_round_trip(backend: BackendId) {
+    assert_round_trip_with(backend, &load_fixture_ir());
 }
 
 /// 证明等价性检查对篡改**敏感**：篡改后的模型必须被判为不等价。
@@ -597,9 +783,6 @@ fn assert_golden(backend: BackendId) {
          Backend 输出变化必须更新基线，并在 PR 中说明语义损失是否变化（ABE-ENG-001 §14）",
         backend.golden_file()
     );
-
-    // 同一次生成必须自洽：基线字节就是入库内容，摘要见 `manifest.json` 的
-    // `golden_digest`（可用 `sha256sum fixtures/golden/<backend>.golden` 复核）。
 }
 
 fn assert_golden_manifest() {
@@ -623,85 +806,71 @@ fn assert_golden_manifest() {
 }
 
 // ---------------------------------------------------------------------------
-// 观测缺口（往返测试暴露、尚未进入 known_semantic_losses）
+// 观测缺口（往返测试暴露的语义损失）
 // ---------------------------------------------------------------------------
 
-/// 一条观测缺口。`declared` 为 `Some(loss)` 时必须能在该 Backend 的
-/// `known_semantic_losses` 中找到**逐字相同**的条目，否则只允许是 `None`
-/// （`None` 表示未声明，报告里标为「未声明」并挂后续卡）。
+/// 一条观测缺口。
+///
+/// `declared` 必须命中该 Backend `known_semantic_losses` 中**逐字相同**的条目：
+/// 缺口要么被修复（不再出现在本清单里），要么显式声明为语义损失，不允许
+/// 「观测到了但没声明」的中间状态（ABE-CV-02-FU 卡面 in scope）。
 struct ObservedGap {
     dimension: &'static str,
     detail: &'static str,
-    declared: Option<&'static str>,
+    declared: &'static str,
 }
 
 fn observed_gaps(backend: BackendId) -> Vec<ObservedGap> {
     match backend {
         BackendId::Msc => vec![
             ObservedGap {
-                dimension: "states / transitions",
-                detail: "MSC 生成物只承载参与者与消息，`states` / `transitions` / `actions` 不进入模型；\
-                         解析后的 AST 中 states 与 transitions 恒为空，而描述符 `supported_ir_features` \
-                         却声明支持 `states` 与 `transitions`。",
-                declared: None,
+                dimension: "states / transitions / actions",
+                detail: "MSC 生成物只承载参与者与消息：`states` / `transitions` / `actions` \
+                         不进入模型，解析后的 AST 中 states 与 transitions 恒为空；\
+                         描述符已不再声明支持这些 IR 特性，并把它们列入 `unsupported_features`。",
+                declared: "IR states, transitions and actions are not represented in the MSC subset",
             },
             ObservedGap {
-                dimension: "message identity",
-                detail: "IR 消息标识（`MSG-001` / `MSG-002`）不进入生成物；解析按名称重建为 \
-                         `message:<NAME>`，同名消息会合并为同一节点，标识不可恢复。",
-                declared: None,
+                dimension: "guards",
+                detail: "MSC 子集没有守卫概念：IR 转换的 `guard` 不进入生成物。",
+                declared: "guards are not represented in the MSC subset",
             },
             ObservedGap {
-                dimension: "participants",
-                detail: "参与者声明不进入 AST：解析器只把端点写进消息的 sender/receiver，\
-                         参与者显示名与声明顺序不可恢复。",
-                declared: None,
+                dimension: "timing / concurrency",
+                detail: "时间与并发语义不在 MSC 子集范围内。",
+                declared: "timing and concurrency semantics are out of subset scope",
             },
         ],
         BackendId::Sdl => vec![
             ObservedGap {
-                dimension: "trigger",
-                detail: "生成器把 `[action(...)]` 效果后缀追加在触发事件之后，解析器把整段（含后缀）\
-                         当作 `trigger`；带 `action_refs` 的转换其 trigger 文本被污染。",
-                declared: None,
+                dimension: "state names",
+                detail: "SDL 子集用状态标识代替显示名：IR `state.name` 不进入生成物，\
+                         解析后按标识恢复。",
+                declared: "SDL carries state identifiers only: state display names are not preserved",
             },
             ObservedGap {
-                dimension: "guard / action_refs",
-                detail: "解析器不恢复 `guard`（恒为 `None`），`action_refs` 在 AST 中无对应字段：\
-                         生成物里的守卫与动作后缀只能作为不可解析文本保留。",
-                declared: None,
+                dimension: "guard expressions",
+                detail: "守卫以 `guard(\"…\")` 的受控文本承载，不做表达式级保真（求值仍由 \
+                         Validator / Backend 承担）。",
+                declared: "SDL guard expressions are carried as opaque text",
             },
             ObservedGap {
-                dimension: "state kind",
-                detail: "解析只恢复 `initial` / `terminal` 两位：`WAITING` 与 `NORMAL` 不可区分，\
-                         `TERMINAL_SUCCESS` / `TERMINAL_FAILURE` / `TERMINAL_CANCELLED` 三者不可区分。",
-                declared: None,
-            },
-            ObservedGap {
-                dimension: "round_trip capability",
-                detail: "描述符 `capabilities` 不含 `RoundTrip`，而 MSC / BPMN 在同样存在损失的情况下都声明了 \
-                         `RoundTrip`：三者对「往返」的判定口径不一致（本基线只在各自声明的子集上验证等价）。",
-                declared: None,
+                dimension: "concurrent regions",
+                detail: "并发区域（多状态机并行）不在 SDL 子集范围内。",
+                declared: "concurrent regions are out of subset scope",
             },
         ],
         BackendId::Bpmn => vec![
             ObservedGap {
-                dimension: "transitions (sequenceFlow)",
-                detail: "解析器只统计 `<sequenceFlow>` 数量，不生成 `TransitionNode`：\
-                         解析后的 transitions 恒为空，顺序流端点与名称不可恢复。",
-                declared: None,
+                dimension: "workflow action ordering",
+                detail: "`<task>` 是活动目录，不由顺序流按 IR 工作流排序：\
+                         `workflows[].action_refs` 的顺序不进入 BPMN 图（状态转换图本身完整）。",
+                declared: "BPMN tasks are not wired by sequence flows: IR workflow action ordering is not represented",
             },
             ObservedGap {
-                dimension: "sequence flow endpoints",
-                detail: "生成器用「触发动作 / 进入目标状态的首个动作」启发式推导顺序流端点，\
-                         无动作时退回 `State_*` 占位；推导出的端点不等于 IR 转换图。",
-                declared: None,
-            },
-            ObservedGap {
-                dimension: "workflow scope",
-                detail: "只为 `workflows[].transition_refs` 声明过的转换生成顺序流；\
-                         未出现在工作流中的转换（示例 IR 的 TR-007 / TR-008）不进入 BPMN。",
-                declared: None,
+                dimension: "compensation / timer events",
+                detail: "补偿事件与定时事件不在 BPMN 子集范围内。",
+                declared: "compensation and timer events are out of subset scope",
             },
         ],
     }
@@ -723,7 +892,7 @@ fn joined_descriptor_list(values: impl Iterator<Item = String>) -> String {
 fn render_report(ir: &CanonicalIrPackage) -> String {
     let mut out = String::new();
 
-    push!(out, "# Backend 语义损失报告（ABE-CV-02）");
+    push!(out, "# Backend 语义损失报告（ABE-CV-02 / ABE-CV-02-FU）");
     push!(out, "");
     push!(
         out,
@@ -759,8 +928,14 @@ fn render_report(ir: &CanonicalIrPackage) -> String {
     );
     push!(
         out,
-        "- 本报告**不**改变任何 Backend 的生成语义，也**不**作出「模型验证通过」的判定。\
-         往返等价只覆盖各 Backend 声明的语义子集；未比较的维度在 §3.x.3 显式列出。"
+        "- 报告的「观测缺口」每条都必须以「已声明」标注，且该条损失**逐字**出现在 \
+         `known_semantic_losses` 中（`semantic_loss_report_observed_gaps_are_tracked`）：\
+         缺口要么被修复，要么被显式声明，不允许「未声明」。"
+    );
+    push!(
+        out,
+        "- 本报告**不**作出「模型验证通过」的判定。往返等价只覆盖各 Backend 声明的语义子集；\
+         未比较的维度在 §3.x.2 显式列出并在 §3.x.3 说明声明状态。"
     );
     push!(out, "");
     push!(out, "## 2. 基线事实");
@@ -780,7 +955,7 @@ fn render_report(ir: &CanonicalIrPackage) -> String {
     );
     push!(
         out,
-        "| 网关 | `tools/scripts/abe-gate.sh`（fmt / clippy -D warnings / test） |"
+        "| 网关 | `tools/scripts/abe-gate.sh`（fmt / clippy -D warnings / test / 产物归属审计） |"
     );
     push!(out, "");
 
@@ -880,33 +1055,28 @@ fn render_report(ir: &CanonicalIrPackage) -> String {
         push!(out, "| 维度 | 是否比较 | 比较字段 / 说明 |");
         push!(out, "| --- | --- | --- |");
         for dimension in Dimension::ALL {
-            let (compared, fields) = match contract.fidelity(dimension) {
-                Fidelity::Compared => ("比较".to_string(), dimension.compared_fields().to_string()),
-                Fidelity::Omitted => ("不比较".to_string(), format!("见 §{section}.3 观测缺口")),
+            let (compared, fields) = match contract.fields_text(dimension) {
+                Some(fields) => ("比较".to_string(), fields),
+                None => (
+                    "不比较".to_string(),
+                    format!("见 §{section}.3 观测缺口（已声明损失）"),
+                ),
             };
             push!(out, "| `{}` | {compared} | {fields} |", dimension.label());
         }
         push!(out, "");
 
-        push!(
-            out,
-            "### {section}.3 观测缺口（**未**在 `known_semantic_losses` 中声明）"
-        );
+        push!(out, "### {section}.3 观测缺口（逐条标注声明状态）");
         push!(out, "");
-        let gaps = observed_gaps(*backend);
-        for gap in &gaps {
-            let marker = match gap.declared {
-                Some(loss) => format!("已声明（`{loss}`）"),
-                None => "未声明".to_string(),
-            };
-            push!(out, "- **{marker}**（`{}`）：{}", gap.dimension, gap.detail);
+        for gap in observed_gaps(*backend) {
+            push!(
+                out,
+                "- **已声明（{}）**（`{}`）：{}",
+                gap.declared,
+                gap.dimension,
+                gap.detail
+            );
         }
-        push!(
-            out,
-            "- 上述未声明缺口不在本卡内修复（卡面 out of scope：等价性问题另开卡），\
-             由后续卡追踪：{}。",
-            FOLLOW_UP_CARD
-        );
         push!(out, "");
     }
 
@@ -927,8 +1097,9 @@ fn render_report(ir: &CanonicalIrPackage) -> String {
     );
     push!(
         out,
-        "- §3.x.3 / §4.x.3 / §5.x.3 的观测缺口**不改变**上述一致性要求：它们显式标注为「未声明」，\
-         并指向后续卡，而不是被静默当成已声明损失或「通过」。"
+        "- §3.x.3 / §4.x.3 / §5.x.3 的每条观测缺口都必须标注为「已声明（<loss>）」且该 loss \
+         逐字出现在 `known_semantic_losses` 中（`semantic_loss_report_observed_gaps_are_tracked`）；\
+         未修复的缺口**不得**以「未声明」状态留在报告里。"
     );
     push!(out, "");
 
@@ -979,6 +1150,17 @@ fn round_trip_bpmn_preserves_declared_semantic_subset() {
 }
 
 #[test]
+fn round_trip_sdl_preserves_guards_and_action_refs() {
+    // 固定 IR 没有守卫；本用例用内联 IR 证明 `guard` / `action_refs` 真的被恢复。
+    assert_round_trip_with(BackendId::Sdl, &load_guarded_ir());
+}
+
+#[test]
+fn round_trip_bpmn_preserves_guards_and_action_refs() {
+    assert_round_trip_with(BackendId::Bpmn, &load_guarded_ir());
+}
+
+#[test]
 fn round_trip_msc_detects_mutated_model() {
     let ir = load_fixture_ir();
     let content = BackendId::Msc.generate(&ir).content;
@@ -986,6 +1168,16 @@ fn round_trip_msc_detects_mutated_model() {
         "agent => tool : READ_REQUEST",
         "agent => tool : READ_REQUEST_TAMPERED",
     );
+    assert_ne!(content, mutated, "篡改点必须在生成物中存在");
+    assert_round_trip_detects(BackendId::Msc, &mutated);
+}
+
+#[test]
+fn round_trip_msc_detects_mutated_message_identity() {
+    // 缺口 2 的敏感性：消息标识被篡改必须被检出（只比较名称时这条会「通过」）。
+    let ir = load_fixture_ir();
+    let content = BackendId::Msc.generate(&ir).content;
+    let mutated = content.replace("message MSG-001 ", "message MSG-999 ");
     assert_ne!(content, mutated, "篡改点必须在生成物中存在");
     assert_round_trip_detects(BackendId::Msc, &mutated);
 }
@@ -1001,11 +1193,45 @@ fn round_trip_sdl_detects_mutated_model() {
 }
 
 #[test]
+fn round_trip_sdl_detects_mutated_trigger_and_effects() {
+    // 缺口 4 / 5 的敏感性：触发事件与动作后缀被篡改必须被检出。
+    let ir = load_fixture_ir();
+    let content = BackendId::Sdl.generate(&ir).content;
+
+    let mutated_trigger = content.replace(
+        "transition TR-001 CREATED -> READY : validate_request [action(validate_request)];",
+        "transition TR-001 CREATED -> READY : tampered_request [action(validate_request)];",
+    );
+    assert_ne!(content, mutated_trigger, "篡改点必须在生成物中存在");
+    assert_round_trip_detects(BackendId::Sdl, &mutated_trigger);
+
+    let mutated_actions = content.replace(
+        "transition TR-004 WAITING_TOOL -> RUNNING : message:MSG-002 [action(dispatch_read_tool), action(collect_result)];",
+        "transition TR-004 WAITING_TOOL -> RUNNING : message:MSG-002 [action(dispatch_read_tool)];",
+    );
+    assert_ne!(content, mutated_actions, "篡改点必须在生成物中存在");
+    assert_round_trip_detects(BackendId::Sdl, &mutated_actions);
+}
+
+#[test]
 fn round_trip_bpmn_detects_mutated_model() {
     let ir = load_fixture_ir();
     let content = BackendId::Bpmn.generate(&ir).content;
     // 把 validate_request 的 IR 元素引用改成不存在的动作：映射断裂必须被检出。
     let mutated = content.replace("id=\"validate_request\"/>", "id=\"tampered_action\"/>");
+    assert_ne!(content, mutated, "篡改点必须在生成物中存在");
+    assert_round_trip_detects(BackendId::Bpmn, &mutated);
+}
+
+#[test]
+fn round_trip_bpmn_detects_mutated_transition_identity() {
+    // 缺口 8 的敏感性：转换标识被篡改必须被检出（不恢复转换时这条会「通过」）。
+    let ir = load_fixture_ir();
+    let content = BackendId::Bpmn.generate(&ir).content;
+    let mutated = content.replace(
+        "<abe:irTransition id=\"TR-007\"",
+        "<abe:irTransition id=\"TR-999\"",
+    );
     assert_ne!(content, mutated, "篡改点必须在生成物中存在");
     assert_round_trip_detects(BackendId::Bpmn, &mutated);
 }
@@ -1032,6 +1258,242 @@ fn round_trip_is_deterministic() {
             backend.id()
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// 用例：缺口修复的针对性证据（ABE-CV-02-FU）
+// ---------------------------------------------------------------------------
+
+/// 缺口 1：MSC 描述符不得声明它并不承载的 IR 特性。
+#[test]
+fn msc_descriptor_does_not_claim_states_or_transitions() {
+    let descriptor = MscBackend::new().descriptor();
+    for feature in ["states", "transitions", "actions"] {
+        assert!(
+            !descriptor.supported_ir_features.contains(feature),
+            "MSC 生成物不承载 `{feature}`，描述符不得声明支持它"
+        );
+        assert!(
+            descriptor.unsupported_features.contains(feature),
+            "MSC 必须把 `{feature}` 显式列为不支持特性"
+        );
+    }
+    assert!(descriptor.supported_ir_features.contains("messages"));
+    assert!(descriptor.supported_ir_features.contains("actors"));
+}
+
+/// 缺口 7：三个 Backend 对「往返」的口径一致。
+#[test]
+fn every_backend_declares_round_trip_capability() {
+    for backend in BackendId::ALL {
+        let descriptor = backend.descriptor();
+        assert!(
+            descriptor.supports(BackendCapability::RoundTrip),
+            "{}: 描述符必须声明 RoundTrip 能力（三 Backend 口径一致）",
+            backend.id()
+        );
+        assert!(descriptor.supports(BackendCapability::Generate));
+        assert!(descriptor.supports(BackendCapability::Parse));
+    }
+}
+
+/// 缺口 10：BPMN 必须为**每一条** IR 转换生成顺序流，并按顺序可恢复。
+#[test]
+fn bpmn_sequence_flows_cover_every_ir_transition() {
+    let ir = load_fixture_ir();
+    let artifact = BackendId::Bpmn.generate(&ir);
+    let document = BackendId::Bpmn.parse(&artifact);
+
+    let expected: Vec<String> = ir
+        .transitions
+        .iter()
+        .map(|transition| transition.transition_id.as_str().to_string())
+        .collect();
+    let actual: Vec<String> = document
+        .ast
+        .transitions
+        .iter()
+        .map(|transition| transition.node.node_id.as_str().to_string())
+        .collect();
+
+    assert_eq!(
+        actual, expected,
+        "BPMN 顺序流必须覆盖全部 IR 转换（含不在 workflows[].transition_refs 中的 TR-007 / TR-008）"
+    );
+    assert_eq!(
+        document.ast.messages.len(),
+        ir.actions.len(),
+        "BPMN 活动目录必须与 IR 动作一一对应"
+    );
+}
+
+/// 缺口 4 / 5：SDL 的 `trigger` 不得包含效果后缀，且后缀被解析为独立字段。
+#[test]
+fn sdl_trigger_is_separated_from_effect_suffix() {
+    let ir = load_fixture_ir();
+    let document = BackendId::Sdl.parse(&BackendId::Sdl.generate(&ir));
+
+    let first = document
+        .ast
+        .transitions
+        .first()
+        .expect("第一条转换必须被解析");
+    assert_eq!(
+        first.trigger, "validate_request",
+        "trigger 不得包含效果后缀"
+    );
+    assert_eq!(
+        first.action_refs,
+        vec![StableId::new("validate_request").expect("valid id")],
+        "动作引用必须进入独立字段"
+    );
+    assert!(first.guard.is_none());
+
+    let message_triggered = document
+        .ast
+        .transitions
+        .iter()
+        .find(|transition| transition.node.node_id.as_str() == "TR-004")
+        .expect("TR-004 必须被解析");
+    assert_eq!(message_triggered.trigger, "message:MSG-002");
+    assert_eq!(
+        message_triggered
+            .action_refs
+            .iter()
+            .map(|action| action.as_str())
+            .collect::<Vec<_>>(),
+        vec!["dispatch_read_tool", "collect_result"]
+    );
+}
+
+/// 缺口 6：SDL 与 BPMN 都必须保留 `StateKind` 的六个取值。
+#[test]
+fn state_kinds_survive_sdl_and_bpmn_round_trip() {
+    let ir = load_guarded_ir();
+    let expected: Vec<StateKind> = ir.states.iter().map(|state| state.kind).collect();
+
+    for backend in [BackendId::Sdl, BackendId::Bpmn] {
+        let document = backend.parse(&backend.generate(&ir));
+        let actual: Vec<StateKind> = document
+            .ast
+            .states
+            .iter()
+            .map(|state| state.kind.expect("必须恢复精确状态种类"))
+            .collect();
+        assert_eq!(
+            actual,
+            expected,
+            "{}: 状态种类必须六值保真（WAITING / NORMAL 与三种终态可区分）",
+            backend.id()
+        );
+    }
+}
+
+/// 缺口 3：MSC 必须恢复参与者声明（标识 + 显示名 + 声明顺序）。
+#[test]
+fn msc_recovers_participant_declarations() {
+    let ir = load_fixture_ir();
+    let document = BackendId::Msc.parse(&BackendId::Msc.generate(&ir));
+
+    let actual: Vec<(String, String)> = document
+        .ast
+        .participants
+        .iter()
+        .map(|participant| {
+            (
+                participant.node_id.as_str().to_string(),
+                participant.name.clone(),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, String)> = ir
+        .actors
+        .iter()
+        .map(|actor| {
+            (
+                actor.actor_id.as_str().to_string(),
+                actor.display_name.clone(),
+            )
+        })
+        .collect();
+
+    assert_eq!(actual, expected, "参与者声明必须按 IR 顺序完整恢复");
+}
+
+/// 缺口 2：MSC 消息标识必须可回溯到 IR `MSG-*`（同名消息不再合并）。
+#[test]
+fn msc_recovers_ir_message_identifiers() {
+    let ir = load_fixture_ir();
+    let document = BackendId::Msc.parse(&BackendId::Msc.generate(&ir));
+
+    let actual: Vec<String> = document
+        .ast
+        .messages
+        .iter()
+        .map(|message| message.node.node_id.as_str().to_string())
+        .collect();
+    let expected: Vec<String> = ir
+        .messages
+        .iter()
+        .map(|message| message.message_id.as_str().to_string())
+        .collect();
+    assert_eq!(actual, expected, "消息标识必须逐条等于 IR `MSG-*`");
+
+    // 同名消息在带标识形态下不得合并。
+    let duplicate = "msc\n  a [A]\n  b [B]\n---\n  message MSG-001 a => b : PING\n  message MSG-002 a => b : PING\n";
+    let parsed = BackendId::Msc.parse(&artifact_of(BackendId::Msc, duplicate));
+    assert_eq!(
+        parsed.ast.messages.len(),
+        2,
+        "同名不同标识的消息必须保持为两个节点"
+    );
+}
+
+/// 契约只增不减：ABE-CV-02 的比较维度仍然是契约的一部分。
+#[test]
+fn compared_contract_never_shrinks_below_the_abe_cv_02_baseline() {
+    let msc = contract_for(BackendId::Msc);
+    assert!(msc.compares(Dimension::Messages), "MSC 必须仍比较 messages");
+    assert!(
+        msc.messages.is_some_and(|fields| fields.id),
+        "MSC messages 必须比较 IR 消息标识（缺口 2）"
+    );
+    assert!(
+        msc.compares(Dimension::Participants),
+        "MSC 必须比较参与者声明（缺口 3）"
+    );
+
+    let sdl = contract_for(BackendId::Sdl);
+    assert!(sdl.compares(Dimension::States), "SDL 必须仍比较 states");
+    assert!(
+        sdl.states.is_some_and(|fields| fields.kind),
+        "SDL states 必须比较精确种类（缺口 6）"
+    );
+    let sdl_transitions = sdl.transitions.expect("SDL 必须仍比较 transitions");
+    assert!(sdl_transitions.id, "SDL 转换必须比较标识");
+    assert!(
+        sdl_transitions.trigger,
+        "SDL 转换必须比较触发事件（缺口 4）"
+    );
+    assert!(sdl_transitions.guard, "SDL 转换必须比较守卫（缺口 5）");
+    assert!(
+        sdl_transitions.action_refs,
+        "SDL 转换必须比较动作引用（缺口 5）"
+    );
+
+    let bpmn = contract_for(BackendId::Bpmn);
+    assert!(
+        bpmn.compares(Dimension::Activities),
+        "BPMN 必须仍比较 activities（ABE-CV-02 基线维度）"
+    );
+    assert!(bpmn.compares(Dimension::States), "BPMN 必须比较 states");
+    let bpmn_transitions = bpmn
+        .transitions
+        .expect("BPMN 必须比较 transitions（缺口 8）");
+    assert!(
+        bpmn_transitions.id && bpmn_transitions.trigger,
+        "BPMN 转换必须比较标识与触发事件"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1100,7 +1562,7 @@ fn semantic_loss_report_is_current() {
     );
 }
 
-/// 验收标准 3：报告内容逐条等于对应 Backend 的 `known_semantic_losses`。
+/// 报告内容逐条等于对应 Backend 的 `known_semantic_losses`。
 #[test]
 fn semantic_loss_report_declared_losses_match_descriptor() {
     let report = read_report();
@@ -1158,9 +1620,15 @@ fn semantic_loss_report_covers_every_backend_with_golden() {
     }
 }
 
+/// 验收标准 1：报告的观测缺口每条都「已声明」，且损失逐字出现在描述符里。
 #[test]
 fn semantic_loss_report_observed_gaps_are_tracked() {
     let report = read_report();
+    assert!(
+        !report.contains("**未声明"),
+        "报告不得残留「未声明」的观测缺口：缺口要么被修复，要么被显式声明"
+    );
+
     for backend in BackendId::ALL {
         let gaps = observed_gaps(backend);
         assert!(
@@ -1168,6 +1636,7 @@ fn semantic_loss_report_observed_gaps_are_tracked() {
             "{}: 观测缺口必须显式列出（不得隐式丢弃）",
             backend.id()
         );
+        let descriptor = backend.descriptor();
         for gap in &gaps {
             assert!(
                 report.contains(gap.dimension),
@@ -1181,27 +1650,23 @@ fn semantic_loss_report_observed_gaps_are_tracked() {
                 backend.id(),
                 gap.dimension
             );
-        }
-
-        // 缺口的声明状态必须与描述符一致：`declared` 只能在 known_semantic_losses 里逐字存在。
-        let descriptor = backend.descriptor();
-        for gap in &gaps {
-            if let Some(loss) = gap.declared {
-                assert!(
-                    descriptor
-                        .known_semantic_losses
-                        .iter()
-                        .any(|item| item == loss),
-                    "{}: 观测缺口 `{}` 声明为已声明损失，但 `{loss}` 不在 known_semantic_losses 中",
-                    backend.id(),
-                    gap.dimension
-                );
-            }
+            let marker = format!("已声明（{}）", gap.declared);
+            assert!(
+                report.contains(&marker),
+                "{}: 观测缺口 `{}` 必须标注为 `{marker}`",
+                backend.id(),
+                gap.dimension
+            );
+            assert!(
+                descriptor
+                    .known_semantic_losses
+                    .iter()
+                    .any(|loss| loss == gap.declared),
+                "{}: 观测缺口 `{}` 声明的损失 `{}` 不在 known_semantic_losses 中（必须逐字相同）",
+                backend.id(),
+                gap.dimension,
+                gap.declared
+            );
         }
     }
-
-    assert!(
-        report.contains(FOLLOW_UP_CARD),
-        "报告必须记录未声明缺口的后续卡：`{FOLLOW_UP_CARD}`"
-    );
 }

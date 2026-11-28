@@ -29,7 +29,13 @@ impl SdlBackend {
             supported_ir_features: FeatureSet::from_iter_str(["states", "transitions", "actions"]),
             unsupported_features: FeatureSet::from_iter_str(["timing", "htn", "bpmn"]),
             mapping_types: vec!["projection".to_string()],
-            capabilities: vec![BackendCapability::Generate, BackendCapability::Parse],
+            // `RoundTrip` 与 MSC / BPMN 口径一致：本 Backend 在自己的声明子集上
+            // 支持 generate → parse 等价（ABE-CV-02-FU 缺口 7）。
+            capabilities: vec![
+                BackendCapability::Generate,
+                BackendCapability::Parse,
+                BackendCapability::RoundTrip,
+            ],
             external_tool: Some("opengeode".to_string()),
             // R1.0 的 SDL Backend 是纯 Rust 子集实现（execution_mode = "in_process"），
             // 不调用 OpenGEODE，也没有登记版本；此处必须为 None，
@@ -41,6 +47,8 @@ impl SdlBackend {
             supports_diagnostic_locations: true,
             determinism: "deterministic".to_string(),
             known_semantic_losses: vec![
+                "SDL carries state identifiers only: state display names are not preserved"
+                    .to_string(),
                 "SDL guard expressions are carried as opaque text".to_string(),
                 "concurrent regions are out of subset scope".to_string(),
             ],
@@ -115,7 +123,7 @@ impl ModelBackend for SdlBackend {
         for transition in &ir.transitions {
             let mut parts: Vec<String> = Vec::new();
             if let Some(guard) = &transition.guard {
-                parts.push(format!("guard(\"{}\")", guard.as_str()));
+                parts.push(format!("guard(\"{}\")", escape_quoted(guard.as_str())));
             }
             for action_ref in &transition.action_refs {
                 parts.push(format!("action({})", action_ref.id()));
@@ -125,8 +133,11 @@ impl ModelBackend for SdlBackend {
             } else {
                 format!(" [{}]", parts.join(", "))
             };
+            // 转换标识进入生成物：没有它，`TR-*` 在 generate → parse 后不可恢复
+            // （推理只能靠 source/target 对，且同端点多重转换会退化）。
             lines.push(format!(
-                "  transition {} -> {} : {}{};",
+                "  transition {} {} -> {} : {}{};",
+                transition.transition_id,
                 transition.source_state,
                 transition.target_state,
                 transition.trigger.name(),
@@ -162,111 +173,7 @@ impl ModelBackend for SdlBackend {
         input: &abe_model::ModelArtifact,
         _options: &ParseOptions,
     ) -> Result<ModelDocument, Vec<Diagnostic>> {
-        let mut diagnostics = Vec::new();
-        let mut states = Vec::new();
-        let mut transitions = Vec::new();
-
-        for (line_no, raw_line) in input.content.lines().enumerate() {
-            let line = raw_line.trim();
-            if line.is_empty() || line.starts_with("--") {
-                continue;
-            }
-            if let Some(rest) = line.strip_prefix("state ") {
-                // 生成器的状态行以 `;` 结尾（`state CREATED INITIAL;`），解析器必须
-                // 先剥离行尾终止符，否则种类会被读成 `INITIAL;`，`initial` 标记
-                // 在 generate → parse 后丢失（ABE-BUG-01 D2）。
-                let rest = rest.trim_end_matches(';');
-                let mut parts = rest.split_whitespace();
-                if let Some(id) = parts.next() {
-                    let kind = parts.next().unwrap_or("NORMAL");
-                    let node_id = StableId::new(id).map_err(|e| {
-                        vec![Diagnostic::error(
-                            DiagnosticCode::new(DiagnosticCategory::Parse, 1),
-                            format!("invalid SDL state id at line {}: {e}", line_no + 1),
-                        )
-                        .build()]
-                    })?;
-                    states.push(abe_model::StateNode {
-                        node: abe_model::ModelNode {
-                            node_id,
-                            kind: abe_model::ModelNodeKind::State,
-                            name: id.to_string(),
-                            ir_element_ref: None,
-                        },
-                        initial: kind == "INITIAL",
-                        terminal: kind.starts_with("TERMINAL"),
-                    });
-                }
-            } else if let Some(rest) = line.strip_prefix("transition ") {
-                let mut parts = rest.split("->").map(|p| p.trim());
-                let source = parts.next().unwrap_or_default();
-                let target = parts.next().unwrap_or_default();
-                if source.is_empty() || target.is_empty() {
-                    diagnostics.push(
-                        Diagnostic::error(
-                            DiagnosticCode::new(DiagnosticCategory::Parse, 2),
-                            format!("malformed SDL transition at line {}", line_no + 1),
-                        )
-                        .build(),
-                    );
-                    continue;
-                }
-                let trigger = target
-                    .split_once(':')
-                    .map(|(_, t)| t.trim().trim_end_matches(';').to_string())
-                    .unwrap_or_default();
-                let target_state = target.split(':').next().unwrap_or_default().trim();
-                let (source_id, target_id) =
-                    match (StableId::new(source.trim()), StableId::new(target_state)) {
-                        (Ok(s), Ok(t)) => (s, t),
-                        _ => {
-                            diagnostics.push(
-                                Diagnostic::error(
-                                    DiagnosticCode::new(DiagnosticCategory::Parse, 3),
-                                    format!(
-                                        "invalid SDL transition identifier at line {}",
-                                        line_no + 1
-                                    ),
-                                )
-                                .build(),
-                            );
-                            continue;
-                        }
-                    };
-                let transition_id =
-                    StableId::new(format!("{source}->{target}")).unwrap_or_else(|_| {
-                        StableId::new("transition:unnamed").expect("static id is valid")
-                    });
-                transitions.push(abe_model::TransitionNode {
-                    node: abe_model::ModelNode {
-                        node_id: transition_id,
-                        kind: abe_model::ModelNodeKind::Transition,
-                        name: trigger.clone(),
-                        ir_element_ref: None,
-                    },
-                    source_state: source_id,
-                    target_state: target_id,
-                    trigger,
-                    guard: None,
-                });
-            }
-        }
-
-        // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
-        if diagnostics.iter().any(Diagnostic::is_blocking) {
-            return Err(diagnostics);
-        }
-
-        Ok(ModelDocument {
-            backend_id: "sdl".to_string(),
-            backend_version: env!("CARGO_PKG_VERSION").to_string(),
-            ast: abe_model::ModelAst {
-                states,
-                transitions,
-                messages: Vec::new(),
-            },
-            diagnostics,
-        })
+        crate::parser::parse_sdl(&input.content)
     }
 
     fn validate(&self, model: &ModelDocument) -> Result<ValidationReport, Vec<Diagnostic>> {
@@ -295,4 +202,17 @@ impl ModelBackend for SdlBackend {
             diagnostics,
         })
     }
+}
+
+/// 在 `guard("…")` 内转义引号与反斜杠，使 `generate → parse` 能还原原文。
+fn escape_quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            _ => out.push(ch),
+        }
+    }
+    out
 }

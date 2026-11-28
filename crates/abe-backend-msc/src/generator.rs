@@ -28,13 +28,22 @@ impl MscBackend {
             backend_id: "msc".to_string(),
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
             supported_language_version: MSC_SUBSET_VERSION.to_string(),
+            // MSC 子集只承载「谁和谁交换了哪些消息」：参与者声明 + 消息序列。
+            // `states` / `transitions` / `actions` 不进入生成物，因此**不得**在
+            // 支持特性里声明（ABE-CV-02-FU 缺口 1；声明必须与实测一致）。
             supported_ir_features: FeatureSet::from_iter_str([
-                "states",
-                "transitions",
+                "actors",
                 "messages",
                 "interactions",
             ]),
-            unsupported_features: FeatureSet::from_iter_str(["timing", "concurrency", "htn"]),
+            unsupported_features: FeatureSet::from_iter_str([
+                "actions",
+                "concurrency",
+                "htn",
+                "states",
+                "timing",
+                "transitions",
+            ]),
             mapping_types: vec!["projection".to_string()],
             capabilities: vec![
                 BackendCapability::Generate,
@@ -48,6 +57,8 @@ impl MscBackend {
             supports_diagnostic_locations: true,
             determinism: "deterministic".to_string(),
             known_semantic_losses: vec![
+                "IR states, transitions and actions are not represented in the MSC subset"
+                    .to_string(),
                 "guards are not represented in the MSC subset".to_string(),
                 "timing and concurrency semantics are out of subset scope".to_string(),
             ],
@@ -63,11 +74,17 @@ impl ModelBackend for MscBackend {
     fn check_capabilities(&self, ir: &CanonicalIrPackage) -> CapabilityReport {
         let descriptor = self.descriptor_inner();
         let mut used = FeatureSet::new();
+        if !ir.actors.is_empty() {
+            used.insert("actors");
+        }
         if !ir.states.is_empty() {
             used.insert("states");
         }
         if !ir.transitions.is_empty() {
             used.insert("transitions");
+        }
+        if !ir.actions.is_empty() {
+            used.insert("actions");
         }
         if !ir.messages.is_empty() {
             used.insert("messages");
@@ -115,15 +132,19 @@ impl ModelBackend for MscBackend {
         }
         lines.push("---".to_string());
 
-        // 消息按交互场景组织
+        // 消息按交互场景组织。
+        //
+        // 每条消息行都带 IR 消息标识（`message <MSG-ID> <sender> => <receiver> : <NAME>`）：
+        // 只有名称不足以回溯 IR（同名消息会被合并，`MSG-*` 不可恢复），
+        // 因此标识必须进入生成物（ABE-CV-02-FU 缺口 2）。
         let mut emitted = 0usize;
         for interaction in &ir.interactions {
             lines.push(format!("  // interaction {}", interaction.name));
             for message_ref in &interaction.message_refs {
                 if let Some(message) = ir.messages.iter().find(|m| &m.message_id == message_ref) {
                     lines.push(format!(
-                        "  {} => {} : {}",
-                        message.sender_ref, message.receiver_ref, message.name
+                        "  message {} {} => {} : {}",
+                        message.message_id, message.sender_ref, message.receiver_ref, message.name
                     ));
                     emitted += 1;
                 }
@@ -137,8 +158,8 @@ impl ModelBackend for MscBackend {
                 .any(|i| i.message_refs.contains(&message.message_id));
             if !referenced {
                 lines.push(format!(
-                    "  {} => {} : {}",
-                    message.sender_ref, message.receiver_ref, message.name
+                    "  message {} {} => {} : {}",
+                    message.message_id, message.sender_ref, message.receiver_ref, message.name
                 ));
                 emitted += 1;
             }
