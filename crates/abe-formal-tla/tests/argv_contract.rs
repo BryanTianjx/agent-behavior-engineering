@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_formal_tla::{project_to_tla, TlaVerifier, TlcLaunch, TlcRunner};
+use abe_formal_tla::{
+    declared_module_name, module_name, project_to_tla, TlaVerifier, TlcLaunch, TlcRunner,
+};
 use abe_ir::CanonicalIrPackage;
 use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
 
@@ -48,17 +50,10 @@ fn scratch_dir(name: &str) -> PathBuf {
 }
 
 /// 用清单自己的占位符展开，得到「清单声明的调用形式」。
-fn expand_invocation(
-    invocation: &str,
-    workdir: &Path,
-    config: &Path,
-    module: &Path,
-    seconds: u64,
-) -> String {
+fn expand_invocation(invocation: &str, workdir: &Path, config: &Path, module: &Path) -> String {
     invocation
         .replace("<workdir>", &workdir.display().to_string())
         .replace("<spec>", &config.display().to_string())
-        .replace("<seconds>", &seconds.to_string())
         .replace("<module.tla>", &module.display().to_string())
 }
 
@@ -76,11 +71,11 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         "the default runner must use the registered launcher form"
     );
 
-    let module = workdir.join("tla_pkg_tool-agent.tla");
-    let config = workdir.join("tla_pkg_tool-agent.cfg");
-    let argv = runner.command_argv(&config, &module, 60);
+    let module = workdir.join("tla_pkg_tool_agent.tla");
+    let config = workdir.join("tla_pkg_tool_agent.cfg");
+    let argv = runner.command_argv(&config, &module);
 
-    let expected = expand_invocation(invocation, &workdir, &config, &module, 60);
+    let expected = expand_invocation(invocation, &workdir, &config, &module);
     assert_eq!(
         argv.join(" "),
         expected,
@@ -95,6 +90,53 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         argv[3],
         manifest["main_class"].as_str().expect("main_class"),
         "the registered main class must be passed to the launcher"
+    );
+}
+
+/// QA-002：`-deadlock` 在 TLC 里的含义是「**不**检查死锁」。它一旦出现在真实
+/// 调用里，ABE 依赖的 `Deadlock reached` 分支就永不可达，死锁规格可能被判为
+/// 「没有错误」。这里同时钉住「清单里没有」与「argv 里没有」。
+#[test]
+fn neither_the_manifest_nor_the_argv_disables_deadlock_checking() {
+    let manifest = lock_manifest();
+    let invocation = manifest["invocation"]
+        .as_str()
+        .expect("the manifest must declare an invocation");
+    assert!(
+        !invocation.split_whitespace().any(|token| token == "-deadlock"),
+        "`-deadlock` means DO NOT CHECK FOR DEADLOCK; it must not be in the registered invocation: {invocation}"
+    );
+    // QA-003：`-timeout` 不在 TLC 1.7.4 的参数表里，墙钟超时由 ABE 强制。
+    assert!(
+        !invocation.split_whitespace().any(|token| token == "-timeout"),
+        "`-timeout` is not a TLC 1.7.4 CLI option; the wall-clock limit is enforced by ABE: {invocation}"
+    );
+    let notes = manifest["invocation_notes"]
+        .as_array()
+        .expect("the manifest must explain the invocation");
+    let notes = notes
+        .iter()
+        .filter_map(|note| note.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        notes.contains("-deadlock"),
+        "the omission must be documented:\n{notes}"
+    );
+    assert!(
+        notes.contains("-timeout"),
+        "the omission must be documented:\n{notes}"
+    );
+
+    let runner = TlcRunner::default().with_workdir("/tmp/abe-argv-contract/tla");
+    let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"));
+    assert!(
+        !argv.iter().any(|token| token == "-deadlock"),
+        "got: {argv:?}"
+    );
+    assert!(
+        !argv.iter().any(|token| token == "-timeout"),
+        "got: {argv:?}"
     );
 }
 
@@ -128,7 +170,7 @@ fn config_argument_is_the_generated_cfg_not_the_property_id() {
         "the module must define the Spec operator the cfg refers to"
     );
 
-    let argv = runner.command_argv(&materialized.config, &materialized.module, 30);
+    let argv = runner.command_argv(&materialized.config, &materialized.module);
     let index = argv
         .iter()
         .position(|arg| arg == "-config")
@@ -220,7 +262,6 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         &workdir,
         Path::new(&seen[4]),
         Path::new(module_arg),
-        60,
     )
     .split_whitespace()
     .skip(1) // 程序名由测试用假启动器替代
@@ -229,6 +270,118 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     assert_eq!(
         seen, expected_tail,
         "the spawned argv must be exactly the registered invocation"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// QA-001：TLC/SANY 要求 `.tla` 的文件名 stem 与模块头里的顶层模块名一致，
+/// 否则以 `File name '<stem>' does not match the name '<module>' of the top
+/// level module it contains.` 拒绝解析。该用例**不依赖真实工具**：它只读落盘
+/// 的文本与文件名，因此「工具没装」不会让它变成空转。
+///
+/// 模块名不是任意值：它必须等于投影标识经 `module_name()` 归一化后的标识符
+/// （TLA+ 标识符不允许 `-`），这样「投影写什么名字」与「文件叫什么名字」
+/// 不可能各写一份。
+#[test]
+fn module_file_stem_equals_the_declared_top_level_module() {
+    let dir = scratch_dir("module-name");
+    let properties = vec![property("P-default", "invariant")];
+    let projection = project_to_tla(&example_ir(), &properties);
+    let runner = TlcRunner::default().with_workdir(&dir);
+
+    let expected = module_name(&projection.projection_id);
+    assert_eq!(
+        expected, "tla_pkg_tool_agent",
+        "the module name is the sanitized projection id"
+    );
+    assert!(
+        !expected.contains('-') && !expected.contains(':'),
+        "a TLA+ identifier cannot contain `-` or `:`, got: {expected}"
+    );
+
+    let declared = declared_module_name(&projection.module)
+        .expect("the projection must declare `---- MODULE <name> ----`");
+    assert_eq!(
+        declared, expected,
+        "the projection must declare the sanitized projection id as the module name"
+    );
+
+    let materialized = runner
+        .materialize(&projection.projection_id, &projection.module, &properties)
+        .expect("materialize writes the module and its config");
+    let stem = materialized
+        .module
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .expect("the module path has a utf-8 stem");
+    assert_eq!(
+        stem, declared,
+        "TLC rejects a module whose file stem differs from its module name"
+    );
+    let written = std::fs::read_to_string(&materialized.module).expect("read the written module");
+    assert_eq!(
+        declared_module_name(&written),
+        Some(stem),
+        "the written module must declare the same name as its file stem"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// QA-002：`-deadlock` 若出现在真实调用里，TLC 就**不再**检查死锁，ABE 解析
+/// `Deadlock reached` 的分支永不可达。这里用假启动器输出 TLC 的死锁原文，
+/// 断言结论是 `CounterexampleFound`（而不是「没有错误 ⇒ Verified」）。
+#[cfg(unix)]
+#[test]
+fn a_reported_deadlock_is_a_counterexample_not_a_pass() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch_dir("deadlock");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let argv_file = dir.join("seen-argv.txt");
+    let body = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' \"$@\" > '{}'\ncat <<'TLC_OUT'\nStarting...\nDeadlock reached.\nSTATE 1: <Initial predicate>\n/\\\\ state = \"WAITING\"\nTLC_OUT\n",
+        argv_file.display()
+    );
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = TlcRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    assert!(runner.is_available(), "launcher + jar on disk is available");
+
+    let verifier = TlaVerifier::new(runner);
+    let artifact = verifier
+        .project(&example_ir(), &[property("P-deadlock", "deadlock")])
+        .expect("projection");
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify with the fake launcher");
+
+    assert_eq!(
+        reports[0].outcome,
+        VerificationOutcome::CounterexampleFound,
+        "a reported deadlock must never be read as a pass"
+    );
+    assert!(
+        reports[0].counterexample.is_some(),
+        "the deadlock must be recorded as a counterexample"
+    );
+
+    let seen: Vec<String> = std::fs::read_to_string(&argv_file)
+        .expect("the fake launcher must record its argv")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert!(
+        !seen.iter().any(|token| token == "-deadlock"),
+        "the real call must not disable deadlock checking, got: {seen:?}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
