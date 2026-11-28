@@ -39,7 +39,7 @@ Agent 生态正在标准化 MCP（Model Context Protocol）作为工具/上下�
 
 | 项 | 状态 | 落点 |
 | --- | --- | --- |
-| CLI 命令基线 | 已实现 | `crates/abe-cli/src/commands.rs`（`Command` 枚举 9 个命令） |
+| CLI 命令基线 | 已实现 | `crates/abe-cli/src/commands.rs`（`Command` 枚举：`init` / `validate` / `model` / `run` / `cross-check` / `visualize` / `verify` / `compile` / `conformance` / `report`，共 10 个顶层子命令） |
 | REST 初始资源 | 已实现 | `crates/abe-api/src/routes.rs`（`/v1/projects`、`/validate`、`/contracts`、`/conformance/checks`、`/v1/jobs/{id}`、`/health`） |
 | REST 为同一核心库薄封装 | 已实现 | `crates/abe-api` 依赖核心 crate，不复制业务逻辑 |
 | API 版本与 IR Schema 版本独立 | 已实现（`/v1` 路径与 `schema_version` 分离） | 同上 |

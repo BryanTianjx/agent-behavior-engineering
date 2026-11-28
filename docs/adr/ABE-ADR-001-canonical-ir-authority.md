@@ -18,7 +18,7 @@ ABE 需要同时支持多种建模范式（MSC / SDL / BPMN / Petri / 形式化�
 2. **任何下游判据以 IR 为准。** Schema / Semantic 校验、跨模型校验、Runtime Contract 编译、Conformance 判定都只消费 IR（或由 IR 派生的 Contract），不把某个视图当作事实源。
 3. **视图可丢失语义，但必须声明。** 视图与 IR 的映射必须声明 `mapping_types` 与 `known_semantic_losses`（见 ADR-004 / ADR-005）。
 4. **IR 语义变更须走 ADR。** 修改 Canonical IR 核心语义字段或 Schema 版本策略必须先评审（`docs/guides/adr-process.md`）。
-5. **摘要绑定。** IR 包摘要（`digest`）与 `behavior_version` 绑定，作为一切下游产物的溯源锚点。
+5. **摘要绑定。** `CanonicalIrPackage::digest()` 对整个包（含 `schema_version` 与 `behavior_version` 字段）计算摘要；版本号变化必然改变摘要，作为一切下游产物的溯源锚点。
 
 ## 3. 备选方案与冲突处置
 

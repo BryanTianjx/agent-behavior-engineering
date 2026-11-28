@@ -57,7 +57,8 @@
 - 兼容：新增可选行为（不改变既有路径语义）、补充注释与追溯链接。
 - 破坏：删除或重命名行为元素、改变转换可达性、改变动作授权条件。
 - 与 `schema_version` 的关系：结构不变而语义变化 ⇒ 只升 `behavior_version`；结构变化 ⇒ 两者分别按各自规则升版，**不得**用一个号代替另一个。
-- 摘要绑定：`CanonicalIrPackage` 的 `digest` 与 `behavior_version` 绑定（`package.rs` 的规范化摘要），版本号变化必须导致摘要变化。
+- 摘要绑定：`CanonicalIrPackage::digest()` 覆盖整个包（含 `schema_version` / `behavior_version` 字段，
+  序列化失败时回退为 `package_id:behavior_version` 摘要）；版本号变化必然改变摘要。
 
 ### 3.4 Behavior Profile — `profile_version`
 
