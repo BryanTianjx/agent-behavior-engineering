@@ -18,8 +18,9 @@ use crate::report::PayloadRepository;
 /// 以目录为根的载荷仓库。
 ///
 /// `payload_ref` 按相对路径解析到根目录之内。安全约束：只接受纯相对路径，
-/// 绝对路径与任何 `..` 段都按「载荷不可得」处理 —— 根目录之外的字节不属于
-/// 本次校验范围，读到它们只会把校验结论变成假的。
+/// 绝对路径与任何 `..` 段都按「载荷不可得」处理；解析结果再经 `canonicalize`
+/// 校验其真实路径仍在根目录内，因此根目录内的软链接也无法指向根外字节 ——
+/// 根目录之外的字节不属于本次校验范围，读到它们只会把校验结论变成假的。
 #[derive(Clone, Debug)]
 pub struct DirectoryPayloadRepository {
     root: PathBuf,
@@ -37,6 +38,11 @@ impl DirectoryPayloadRepository {
     }
 
     /// 把 `payload_ref` 解析为根目录内的路径；越界引用返回 `None`。
+    ///
+    /// 词法检查只挡得住 `..` 与绝对路径；软链接要等 `canonicalize` 之后才知道
+    /// 真实落点，所以这里对根与被解析目标各做一次 `canonicalize`，再要求
+    /// 真实路径以根为前缀。任一环节失败（含目标不存在、读取失败）都按
+    /// 「载荷不可得」处理，由引擎记为 `ABE-CONF-016` error。
     fn resolve(&self, payload_ref: &str) -> Option<PathBuf> {
         let relative = Path::new(payload_ref);
         if relative.as_os_str().is_empty() {
@@ -48,7 +54,12 @@ impl DirectoryPayloadRepository {
         if !confined {
             return None;
         }
-        Some(self.root.join(relative))
+        let root = self.root.canonicalize().ok()?;
+        let resolved = root.join(relative).canonicalize().ok()?;
+        if !resolved.starts_with(&root) {
+            return None;
+        }
+        Some(resolved)
     }
 }
 
@@ -115,9 +126,27 @@ mod tests {
         assert!(!payload.is_empty(), "载荷字节不得为空");
     }
 
+    /// 每个用例私有的临时目录（不与其他测试或并发进程共用）。
+    fn temp_root(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "abe-payload-repository-{tag}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("temp payload root is creatable");
+        root
+    }
+
     #[test]
     fn directory_repository_refuses_to_escape_the_root() {
-        let repository = DirectoryPayloadRepository::new("/tmp/abe-payload-root");
+        let root = temp_root("escape");
+        std::fs::write(root.join("inside.json"), b"inside").expect("control payload is writable");
+        let repository = DirectoryPayloadRepository::new(&root);
+        assert_eq!(
+            repository.payload("inside.json"),
+            Some(b"inside".to_vec()),
+            "根目录内的相对引用必须可读（证明根目录存在）"
+        );
         for escaping in [
             "../secret.json",
             "payload/../../secret.json",
@@ -129,6 +158,26 @@ mod tests {
                 "越界引用 `{escaping}` 必须按载荷不可得处理"
             );
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn directory_repository_refuses_symlinks_that_escape_the_root() {
+        let base = temp_root("symlink");
+        let root = base.join("root");
+        std::fs::create_dir_all(root.join("payload")).expect("nested payload dir is creatable");
+        let outside = base.join("outside.json");
+        std::fs::write(&outside, b"outside bytes").expect("outside payload is writable");
+        std::os::unix::fs::symlink(&outside, root.join("payload/tool-result.json"))
+            .expect("symlink is creatable");
+
+        let repository = DirectoryPayloadRepository::new(&root);
+        assert!(
+            repository.payload("payload/tool-result.json").is_none(),
+            "软链接指向根外文件时必须按载荷不可得处理，不得读到根外字节"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

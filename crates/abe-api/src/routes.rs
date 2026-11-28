@@ -321,6 +321,17 @@ mod tests {
             .unwrap_or_else(|e| panic!("{} is readable: {e}", path.display()))
     }
 
+    /// 正向对照用的载荷：取自 `digest-matching-payload/`，即 `evidence.json`
+    /// 声明的 `integrity_digest` 真正覆盖的字节。fixture 变更时用例随之变化，
+    /// 不写字面量，避免测试与 fixture 漂移。
+    fn digest_matching_payload_text(name: &str) -> String {
+        let path = repo_root()
+            .join("fixtures/conformance/forged-digest/digest-matching-payload/payload")
+            .join(name);
+        std::fs::read_to_string(&path)
+            .unwrap_or_else(|e| panic!("{} is readable: {e}", path.display()))
+    }
+
     fn codes(body: &serde_json::Value) -> Vec<String> {
         body.get("diagnostics")
             .and_then(|value| value.as_array())
@@ -397,10 +408,10 @@ mod tests {
     fn digest_matching_payload_is_conformant() {
         let mut body = request();
         body["payloads"] = json!({
-            "payload/capability.json": payload_text("capability.json"),
-            "payload/acceptance.json": payload_text("acceptance.json"),
+            "payload/capability.json": digest_matching_payload_text("capability.json"),
+            "payload/acceptance.json": digest_matching_payload_text("acceptance.json"),
             // `ev-tool-1` 声明的摘要覆盖的正是这份内容
-            "payload/tool-result.json": "{\"action\":\"dispatch_read_tool\",\"result\":\"tampered\"}\n",
+            "payload/tool-result.json": digest_matching_payload_text("tool-result.json"),
         });
         let (status, response) = conformance_report(&body);
         assert_eq!(status, StatusCode::OK);

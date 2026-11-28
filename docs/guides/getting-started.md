@@ -107,8 +107,10 @@ abe conformance \
   --payload-root traces/payload
 ```
 
-载荷摘要与声明不符、或载荷不可得 → `ABE-CONF-016`（error）→ `NON_CONFORMANT`。
-只接受根目录内的相对引用：绝对路径与 `..` 段按「载荷不可得」处理。
+载荷摘要与声明不符 → `ABE-CONF-016`（error）**且构成违规** → `NON_CONFORMANT`；
+载荷不可得（缺失、越界引用、读取失败）→ `ABE-CONF-016`（error）但**无违规** → `PARTIAL`：
+证据不完整，不得判为符合。
+只接受根目录内的相对引用：绝对路径、`..` 段以及指向根外的软链接都按「载荷不可得」处理。
 
 REST 入口 `POST /v1/conformance/checks` 语义相同，但载荷随请求内联传入
 （不按客户端给出的路径读服务器文件，以免暴露任意文件读取）：
