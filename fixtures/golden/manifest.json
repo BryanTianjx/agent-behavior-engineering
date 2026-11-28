@@ -1,0 +1,35 @@
+{
+  "backends": [
+    {
+      "artifact_digest": "2068fe5accd67446b91e414901a34a4ca1e2ff4b8d4a750fb8577011379a7a21",
+      "backend_id": "msc",
+      "backend_version": "0.1.0",
+      "golden_digest": "939863d419e06f41574627a2d220de88ab59bc2cd2a0f92d639010f235c13111",
+      "golden_file": "msc.golden",
+      "rule_set_version": "0.1.0"
+    },
+    {
+      "artifact_digest": "f8860e94866f9204ece62f6307f587997e4d07c342247af085af3ca66e4d4882",
+      "backend_id": "sdl",
+      "backend_version": "0.1.0",
+      "golden_digest": "d254ad1b49d6470186f3a9ff71447d2fa80430ab7c4fe0742a934010b172abba",
+      "golden_file": "sdl.golden",
+      "rule_set_version": "0.1.0"
+    },
+    {
+      "artifact_digest": "ad774361c050d5f5af40bdb048d7d3539f651139c4430537e0f0d3cb8c9ed501",
+      "backend_id": "bpmn",
+      "backend_version": "0.1.0",
+      "golden_digest": "ad774361c050d5f5af40bdb048d7d3539f651139c4430537e0f0d3cb8c9ed501",
+      "golden_file": "bpmn.golden",
+      "rule_set_version": "0.1.0"
+    }
+  ],
+  "digest_scope": {
+    "artifact_digest": "生成器原始输出的字节摘要（与 `abe model generate` 打印的 digest 一致）",
+    "golden_digest": "规范化后入库字节的摘要，可用 `sha256sum fixtures/golden/<backend>.golden` 复核"
+  },
+  "fixture_ir": "examples/tool-agent/canonical-ir.json",
+  "normalization": "CRLF→LF，去除行尾空白，文件以单个换行结尾",
+  "source_ir_digest": "0a742c99c254c825c25f411057ae32726ad6c48f387881b28a6192947ec58aa4"
+}
