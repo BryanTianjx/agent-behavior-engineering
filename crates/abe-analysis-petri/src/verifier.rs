@@ -8,7 +8,7 @@
 //! - 探索被截断 ⇒ `UNKNOWN`（**不得**当成通过）；
 //! - 未截断且未发现反例 ⇒ `VERIFIED`。
 
-use abe_core::FeatureSet;
+use abe_core::{Digest, FeatureSet};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 use abe_model::{
@@ -118,6 +118,7 @@ impl FormalVerifier for PetriVerifier {
             content,
             input_digest: ir.digest(),
             properties: properties.to_vec(),
+            omitted_semantics: OMITTED_SEMANTICS.iter().map(|s| (*s).to_string()).collect(),
         })
     }
 
@@ -136,6 +137,13 @@ impl FormalVerifier for PetriVerifier {
 
         let analyzer = self.effective_analyzer(limits);
         let assumptions = self.assumptions(analyzer.max_markings());
+        let limits_used = VerificationLimits {
+            timeout_seconds: limits.timeout_seconds,
+            memory_limit_mb: limits.memory_limit_mb,
+            max_states: Some(analyzer.max_markings() as u64),
+        };
+        let input_digest = Digest::of_str(&artifact.content);
+        let source_ir_digest = artifact.input_digest.clone();
         let mut reports = Vec::new();
 
         for property in &artifact.properties {
@@ -215,6 +223,10 @@ impl FormalVerifier for PetriVerifier {
                         .to_string(),
                 ),
                 tool_version: analyzer_version(),
+                input_digest: Some(input_digest.clone()),
+                source_ir_digest: Some(source_ir_digest.clone()),
+                resource_limits: limits_used.clone(),
+                omitted_semantics: artifact.omitted_semantics.clone(),
                 diagnostics,
             });
         }

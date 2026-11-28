@@ -141,6 +141,40 @@
 - **缺陷修复**：TLA+/Alloy 工具不可用时构造的诊断此前被丢弃，现在随
   `VerificationReport` 返回并由 `abe verify` 输出（说明「为什么是 UNKNOWN」）。
 
+### 本轮新增（E3 形式化性质投影与反例归档）
+
+- **性质投影可追溯**（`abe-formal-tla` / `abe-formal-alloy`）
+  - TLA+ 模块新增 `StateVariableMap` / `ActionMap`，并把每条 IR 转换不变量
+    逐字投影为模块行，使状态、动作、不变量都能追溯到 CV-007 要求的 IR 元素；
+    `TlaProjection` 同步给出 `state_variables` / `actions` / `invariant_mappings`
+    结构化映射，投影内容摘要由 `model_digest()` 给出。
+  - Alloy 模型把每个 IR 状态投影为 `one sig` 原子、每条转换投影为带
+    `from` / `to` 关系的 `Transition` 子签名与 `fact ..._wiring`，不变量与性质
+    以可逐字追溯的行保留。
+  - 两个适配器都以 `OMITTED_SEMANTICS` 常量显式声明被省略的语义维度，
+    并写进投影产物与 `FormalArtifact.omitted_semantics`。
+- **VerificationReport 记录可复现证据**（`abe-model`、§8.3）
+  - 新增 `input_digest`（实际喂给工具的模型文本摘要）、`source_ir_digest`、
+    `resource_limits`（本次生效的超时 / 内存 / 状态空间）与 `omitted_semantics`；
+    `assumptions` 与 `model_boundary` 在任何结论下都非空，模型边界逐条列出
+    被省略的维度。
+  - 新增 `VerificationReport::report_digest()`（同一输入两次校验结果可比较）
+    与 `has_reproducible_evidence()`（缺证据时返回 `false`，不得判定完整符合）。
+- **反例解析与归档**
+  - 新增 `abe-formal-tla::counterexample` / `abe-formal-alloy::counterexample`：
+    把 TLC 的状态序列（`STATE n:` + `/\ var = value`）与 Alloy 的实例解归一化为
+    `abe.counterexample/v1` JSON（`BTreeMap` 赋值 ⇒ 顺序稳定），丢弃耗时 / 进度 /
+    求解器统计行，因此同一输入两次归档逐字节相同。
+  - `TlcRunner` / `AlloyRunner` 新增 `workdir`（投影落盘，工具输入可复跑）与
+    `archive_dir`（反例轨迹落盘）；`abe verify --archive-dir <dir>` 暴露该能力。
+  - 墙钟超时改由 ABE 监督子进程强制执行（工具自身的 `-timeout` 不再是唯一防线），
+    超时结论为 `TIMEOUT` 且 `counterexample` 为空；内存上限仍由工具启动器承担，
+    该假设写入报告的 `assumptions`。
+  - CLI 输出新增模型输入摘要、源 IR 摘要、资源限制、假设、模型边界与
+    被省略语义，UNKNOWN 的「为什么」不再只靠诊断行。
+- **硬约束不变**：工具不可用、执行失败或输出无法判定时结论均为 `UNKNOWN`，
+  `counterexample` 为空；**不**把「模型生成成功」当作「模型验证通过」。
+
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 
 - **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`
