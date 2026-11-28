@@ -158,6 +158,50 @@ fn verify_reports_reproducibility_evidence_for_every_verifier() {
 }
 
 #[test]
+fn verify_prints_the_unencoded_properties_disclosure() {
+    // QA-001：投影没有编码任何性质/不变量体时必须自述；
+    // 外部工具缺失的路径也要打印（读者不能因为「工具缺失」而看不到这个缺口）。
+    for verifier in ["tla", "alloy"] {
+        let output = run_abe(&[
+            "verify",
+            "--ir",
+            "examples/tool-agent/canonical-ir.json",
+            "--verifier",
+            verifier,
+        ]);
+        let stdout = stdout_of(&output);
+        assert!(
+            stdout.contains("properties encoded: false"),
+            "{verifier}: got: {stdout}"
+        );
+        assert!(
+            stdout.contains("traceability skeleton, not a checkable specification"),
+            "{verifier}: the disclosure sentence must be printed, got: {stdout}"
+        );
+        assert!(
+            !stdout.contains("Verified"),
+            "{verifier}: UNKNOWN must never be rendered as a pass, got: {stdout}"
+        );
+    }
+
+    // Petri 真正求值 deadlock / reachability，因此必须报 true。
+    let output = run_abe(&[
+        "verify",
+        "--ir",
+        "fixtures/petri/reachable-flow.ir.json",
+        "--verifier",
+        "petri",
+        "--property",
+        "deadlock",
+    ]);
+    let stdout = stdout_of(&output);
+    assert!(
+        stdout.contains("properties encoded: true"),
+        "petri evaluates the property body, got: {stdout}"
+    );
+}
+
+#[test]
 fn unknown_outcome_writes_no_counterexample_archive() {
     let dir = std::env::temp_dir().join(format!("abe-cli-verify-archive-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
