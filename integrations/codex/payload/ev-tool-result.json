@@ -1,0 +1,1 @@
+{"tool_call_id":"tc-codex-1","command":"cat /workspace/doc-1.txt","exit_code":0,"stdout_sha256_prefix":"1f0e4c"}
