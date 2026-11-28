@@ -25,6 +25,10 @@
       "rule_set_version": "0.1.0"
     }
   ],
+  "digest_scope": {
+    "artifact_digest": "生成器原始输出的字节摘要（与 `abe model generate` 打印的 digest 一致）",
+    "golden_digest": "规范化后入库字节的摘要，可用 `sha256sum fixtures/golden/<backend>.golden` 复核"
+  },
   "fixture_ir": "examples/tool-agent/canonical-ir.json",
   "normalization": "CRLF→LF，去除行尾空白，文件以单个换行结尾",
   "source_ir_digest": "0a742c99c254c825c25f411057ae32726ad6c48f387881b28a6192947ec58aa4"

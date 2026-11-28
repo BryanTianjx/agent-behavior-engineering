@@ -29,7 +29,9 @@ Backend 生成结果的规范化快照。
 3. 文件以单个换行结尾。
 
 `manifest.json` 的 `golden_digest` 是**入库字节**的 sha256，可直接用
-`sha256sum fixtures/golden/<backend>.golden` 复核。
+`sha256sum fixtures/golden/<backend>.golden` 复核；`artifact_digest` 是生成器
+原始输出的摘要，等于 `abe model generate` 打印的 digest（两者仅在规范化改变了
+字节时不同，例如补齐文件末尾换行）。
 
 ## 重新生成
 

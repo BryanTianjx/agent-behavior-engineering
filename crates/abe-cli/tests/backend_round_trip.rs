@@ -566,6 +566,10 @@ fn render_manifest(ir: &CanonicalIrPackage) -> String {
         "fixture_ir": FIXTURE_IR,
         "source_ir_digest": ir.digest().as_str(),
         "normalization": "CRLF→LF，去除行尾空白，文件以单个换行结尾",
+        "digest_scope": {
+            "artifact_digest": "生成器原始输出的字节摘要（与 `abe model generate` 打印的 digest 一致）",
+            "golden_digest": "规范化后入库字节的摘要，可用 `sha256sum fixtures/golden/<backend>.golden` 复核",
+        },
         "backends": entries,
     });
     serde_json::to_string_pretty(&manifest).expect("清单必须可序列化") + "\n"
