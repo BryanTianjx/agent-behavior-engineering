@@ -14,6 +14,8 @@ Cargo.lock.orig
 /tools/**/target/
 /tools/**/.cache/
 /tools/**/node_modules/
+# 按 tool.lock.json 安装的第三方产物：可复现下载，不进版本控制
+/tools/**/artifacts/
 
 # 运行时数据库（本地索引，不是行为事实来源）
 *.db

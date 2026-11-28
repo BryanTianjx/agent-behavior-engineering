@@ -10,6 +10,26 @@
 | `alloy/` | Alloy Analyzer | 结构关系与授权图验证 |
 | `scripts/` | 脚本 | 版本锁定、可复现安装与校验 |
 
+## 版本登记（tool lock manifest）
+
+每个**已接入**的外部工具在 `tools/<tool>/tool.lock.json` 中登记锁定版本
+（Schema：`abe.toolpin/v1`，类型见 `abe_core::toolpin`）。该文件是版本号的
+**唯一事实来源**：Adapter 通过 `include_str!` 内嵌并解析它，代码中不写版本字面量。
+
+| 工具 | 登记清单 | 锁定版本 |
+| --- | --- | --- |
+| TLC | `tools/tla/tool.lock.json` | 1.7.4（`tla2tools.jar`，sha1 已锁定） |
+| Alloy Analyzer | `tools/alloy/tool.lock.json` | 6.2.0（校验值待首次安装时登记） |
+| OpenGEODE | （尚未接入，见 `tools/opengeode/README.md`） | — |
+
+清单被改成占位值（`pinned` / `latest` / `unknown` 等）时，解析会拒绝，
+`external_tool_version` 记为 `None`，`abe verify` 相应输出 `UNKNOWN`。
+
+```bash
+tools/scripts/install-tool.sh tla     # 按 lock manifest 下载 + 校验
+tools/scripts/verify-tool.sh tla      # 校验安装是否与登记一致（非 0 = 不可用）
+```
+
 要求（ABE-ENG-001 §4、§11）：
 
 - 每个外部工具**必须**经 Adapter 接入，锁定版本，

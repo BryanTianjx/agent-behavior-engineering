@@ -1,0 +1,21 @@
+{
+  "schema": "abe.toolpin/v1",
+  "tool_id": "tlc",
+  "tool_name": "TLA+ TLC model checker",
+  "launcher": "tlc2",
+  "version": "1.7.4",
+  "artifact": {
+    "name": "tla2tools.jar",
+    "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+    "size_bytes": 2274532,
+    "checksum": {
+      "algorithm": "sha1",
+      "value": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104",
+      "source": "https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4"
+    }
+  },
+  "requirements": {
+    "java": ">=11"
+  },
+  "invocation": "java -cp <workdir>/tla2tools.jar tlc2.TLC -config <spec> -workers 1 -deadlock -timeout <seconds> <module.tla>"
+}
