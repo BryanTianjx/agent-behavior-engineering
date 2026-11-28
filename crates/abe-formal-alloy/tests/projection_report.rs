@@ -546,3 +546,47 @@ fn an_analyzer_that_disappears_after_the_probe_is_unknown_not_verified() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn an_encoded_model_can_still_be_verified() {
+    // 守卫是「未编码就 fail-closed」，不是「永远不通过」。
+    let dir = scratch_dir("encoded-model");
+    let script = executable_script(
+        &dir,
+        "clean-alloy.sh",
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\necho 'No counterexample found. Assertion may be valid.'\n",
+    );
+    let verifier = AlloyVerifier::new(
+        AlloyRunner::new(script.to_string_lossy().to_string()).with_workdir(dir.join("work")),
+    );
+    let mut artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+
+    // 模拟「性质已被真正编码」的模型（当前 Alloy 投影恒为 false）。
+    artifact.properties_encoded = true;
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].outcome, VerificationOutcome::Verified);
+    assert!(reports[0].is_verified());
+    assert!(reports[0].properties_encoded);
+    assert!(
+        reports[0].diagnostics.is_empty(),
+        "an encoded model must not carry the unencoded-obligation diagnostic, got: {:?}",
+        reports[0].diagnostics
+    );
+    assert!(
+        !reports[0]
+            .assumptions
+            .iter()
+            .any(|assumption| assumption == UNENCODED_MODEL_DISCLOSURE),
+        "the disclosure must disappear once the properties are encoded, got: {:?}",
+        reports[0].assumptions
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
