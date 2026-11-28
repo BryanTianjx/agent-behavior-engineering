@@ -392,9 +392,31 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
                 .verify(&artifact, &limits)
                 .map_err(|d| format!("alloy verification failed: {}", render_diagnostics(&d)))?
         }
+        "petri" => {
+            // 进程内 P/T 网分析：无外部工具，因此不受「工具不可用」影响，
+            // 但探索被截断时结论同样是 UNKNOWN（不得当成通过）。
+            // `--property` 在这里表示性质**类别**（deadlock / reachability）。
+            let verifier = abe_analysis_petri::PetriVerifier::with_default_analyzer();
+            let kind = args
+                .property
+                .clone()
+                .unwrap_or_else(|| "deadlock".to_string());
+            let petri_property = abe_model::Property {
+                property_id: kind.clone(),
+                name: kind.clone(),
+                expression: property.expression.clone(),
+                property_type: Some(kind),
+            };
+            let artifact = verifier
+                .project(&ir, std::slice::from_ref(&petri_property))
+                .map_err(|d| format!("petri projection failed: {}", render_diagnostics(&d)))?;
+            verifier
+                .verify(&artifact, &limits)
+                .map_err(|d| format!("petri analysis failed: {}", render_diagnostics(&d)))?
+        }
         other => {
             return Err(format!(
-                "unknown verifier `{other}` (expected tla or alloy)"
+                "unknown verifier `{other}` (expected tla, alloy or petri)"
             ))
         }
     };
@@ -405,6 +427,13 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
             "{} -> {:?} (tool {})",
             report.property_id, report.outcome, report.tool_version
         );
+        // UNKNOWN / TIMEOUT 不得当作通过；诊断必须显式输出，便于复核「为什么是 UNKNOWN」。
+        if let Some(counterexample) = &report.counterexample {
+            println!("  counterexample: {counterexample}");
+        }
+        for diagnostic in &report.diagnostics {
+            eprintln!("  diagnostic: {}", diagnostic.message);
+        }
         if !report.is_verified() {
             all_passed = false;
         }

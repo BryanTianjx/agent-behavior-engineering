@@ -27,6 +27,7 @@ abe-backend-sdl = { path = "../abe-backend-sdl", version = "0.1.0" }
 abe-backend-bpmn = { path = "../abe-backend-bpmn", version = "0.1.0" }
 abe-formal-tla = { path = "../abe-formal-tla", version = "0.1.0" }
 abe-formal-alloy = { path = "../abe-formal-alloy", version = "0.1.0" }
+abe-analysis-petri = { path = "../abe-analysis-petri", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 serde_yaml_ng = "0.10.0"

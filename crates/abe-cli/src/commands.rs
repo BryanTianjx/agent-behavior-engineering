@@ -178,10 +178,10 @@ pub struct VerifyArgs {
     /// Canonical IR 文件路径。
     #[arg(long)]
     pub ir: String,
-    /// 性质标识。
+    /// 性质标识。petri 分析器把它当作性质类别（`deadlock` / `reachability`）。
     #[arg(long)]
     pub property: Option<String>,
-    /// Verifier：tla / alloy。
+    /// Verifier：tla / alloy / petri。
     #[arg(long)]
     pub verifier: String,
     /// 超时秒数。
