@@ -64,6 +64,38 @@
     否则 Runtime Contract 无法约束其可派发状态，
     不变量（如 I2）会被静默丢失 —— 「转换伪无损」风险变体。
 
+### 本轮新增（E3 Petri Net 分析 / 外部工具版本登记）
+
+- **Petri Net 分析落地**（`abe-analysis-petri`，POC-014）
+  - 从「结构启发式」改为真正的 **P/T 网标记图分析**：`net` 模块定义位置 /
+    迁移 / 标记与点火语义（含弧权重、悬空弧不使能），`analysis` 模块在标记图上
+    做有界广度优先探索。
+  - **死锁**判定：可达标记中无任何迁移使能，且该标记不是终态标记
+    （`PetriPlace::final_marking`）。终态无出边属于正常结束，**不再**被误报。
+  - **可达性**判定：从初始标记可到达的位置集合；不可达位置、循环行为、
+    终态可达性均可报告。
+  - 探索有上限（默认 10 000 标记），**截断即结论不完整** ⇒ `UNKNOWN`，
+    不得把「没找到反例」当成「已证明」（ENG-001 §8.3）。
+  - 新增 `PetriVerifier`（`FormalVerifier` 适配，`isolation = in_process`，
+    `external_tool_version = None`）与 `abe verify --verifier petri`。
+  - `fixtures/petri/`（4 份：互等资源死锁、非终态死路、全可达正向流、不可达状态）
+    与集成测试 `crates/abe-analysis-petri/tests/poc014_petri.rs`。
+- **外部工具版本登记机制**（ENG-001 §4、§11）
+  - `abe_core::toolpin`：`abe.toolpin/v1` 清单 DTO 与校验（占位版本
+    `pinned` / `latest` / `unknown` 等一律拒绝）。
+  - `tools/tla/tool.lock.json`（TLC **1.7.4**，`tla2tools.jar`，
+    上游公布的 sha1 已登记）与 `tools/alloy/tool.lock.json`
+    （Alloy Analyzer **6.2.0**，上游未公布摘要 ⇒ 显式 `null` + 失败关闭）。
+  - `abe-formal-tla` / `abe-formal-alloy` 的 `external_tool_version` 与
+    `external_tool` 改为从登记清单读取（`include_str!` 内嵌 + 解析），
+    代码中不再有 `"pinned"` 字面量；登记无效时返回 `None`（未知）。
+  - `tools/scripts/install-tool.sh` / `verify-tool.sh`：可复现下载 + 摘要校验，
+    **没有校验值就不算安装成功**（退出码 3）。
+  - `abe-backend-sdl` 不再声明未登记的外部工具版本（纯 Rust 子集实现，
+    `external_tool_version = None`）；`tools/opengeode/README.md` 记录接入前置条件。
+- **缺陷修复**：TLA+/Alloy 工具不可用时构造的诊断此前被丢弃，现在随
+  `VerificationReport` 返回并由 `abe verify` 输出（说明「为什么是 UNKNOWN」）。
+
 ### 本轮修复的真实缺陷
 
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
