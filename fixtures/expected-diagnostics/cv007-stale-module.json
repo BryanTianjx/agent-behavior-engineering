@@ -1,0 +1,30 @@
+{
+  "fixture": "cv007-stale-module.tla",
+  "note": "CV-007 负向用例：TLA+ 模块与 IR 不同步（摘要不符、缺状态、缺动作、不变量不可追溯）。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CROSS-007",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["package:pkg:cross-model-stale-tla"]
+    },
+    {
+      "code": "ABE-CROSS-007",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["state:SUCCEEDED"]
+    },
+    {
+      "code": "ABE-CROSS-007",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["transition:TR-005"]
+    },
+    {
+      "code": "ABE-CROSS-007",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["transition:TR-004"]
+    }
+  ]
+}

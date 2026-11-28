@@ -1,0 +1,72 @@
+{
+  "events": [
+    {
+      "event_id": "EVT-001",
+      "execution_id": "exec:1",
+      "behavior_element_refs": [
+        "action:dispatch_read_tool"
+      ]
+    },
+    {
+      "event_id": "EVT-002",
+      "execution_id": "exec:1",
+      "behavior_element_refs": [
+        "action:ghost_action"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "evidence_id": "EVID-CAP-1",
+      "evidence_type": "runtime_observation",
+      "producer": "agent-memory",
+      "producer_kind": "agent",
+      "execution_id": "exec:1",
+      "observed_at": "2026-11-28T12:00:00Z",
+      "correlation_id": "EVT-001",
+      "source_ref": "agent-memory",
+      "integrity_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trust_level": "self_reported",
+      "verification_status": "verified",
+      "payload_media_type": "application/json",
+      "payload_ref": "payload/cap.json",
+      "behavior_element_refs": [
+        "action:dispatch_read_tool"
+      ]
+    },
+    {
+      "evidence_id": "EVID-TOOL-1",
+      "evidence_type": "tool_result",
+      "producer": "read-only-tool",
+      "producer_kind": "tool",
+      "execution_id": "exec:1",
+      "observed_at": "2026-11-28T12:00:00Z",
+      "correlation_id": "EVT-999",
+      "source_ref": "read-only-tool",
+      "integrity_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trust_level": "externally_confirmed",
+      "verification_status": "verified",
+      "payload_media_type": "application/json",
+      "payload_ref": "payload/tool-result.json",
+      "behavior_element_refs": []
+    },
+    {
+      "evidence_id": "EVID-TOOL-2",
+      "evidence_type": "tool_result",
+      "producer": "read-only-tool",
+      "producer_kind": "external_system",
+      "execution_id": "exec:1",
+      "observed_at": "2026-11-28T12:00:00Z",
+      "correlation_id": "EVT-002",
+      "source_ref": "read-only-tool",
+      "integrity_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "trust_level": "externally_confirmed",
+      "verification_status": "verified",
+      "payload_media_type": "application/json",
+      "payload_ref": "",
+      "behavior_element_refs": [
+        "action:collect_result"
+      ]
+    }
+  ]
+}

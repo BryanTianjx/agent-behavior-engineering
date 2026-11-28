@@ -742,6 +742,10 @@ fn run_cross_check(
         contract: contract.as_ref(),
         evidence: &evidence,
         events: &events,
+        petri: None,
+        decision: None,
+        tla: None,
+        uppaal: None,
     };
 
     let mut validator = abe_validator::CrossModelValidator::new();

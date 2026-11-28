@@ -1,0 +1,30 @@
+{
+  "fixture": "cv010-evidence-gaps.runtime.json",
+  "note": "CV-010 负向用例：事件断链、证据来源不可信、事件关联缺失、载荷缺失、必需证据缺失。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CROSS-010",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["event:EVT-002", "action:ghost_action"]
+    },
+    {
+      "code": "ABE-CROSS-010",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["evidence:EV-CAP"]
+    },
+    {
+      "code": "ABE-CROSS-010",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["evidence:EV-TOOLRESULT"]
+    },
+    {
+      "code": "ABE-CROSS-010",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["evidence:EV-ACCEPT"]
+    }
+  ]
+}

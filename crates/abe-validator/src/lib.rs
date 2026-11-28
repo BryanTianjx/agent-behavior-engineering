@@ -11,8 +11,10 @@ pub mod semantic;
 pub mod validator;
 
 pub use cross_model::{
-    CrossModelInput, CrossModelReport, CrossModelRule, CrossModelValidator, Cv002Rule, Cv003Rule,
-    Cv004Rule, Cv009Rule, EventRef,
+    CrossModelInput, CrossModelReport, CrossModelRule, CrossModelValidator, Cv001Rule, Cv002Rule,
+    Cv003Rule, Cv004Rule, Cv005Rule, Cv006Rule, Cv007Rule, Cv008Rule, Cv009Rule, Cv010Rule,
+    DecisionRuleView, DecisionView, EventRef, PetriPlaceView, PetriTransitionView, PetriView,
+    TimedClockView, TlaView, UppaalView, UNMAPPED_BPMN_ACTIVITIES_EXTENSION,
 };
 pub use reference::{ReferenceIndex, ReferenceIntegrityReport};
 pub use semantic::{SemanticRule, SemanticRuleSet, SemanticValidationReport};

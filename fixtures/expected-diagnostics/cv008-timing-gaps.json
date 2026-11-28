@@ -1,0 +1,24 @@
+{
+  "fixture": "cv008-timing-gaps.uppaal.json",
+  "note": "CV-008 负向用例：时钟假设缺失、时间上界与 IR 超时不一致、时钟引用不存在的动作。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CROSS-008",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["action:authorize_read_tool", "clock:c_authorize"]
+    },
+    {
+      "code": "ABE-CROSS-008",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["action:dispatch_read_tool", "clock:c_dispatch"]
+    },
+    {
+      "code": "ABE-CROSS-008",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["action:ghost_action", "clock:c_ghost"]
+    }
+  ]
+}

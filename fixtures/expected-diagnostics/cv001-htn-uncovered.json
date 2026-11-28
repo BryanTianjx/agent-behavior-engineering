@@ -1,0 +1,18 @@
+{
+  "fixture": "cv001-htn-uncovered.bpmn",
+  "note": "CV-001 负向用例：BPMN 活动既未被 HTN 任务分解覆盖，也未显式声明为未映射。",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CROSS-001",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["bpmn:Task_authorize", "action:authorize_read_tool"]
+    },
+    {
+      "code": "ABE-CROSS-001",
+      "severity": "error",
+      "category": "cross_model",
+      "element_refs": ["bpmn:Task_orphan_activity"]
+    }
+  ]
+}
