@@ -157,7 +157,7 @@
 
 ## 6. 一致性约束
 
-- 每个 Backend 的「声明损失」小节与该 Backend 的 `BackendDescriptor.known_semantic_losses` **逐条相等**（条数、顺序、文本都相同），由 `semantic_loss_report_declared_losses_match_descriptor` 断言。 断言失败即视为「报告与描述符两处说法不同」，不得合并。
-- 本文件与 `render_report` 的输出**逐字节相同**，由 `semantic_loss_report_is_current` 断言； 手工编辑必然失败（`ABE_UPDATE_REPORT=1` 才能重新生成）。
-- §3.x.3 / §4.x.3 / §5.x.3 的观测缺口**不改变**上述一致性要求：它们显式标注为「未声明」， 并指向后续卡，而不是被静默当成已声明损失或「通过」。
+- 每个 Backend 的「声明损失」小节与该 Backend 的 `BackendDescriptor.known_semantic_losses` **逐条相等**（条数、顺序、文本都相同），由 `semantic_loss_report_declared_losses_match_descriptor` 断言。断言失败即视为「报告与描述符两处说法不同」，不得合并。
+- 本文件与 `render_report` 的输出**逐字节相同**，由 `semantic_loss_report_is_current` 断言；手工编辑必然失败（`ABE_UPDATE_REPORT=1` 才能重新生成）。
+- §3.x.3 / §4.x.3 / §5.x.3 的观测缺口**不改变**上述一致性要求：它们显式标注为「未声明」，并指向后续卡，而不是被静默当成已声明损失或「通过」。
 
