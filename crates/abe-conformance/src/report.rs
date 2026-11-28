@@ -4,21 +4,56 @@ use serde::{Deserialize, Serialize};
 
 use abe_contract::RuntimeContract;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
-use abe_evidence::EvidenceEnvelope;
+use abe_evidence::{EvidenceEnvelope, TrustPolicy};
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
+use crate::timeline;
+
+/// 事件乱序（含不可解析的时间戳）：无法建立可信时间序。
+const CONF_OUT_OF_ORDER: u16 = 13;
+/// 事件缺失：轨迹中出现「从未被到达的状态作为转换源」。
+const CONF_MISSING_EVENT: u16 = 14;
+/// 时钟偏差：证据与对应事件的观测时间相差超过容差。
+const CONF_CLOCK_SKEW: u16 = 15;
+/// 证据伪造：载荷摘要与声明的 `integrity_digest` 不一致（或载荷不可得）。
+const CONF_FORGED_DIGEST: u16 = 16;
+/// 证据伪造：`trust_level` 越过生产者类别的可声明上界。
+const CONF_TRUST_ESCALATION: u16 = 17;
+
+/// 默认的时钟偏差容差（秒）。
+///
+/// 同一执行内，证据与对应事件的观测时间本应接近；超过该容差说明两者的
+/// 时钟基不同（或其中一方的时间戳不可信）。
+pub const DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS: u64 = 300;
+
+/// 证据载荷仓库：把 `payload_ref` 解析为实际载荷字节。
+///
+/// `integrity_digest` 只能通过重算载荷摘要来校验，因此该仓库是
+/// 「证据完整性闭环」的输入。未提供仓库时不得声称完整性已校验。
+pub trait PayloadRepository {
+    /// 读取 `payload_ref` 指向的载荷。返回 `None` 表示载荷不可得。
+    fn payload(&self, payload_ref: &str) -> Option<Vec<u8>>;
+}
 
 /// 符合性结论。
+///
+/// 序列化名称遵循权威文档（ABE-ADR-011、`docs/guides/getting-started.md` §7）的
+/// 四态写法 `CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` / `INCONCLUSIVE`；
+/// 不能用 `SCREAMING_SNAKE_CASE` 直接推导 —— 那会把 `Conforming` 写成
+/// `CONFORMING`，与规范名称不一致。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ConformanceStatus {
     /// 完全符合。
+    #[serde(rename = "CONFORMANT")]
     Conforming,
     /// 不符合。
+    #[serde(rename = "NON_CONFORMANT")]
     NonConforming,
     /// 部分符合（可观测性不足）。
+    #[serde(rename = "PARTIAL")]
     Partial,
     /// 无法判定。
+    #[serde(rename = "INCONCLUSIVE")]
     Inconclusive,
 }
 
@@ -56,33 +91,86 @@ pub struct ConformanceReport {
 }
 
 /// 符合性引擎。
-#[derive(Clone, Debug, Default)]
-pub struct ConformanceEngine;
+///
+/// 判定规则（ABE-ENG-001 §12.4）：
+/// - 出现禁止行为 / 非法转换 / 证据伪造 → `NON_CONFORMANT`；
+/// - 缺少强制证据、无法建立时间序、事件缺失、时钟偏差、事件无法关联 IR 元素
+///   → 不得判定为完全符合（`PARTIAL`）；
+/// - 信息不足时 `INCONCLUSIVE`。
+///
+/// 负向测试面（ABE-ENG-001 §14）由以下诊断码承载：`ABE-CONF-013`（乱序）、
+/// `ABE-CONF-014`（缺失）、`ABE-CONF-015`（时钟偏差）、
+/// `ABE-CONF-016`（摘要不符）、`ABE-CONF-017`（信任越级）。
+#[derive(Clone, Copy, Debug)]
+pub struct ConformanceEngine {
+    clock_skew_tolerance_seconds: u64,
+}
+
+impl Default for ConformanceEngine {
+    fn default() -> Self {
+        Self {
+            clock_skew_tolerance_seconds: DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS,
+        }
+    }
+}
 
 impl ConformanceEngine {
-    /// 构造引擎。
+    /// 构造引擎（使用默认时钟偏差容差）。
     pub fn new() -> Self {
-        Self
+        Self::default()
     }
 
-    /// 执行符合性检查。
+    /// 设置时钟偏差容差（秒）。
+    pub fn with_clock_skew_tolerance_seconds(mut self, seconds: u64) -> Self {
+        self.clock_skew_tolerance_seconds = seconds;
+        self
+    }
+
+    /// 当前时钟偏差容差（秒）。
+    pub fn clock_skew_tolerance_seconds(&self) -> u64 {
+        self.clock_skew_tolerance_seconds
+    }
+
+    /// 执行符合性检查（只检查信封层，不重算 `integrity_digest`）。
     ///
-    /// 判定规则（ABE-ENG-001 §12.4）：
-    /// - 出现禁止行为 / 非法转换 → `NON_CONFORMANT`；
-    /// - 缺少强制证据 → 不得判定为完全符合（`PARTIAL`）；
-    /// - 事件无法关联 IR 元素 → 至少 `PARTIAL`。
+    /// 摘要校验需要载荷字节，见 [`ConformanceEngine::check_with_payloads`]。
+    /// 未重算摘要时，`assurance_note` 会明确标注该限制。
     pub fn check(
         &self,
         contract: &RuntimeContract,
         events: &[RuntimeEvent],
         evidence: &[EvidenceEnvelope],
     ) -> ConformanceReport {
+        self.evaluate(contract, events, evidence, None)
+    }
+
+    /// 执行符合性检查，并用载荷仓库重算 `integrity_digest`。
+    ///
+    /// 仓库返回 `None`（载荷不可得）时视为「证据不完整」，给出 error 级诊断
+    /// —— 缺证据时不得判定完整符合。
+    pub fn check_with_payloads(
+        &self,
+        contract: &RuntimeContract,
+        events: &[RuntimeEvent],
+        evidence: &[EvidenceEnvelope],
+        payloads: &dyn PayloadRepository,
+    ) -> ConformanceReport {
+        self.evaluate(contract, events, evidence, Some(payloads))
+    }
+
+    fn evaluate(
+        &self,
+        contract: &RuntimeContract,
+        events: &[RuntimeEvent],
+        evidence: &[EvidenceEnvelope],
+        payloads: Option<&dyn PayloadRepository>,
+    ) -> ConformanceReport {
         let mut violations = Vec::new();
         let mut diagnostics = Vec::new();
 
         // 幂等：同一 Evidence ID 只计一次
         let mut seen_evidence: Vec<&str> = Vec::new();
-        let mut unique_evidence = 0usize;
+        let mut unique_evidence: Vec<&EvidenceEnvelope> = Vec::new();
         for envelope in evidence {
             let id = envelope.evidence_id.as_str();
             if seen_evidence.contains(&id) {
@@ -97,7 +185,7 @@ impl ConformanceEngine {
                 continue;
             }
             seen_evidence.push(id);
-            unique_evidence += 1;
+            unique_evidence.push(envelope);
         }
 
         // 状态转换合法性
@@ -150,6 +238,234 @@ impl ConformanceEngine {
                         event_id: Some(event.event_id.as_str().to_string()),
                         element_refs: event.behavior_element_refs.clone(),
                     });
+                }
+            }
+        }
+
+        // 事件乱序：声明顺序必须与 `observed_at` 的时间序一致。
+        // 时间戳不可解析同样意味着无法建立时间序 —— 不得当作「时间一致」。
+        let mut previous: Option<(&RuntimeEvent, i64)> = None;
+        for event in events {
+            match timeline::parse_rfc3339_utc(&event.observed_at) {
+                Some(observed_at) => {
+                    if let Some((previous_event, previous_observed_at)) = previous {
+                        if observed_at < previous_observed_at {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Conformance,
+                                        CONF_OUT_OF_ORDER,
+                                    ),
+                                    format!(
+                                        "event `{}` is recorded after `{}` but observed earlier \
+                                         ({} < {}) — the trajectory is out of order",
+                                        event.event_id,
+                                        previous_event.event_id,
+                                        event.observed_at,
+                                        previous_event.observed_at
+                                    ),
+                                )
+                                .element_ref(format!("event:{}", event.event_id.as_str()))
+                                .element_ref(format!("event:{}", previous_event.event_id.as_str()))
+                                .remediation(
+                                    "order runtime events by observed_at before judging conformance",
+                                )
+                                .build(),
+                            );
+                        }
+                    }
+                    previous = Some((event, observed_at));
+                }
+                None => {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_OUT_OF_ORDER),
+                            format!(
+                                "event `{}` has an unparsable RFC 3339 timestamp `{}` — \
+                                 the trajectory order cannot be established",
+                                event.event_id, event.observed_at
+                            ),
+                        )
+                        .element_ref(format!("event:{}", event.event_id.as_str()))
+                        .remediation("emit RFC 3339 UTC timestamps for every runtime event")
+                        .build(),
+                    );
+                }
+            }
+        }
+
+        // 事件缺失：进入某状态的转换源必须是「已到达的状态」。
+        // 若某转换的源状态从未被到达，说明轨迹缺少前序事件（不完整轨迹）。
+        let mut reached_states: Vec<String> = contract
+            .allowed_states
+            .iter()
+            .filter(|state| state.initial)
+            .map(|state| state.state_id.as_str().to_string())
+            .collect();
+        for event in events {
+            if event.kind != RuntimeEventKind::StateTransition {
+                continue;
+            }
+            let (Some(source), Some(target)) = (&event.source_state, &event.target_state) else {
+                continue;
+            };
+            if !reached_states.iter().any(|state| state == source.as_str()) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_MISSING_EVENT),
+                        format!(
+                            "event `{}` starts from state `{}` which is never reached in the \
+                             trace — the trajectory is missing the preceding event(s)",
+                            event.event_id, source
+                        ),
+                    )
+                    .element_ref(format!("event:{}", event.event_id.as_str()))
+                    .element_ref(format!("state:{}", source.as_str()))
+                    .remediation(
+                        "record the complete event stream, including the transition into the source state",
+                    )
+                    .build(),
+                );
+            }
+            reached_states.push(target.as_str().to_string());
+        }
+
+        // 时钟偏差：证据与其对应工具调用事件的观测时间必须落在容差内。
+        for envelope in &unique_evidence {
+            let Some(tool_call_id) = &envelope.tool_call_id else {
+                continue;
+            };
+            let Some(event) = events
+                .iter()
+                .find(|event| event.tool_call_id.as_ref() == Some(tool_call_id))
+            else {
+                continue;
+            };
+            let Some(skew) =
+                timeline::absolute_skew_seconds(&envelope.observed_at, &event.observed_at)
+            else {
+                continue;
+            };
+            if skew > self.clock_skew_tolerance_seconds {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_CLOCK_SKEW),
+                        format!(
+                            "evidence `{}` and tool-call event `{}` differ by {skew}s, exceeding \
+                             the clock skew tolerance of {}s — the two timestamps do not share a \
+                             trustworthy time base",
+                            envelope.evidence_id, event.event_id, self.clock_skew_tolerance_seconds
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .element_ref(format!("event:{}", event.event_id.as_str()))
+                    .remediation(
+                        "synchronise producer clocks or record a single runtime-observed timestamp",
+                    )
+                    .build(),
+                );
+            }
+        }
+
+        // 证据伪造：信任等级越级（生产者不得自行声明超出其类别的等级）。
+        for envelope in &unique_evidence {
+            if TrustPolicy::is_trust_escalation(envelope) {
+                let ceiling = TrustPolicy::max_assertable(envelope.producer_kind);
+                violations.push(Violation {
+                    description: format!(
+                        "evidence `{}` declares trust_level `{}` which exceeds the ceiling `{}` \
+                         for producer kind `{:?}` — the trust level is self-asserted",
+                        envelope.evidence_id,
+                        envelope.trust_level.as_str(),
+                        ceiling.as_str(),
+                        envelope.producer_kind
+                    ),
+                    event_id: None,
+                    element_refs: vec![format!("evidence:{}", envelope.evidence_id.as_str())],
+                });
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(
+                            DiagnosticCategory::Conformance,
+                            CONF_TRUST_ESCALATION,
+                        ),
+                        format!(
+                            "evidence `{}` escalates trust_level to `{}` beyond the `{}` ceiling \
+                             of producer kind `{:?}`",
+                            envelope.evidence_id,
+                            envelope.trust_level.as_str(),
+                            ceiling.as_str(),
+                            envelope.producer_kind
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .remediation(
+                        "derive the trust level from the verification policy instead of declaring it",
+                    )
+                    .build(),
+                );
+            }
+        }
+
+        // 证据伪造：`integrity_digest` 必须与载荷内容一致（需要载荷仓库）。
+        if let Some(payloads) = payloads {
+            for envelope in &unique_evidence {
+                match payloads.payload(&envelope.payload_ref) {
+                    Some(payload) => {
+                        if !envelope.verify_integrity(&payload) {
+                            violations.push(Violation {
+                                description: format!(
+                                    "evidence `{}` payload does not match its declared \
+                                     integrity_digest (payload_ref `{}`)",
+                                    envelope.evidence_id, envelope.payload_ref
+                                ),
+                                event_id: None,
+                                element_refs: vec![format!(
+                                    "evidence:{}",
+                                    envelope.evidence_id.as_str()
+                                )],
+                            });
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Conformance,
+                                        CONF_FORGED_DIGEST,
+                                    ),
+                                    format!(
+                                        "evidence `{}` payload digest does not match the declared \
+                                         integrity_digest `{}` — the payload was altered after \
+                                         the envelope was produced",
+                                        envelope.evidence_id, envelope.integrity_digest
+                                    ),
+                                )
+                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                .remediation(
+                                    "re-collect the evidence with a digest computed over the exact payload bytes",
+                                )
+                                .build(),
+                            );
+                        }
+                    }
+                    None => {
+                        diagnostics.push(
+                            Diagnostic::error(
+                                DiagnosticCode::new(
+                                    DiagnosticCategory::Conformance,
+                                    CONF_FORGED_DIGEST,
+                                ),
+                                format!(
+                                    "evidence `{}` payload `{}` is unavailable — integrity cannot \
+                                     be verified",
+                                    envelope.evidence_id, envelope.payload_ref
+                                ),
+                            )
+                            .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                            .remediation(
+                                "ship the evidence payload so integrity can be re-verified",
+                            )
+                            .build(),
+                        );
+                    }
                 }
             }
         }
@@ -208,27 +524,30 @@ impl ConformanceEngine {
         let status = if !violations.is_empty() {
             ConformanceStatus::NonConforming
         } else if has_error || unlinked_events > 0 {
-            // 缺少强制证据或事件无法关联 IR 元素时，只能给出「部分符合」
+            // 缺少强制证据、时间序不可信或事件无法关联 IR 元素时，只能给出「部分符合」
             ConformanceStatus::Partial
         } else {
             ConformanceStatus::Conforming
         };
 
-        let assurance_note = match status {
-            ConformanceStatus::Conforming => Some(
+        let base_note = match status {
+            ConformanceStatus::Conforming => {
                 "all observed events are within the allowed behaviour and mandatory evidence is present"
-                    .to_string(),
-            ),
-            ConformanceStatus::Partial => Some(
+            }
+            ConformanceStatus::Partial => {
                 "observed events are within the allowed behaviour but observability or evidence is incomplete"
-                    .to_string(),
-            ),
-            ConformanceStatus::NonConforming => {
-                Some("observed events violate the contract".to_string())
             }
-            ConformanceStatus::Inconclusive => {
-                Some("insufficient information to judge conformance".to_string())
-            }
+            ConformanceStatus::NonConforming => "observed events violate the contract",
+            ConformanceStatus::Inconclusive => "insufficient information to judge conformance",
+        };
+        let assurance_note = if payloads.is_none() {
+            format!(
+                "{base_note}; the integrity_digest of {} evidence item(s) was NOT re-verified \
+                 (no payload repository supplied)",
+                unique_evidence.len()
+            )
+        } else {
+            base_note.to_string()
         };
 
         ConformanceReport {
@@ -236,8 +555,40 @@ impl ConformanceEngine {
             violations,
             diagnostics,
             checked_events: events.len(),
-            checked_evidence: unique_evidence,
-            assurance_note,
+            checked_evidence: unique_evidence.len(),
+            assurance_note: Some(assurance_note),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn status_uses_the_documented_four_state_names() {
+        let documented = [
+            (ConformanceStatus::Conforming, "\"CONFORMANT\""),
+            (ConformanceStatus::NonConforming, "\"NON_CONFORMANT\""),
+            (ConformanceStatus::Partial, "\"PARTIAL\""),
+            (ConformanceStatus::Inconclusive, "\"INCONCLUSIVE\""),
+        ];
+        for (status, expected) in documented {
+            assert_eq!(
+                serde_json::to_string(&status).expect("status serialises"),
+                expected
+            );
+            let parsed: ConformanceStatus =
+                serde_json::from_str(expected).expect("status deserialises");
+            assert_eq!(parsed, status);
+        }
+    }
+
+    #[test]
+    fn default_clock_skew_tolerance_is_applied() {
+        assert_eq!(
+            ConformanceEngine::new().clock_skew_tolerance_seconds(),
+            DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS
+        );
     }
 }
