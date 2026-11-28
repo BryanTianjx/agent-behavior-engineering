@@ -218,6 +218,13 @@ pub struct ConformanceArgs {
     /// Evidence 文件路径（JSON 数组）。
     #[arg(long)]
     pub evidence: String,
+    /// 证据载荷根目录。
+    ///
+    /// 给出时按 `payload_ref` 相对该目录读取载荷并重算 `integrity_digest`
+    /// （摘要不符或载荷不可得 → `ABE-CONF-016`）。不给出时只做信封层检查，
+    /// 报告的 `assurance_note` 会明确标注摘要未重算。
+    #[arg(long)]
+    pub payload_root: Option<String>,
     /// 以 JSON 输出报告。
     #[arg(long)]
     pub json: bool,

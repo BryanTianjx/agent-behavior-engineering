@@ -141,6 +141,27 @@
 - **缺陷修复**：TLA+/Alloy 工具不可用时构造的诊断此前被丢弃，现在随
   `VerificationReport` 返回并由 `abe verify` 输出（说明「为什么是 UNKNOWN」）。
 
+### 本轮补强（CLI / REST 入口接入载荷完整性校验）
+
+- **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`
+  相对该目录读取载荷并重算 `integrity_digest`。摘要与声明不符 → `ABE-CONF-016`（error）
+  **且构成违规** → `NON_CONFORMANT`；载荷不可得（缺失、越界引用、读取失败）→
+  `ABE-CONF-016`（error）但**无违规** → `PARTIAL`（证据不完整，不得判为符合）。
+  不给出载荷根时保持信封层检查，`assurance_note` 明确披露「摘要未重算」。
+  载荷根不是目录时命令直接失败，不把「读不到载荷」伪装成检查结果。
+- **CLI 文本输出**改用四态规范名（`conformance: CONFORMANT` 等，此前为 Debug 名
+  `Conforming`），并在存在 `assurance_note` 时新增 `note:` 行；`--json` 输出结构不变。
+- **`POST /v1/conformance/checks`**（`abe-api`）：语义与 CLI 一致 —— 请求体可选
+  `payloads`（`payload_ref` → 载荷文本）以重算摘要；未提供则披露未重算。
+  **拒绝**客户端指定的 `payload_root`（服务器不按调用方给出的路径读文件，
+  以免暴露任意文件读取），空 `payloads`、非对象或非字符串取值一律 400。
+- **载荷仓库实现**（`abe-conformance::payload`）：`DirectoryPayloadRepository`
+  （仅接受根目录内的相对引用，绝对路径与 `..` 段视为载荷不可得；解析结果经
+  `canonicalize` 校验真实路径仍在根内，指向根外的软链接同样视为载荷不可得）与
+  `InlinePayloadRepository`（逐字匹配 `payload_ref`，不触碰文件系统）。
+- **反向对照 fixture**：`fixtures/conformance/forged-digest/digest-matching-payload/`
+  提供「声明摘要真正覆盖的字节」，保证摘要校验不是一律报错。
+
 ### 本轮修复的真实缺陷
 
 - **参考 Runtime 证据信任等级自证**：`record_tool_evidence` 把工具结果直接写成

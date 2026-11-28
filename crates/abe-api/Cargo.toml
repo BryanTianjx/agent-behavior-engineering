@@ -23,5 +23,10 @@ serde_json = "1.0.154"
 axum = "0.8.9"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 
+# 路由级测试：直接对 `Router` 发请求（不引入额外的 HTTP 服务入口）。
+[dev-dependencies]
+tower = { version = "0.5.3", features = ["util"] }
+http-body-util = "0.1.5"
+
 [lints]
 workspace = true

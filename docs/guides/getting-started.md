@@ -90,6 +90,42 @@ abe conformance \
 `PARTIAL` 表示可观测性或证据不足，**不等于**符合；
 最终业务完成判定由接入方的 Completion Authority 负责。
 
+### 证据完整性（`integrity_digest`）
+
+只比对证据信封无法发现「载荷被改写」，因为摘要必须重算。默认情况下
+（不带载荷）报告只做信封层检查，并在 `assurance_note` 中明确写出：
+
+> `the integrity_digest of N evidence item(s) was NOT re-verified (no payload repository supplied)`
+
+要得到完整性闭环结论，给出载荷根目录（`payload_ref` 相对该目录解析）：
+
+```bash
+abe conformance \
+  --contract generated/my-agent.contract.json \
+  --events   traces/events.json \
+  --evidence traces/evidence.json \
+  --payload-root traces/payload
+```
+
+载荷摘要与声明不符 → `ABE-CONF-016`（error）**且构成违规** → `NON_CONFORMANT`；
+载荷不可得（缺失、越界引用、读取失败）→ `ABE-CONF-016`（error）但**无违规** → `PARTIAL`：
+证据不完整，不得判为符合。
+只接受根目录内的相对引用：绝对路径、`..` 段以及指向根外的软链接都按「载荷不可得」处理。
+
+REST 入口 `POST /v1/conformance/checks` 语义相同，但载荷随请求内联传入
+（不按客户端给出的路径读服务器文件，以免暴露任意文件读取）：
+
+```json
+{
+  "contract": { },
+  "events": [ ],
+  "evidence": [ ],
+  "payloads": { "payload/tool-result.json": "{\"action\":\"dispatch_read_tool\",\"result\":\"ok\"}\n" }
+}
+```
+
+省略 `payloads` 时报告披露摘要未重算；`payloads` 为空对象、非对象或值为非字符串时返回 400。
+
 ## 8. 常见错误码
 
 | 前缀 | 含义 |
