@@ -1,0 +1,57 @@
+[
+  {
+    "evidence_id": "ev-cap-1",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-1",
+    "behavior_element_refs": [
+      "action:authorize_read_tool"
+    ],
+    "observed_at": "2026-11-28T10:00:01Z",
+    "correlation_id": "exec-1",
+    "source_ref": "runtime://exec-1/capability",
+    "integrity_digest": "fd2d59993e95f9246cf2ce934173450129c0f96743bcb870a9b477f7bd7c3e45",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "evidence/capability.json"
+  },
+  {
+    "evidence_id": "ev-tool-1",
+    "evidence_type": "tool_result",
+    "producer": "read-only-tool",
+    "producer_kind": "tool",
+    "execution_id": "exec-1",
+    "tool_call_id": "tc-1",
+    "behavior_element_refs": [
+      "action:dispatch_read_tool"
+    ],
+    "observed_at": "2026-11-28T09:00:03Z",
+    "correlation_id": "tc-1",
+    "source_ref": "tool://read-only/result",
+    "integrity_digest": "8a5e13368df2c6b27cc671250b8bc44ab5866cdbf919210ef0629f068f5bdcfe",
+    "trust_level": "externally_confirmed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "evidence/tool-result.json"
+  },
+  {
+    "evidence_id": "ev-accept-1",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-1",
+    "behavior_element_refs": [
+      "action:evaluate_acceptance"
+    ],
+    "observed_at": "2026-11-28T10:00:06Z",
+    "correlation_id": "exec-1",
+    "source_ref": "runtime://exec-1/acceptance",
+    "integrity_digest": "94bf6d02142f7606a21bf6c18c9c9678fa9c54fdfe597b763a874c622905cb35",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "evidence/acceptance.json"
+  }
+]

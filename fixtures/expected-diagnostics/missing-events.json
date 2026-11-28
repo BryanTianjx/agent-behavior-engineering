@@ -1,0 +1,16 @@
+{
+  "fixture": "missing-events",
+  "description": "缺少 RUNNING -> COMPLETING，却出现 COMPLETING -> SUCCEEDED：轨迹缺事件",
+  "expected_status": "PARTIAL",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CONF-014",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "event:e7",
+        "state:COMPLETING"
+      ]
+    }
+  ]
+}

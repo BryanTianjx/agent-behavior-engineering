@@ -1,0 +1,15 @@
+{
+  "fixture": "forged-digest",
+  "description": "ev-tool-1 的载荷被改写，与声明的 integrity_digest 不符",
+  "expected_status": "NON_CONFORMANT",
+  "expected_diagnostics": [
+    {
+      "code": "ABE-CONF-016",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "evidence:ev-tool-1"
+      ]
+    }
+  ]
+}
