@@ -13,7 +13,7 @@
     "correlation_id": "tc-1",
     "source_ref": "tool://read-only/result",
     "integrity_digest": "8a5e13368df2c6b27cc671250b8bc44ab5866cdbf919210ef0629f068f5bdcfe",
-    "trust_level": "externally_confirmed",
+    "trust_level": "self_reported",
     "verification_status": "verified",
     "payload_media_type": "application/json",
     "payload_ref": "evidence/tool-result.json"

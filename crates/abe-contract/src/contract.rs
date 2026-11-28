@@ -99,6 +99,11 @@ pub struct EvidenceBinding {
     pub evidence_type: String,
     /// 证据来源。
     pub source: String,
+    /// 期望的生产者类别（机器可读名）。
+    ///
+    /// `None` 表示 IR 未绑定生产者 —— 符合性判定按**不可满足**处理。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub producer_kind: Option<String>,
     /// 要求信任等级。
     pub trust_level: String,
     /// 是否为完成所必需。

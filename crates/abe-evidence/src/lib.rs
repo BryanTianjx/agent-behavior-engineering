@@ -7,8 +7,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod binding;
 pub mod envelope;
 pub mod trust;
 
+pub use binding::{BindingGap, EvidenceRequirementBinding};
 pub use envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus};
 pub use trust::{TrustLevel, TrustPolicy};

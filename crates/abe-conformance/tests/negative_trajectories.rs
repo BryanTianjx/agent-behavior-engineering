@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use abe_conformance::{ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository};
 use abe_contract::RuntimeContract;
 use abe_core::Severity;
-use abe_evidence::EvidenceEnvelope;
+use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel};
 
 /// 负向场景清单：(fixture 目录名, 负向类别)。
 const SCENARIOS: &[(&str, &str)] = &[
@@ -63,6 +63,33 @@ fn load_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     let raw = std::fs::read_to_string(fixture_dir(name).join("evidence.json"))
         .unwrap_or_else(|e| panic!("{name}: evidence.json readable: {e}"));
     serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{name}: evidence.json parses: {e}"))
+}
+
+/// 正向轨迹（`examples/tool-agent/fixtures/success`）——用作「声明越级」的诚实基线。
+fn success_fixture(file: &str) -> PathBuf {
+    repo_root()
+        .join("examples/tool-agent/fixtures/success")
+        .join(file)
+}
+
+fn load_success_events() -> Vec<abe_conformance::RuntimeEvent> {
+    let raw = std::fs::read_to_string(success_fixture("events.json"))
+        .expect("success: events.json readable");
+    serde_json::from_str(&raw).expect("success: events.json parses")
+}
+
+fn load_success_evidence() -> Vec<EvidenceEnvelope> {
+    let raw = std::fs::read_to_string(success_fixture("evidence.json"))
+        .expect("success: evidence.json readable");
+    serde_json::from_str(&raw).expect("success: evidence.json parses")
+}
+
+/// 定位成功轨迹中的工具结果证据（`producer_kind = tool`）。
+fn tool_evidence_index(evidence: &[EvidenceEnvelope]) -> usize {
+    evidence
+        .iter()
+        .position(|envelope| envelope.producer_kind == ProducerKind::Tool)
+        .expect("成功轨迹必须包含工具结果证据")
 }
 
 /// 期望诊断文件（与 fixture 同名）。
@@ -327,6 +354,89 @@ fn trust_escalation_is_detected_as_non_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
+/// AC3（本卡）：Runtime / Tool 产出的证据声明高于策略值时，仍须被 `ABE-CONF-017` 检出。
+///
+/// 这正是参考 Runtime 修复前的写法：把 `tool_result` 直接写成
+/// `trust_level = externally_confirmed`（策略值只有 `self_reported`）。
+#[test]
+fn tool_result_claiming_more_than_its_policy_value_is_detected() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    let evidence_id = evidence[index].evidence_id.to_string();
+    let policy_value = abe_evidence::TrustPolicy::evaluate(
+        evidence[index].producer_kind,
+        evidence[index].evidence_type,
+        evidence[index].verification_status,
+    );
+    assert_eq!(
+        policy_value,
+        TrustLevel::SelfReported,
+        "Tool + tool_result 的策略值必须是 self_reported"
+    );
+
+    // 旧参考 Runtime 的自证：比策略值高两级
+    evidence[index].trust_level = TrustLevel::ExternallyConfirmed;
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    assert_eq!(
+        report.status,
+        ConformanceStatus::NonConforming,
+        "自证升级必须记为违规，实际诊断：{:?}",
+        report.diagnostics
+    );
+    assert!(
+        report.violations.iter().any(|violation| violation
+            .element_refs
+            .iter()
+            .any(|reference| *reference == format!("evidence:{evidence_id}"))),
+        "违规必须指向越级的证据 `{evidence_id}`"
+    );
+    let diagnostic = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017")
+        .expect("必须产生 ABE-CONF-017");
+    assert_eq!(diagnostic.severity, Severity::Error);
+    assert!(
+        diagnostic
+            .element_refs
+            .contains(&format!("evidence:{evidence_id}")),
+        "诊断必须指向越级的证据"
+    );
+}
+
+/// 有条件放宽：工具**代理**外部确认（`evidence_type = external_confirmation`）时，
+/// 声明 `externally_confirmed` 不算越级（不误报）。
+///
+/// 但它不能冒充工具结果：`EV-TOOLRESULT`（`evidence_type = tool_result`）
+/// 仍然缺证，结论只能是 `PARTIAL`。
+#[test]
+fn tool_relayed_external_confirmation_is_not_flagged_as_escalation() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    evidence[index].evidence_type = EvidenceType::ExternalConfirmation;
+    evidence[index].trust_level = TrustLevel::ExternallyConfirmed;
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    assert!(
+        !report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017"),
+        "工具转呈外部确认不得被判为越级，实际诊断：{:?}",
+        report.diagnostics
+    );
+    assert!(report.violations.is_empty());
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-010"),
+        "缺少 tool_result 证据时必须报 ABE-CONF-010"
+    );
+    assert_eq!(report.status, ConformanceStatus::Partial);
+}
+
 /// 反向保证：摘要检测不是「一律报错」—— 载荷与声明一致时不得产生伪造诊断。
 #[test]
 fn matching_payload_produces_no_forgery_diagnostic() {
@@ -421,4 +531,190 @@ fn unparsable_timestamps_cannot_establish_a_time_base() {
         .iter()
         .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-015"
             && diagnostic.severity == Severity::Error));
+}
+
+/// 本卡 AC2：`agent + tool_result + self_reported` **不得**满足 `EV-TOOLRESULT`。
+///
+/// Agent 的策略上界正是 `self_reported`，所以这种冒名样本不会触发 `ABE-CONF-017`
+/// —— 只要判定不看 `producer_kind`，它就能静默填满一条工具产物要求。
+/// 绑定生产者之后，它必须被 `ABE-CONF-010` 拦下，结论降为 `PARTIAL`。
+#[test]
+fn agent_self_reported_tool_result_cannot_impersonate_the_bound_producer() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    // 用一份「策略上界内」的 Agent 自述替换工具产物
+    evidence[index].producer = "compromised-agent".to_string();
+    evidence[index].producer_kind = ProducerKind::Agent;
+    evidence[index].source_ref = "agent://self-report".to_string();
+    evidence[index].trust_level = TrustLevel::SelfReported;
+    assert_eq!(evidence[index].evidence_type, EvidenceType::ToolResult);
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+
+    assert_eq!(
+        report.status,
+        ConformanceStatus::Partial,
+        "冒名样本不得让结论变为 CONFORMANT，实际诊断：{:?}",
+        report.diagnostics
+    );
+    assert!(
+        report.violations.is_empty(),
+        "冒名面是证据绑定问题，不是行为违规：{:?}",
+        report.violations
+    );
+    assert!(
+        !report
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017"),
+        "Agent 自述在策略上界内，不应报越级：{:?}",
+        report.diagnostics
+    );
+    let diagnostic = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code.to_string() == "ABE-CONF-010"
+                && diagnostic
+                    .element_refs
+                    .iter()
+                    .any(|reference| reference == "evidence:EV-TOOLRESULT")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                report.diagnostics
+            )
+        });
+    assert_eq!(diagnostic.severity, Severity::Error);
+    assert!(
+        diagnostic.message.contains("producer_kind"),
+        "诊断必须说明缺的是 `producer_kind` 维度，实际：{}",
+        diagnostic.message
+    );
+}
+
+/// 本卡 AC2：`runtime + tool_result + runtime_observed` 同样不得满足 `EV-TOOLRESULT`。
+///
+/// Runtime 观测级证据高于要求的 `self_reported` 下界，只看类型 + 等级时它也会
+/// 通过；但「Runtime 产出的 tool_result」根本不是工具产物，绑定后必须被拒。
+#[test]
+fn runtime_observation_cannot_impersonate_the_bound_tool_result() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    evidence[index].producer = "reference-runtime".to_string();
+    evidence[index].producer_kind = ProducerKind::Runtime;
+    evidence[index].source_ref = "runtime://exec-1".to_string();
+    evidence[index].trust_level = TrustLevel::RuntimeObserved;
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+
+    assert_eq!(
+        report.status,
+        ConformanceStatus::Partial,
+        "Runtime 冒名工具产物不得让结论变为 CONFORMANT，实际诊断：{:?}",
+        report.diagnostics
+    );
+    assert!(!report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017"));
+    let diagnostic = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code.to_string() == "ABE-CONF-010"
+                && diagnostic
+                    .element_refs
+                    .iter()
+                    .any(|reference| reference == "evidence:EV-TOOLRESULT")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                report.diagnostics
+            )
+        });
+    assert!(diagnostic.message.contains("producer_kind"));
+}
+
+/// 同一生产者类别、但来自别的来源的工具产物也不得满足 `EV-TOOLRESULT`
+/// （「别的来源」冒名面）。
+#[test]
+fn tool_result_from_another_source_does_not_satisfy_the_requirement() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    evidence[index].producer = "other-tool".to_string();
+    evidence[index].source_ref = "tool://other/result".to_string();
+    assert_eq!(evidence[index].producer_kind, ProducerKind::Tool);
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+
+    assert_eq!(report.status, ConformanceStatus::Partial);
+    let diagnostic = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code.to_string() == "ABE-CONF-010"
+                && diagnostic
+                    .element_refs
+                    .iter()
+                    .any(|reference| reference == "evidence:EV-TOOLRESULT")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                report.diagnostics
+            )
+        });
+    assert!(
+        diagnostic.message.contains("`source`"),
+        "诊断必须说明缺的是 `source` 维度，实际：{}",
+        diagnostic.message
+    );
+}
+
+/// 要求自身未绑定 `producer_kind` 时按「不可满足」处理（fail-closed），
+/// 并在诊断里点名缺失的维度。
+#[test]
+fn requirement_without_a_producer_binding_is_unsatisfiable() {
+    let mut contract = contract();
+    let requirement = contract
+        .evidence_requirements
+        .iter_mut()
+        .find(|requirement| requirement.evidence_requirement_id.as_str() == "EV-TOOLRESULT")
+        .expect("the shipped contract binds EV-TOOLRESULT");
+    requirement.producer_kind = None;
+
+    let report =
+        ConformanceEngine::new().check(&contract, &load_success_events(), &load_success_evidence());
+
+    assert_eq!(
+        report.status,
+        ConformanceStatus::Partial,
+        "未绑定生产者的要求不可被任何证据满足，实际诊断：{:?}",
+        report.diagnostics
+    );
+    let diagnostic = report
+        .diagnostics
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.code.to_string() == "ABE-CONF-010"
+                && diagnostic
+                    .element_refs
+                    .iter()
+                    .any(|reference| reference == "evidence:EV-TOOLRESULT")
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                report.diagnostics
+            )
+        });
+    assert!(
+        diagnostic.message.contains("producer_kind")
+            && diagnostic.message.contains("unsatisfiable"),
+        "诊断必须说明要求侧缺 `producer_kind` 绑定，实际：{}",
+        diagnostic.message
+    );
 }

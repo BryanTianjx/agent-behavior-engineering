@@ -357,6 +357,18 @@
           "source": {
             "type": "string"
           },
+          "producer_kind": {
+            "type": "string",
+            "description": "期望的证据生产者类别。符合性判定要求 `producer_kind` 与信封相等；缺失时该证据要求按「不可满足」处理（fail-closed），即任何信封都无法填充它。",
+            "enum": [
+              "agent",
+              "runtime",
+              "tool",
+              "external_system",
+              "human",
+              "test_harness"
+            ]
+          },
           "correlation_key": {
             "type": "string"
           },
