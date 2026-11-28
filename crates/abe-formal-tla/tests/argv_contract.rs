@@ -202,9 +202,34 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         "`-config` must receive a cfg path, got: {}",
         seen[4]
     );
-    assert_eq!(seen[5], "-workers");
-    assert_eq!(seen[6], "1");
-    assert_eq!(seen[7], "-deadlock");
+    assert!(
+        Path::new(&seen[4]).exists(),
+        "the cfg handed to -config must exist on disk, got: {}",
+        seen[4]
+    );
+
+    // 最强形式：真正 spawn 出去的参数表（去掉程序名）必须逐 token 等于清单
+    // `invocation` 用「本次实际的 cfg / 模块路径」展开的结果。
+    let manifest = lock_manifest();
+    let invocation = manifest["invocation"]
+        .as_str()
+        .expect("the manifest must declare an invocation");
+    let module_arg = seen.last().expect("module path is the last argument");
+    let expected_tail: Vec<String> = expand_invocation(
+        invocation,
+        &workdir,
+        Path::new(&seen[4]),
+        Path::new(module_arg),
+        60,
+    )
+    .split_whitespace()
+    .skip(1) // 程序名由测试用假启动器替代
+    .map(str::to_string)
+    .collect();
+    assert_eq!(
+        seen, expected_tail,
+        "the spawned argv must be exactly the registered invocation"
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
