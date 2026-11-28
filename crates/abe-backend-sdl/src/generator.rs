@@ -244,6 +244,11 @@ impl ModelBackend for SdlBackend {
             }
         }
 
+        // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+        if diagnostics.iter().any(Diagnostic::is_blocking) {
+            return Err(diagnostics);
+        }
+
         Ok(ModelDocument {
             backend_id: "sdl".to_string(),
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -252,6 +257,7 @@ impl ModelBackend for SdlBackend {
                 transitions,
                 messages: Vec::new(),
             },
+            diagnostics,
         })
     }
 

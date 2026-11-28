@@ -2,12 +2,10 @@
 //!
 //! 覆盖 ABE-ENG-001 §4 要求的三类用例：
 //! - 正向：生成参与者与消息、解析回内部 AST、校验通过、往返保持消息名；
-//! - 负向：畸形消息行不得被凭空补成合法交互；自环消息必须被校验降级诊断标出；
-//! - 边界：无消息的 IR 只产出骨架（并给出映射告警）、空输入不产生节点、注释被忽略。
-//!
-//! 已知缺陷（按本卡 out-of-scope 只记录不修，详见 ABE-TEST-01 卡面）：
-//! `parse_msc` 收集的 ABE-PARSE 诊断在返回 `Ok(ModelDocument)` 时被丢弃，
-//! 因此本文件不对「解析诊断可见」做断言 —— 该行为由独立缺陷卡跟踪。
+//! - 负向：畸形消息行不得被凭空补成合法交互，且必须返回可见的 ABE-PARSE-001
+//!   error 级诊断（ABE-BUG-01 D1）；
+//! - 边界：无消息的 IR 只产出骨架（并给出映射告警）、空输入不产生节点但透出
+//!   告警诊断、注释被忽略。
 
 use std::collections::BTreeMap;
 
@@ -158,6 +156,11 @@ fn positive_parse_recovers_messages_and_participants() {
         .expect("parse generated msc");
 
     assert_eq!(document.backend_id, "msc");
+    assert!(
+        document.diagnostics.is_empty(),
+        "合法生成物不应产生解析诊断：{:?}",
+        document.diagnostics
+    );
     assert_eq!(document.ast.messages.len(), 2);
     let request = document
         .ast
@@ -226,13 +229,19 @@ fn positive_round_trip_preserves_message_names() {
 #[test]
 fn negative_parse_does_not_invent_messages_from_malformed_lines() {
     // 负向输入：`agent => : READ_REQUEST`（缺少接收方）。
-    // 断言安全性质：不得凭空补出接收方或消息节点。
-    let document = parse_msc("msc\nagent => : READ_REQUEST\n").expect("parse returns Ok");
+    // ABE-BUG-01 D1：畸形消息行必须返回 ABE-PARSE-001 的 error 级诊断，而不是
+    // 带着空 AST 静默成功；`Err` 同时保证不会凭空补出接收方或消息节点。
+    let diagnostics =
+        parse_msc("msc\nagent => : READ_REQUEST\n").expect_err("畸形消息行必须返回 Err 诊断");
 
+    let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
+    assert_eq!(blocking.len(), 1, "只应有一条阻断诊断：{:?}", diagnostics);
+    assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-001");
+    assert_eq!(blocking[0].severity, Severity::Error);
     assert!(
-        document.ast.messages.is_empty(),
-        "畸形消息行不得被解析为合法消息：{:?}",
-        document.ast.messages
+        blocking[0].message.contains("line 2"),
+        "诊断应定位到具体行：{}",
+        blocking[0].message
     );
 }
 
@@ -272,11 +281,16 @@ fn boundary_generate_without_messages_emits_mapping_warning() {
 }
 
 #[test]
-fn boundary_parse_empty_input_yields_empty_ast() {
+fn boundary_parse_empty_input_yields_empty_ast_with_warning() {
+    // ABE-BUG-01 D1：空输入的 ABE-PARSE-002 告警过去被丢弃，现在挂在
+    // `ModelDocument::diagnostics` 上；解析成功不等于没有诊断。
     let document = parse_msc("# only a comment\n").expect("parse empty input");
 
     assert!(document.ast.is_empty());
     assert_eq!(document.backend_id, "msc");
+    assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
+    assert_eq!(document.diagnostics[0].code.to_string(), "ABE-PARSE-002");
+    assert_eq!(document.diagnostics[0].severity, Severity::Warning);
 }
 
 #[test]
@@ -297,6 +311,11 @@ fn boundary_parse_handles_participant_declarations_without_messages() {
     assert!(document.ast.messages.is_empty());
     assert!(document.ast.states.is_empty());
     assert!(document.ast.transitions.is_empty());
+    assert!(
+        document.diagnostics.is_empty(),
+        "参与者声明是合法输入，不应产生诊断：{:?}",
+        document.diagnostics
+    );
 }
 
 #[test]

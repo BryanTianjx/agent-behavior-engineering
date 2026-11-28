@@ -19,6 +19,10 @@ use quick_xml::Reader;
 const IR_ELEMENT_REF: &str = "irElementRef";
 
 /// 解析 BPMN XML 为内部 AST。
+///
+/// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
+/// 半成品文档；只有告警时返回 `Ok`，并把告警挂在
+/// [`ModelDocument::diagnostics`] 上（ABE-ENG-001 §10）。
 pub fn parse_bpmn(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut activities: Vec<InteractionNode> = Vec::new();
@@ -152,6 +156,11 @@ pub fn parse_bpmn(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         );
     }
 
+    // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+    if diagnostics.iter().any(Diagnostic::is_blocking) {
+        return Err(diagnostics);
+    }
+
     Ok(ModelDocument {
         backend_id: "bpmn".to_string(),
         backend_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -160,6 +169,7 @@ pub fn parse_bpmn(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
             transitions: Vec::new(),
             messages: activities,
         },
+        diagnostics,
     })
 }
 

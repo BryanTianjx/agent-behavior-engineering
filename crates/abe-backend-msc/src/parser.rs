@@ -8,6 +8,11 @@ use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_model::{InteractionNode, ModelAst, ModelDocument, ModelNode, ModelNodeKind};
 
 /// 解析 MSC 文本为内部 AST。
+///
+/// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
+/// 半成品文档；只有告警时返回 `Ok`，并把告警挂在
+/// [`ModelDocument::diagnostics`] 上（ABE-ENG-001 §10：错误状态不得通过空报告
+/// 或默认成功掩盖）。
 pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut messages = Vec::new();
@@ -92,6 +97,11 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         );
     }
 
+    // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+    if diagnostics.iter().any(Diagnostic::is_blocking) {
+        return Err(diagnostics);
+    }
+
     Ok(ModelDocument {
         backend_id: "msc".to_string(),
         backend_version: env!("CARGO_PKG_VERSION").to_string(),
@@ -100,5 +110,6 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
             transitions: Vec::new(),
             messages,
         },
+        diagnostics,
     })
 }
