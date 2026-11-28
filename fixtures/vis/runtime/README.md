@@ -6,6 +6,7 @@
 | 文件 | 场景 | 用途 |
 | --- | --- | --- |
 | `recovery-events.json` | Durable Execution：`attempt-1` 执行到工具调用后中断，`attempt-2` 重新进入工具等待并完成 | 验证 `recovery` 视图只在 `attempt_id` 变化处显示恢复边界，`tool_trace` 视图把重复动作标为重试 |
+| `rejection-before-call-events.json` | 拒绝（10:00:01）先于工具调用（10:00:05） | 验证 `tool_trace` 按发生时间单遍渲染，跨类顺序不被分组重排 |
 
 约定：
 

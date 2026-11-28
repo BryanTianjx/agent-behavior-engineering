@@ -258,7 +258,9 @@
 - **CLI**：`abe trace --contract <c> --events <e> [--evidence <ev>] [--payload-root <r>]`
   `[--view <v>] [--store <sqlite>] [--out-dir <dir>] [--json]`。
 - **Fixture**：`fixtures/vis/runtime/recovery-events.json`（Durable Execution
-  两 attempt 场景），用于验证恢复边界与工具重试的展示。
+  两 attempt 场景），用于验证恢复边界与工具重试的展示；
+  `fixtures/vis/runtime/rejection-before-call-events.json`（拒绝先于调用），
+  钉住 `tool_trace` 的跨类发生序。
 
 ### 本轮修复的真实缺陷
 
@@ -274,6 +276,11 @@
   「自证」才能满足，属不可诚实达成的要求；修正为 `self_reported`，与
   `TrustPolicy::evaluate` 一致。工具结果的保证改由 `integrity_digest`
   （`ABE-CONF-016`）、`tool_call_id` 关联与时钟偏差（`ABE-CONF-015`）承担。
+- **`tool_trace` 视图颠倒跨类事件时序**：`render_tool_trace` 先遍历全部
+  `ToolCall` 再遍历全部 `ActionRejected`，把「拒绝先于调用」画成
+  「调用 → 拒绝」，与模块文档「事件顺序只由发生时间决定」冲突。现改为按
+  `timeline.entries` 单遍生成节点，箭头只表达发生序；拒绝节点用
+  `rejected` 样式区分，并在 `known_semantic_losses` 声明「箭头不表达因果」。
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
   导致 receiver 恒为空，**所有 MSC 消息都解析失败**。
 - **SDL 解析器**：用未 trim 的目标状态构造 `StableId`，所有转换都解析失败。

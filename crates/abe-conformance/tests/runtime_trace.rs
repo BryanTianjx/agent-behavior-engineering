@@ -604,6 +604,58 @@ fn runtime_views_are_derived_and_declare_semantic_losses() {
 }
 
 #[test]
+fn tool_trace_keeps_occurrence_order_when_a_rejection_precedes_a_call() {
+    // QA-002 回归：render_tool_trace 曾经先遍历全部 ToolCall 再遍历全部
+    // ActionRejected，跨类时序被重排；这里钉住「拒绝（10:00:01）先于调用（10:00:05）」
+    // 必须按 timeline.entries 的发生序呈现（等价于真实 `abe run` 产物的 evt-1/evt-5）。
+    let raw = std::fs::read_to_string(
+        repo_root().join("fixtures/vis/runtime/rejection-before-call-events.json"),
+    )
+    .expect("rejection-before-call fixture readable");
+    let events: Vec<abe_conformance::RuntimeEvent> =
+        serde_json::from_str(&raw).expect("rejection-before-call fixture parses");
+    let collected = collect_with_stamps(events, &constant_stamps(8));
+    let timelines = reconstruct_execution_timelines(&contract(), &collected, &[]);
+    let timeline = &timelines[0];
+
+    let order: Vec<&str> = timeline
+        .entries
+        .iter()
+        .map(|entry| entry.event_id())
+        .collect();
+    assert_eq!(
+        order,
+        ["tr1", "rej1", "tr2", "call1"],
+        "the timeline itself is ordered by occurrence time"
+    );
+
+    let tools = abe_conformance::render_runtime_view(RuntimeViewKind::ToolTrace, timeline);
+    let rejection_at = tools
+        .content
+        .find("rejected dispatch_write_tool")
+        .unwrap_or_else(|| panic!("rejection node must be rendered:\n{}", tools.content));
+    let call_at = tools
+        .content
+        .find("dispatch_read_tool tc-qa-1")
+        .unwrap_or_else(|| panic!("call node must be rendered:\n{}", tools.content));
+    assert!(
+        rejection_at < call_at,
+        "tool_trace must keep occurrence order (rejection @10:00:01 before call @10:00:05):\n{}",
+        tools.content
+    );
+    assert!(
+        tools.content.contains("reject0 --> call0"),
+        "nodes are chained in occurrence order:\n{}",
+        tools.content
+    );
+    assert!(
+        !tools.content.contains("call0 -.-> reject0"),
+        "a later call must not be drawn as preceding the earlier rejection:\n{}",
+        tools.content
+    );
+}
+
+#[test]
 fn recovery_view_shows_attempt_boundaries() {
     let raw =
         std::fs::read_to_string(repo_root().join("fixtures/vis/runtime/recovery-events.json"))

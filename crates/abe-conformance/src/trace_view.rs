@@ -130,6 +130,7 @@ fn semantic_losses(kind: RuntimeViewKind) -> Vec<String> {
         RuntimeViewKind::ToolTrace => &[
             common,
             "tool inputs and outputs are not part of RuntimeEvent; retries are inferred from repeated actions across attempts",
+            "arrows chain events in occurrence order only: a rejection is not causally linked to the call it blocked",
         ],
         RuntimeViewKind::Recovery => &[
             common,
@@ -353,70 +354,87 @@ fn render_agent_state(timeline: &ExecutionTimeline) -> String {
 // Tool Invocation Trace
 // ---------------------------------------------------------------------------
 
+/// 工具调用与拒绝按 [`ExecutionTimeline::entries`] **单遍**生成：
+/// 节点顺序 = 发生时间顺序，跨种类的先后不得被分组重排。
 fn render_tool_trace(timeline: &ExecutionTimeline) -> String {
     let mut output = String::from("flowchart TD\n");
-    let calls: Vec<&TimelineEntry> = timeline.tool_calls().collect();
-    let rejections: Vec<&TimelineEntry> = timeline
-        .entries
-        .iter()
-        .filter(|entry| entry.kind() == RuntimeEventKind::ActionRejected)
-        .collect();
-    if calls.is_empty() && rejections.is_empty() {
-        output.push_str("  %% no tool invocations or rejections captured\n");
-        return output;
-    }
 
     // 同一动作在更早的 attempt 中出现过 → 视为重试（不推断新的 attempt 语义）。
     let mut seen_actions: Vec<(String, Option<String>)> = Vec::new();
     let mut previous_node: Option<String> = None;
-    for (index, entry) in calls.iter().enumerate() {
-        let node = format!("call{index}");
-        let action = action_name(entry).unwrap_or("(unnamed action)").to_string();
-        let attempt = entry
-            .event
-            .attempt_id
-            .as_ref()
-            .map(|attempt| attempt.as_str().to_string());
-        let retry = seen_actions
-            .iter()
-            .any(|(seen, seen_attempt)| seen == &action && seen_attempt != &attempt);
-        seen_actions.push((action.clone(), attempt.clone()));
-        let label = format!(
-            "{}{} {} @{} Δ{}",
-            if retry { "retry: " } else { "" },
-            action,
-            entry
-                .event
-                .tool_call_id
-                .as_ref()
-                .map(|call| call.as_str())
-                .unwrap_or("(no tool_call_id)"),
-            clock(&entry.occurred_at),
-            duration_label(entry.duration_seconds),
-        );
-        output.push_str(&format!("  {node}[\"{}\"]\n", mermaid_label(&label)));
-        if let Some(previous) = &previous_node {
-            output.push_str(&format!("  {previous} --> {node}\n"));
-        }
-        previous_node = Some(node);
-        if let Some(attempt) = attempt {
-            output.push_str(&format!(
-                "  call{index} -.- note{index}>\"attempt {}\"\n",
-                mermaid_label(&attempt)
-            ));
+    let mut call_index = 0usize;
+    let mut rejection_index = 0usize;
+    let mut rejection_nodes: Vec<String> = Vec::new();
+
+    for entry in &timeline.entries {
+        match entry.kind() {
+            RuntimeEventKind::ToolCall => {
+                let index = call_index;
+                call_index += 1;
+                let node = format!("call{index}");
+                let action = action_name(entry).unwrap_or("(unnamed action)").to_string();
+                let attempt = entry
+                    .event
+                    .attempt_id
+                    .as_ref()
+                    .map(|attempt| attempt.as_str().to_string());
+                let retry = seen_actions
+                    .iter()
+                    .any(|(seen, seen_attempt)| seen == &action && seen_attempt != &attempt);
+                seen_actions.push((action.clone(), attempt.clone()));
+                let label = format!(
+                    "{}{} {} @{} Δ{}",
+                    if retry { "retry: " } else { "" },
+                    action,
+                    entry
+                        .event
+                        .tool_call_id
+                        .as_ref()
+                        .map(|call| call.as_str())
+                        .unwrap_or("(no tool_call_id)"),
+                    clock(&entry.occurred_at),
+                    duration_label(entry.duration_seconds),
+                );
+                output.push_str(&format!("  {node}[\"{}\"]\n", mermaid_label(&label)));
+                if let Some(previous) = &previous_node {
+                    output.push_str(&format!("  {previous} --> {node}\n"));
+                }
+                previous_node = Some(node);
+                if let Some(attempt) = attempt {
+                    output.push_str(&format!(
+                        "  call{index} -.- note{index}>\"attempt {}\"\n",
+                        mermaid_label(&attempt)
+                    ));
+                }
+            }
+            RuntimeEventKind::ActionRejected => {
+                let index = rejection_index;
+                rejection_index += 1;
+                let node = format!("reject{index}");
+                let label = format!(
+                    "rejected {} [{}] @{}",
+                    action_name(entry).unwrap_or("(unnamed action)"),
+                    rejection_reason(entry).unwrap_or("unspecified"),
+                    clock(&entry.occurred_at),
+                );
+                output.push_str(&format!("  {node}[\"{}\"]\n", mermaid_label(&label)));
+                if let Some(previous) = &previous_node {
+                    output.push_str(&format!("  {previous} --> {node}\n"));
+                }
+                previous_node = Some(node.clone());
+                rejection_nodes.push(node);
+            }
+            _ => {}
         }
     }
-    for (index, entry) in rejections.iter().enumerate() {
-        let node = format!("reject{index}");
-        let label = format!(
-            "rejected {} [{}] @{}",
-            action_name(entry).unwrap_or("(unnamed action)"),
-            rejection_reason(entry).unwrap_or("unspecified"),
-            clock(&entry.occurred_at),
-        );
-        output.push_str(&format!("  {node}[\"{}\"]\n", mermaid_label(&label)));
-        if let Some(previous) = &previous_node {
-            output.push_str(&format!("  {previous} -.-> {node}\n"));
+
+    if previous_node.is_none() {
+        return String::from("flowchart TD\n  %% no tool invocations or rejections captured\n");
+    }
+    if !rejection_nodes.is_empty() {
+        output.push_str("  classDef rejected fill:#ffe3e3,stroke:#c92a2a,color:#1a1a1a\n");
+        for node in &rejection_nodes {
+            output.push_str(&format!("  class {node} rejected\n"));
         }
     }
     output
