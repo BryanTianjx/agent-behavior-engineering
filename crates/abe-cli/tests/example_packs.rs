@@ -42,8 +42,12 @@ fn example_dir(example: &str) -> PathBuf {
 
 fn read_example_ir(example: &str) -> String {
     let path = example_dir(example).join("canonical-ir.json");
-    std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: canonical-ir.json must be readable: {e}", path.display()))
+    std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        panic!(
+            "{}: canonical-ir.json must be readable: {e}",
+            path.display()
+        )
+    })
 }
 
 fn load_ir(example: &str) -> CanonicalIrPackage {
@@ -143,10 +147,7 @@ fn assert_payloads_were_verified(case: &str, report: &ConformanceReport) {
     );
 }
 
-fn action_events<'a>(
-    events: &'a [RuntimeEvent],
-    action_id: &str,
-) -> Vec<&'a RuntimeEvent> {
+fn action_events<'a>(events: &'a [RuntimeEvent], action_id: &str) -> Vec<&'a RuntimeEvent> {
     events
         .iter()
         .filter(|event| {
@@ -179,7 +180,9 @@ fn every_example_ships_success_and_unknown_outcome_fixtures() {
     for example in EXAMPLES {
         let fixtures = example_dir(example).join("fixtures");
         let mut cases: Vec<String> = std::fs::read_dir(&fixtures)
-            .unwrap_or_else(|e| panic!("{}: fixtures directory must exist: {e}", fixtures.display()))
+            .unwrap_or_else(|e| {
+                panic!("{}: fixtures directory must exist: {e}", fixtures.display())
+            })
             .map(|entry| entry.expect("fixture entry readable").path())
             .filter(|path| path.is_dir())
             .map(|path| {
@@ -223,7 +226,9 @@ fn every_example_ships_success_and_unknown_outcome_fixtures() {
                     envelope.evidence_id
                 );
                 assert!(
-                    fixture_dir(example, case).join(&envelope.payload_ref).is_file(),
+                    fixture_dir(example, case)
+                        .join(&envelope.payload_ref)
+                        .is_file(),
                     "{example}/{case}: payload `{}` must exist on disk",
                     envelope.payload_ref
                 );
@@ -345,7 +350,11 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
     let redispatch_sources: Vec<&str> = ir
         .transitions
         .iter()
-        .filter(|t| t.action_refs.iter().any(|r| r.id() == "redispatch_with_idempotency_key"))
+        .filter(|t| {
+            t.action_refs
+                .iter()
+                .any(|r| r.id() == "redispatch_with_idempotency_key")
+        })
         .map(|t| t.source_state.as_str())
         .collect();
     assert_eq!(
@@ -373,7 +382,9 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
         .find(|c| c.constraint_id.as_str() == "CON-D1")
         .expect("P4 must be recorded as an IR invariant");
     assert!(
-        p4.expression.to_lowercase().contains("no automatic redispatch"),
+        p4.expression
+            .to_lowercase()
+            .contains("no automatic redispatch"),
         "P4 invariant must forbid automatic redispatch, got `{}`",
         p4.expression
     );
