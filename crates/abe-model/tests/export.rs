@@ -216,14 +216,15 @@ fn pdf_xref_offsets_point_at_their_objects() {
     let xref_offset: usize = startxref.parse().expect("startxref is a number");
     assert!(text[xref_offset..].starts_with("xref\n"));
 
-    // 逐条校验 xref 偏移确实指向 `N 0 obj`
+    // 逐条校验 xref 偏移确实指向 `N 0 obj`（跳过 free 的对象 0 条目）
     let xref_body = &text[xref_offset..];
     let mut object_numbers = Vec::new();
-    for line in xref_body.lines().skip(2).take(5) {
+    for (index, line) in xref_body.lines().skip(3).take(5).enumerate() {
         let offset: usize = line[..10].parse().expect("offset is numeric");
+        let object_number = index + 1;
         assert!(
-            text[offset..].contains(" 0 obj"),
-            "xref 偏移 {offset} 未指向对象头"
+            text[offset..].starts_with(&format!("{object_number} 0 obj")),
+            "xref 偏移 {offset} 未指向对象 {object_number} 的对象头"
         );
         object_numbers.push(offset);
     }

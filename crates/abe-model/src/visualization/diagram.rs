@@ -18,6 +18,12 @@ use abe_ir::{CanonicalIrPackage, ElementRef};
 
 use crate::artifact::{ModelArtifact, ModelArtifactKind};
 
+/// 视图转换规则集版本（写入 [`ModelArtifact::rule_set_version`]）。
+///
+/// 这是**转换规则**的版本，不是渲染后端版本；后端版本由 `backend_version` 承载。
+/// R1.0 的转换规则与 Canonical IR 0.1 对齐。
+pub const DIAGRAM_RULE_SET_VERSION: &str = "0.1.0";
+
 /// 图形节点类型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -348,7 +354,7 @@ impl DiagramArtifact {
             self.backend_version.clone(),
             self.content.clone(),
             source_ir_digest,
-            self.backend_version.clone(),
+            DIAGRAM_RULE_SET_VERSION,
         ))
     }
 
