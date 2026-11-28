@@ -22,8 +22,9 @@ pub use backend::{
     ModelBackend, ParseOptions, ValidationReport,
 };
 pub use verifier::{
-    FormalArtifact, FormalVerifier, Property, VerificationLimits, VerificationOutcome,
-    VerificationReport, VerifierDescriptor,
+    CounterExample, CounterExampleStep, FormalArtifact, FormalVerifier, Property,
+    VerificationLimits, VerificationOutcome, VerificationReport, VerifierDescriptor,
+    COUNTEREXAMPLE_SCHEMA,
 };
 pub use visualization::{
     export_diagram, DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode,

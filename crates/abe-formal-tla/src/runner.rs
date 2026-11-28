@@ -6,7 +6,9 @@
 //! - 内存上限；
 //! - 默认不允许网络访问。
 
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +50,12 @@ pub struct TlcRunner {
     pub timeout_seconds: u64,
     /// 内存上限（MB）。
     pub memory_limit_mb: u64,
+    /// 模块落盘目录（`None` 时使用系统临时目录下的 `abe-formal-tla/`）。
+    ///
+    /// 工具输入必须落盘才可复跑；目录只影响路径，不影响被检查内容。
+    pub workdir: Option<PathBuf>,
+    /// 反例归档目录（`None` 时只把反例写进报告，不落盘）。
+    pub archive_dir: Option<PathBuf>,
 }
 
 impl Default for TlcRunner {
@@ -63,6 +71,8 @@ impl Default for TlcRunner {
                 .to_string(),
             timeout_seconds: 60,
             memory_limit_mb: 2048,
+            workdir: None,
+            archive_dir: None,
         }
     }
 }
@@ -76,6 +86,48 @@ impl TlcRunner {
         }
     }
 
+    /// 设置反例归档目录。
+    pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.archive_dir = Some(dir.into());
+        self
+    }
+
+    /// 设置模块落盘目录。
+    pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.workdir = Some(dir.into());
+        self
+    }
+
+    /// 把工具输入落盘，返回可执行路径。
+    ///
+    /// 投影内容是**内存里的文本**；TLC 只能检查文件，因此校验前先落盘。
+    /// 文件名只由固定的投影标识构成，目录不影响被检查内容。
+    pub fn materialize(&self, artifact_id: &str, content: &str) -> std::io::Result<PathBuf> {
+        let dir = self
+            .workdir
+            .clone()
+            .unwrap_or_else(|| std::env::temp_dir().join("abe-formal-tla"));
+        std::fs::create_dir_all(&dir)?;
+        let stem: String = artifact_id
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' || ch == '.' {
+                    ch
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let stem = if stem.is_empty() {
+            "projection".to_string()
+        } else {
+            stem
+        };
+        let path = dir.join(format!("{stem}.tla"));
+        std::fs::write(&path, content)?;
+        Ok(path)
+    }
+
     /// 运行 TLC。
     ///
     /// 工具不可用时返回 `ToolUnavailable`，**不得**当作通过。
@@ -83,7 +135,7 @@ impl TlcRunner {
     /// `timeout_seconds` 由调用方给定：执行期必须固定资源限制（ABE-ENG-001 §11）。
     pub fn run(
         &self,
-        module_path: &std::path::Path,
+        module_path: &Path,
         spec: &str,
         timeout_seconds: u64,
     ) -> Result<(TlcOutcome, String)> {
@@ -107,12 +159,46 @@ impl TlcRunner {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
 
-        let output = command.output().map_err(|e| {
+        let mut child = command.spawn().map_err(|e| {
             Error::Other(format!(
                 "cannot execute tlc `{}`: {e} (tool unavailable; this is NOT a pass)",
                 self.binary
             ))
         })?;
+
+        // 墙钟超时由 ABE 负责：工具自身的 `-timeout` 不被信任为唯一防线
+        // （ABE-ENG-001 §11）。超时是 TIMEOUT，绝不等于通过。
+        let deadline = Instant::now() + Duration::from_secs(timeout_seconds.max(1));
+        let timed_out = loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break false,
+                Ok(None) if Instant::now() >= deadline => {
+                    let _ = child.kill();
+                    break true;
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+                Err(error) => {
+                    return Err(Error::Other(format!(
+                        "cannot supervise tlc `{}`: {error}",
+                        self.binary
+                    )))
+                }
+            }
+        };
+
+        if timed_out {
+            // 杀死后**不**读取管道：工具可能派生仍持有管道的子进程，
+            // 阻塞读会让「超时」变成实际等待。超时本身即结论。
+            let _ = child.wait();
+            return Ok((
+                TlcOutcome::Timeout,
+                format!("killed after the {timeout_seconds}s wall-clock limit"),
+            ));
+        }
+
+        let output = child
+            .wait_with_output()
+            .map_err(|e| Error::Other(format!("cannot read tlc output: {e}")))?;
 
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
         let stderr = String::from_utf8_lossy(&output.stderr).to_string();

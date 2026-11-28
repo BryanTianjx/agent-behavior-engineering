@@ -22,6 +22,20 @@ pub enum RuntimeEventKind {
     ExecutionCompleted,
 }
 
+impl RuntimeEventKind {
+    /// 机器可读名称（与 serde 的 `snake_case` 表示一致）。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RuntimeEventKind::StateTransition => "state_transition",
+            RuntimeEventKind::ActionDispatched => "action_dispatched",
+            RuntimeEventKind::ActionRejected => "action_rejected",
+            RuntimeEventKind::ToolCall => "tool_call",
+            RuntimeEventKind::EvidenceProduced => "evidence_produced",
+            RuntimeEventKind::ExecutionCompleted => "execution_completed",
+        }
+    }
+}
+
 /// Runtime 事件。
 ///
 /// 每个事件必须能映射到 Execution 与相关 IR 元素（P6）。

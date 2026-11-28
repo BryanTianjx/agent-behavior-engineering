@@ -43,6 +43,11 @@ pub enum Command {
     Compile(CompileArgs),
     /// 检查执行轨迹。
     Conformance(ConformanceArgs),
+    /// 从 Runtime 事件重建执行时间线与动态视图（ABE-VIS-001 Phase 3）。
+    ///
+    /// 事件按**发生时间**（`observed_at`）排序；采集时间只用于诊断
+    /// 迟到与采集滞后。符合性结论复用 `abe conformance` 的判定。
+    Trace(TraceArgs),
     /// 汇总 Assurance 报告。
     Report(ReportArgs),
 }
@@ -201,6 +206,9 @@ pub struct VerifyArgs {
     /// 超时秒数。
     #[arg(long, default_value_t = 60)]
     pub timeout: u64,
+    /// 反例归档目录。给出时，`COUNTEREXAMPLE_FOUND` 的轨迹落盘为可读 JSON。
+    #[arg(long)]
+    pub archive_dir: Option<String>,
 }
 
 /// `abe compile` 参数。
@@ -240,6 +248,40 @@ pub struct ConformanceArgs {
     #[arg(long)]
     pub payload_root: Option<String>,
     /// 以 JSON 输出报告。
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `abe trace` 参数。
+#[derive(Debug, Args)]
+pub struct TraceArgs {
+    /// Runtime Event 文件路径（JSON 数组）。
+    ///
+    /// 事件的发生时间取其 `observed_at`；采集时间在本次运行中打戳，
+    /// 二者独立记录（ABE-VIS-001 §3.3）。
+    #[arg(long)]
+    pub events: String,
+    /// Runtime Contract 文件路径（复用既有符合性判定）。
+    #[arg(long)]
+    pub contract: String,
+    /// Evidence 文件路径（JSON 数组）。
+    #[arg(long)]
+    pub evidence: Option<String>,
+    /// 证据载荷根目录；给出时重算 `integrity_digest`（`ABE-CONF-016`）。
+    #[arg(long)]
+    pub payload_root: Option<String>,
+    /// 视图：timeline / sequence / agent_state / tool_trace / recovery / all。
+    ///
+    /// 不给出时渲染全部视图。
+    #[arg(long)]
+    pub view: Vec<String>,
+    /// 轨迹存储（SQLite）路径；给出时把采集到的事件幂等写入。
+    #[arg(long)]
+    pub store: Option<String>,
+    /// 视图输出目录；不给出时打印到标准输出。
+    #[arg(long)]
+    pub out_dir: Option<String>,
+    /// 以 JSON 输出摘要与视图内容。
     #[arg(long)]
     pub json: bool,
 }

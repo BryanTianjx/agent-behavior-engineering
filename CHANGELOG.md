@@ -141,6 +141,40 @@
 - **缺陷修复**：TLA+/Alloy 工具不可用时构造的诊断此前被丢弃，现在随
   `VerificationReport` 返回并由 `abe verify` 输出（说明「为什么是 UNKNOWN」）。
 
+### 本轮新增（E3 形式化性质投影与反例归档）
+
+- **性质投影可追溯**（`abe-formal-tla` / `abe-formal-alloy`）
+  - TLA+ 模块新增 `StateVariableMap` / `ActionMap`，并把每条 IR 转换不变量
+    逐字投影为模块行，使状态、动作、不变量都能追溯到 CV-007 要求的 IR 元素；
+    `TlaProjection` 同步给出 `state_variables` / `actions` / `invariant_mappings`
+    结构化映射，投影内容摘要由 `model_digest()` 给出。
+  - Alloy 模型把每个 IR 状态投影为 `one sig` 原子、每条转换投影为带
+    `from` / `to` 关系的 `Transition` 子签名与 `fact ..._wiring`，不变量与性质
+    以可逐字追溯的行保留。
+  - 两个适配器都以 `OMITTED_SEMANTICS` 常量显式声明被省略的语义维度，
+    并写进投影产物与 `FormalArtifact.omitted_semantics`。
+- **VerificationReport 记录可复现证据**（`abe-model`、§8.3）
+  - 新增 `input_digest`（实际喂给工具的模型文本摘要）、`source_ir_digest`、
+    `resource_limits`（本次生效的超时 / 内存 / 状态空间）与 `omitted_semantics`；
+    `assumptions` 与 `model_boundary` 在任何结论下都非空，模型边界逐条列出
+    被省略的维度。
+  - 新增 `VerificationReport::report_digest()`（同一输入两次校验结果可比较）
+    与 `has_reproducible_evidence()`（缺证据时返回 `false`，不得判定完整符合）。
+- **反例解析与归档**
+  - 新增 `abe-formal-tla::counterexample` / `abe-formal-alloy::counterexample`：
+    把 TLC 的状态序列（`STATE n:` + `/\ var = value`）与 Alloy 的实例解归一化为
+    `abe.counterexample/v1` JSON（`BTreeMap` 赋值 ⇒ 顺序稳定），丢弃耗时 / 进度 /
+    求解器统计行，因此同一输入两次归档逐字节相同。
+  - `TlcRunner` / `AlloyRunner` 新增 `workdir`（投影落盘，工具输入可复跑）与
+    `archive_dir`（反例轨迹落盘）；`abe verify --archive-dir <dir>` 暴露该能力。
+  - 墙钟超时改由 ABE 监督子进程强制执行（工具自身的 `-timeout` 不再是唯一防线），
+    超时结论为 `TIMEOUT` 且 `counterexample` 为空；内存上限仍由工具启动器承担，
+    该假设写入报告的 `assumptions`。
+  - CLI 输出新增模型输入摘要、源 IR 摘要、资源限制、假设、模型边界与
+    被省略语义，UNKNOWN 的「为什么」不再只靠诊断行。
+- **硬约束不变**：工具不可用、执行失败或输出无法判定时结论均为 `UNKNOWN`，
+  `counterexample` 为空；**不**把「模型生成成功」当作「模型验证通过」。
+
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 
 - **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`
@@ -192,6 +226,39 @@
   PNG / PDF 的非 ASCII 标签降级为 `?` 并写入导出 `warnings`（文本保真用 SVG）。
 - **CLI**：`abe visualize --view <v>` / `--format <f>` / `--architecture-root <root>` /
   `--json`（打印节点级追溯索引）。
+
+### 本轮新增（ABE VIS Phase 3：Runtime 动态可视化）
+
+- **Runtime Event Collector**（`abe_conformance::trace`）
+  - `RuntimeEventSource` 契约：参考 Runtime 适配器（`ReferenceRuntimeSource`）
+    按游标增量交付真实执行事件，`Vec<RuntimeEvent>` 亦可作为事件源。
+  - `CollectedEvent` 把**发生时间**（事件自身 `observed_at`）与**采集时间**
+    （`collected_at`）分开记录，另带采集到达序号 `arrival_seq`；
+    时间线只按发生时间排序，采集时间只用于诊断迟到与采集滞后。
+  - 按 `(execution_id, event_id)` 幂等去重；重复事件沿用
+    `ABE-CONF-012`「重复标识忽略」规则（warning），不另立规则。
+- **执行时间线**（`ExecutionTimeline`）
+  - 按 `execution_id` 分组，给出每条事件的发生偏移、到下一事件的耗时、
+    迟到标记/迟到量、采集滞后，以及整条轨迹的跨度摘要；
+  - 时间戳不可解析时 `order_established = false`，事件退回采集顺序排在末尾
+    （fail-closed，不伪造时间序）；
+  - 符合性结论**原样**来自 `ConformanceEngine`（同一代码路径，可用
+    `reconstruct_with_engine_and_payloads` 走载荷完整性重算），
+    因此 `ABE-CONF-011/012/013/014/015/016/017` 与 `abe conformance` 完全一致。
+- **Execution Trace Store**（`abe_storage::TraceStore`）
+  - 复用 `abe-storage` 的本地 SQLite 形态，事件级持久化执行轨迹；
+    主键 `(execution_id, event_id)` 保证追加幂等，载入按 `arrival_seq` 还原采集顺序，
+    两个时间字段原样往返。
+- **Runtime 视图**（`abe_conformance::trace_view`）
+  - `timeline` / `sequence` / `agent_state` / `tool_trace` / `recovery` 五类 Mermaid
+    派生视图；每个产物都带 `is_derived_view = true`、
+    `known_semantic_losses` 与来源轨迹摘要 `source_trace_digest`。
+  - `recovery` 只在 `attempt_id` 发生变化时显示恢复边界；
+    没有 attempt 元数据时明确写「未观察到恢复边界」，**不**虚构恢复过程。
+- **CLI**：`abe trace --contract <c> --events <e> [--evidence <ev>] [--payload-root <r>]`
+  `[--view <v>] [--store <sqlite>] [--out-dir <dir>] [--json]`。
+- **Fixture**：`fixtures/vis/runtime/recovery-events.json`（Durable Execution
+  两 attempt 场景），用于验证恢复边界与工具重试的展示。
 
 ### 本轮修复的真实缺陷
 
@@ -274,6 +341,31 @@
     `runtime_compatibility.enforced_features` 交叉一致；
   - 参考目录样例在随仓契约 + 载荷仓库下判为 `CONFORMANT`。
 
+### 本轮新增（ABE-CV-02：Backend 往返基线 / Golden / 语义损失报告）
+
+- **Golden 基线**（`fixtures/golden/`）：MSC / SDL / BPMN 三个 Backend 对固定 IR
+  （`examples/tool-agent/canonical-ir.json`）的输出规范化快照
+  （`msc.golden` / `sdl.golden` / `bpmn.golden`）与 `manifest.json`
+  （输入 IR 摘要、各基线字节摘要、Backend 与规则集版本）。规范化规则
+  （`CRLF → LF`、去行尾空白、单换行结尾）与重新生成命令写在
+  `fixtures/golden/README.md`；用仓内固定文件实现，**不引入** `insta` 等新依赖。
+- **往返等价性基线**（`crates/abe-cli/tests/backend_round_trip.rs`）：
+  `IR → 模型 → AST → 语义投影` 两侧投影后逐维度比较，子集逐 Backend 显式声明
+  （MSC：消息；SDL：状态 + 转换图；BPMN：活动），未比较的维度一律显式列出。
+  另有**敏感性**用例（篡改生成物后必须判为不等价）与「参与比较的维度不得为空」
+  前置断言，证明绿色不是空转。
+- **逐 Backend 语义损失报告**（`docs/reports/backend-semantic-losses.md`）：
+  由测试生成、禁止手工编辑；「声明损失」小节逐条等于各 Backend 的
+  `BackendDescriptor.known_semantic_losses`（`semantic_loss_report_declared_losses_match_descriptor`
+  断言），整份文件与生成器输出逐字节相同（`semantic_loss_report_is_current` 断言）。
+  报告另记「观测缺口」：往返暴露、但**尚未**进入 `known_semantic_losses` 的损失
+  （MSC 不承载 states/transitions 却声明支持、消息标识退化、SDL trigger 被效果后缀污染
+  与 guard/action_refs 不恢复、状态种类降级为两位、SDL 未声明 `RoundTrip` 能力、
+  BPMN sequenceFlow 解析后不恢复为转换等），按卡面 out of scope 只记录并挂后续卡，
+  不在本卡内改生成/解析语义。
+- **测试依赖**：`abe-cli` 的 `[dev-dependencies]` 增加 `abe-domain`（测试侧按
+  `StateKind` 做与 Backend AST 同粒度的降级投影），运行时代码依赖不变。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
@@ -299,6 +391,11 @@
 - `prohibited_behaviors` 与 `retry_and_timeout_policies` 在契约里有字段，但
   `abe-conformance` 与参考 Runtime 都**没有**对应的强制执行点；把样例判为 `CONFORMANT`
   不构成「禁止行为已被检查」的证据。
+- Runtime 动态视图的恢复过程只能从 `attempt_id` 变化推断：参考 Runtime 当前
+  始终写入 `attempt_id = None`，也不产生 checkpoint 事件，因此对参考 Runtime 的
+  真实执行，`recovery` 视图会明确显示「未观察到恢复边界」。checkpoint 内容、
+  工具输入输出与参与者身份同样不在 `RuntimeEvent` 契约内，视图已在
+  `known_semantic_losses` 中逐条声明，不得据此声称已展示完整恢复过程。
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
   在此之前 `abe verify` 返回 `UNKNOWN`。
