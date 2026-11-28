@@ -158,4 +158,44 @@ impl EvidenceEnvelope {
             payload_ref: String::new(),
         }
     }
+
+    /// 校验给定载荷是否与声明的 `integrity_digest` 一致。
+    ///
+    /// Envelope 本身不证明 payload 真实 —— 只有拿到载荷字节并重算摘要，
+    /// 才能判断声明与内容是否一致（ABE-ENG-001 §7.3、§11）。
+    pub fn verify_integrity(&self, payload: &[u8]) -> bool {
+        Digest::of_bytes(payload) == self.integrity_digest
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn envelope(integrity_digest: Digest) -> EvidenceEnvelope {
+        EvidenceEnvelope::new(
+            StableId::new("ev-1").expect("valid id"),
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            StableId::new("exec-1").expect("valid id"),
+            "2026-11-28T10:00:00Z",
+            "tc-1",
+            "tool://tc-1",
+            integrity_digest,
+        )
+    }
+
+    #[test]
+    fn matching_payload_passes_integrity_check() {
+        let payload = br#"{"result":"ok"}"#;
+        let envelope = envelope(Digest::of_bytes(payload));
+        assert!(envelope.verify_integrity(payload));
+    }
+
+    #[test]
+    fn tampered_payload_fails_integrity_check() {
+        let envelope = envelope(Digest::of_str(r#"{"result":"ok"}"#));
+        assert!(!envelope.verify_integrity(br#"{"result":"tampered"}"#));
+    }
 }

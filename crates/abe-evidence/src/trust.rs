@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::envelope::{EvidenceType, ProducerKind, VerificationStatus};
+use crate::envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus};
 
 /// 信任等级。
 ///
@@ -78,6 +78,35 @@ impl TrustPolicy {
             ProducerKind::TestHarness => TrustLevel::ExternallyConfirmed,
         }
     }
+
+    /// 某类生产者**可以声明**的信任上界。
+    ///
+    /// 与 [`TrustPolicy::evaluate`] 的区别：`evaluate` 给出生效等级（还取决于
+    /// 证据类型与验证状态），`max_assertable` 给出「该生产者类别自身能够支撑的
+    /// 最高等级」——它只用于识别**越级声明**，不用于给证据评级。
+    ///
+    /// 依据 ABE-ENG-001 §11：信任等级由验证策略决定，**Agent 不得自行声明提升**。
+    /// 因此 `Agent` 的上界是 `SelfReported`：无论其 `verification_status` 写什么，
+    /// 声明高于 `SelfReported` 即为越级（伪造）。
+    ///
+    /// 已知边界：`Tool` 之上的外部确认需要独立的确认方，本函数把
+    /// `ExternallyConfirmed` 作为 Tool 的可声明上界（工具可代理外部系统回执），
+    /// 更强的一致性判定需要外部确认链，属后续工作（ABE-E6）。
+    pub fn max_assertable(producer_kind: ProducerKind) -> TrustLevel {
+        match producer_kind {
+            ProducerKind::Agent => TrustLevel::SelfReported,
+            ProducerKind::Runtime => TrustLevel::RuntimeObserved,
+            ProducerKind::Tool => TrustLevel::ExternallyConfirmed,
+            ProducerKind::ExternalSystem => TrustLevel::ExternallyConfirmed,
+            ProducerKind::Human => TrustLevel::HumanAuthorized,
+            ProducerKind::TestHarness => TrustLevel::ExternallyConfirmed,
+        }
+    }
+
+    /// 声明的 `trust_level` 是否越过了该生产者类别的上界。
+    pub fn is_trust_escalation(envelope: &EvidenceEnvelope) -> bool {
+        envelope.trust_level > Self::max_assertable(envelope.producer_kind)
+    }
 }
 
 #[cfg(test)]
@@ -112,5 +141,77 @@ mod tests {
             VerificationStatus::Verified,
         );
         assert_eq!(level, TrustLevel::HumanAuthorized);
+    }
+
+    fn envelope(
+        producer_kind: ProducerKind,
+        evidence_type: EvidenceType,
+        trust_level: TrustLevel,
+        verification_status: VerificationStatus,
+    ) -> EvidenceEnvelope {
+        let mut envelope = EvidenceEnvelope::new(
+            abe_core::StableId::new("ev-forgery").expect("valid id"),
+            evidence_type,
+            "test-producer",
+            producer_kind,
+            abe_core::StableId::new("exec-forgery").expect("valid id"),
+            "2026-11-28T10:00:00Z",
+            "exec-forgery",
+            "test://forgery",
+            abe_core::Digest::of_str("payload"),
+        );
+        envelope.trust_level = trust_level;
+        envelope.verification_status = verification_status;
+        envelope
+    }
+
+    #[test]
+    fn agent_cannot_assert_more_than_self_reported() {
+        // 越级声明：Agent 自述却自称「人工授权」，即使 verification_status 为 Verified
+        let forged = envelope(
+            ProducerKind::Agent,
+            EvidenceType::AgentSelfReport,
+            TrustLevel::HumanAuthorized,
+            VerificationStatus::Verified,
+        );
+        assert!(TrustPolicy::is_trust_escalation(&forged));
+        assert_eq!(
+            TrustPolicy::max_assertable(ProducerKind::Agent),
+            TrustLevel::SelfReported
+        );
+    }
+
+    #[test]
+    fn agent_self_report_at_its_ceiling_is_not_an_escalation() {
+        let honest = envelope(
+            ProducerKind::Agent,
+            EvidenceType::AgentSelfReport,
+            TrustLevel::SelfReported,
+            VerificationStatus::Verified,
+        );
+        assert!(!TrustPolicy::is_trust_escalation(&honest));
+    }
+
+    #[test]
+    fn runtime_cannot_assert_external_confirmation() {
+        let forged = envelope(
+            ProducerKind::Runtime,
+            EvidenceType::RuntimeObservation,
+            TrustLevel::ExternallyConfirmed,
+            VerificationStatus::Verified,
+        );
+        assert!(TrustPolicy::is_trust_escalation(&forged));
+    }
+
+    #[test]
+    fn tool_result_may_assert_its_ceiling() {
+        // 既有轨迹 fixture（examples/tool-agent）使用该组合，必须保持不误报
+        let shipped = envelope(
+            ProducerKind::Tool,
+            EvidenceType::ToolResult,
+            TrustLevel::ExternallyConfirmed,
+            VerificationStatus::Verified,
+        );
+        assert!(!TrustPolicy::is_trust_escalation(&shipped));
     }
 }
