@@ -341,11 +341,32 @@ impl ConformanceEngine {
             else {
                 continue;
             };
-            let Some(skew) =
-                timeline::absolute_skew_seconds(&envelope.observed_at, &event.observed_at)
-            else {
+            let (Some(envelope_observed_at), Some(event_observed_at)) = (
+                timeline::parse_rfc3339_utc(&envelope.observed_at),
+                timeline::parse_rfc3339_utc(&event.observed_at),
+            ) else {
+                // 时间戳不可解析 → 无法建立时间基，不得当作「偏差为零」
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_CLOCK_SKEW),
+                        format!(
+                            "evidence `{}` or its tool-call event `{}` carries an unparsable \
+                             RFC 3339 timestamp (`{}` / `{}`) — the clock skew cannot be \
+                             established",
+                            envelope.evidence_id,
+                            event.event_id,
+                            envelope.observed_at,
+                            event.observed_at
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .element_ref(format!("event:{}", event.event_id.as_str()))
+                    .remediation("emit RFC 3339 UTC timestamps for evidence and events")
+                    .build(),
+                );
                 continue;
             };
+            let skew = (envelope_observed_at - event_observed_at).unsigned_abs();
             if skew > self.clock_skew_tolerance_seconds {
                 diagnostics.push(
                     Diagnostic::error(

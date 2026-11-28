@@ -393,3 +393,32 @@ fn absence_of_payload_repository_is_disclosed() {
         "未提供载荷仓库时必须披露 integrity_digest 未重算，实际：{note}"
     );
 }
+
+/// 时间戳不可解析时不得当作「时间一致」：
+/// 事件侧 → `ABE-CONF-013`（无法建立时间序），证据侧 → `ABE-CONF-015`（无法建立时间基）。
+#[test]
+fn unparsable_timestamps_cannot_establish_a_time_base() {
+    let mut events = load_events("clock-skew");
+    events[0].observed_at = "2026-11-28 10:00:00".to_string();
+    let report = ConformanceEngine::new().check(&contract(), &events, &load_evidence("clock-skew"));
+    assert_eq!(report.status, ConformanceStatus::Partial);
+    assert!(report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-013"
+            && diagnostic.severity == Severity::Error));
+
+    let mut evidence = load_evidence("clock-skew");
+    let tool_evidence = evidence
+        .iter_mut()
+        .find(|envelope| envelope.tool_call_id.is_some())
+        .expect("the clock-skew fixture has tool-call evidence");
+    tool_evidence.observed_at = "not-a-timestamp".to_string();
+    let report = ConformanceEngine::new().check(&contract(), &load_events("clock-skew"), &evidence);
+    assert_eq!(report.status, ConformanceStatus::Partial);
+    assert!(report
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-015"
+            && diagnostic.severity == Severity::Error));
+}
