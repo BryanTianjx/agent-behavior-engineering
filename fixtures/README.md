@@ -8,6 +8,7 @@
 | `expected-diagnostics/` | 期望诊断（文件名与被测 fixture 同名） |
 | `golden/` | Backend 生成结果的快照（Golden Test 基线） |
 | `cross-model/` | 跨模型验证样例（人为注入的不一致） |
+| `conformance/` | 符合性（Conformance）负向轨迹：乱序 / 缺失 / 时钟偏差 / 证据伪造 |
 
 **为什么 `invalid/` 与 `warnings/` 必须分开**：`invalid/` 的语义是
 「必须阻断」，因此每份必须至少一个 error 级诊断；
@@ -22,3 +23,22 @@
 - 期望诊断文件的文件名与被测 fixture **完全同名**（例：
   `fixtures/invalid/dangling-actor-reference.json` ↔
   `fixtures/expected-diagnostics/dangling-actor-reference.json`）。
+
+## 符合性负向轨迹（`fixtures/conformance/`）
+
+每份轨迹由 `events.json` + `evidence.json`（证据完整性场景另有 `payload/`）组成，
+期望结论与期望诊断写在 `fixtures/expected-diagnostics/<同名>.json`：
+
+| fixture | 注入的缺陷 | 期望结论 | 诊断码 |
+| --- | --- | --- | --- |
+| `out-of-order-events` | 事件声明顺序与 `observed_at` 时间序矛盾 | `PARTIAL` | `ABE-CONF-013` |
+| `missing-events` | 出现「从未到达过的状态」作为转换源（缺前序事件） | `PARTIAL` | `ABE-CONF-014` |
+| `clock-skew` | 证据与对应工具调用事件的观测时间相差超过容差（默认 300s） | `PARTIAL` | `ABE-CONF-015` |
+| `forged-digest` | 载荷被改写，与声明的 `integrity_digest` 不符 | `NON_CONFORMANT` | `ABE-CONF-016` |
+| `trust-escalation` | Agent 自述证据声明 `trust_level = human_authorized`（越级） | `NON_CONFORMANT` | `ABE-CONF-017` |
+
+约束（ABE-ENG-001 §14）：
+
+- 每个场景都必须判定为四态中的**具体一态**，且**不得**是 `CONFORMANT`；
+- 证据完整性必须重算摘要（`PayloadRepository`），缺载荷时不得声称完整性已校验；
+- 校验入口：`crates/abe-conformance/tests/negative_trajectories.rs`。
