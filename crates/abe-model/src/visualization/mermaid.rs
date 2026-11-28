@@ -107,13 +107,6 @@ impl DiagramParts {
         }
     }
 
-    /// 按 `node_id` 追加属性（节点不存在时忽略）。
-    fn annotate(&mut self, node_id: &str, key: &str, value: impl Into<String>) {
-        if let Some(node) = self.nodes.iter_mut().find(|n| n.node_id == node_id) {
-            node.attributes.insert(key.to_string(), value.into());
-        }
-    }
-
     /// 仅在属性缺失时写入（同一动作属于多个工作流时保留首个归属）。
     fn annotate_once(&mut self, node_id: &str, key: &str, value: impl Into<String>) {
         if let Some(node) = self.nodes.iter_mut().find(|n| n.node_id == node_id) {
