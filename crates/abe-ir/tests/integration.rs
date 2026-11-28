@@ -168,6 +168,7 @@ fn sample_package() -> CanonicalIrPackage {
             integrity_requirement: "sha256".to_string(),
             trust_level: "runtime_observed".to_string(),
             required_for_completion: true,
+            producer_kind: Some("runtime".to_string()),
         }],
         resources: vec![Resource {
             resource_id: id("RES-001"),
