@@ -10,6 +10,12 @@
 | `alloy/` | Alloy Analyzer | 结构关系与授权图验证 |
 | `scripts/` | 脚本 | 版本锁定、可复现安装与校验 |
 
+`scripts/` 下同时存放**仓库治理门禁**（不安装任何工具、不访问网络）：
+
+| 脚本 | 用途 |
+| --- | --- |
+| `check-dispatch-baseline.sh` | 派发前基线门禁：主树干净、`.worktrees/` 已放行、`git add -A` 不卷入 worktree（ABE-GOV-03） |
+
 要求（ABE-ENG-001 §4、§11）：
 
 - 每个外部工具**必须**经 Adapter 接入，锁定版本，
