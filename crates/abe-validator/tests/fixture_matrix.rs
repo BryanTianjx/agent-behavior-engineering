@@ -230,3 +230,48 @@ fn the_shipped_example_is_actually_valid() {
         errors
     );
 }
+
+#[test]
+fn every_valid_fixture_passes_schema_and_semantics() {
+    // 正向 fixture 矩阵：`fixtures/valid/` 的每份样例都必须
+    // 1. 能被反序列化为 Canonical IR；
+    // 2. 结构校验（JSON Schema）无 error；
+    // 3. 语义校验（abe-validator）无 error。
+    //
+    // 数量下限是硬约束：合法样例集被清空时不得「零样例全绿」。
+    let fixtures = fixtures_in("valid");
+    assert!(
+        fixtures.len() >= 3,
+        "fixtures/valid 至少需要 3 份合法样例，实际 {} 份",
+        fixtures.len()
+    );
+
+    for path in &fixtures {
+        let name = path
+            .file_name()
+            .expect("file name")
+            .to_string_lossy()
+            .to_string();
+        let raw = std::fs::read_to_string(path).expect("fixture readable");
+
+        let package = CanonicalIrPackage::from_json(&raw)
+            .unwrap_or_else(|e| panic!("{name} 必须可反序列化为 Canonical IR：{e}"));
+        assert!(
+            !package.states.is_empty(),
+            "{name} 必须声明状态，否则无法表达行为"
+        );
+
+        let mut diagnostics = schema_diagnostics(&raw);
+        diagnostics.extend(semantic_diagnostics(&raw));
+
+        let errors: Vec<String> = diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+            .map(|d| format!("{}: {}", d.code, d.message))
+            .collect();
+        assert!(
+            errors.is_empty(),
+            "{name} 必须通过结构 + 语义校验，实际错误：{errors:?}"
+        );
+    }
+}

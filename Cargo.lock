@@ -41,6 +41,7 @@ version = "0.1.0"
 dependencies = [
  "abe-core",
  "abe-diagnostics",
+ "abe-domain",
  "abe-ir",
  "abe-model",
  "quick-xml",
@@ -54,6 +55,7 @@ version = "0.1.0"
 dependencies = [
  "abe-core",
  "abe-diagnostics",
+ "abe-domain",
  "abe-ir",
  "abe-model",
  "serde",
