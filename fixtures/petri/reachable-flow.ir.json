@@ -1,0 +1,28 @@
+{
+  "package_id": "pkg:petri-reachable-flow",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:petri-fixtures",
+  "agent_definition": {
+    "agent_id": "agent:petri-fixture",
+    "display_name": "Petri fixture agent (fully reachable flow)",
+    "kind": "simple_tool",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-01",
+    "description": "最小正向用例：CREATED -> DONE（终态），所有位置可达、可正常结束、无死锁。"
+  },
+  "states": [
+    { "state_id": "CREATED", "name": "CREATED", "kind": "initial", "requirement_refs": [] },
+    { "state_id": "DONE", "name": "DONE", "kind": "terminal_success", "requirement_refs": [] }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-REACH-1",
+      "source_state": "CREATED",
+      "target_state": "DONE",
+      "trigger": { "event": "finish" },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ]
+}

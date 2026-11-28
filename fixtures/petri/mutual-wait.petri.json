@@ -1,0 +1,36 @@
+{
+  "places": [
+    { "place_id": "r1", "name": "resource-1", "initial_tokens": 1, "final_marking": false },
+    { "place_id": "r2", "name": "resource-2", "initial_tokens": 1, "final_marking": false },
+    { "place_id": "a_hold", "name": "A holds r1", "initial_tokens": 0, "final_marking": false },
+    { "place_id": "b_hold", "name": "B holds r2", "initial_tokens": 0, "final_marking": false },
+    { "place_id": "a_done", "name": "A completed", "initial_tokens": 0, "final_marking": true },
+    { "place_id": "b_done", "name": "B completed", "initial_tokens": 0, "final_marking": true }
+  ],
+  "transitions": [
+    {
+      "transition_id": "a_take_r1",
+      "name": "A acquires resource-1",
+      "consumes": ["r1"],
+      "produces": ["a_hold"]
+    },
+    {
+      "transition_id": "b_take_r2",
+      "name": "B acquires resource-2",
+      "consumes": ["r2"],
+      "produces": ["b_hold"]
+    },
+    {
+      "transition_id": "a_take_r2",
+      "name": "A waits for resource-2",
+      "consumes": ["a_hold", "r2"],
+      "produces": ["a_done"]
+    },
+    {
+      "transition_id": "b_take_r1",
+      "name": "B waits for resource-1",
+      "consumes": ["b_hold", "r1"],
+      "produces": ["b_done"]
+    }
+  ]
+}
