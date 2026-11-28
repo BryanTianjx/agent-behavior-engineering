@@ -31,7 +31,11 @@ impl SdlBackend {
             mapping_types: vec!["projection".to_string()],
             capabilities: vec![BackendCapability::Generate, BackendCapability::Parse],
             external_tool: Some("opengeode".to_string()),
-            external_tool_version: Some("pinned".to_string()),
+            // R1.0 的 SDL Backend 是纯 Rust 子集实现（execution_mode = "in_process"），
+            // 不调用 OpenGEODE，也没有登记版本；此处必须为 None，
+            // 不得用字面量冒充已锁定的外部工具版本（ABE-ENG-001 §4、§11）。
+            // 接入外部工具时才改为读取 tools/opengeode/tool.lock.json（见该目录 README）。
+            external_tool_version: None,
             execution_mode: "in_process".to_string(),
             resource_limits: "input limited to 8 MiB and nesting depth 32".to_string(),
             supports_diagnostic_locations: true,

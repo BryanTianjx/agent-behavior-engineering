@@ -36,7 +36,9 @@ impl FormalVerifier for AlloyVerifier {
                 ALLOY_SUPPORTED_PROPERTY_TYPES.iter().copied(),
             ),
             external_tool: Some(self.runner.binary.clone()),
-            external_tool_version: Some(self.runner.tool_version.clone()),
+            // 版本号来自 `tools/alloy/tool.lock.json`（ABE-ENG-001 §4、§11）：
+            // 登记缺失时返回 None（未知），不得回退成字面量。
+            external_tool_version: crate::toolchain::pinned_version().map(str::to_string),
             resource_limits: VerificationLimits {
                 timeout_seconds: self.runner.timeout_seconds,
                 memory_limit_mb: Some(2048),
@@ -67,16 +69,14 @@ impl FormalVerifier for AlloyVerifier {
         _limits: &VerificationLimits,
     ) -> Result<Vec<VerificationReport>, Vec<Diagnostic>> {
         let mut reports = Vec::new();
-        let mut diagnostics = Vec::new();
 
         if !self.runner.is_available() {
-            diagnostics.push(
-                Diagnostic::error(
-                    DiagnosticCode::new(DiagnosticCategory::Formal, 3),
-                    "the alloy analyzer is not available on this machine; verification cannot be claimed",
-                )
-                .build(),
-            );
+            // 诊断必须随报告一起返回：调用方需要「为什么是 UNKNOWN」的结构化证据。
+            let unavailable = Diagnostic::error(
+                DiagnosticCode::new(DiagnosticCategory::Formal, 3),
+                "the alloy analyzer is not available on this machine; verification cannot be claimed",
+            )
+            .build();
             for property in &artifact.properties {
                 reports.push(VerificationReport {
                     property_id: property.property_id.clone(),
@@ -88,7 +88,7 @@ impl FormalVerifier for AlloyVerifier {
                     ],
                     model_boundary: None,
                     tool_version: self.runner.tool_version.clone(),
-                    diagnostics: Vec::new(),
+                    diagnostics: vec![unavailable.clone()],
                 });
             }
             return Ok(reports);

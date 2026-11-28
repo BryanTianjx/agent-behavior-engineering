@@ -9,6 +9,7 @@
 
 pub mod projector;
 pub mod runner;
+pub mod toolchain;
 pub mod verifier;
 
 pub use projector::{project_to_tla, TlaProjection};
