@@ -100,6 +100,12 @@ pub struct EvidenceRequirement {
     pub evidence_type: String,
     /// 证据来源。
     pub source: String,
+    /// 期望的生产者类别（机器可读名，与 `abe_evidence::ProducerKind` 一致）。
+    ///
+    /// 符合性判定用它堵住「别的生产者冒名满足本要求」的面：缺失时该要求
+    /// **不可满足**（无从判断单据是否来自期望的生产者）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub producer_kind: Option<String>,
     /// 关联键。
     pub correlation_key: String,
     /// 完整性要求。

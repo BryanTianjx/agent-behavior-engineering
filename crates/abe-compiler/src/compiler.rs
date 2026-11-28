@@ -157,6 +157,7 @@ impl Compiler {
                 evidence_requirement_id: e.evidence_requirement_id.clone(),
                 evidence_type: e.evidence_type.clone(),
                 source: e.source.clone(),
+                producer_kind: e.producer_kind.clone(),
                 trust_level: e.trust_level.clone(),
                 required_for_completion: e.required_for_completion,
             })

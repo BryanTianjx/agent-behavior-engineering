@@ -21,6 +21,12 @@ use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustPolicy, Ve
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 
+/// 契约未声明 `runtime_observation` 要求时的证据自报名（参考 Runtime 的内部代号）。
+const DEFAULT_RUNTIME_SOURCE: &str = "reference-runtime";
+
+/// 契约未声明 `tool_result` 要求时的工具产物自报名（参考 Runtime 的内部代号）。
+const DEFAULT_TOOL_SOURCE: &str = "reference-tool";
+
 /// 拒绝原因。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RejectionReason {
@@ -231,6 +237,22 @@ impl ReferenceRuntime {
         &self.contract
     }
 
+    /// 契约对该证据类型声明的来源（`evidence_requirements[].source`）。
+    ///
+    /// 参考 Runtime 用它作为证据的 `producer` 自报名：证据要求绑定来源之后，
+    /// Runtime 若继续用内部代号（`reference-tool`）自称，就满足不了自己消费的契约，
+    /// 也掩盖了「这条单据到底代表哪个来源」的事实。
+    fn declared_source(&self, evidence_type: EvidenceType) -> Option<&str> {
+        self.contract
+            .evidence_requirements
+            .iter()
+            .find(|requirement| {
+                abe_evidence::EvidenceType::parse(&requirement.evidence_type) == Some(evidence_type)
+                    && !requirement.source.trim().is_empty()
+            })
+            .map(|requirement| requirement.source.as_str())
+    }
+
     /// 推进状态转换。
     ///
     /// 非法转换被拒绝并记录 `ActionRejected` 事件 —— 拒绝本身也是可观测事实。
@@ -420,10 +442,14 @@ impl ReferenceRuntime {
             .unwrap_or_else(|_| StableId::new("ev:invalid").expect("static id is valid"));
         let digest = Digest::of_str(&format!("runtime-evidence-{evidence_id}"));
         let observed_at = (self.clock)();
+        let producer = self
+            .declared_source(evidence_type)
+            .unwrap_or(DEFAULT_RUNTIME_SOURCE)
+            .to_string();
         let mut envelope = EvidenceEnvelope::new(
             evidence_id,
             evidence_type,
-            "reference-runtime",
+            producer,
             ProducerKind::Runtime,
             self.execution_id.clone(),
             observed_at,
@@ -457,10 +483,17 @@ impl ReferenceRuntime {
         let evidence_id = StableId::new(format!("ev-{}", self.evidence.len() + 1))
             .unwrap_or_else(|_| StableId::new("ev:invalid").expect("static id is valid"));
         let observed_at = (self.clock)();
+        // 工具产物的自报名必须与契约 `evidence_requirements[].source` 对齐：
+        // 证据要求绑定来源后，一份自称 `reference-tool` 的单据无法满足
+        // 声明来源为 `read-only-tool` 的要求（二者语义上也不是同一个来源）。
+        let producer = self
+            .declared_source(EvidenceType::ToolResult)
+            .unwrap_or(DEFAULT_TOOL_SOURCE)
+            .to_string();
         let mut envelope = EvidenceEnvelope::new(
             evidence_id,
             EvidenceType::ToolResult,
-            "reference-tool",
+            producer,
             ProducerKind::Tool,
             self.execution_id.clone(),
             observed_at,
@@ -767,6 +800,59 @@ mod tests {
             tool_evidence.trust_level,
             abe_evidence::TrustLevel::SelfReported,
             "tool_result 只能是工具自述，不得声明 externally_confirmed"
+        );
+    }
+
+    /// 参考 Runtime 的证据自报名必须跟契约声明的来源一致。
+    ///
+    /// 证据要求绑定 `producer_kind` + `source` 之后，一份自称内部代号
+    /// （`reference-tool`）的 `tool_result` 满足不了声明来源为 `read-only-tool`
+    /// 的 `EV-TOOLRESULT` —— 参考 Runtime 会「自己产出的证据过不了自己消费的契约」。
+    #[test]
+    fn evidence_producer_follows_the_contract_declared_source() {
+        let mut contract = contract();
+        contract
+            .evidence_requirements
+            .push(abe_contract::EvidenceBinding {
+                evidence_requirement_id: StableId::new("EV-TOOLRESULT").expect("valid id"),
+                evidence_type: "tool_result".to_string(),
+                source: "read-only-tool".to_string(),
+                producer_kind: Some("tool".to_string()),
+                trust_level: "self_reported".to_string(),
+                required_for_completion: true,
+            });
+
+        let mut runtime =
+            ReferenceRuntime::new(contract, StableId::new("exec:source").expect("valid id"))
+                .expect("contract declares an initial state");
+        runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
+        runtime.grant_capability("tool.read", None);
+        assert!(runtime
+            .dispatch(
+                &StableId::new("dispatch_read_tool").unwrap(),
+                Some("tc-1"),
+                &NoopToolExecutor,
+            )
+            .is_allowed());
+
+        let envelope = runtime
+            .evidence()
+            .iter()
+            .find(|envelope| envelope.evidence_type == EvidenceType::ToolResult)
+            .expect("派发成功必须产出工具证据");
+        assert_eq!(
+            envelope.producer, "read-only-tool",
+            "证据自报名必须取契约声明的来源，而不是 Runtime 的内部代号"
+        );
+        let binding = abe_evidence::EvidenceRequirementBinding {
+            evidence_type: "tool_result",
+            trust_level: "self_reported",
+            producer_kind: Some("tool"),
+            source: "read-only-tool",
+        };
+        assert!(
+            binding.is_satisfied_by(envelope),
+            "参考 Runtime 自己产出的证据必须满足它消费的契约要求"
         );
     }
 }

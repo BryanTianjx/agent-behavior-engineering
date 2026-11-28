@@ -69,6 +69,33 @@ pub enum ProducerKind {
     TestHarness,
 }
 
+impl ProducerKind {
+    /// 机器可读名称。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ProducerKind::Agent => "agent",
+            ProducerKind::Runtime => "runtime",
+            ProducerKind::Tool => "tool",
+            ProducerKind::ExternalSystem => "external_system",
+            ProducerKind::Human => "human",
+            ProducerKind::TestHarness => "test_harness",
+        }
+    }
+
+    /// 解析机器可读名称。
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "agent" => Some(ProducerKind::Agent),
+            "runtime" => Some(ProducerKind::Runtime),
+            "tool" => Some(ProducerKind::Tool),
+            "external_system" => Some(ProducerKind::ExternalSystem),
+            "human" => Some(ProducerKind::Human),
+            "test_harness" => Some(ProducerKind::TestHarness),
+            _ => None,
+        }
+    }
+}
+
 /// 验证状态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

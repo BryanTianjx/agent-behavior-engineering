@@ -498,35 +498,40 @@ impl ConformanceEngine {
         }
 
         // 强制证据是否齐备
-        let missing_evidence: Vec<&str> = contract
+        //
+        // 判定必须绑定**生产者**（`producer_kind` + `source`），不能只看
+        // `evidence_type` + `trust_level`：只比较后两者时，别的生产者 / 别的来源
+        // 产出的单据可以冒名满足本要求 —— 例如 Agent 自述的 `tool_result`
+        // （Agent 的策略上界恰好是 `self_reported`）就能填充 `EV-TOOLRESULT`。
+        // 绑定规则集中在 `abe_evidence::EvidenceRequirementBinding`，这里只组织诊断。
+        let unmet_evidence: Vec<(&str, String)> = contract
             .evidence_requirements
             .iter()
             .filter(|r| r.required_for_completion)
-            .filter(|r| {
-                let required_type = abe_evidence::EvidenceType::parse(&r.evidence_type);
-                let required_trust = abe_evidence::TrustLevel::parse(&r.trust_level);
-                !evidence.iter().any(|e| {
-                    let type_ok = match required_type {
-                        Some(t) => e.evidence_type == t,
-                        None => e.evidence_type.as_str() == r.evidence_type,
-                    };
-                    let trust_ok = match required_trust {
-                        Some(t) => e.trust_level >= t,
-                        None => e.trust_level.as_str() >= r.trust_level.as_str(),
-                    };
-                    type_ok && trust_ok
-                })
+            .filter_map(|requirement| {
+                let binding = abe_evidence::EvidenceRequirementBinding {
+                    evidence_type: requirement.evidence_type.as_str(),
+                    trust_level: requirement.trust_level.as_str(),
+                    producer_kind: requirement.producer_kind.as_deref(),
+                    source: requirement.source.as_str(),
+                };
+                unmet_requirement_detail(&binding, evidence)
+                    .map(|detail| (requirement.evidence_requirement_id.as_str(), detail))
             })
-            .map(|r| r.evidence_requirement_id.as_str())
             .collect();
-        for missing in &missing_evidence {
+        for (missing, detail) in &unmet_evidence {
             diagnostics.push(
                 Diagnostic::error(
                     DiagnosticCode::new(DiagnosticCategory::Conformance, 10),
-                    format!("mandatory evidence requirement `{missing}` is not satisfied"),
+                    format!(
+                        "mandatory evidence requirement `{missing}` is not satisfied: {detail}"
+                    ),
                 )
                 .element_ref(format!("evidence:{missing}"))
-                .remediation("collect the mandatory evidence before claiming completion")
+                .remediation(
+                    "collect the mandatory evidence from the producer kind and source the \
+                     requirement binds before claiming completion",
+                )
                 .build(),
             );
         }
@@ -585,6 +590,83 @@ impl ConformanceEngine {
             checked_evidence: unique_evidence.len(),
             assurance_note: Some(assurance_note),
         }
+    }
+}
+
+/// 说明一条强制证据要求为何未被满足 —— 缺的是哪个绑定维度。
+///
+/// 三种情况分开说：
+/// 1. 要求自身未绑定生产者（`producer_kind` / `source` 缺失或不可解析）
+///    → 任何信封都无法满足，属于 IR 侧缺陷；
+/// 2. 有同类（`evidence_type` 相符）信封，但没有一条通过绑定
+///    → 指出最接近的候选缺哪个维度（冒名样本会落在 `producer_kind` / `source`）；
+/// 3. 连同类信封都没有 → 直接说缺该类型的证据。
+///
+/// 返回 `None` 表示要求已被某条信封满足。
+fn unmet_requirement_detail(
+    binding: &abe_evidence::EvidenceRequirementBinding<'_>,
+    evidence: &[abe_evidence::EvidenceEnvelope],
+) -> Option<String> {
+    if let Some(gap) = binding.requirement_gap() {
+        let cause = match gap {
+            abe_evidence::BindingGap::UnknownProducerKind => format!(
+                "it declares an unknown producer kind `{}`",
+                binding.producer_kind.unwrap_or_default().trim()
+            ),
+            abe_evidence::BindingGap::UnboundProducerKind => {
+                "it binds no producer kind".to_string()
+            }
+            _ => "it binds no source".to_string(),
+        };
+        return Some(format!(
+            "the requirement itself is unsatisfiable ({cause}, dimension `{}`), so no evidence \
+             envelope can match it — bind the missing dimension in the IR evidence requirement",
+            gap.dimension()
+        ));
+    }
+
+    if evidence
+        .iter()
+        .any(|envelope| binding.is_satisfied_by(envelope))
+    {
+        return None;
+    }
+
+    let required = format!(
+        "evidence_type `{}`, producer_kind `{}`, source `{}`, trust_level >= `{}`",
+        binding.evidence_type,
+        binding.producer_kind.unwrap_or_default().trim(),
+        binding.source.trim(),
+        binding.trust_level
+    );
+
+    match evidence
+        .iter()
+        .find(|envelope| binding.evidence_type_matches(envelope))
+    {
+        Some(candidate) => {
+            let gap = binding
+                .gap(candidate)
+                .expect("a candidate that is not a match must report a gap");
+            Some(format!(
+                "no evidence envelope satisfies the binding ({required}); nearest candidate `{}` \
+                 (producer `{}`, producer_kind `{}`, source_ref `{}`, trust_level `{}`) misses \
+                 `{}`",
+                candidate.evidence_id,
+                candidate.producer,
+                candidate.producer_kind.as_str(),
+                candidate.source_ref,
+                candidate.trust_level.as_str(),
+                gap.dimension()
+            ))
+        }
+        None => Some(format!(
+            "no evidence envelope carries `evidence_type` `{}` (the requirement also binds \
+             producer_kind `{}` and source `{}`)",
+            binding.evidence_type,
+            binding.producer_kind.unwrap_or_default().trim(),
+            binding.source.trim()
+        )),
     }
 }
 
