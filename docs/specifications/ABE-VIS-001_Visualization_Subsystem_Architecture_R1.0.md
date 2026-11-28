@@ -155,7 +155,8 @@ flowchart TB
 | Model Visualization | `abe_model::VisualizationBackend` + `MermaidBackend` | ✅ 已实现 |
 | Visualization API | `abe-api`（L7） | 🟡 骨架已实现 |
 | Model Artifact Repository | `abe-storage::FileStore` / `SqliteIndex` | 🟡 骨架已实现 |
-| Execution Trace Store | `abe-conformance::RuntimeEvent` | 🟡 事件类型已定义 |
+| Runtime Event Collector | `abe-conformance::trace::RuntimeEventCollector` | ✅ 已实现（VIS Phase 3） |
+| Execution Trace Store | `abe-conformance::trace` + `abe-storage::TraceStore` | ✅ 已实现（VIS Phase 3） |
 | Evidence Repository | `abe-evidence::EvidenceEnvelope` | ✅ 已实现 |
 | Traceability Index | `abe-project::ArtifactGraph` | 🟡 骨架已实现 |
 | Comparison Engine | `abe-conformance::ConformanceEngine` | 🟡 骨架已实现 |
@@ -450,8 +451,8 @@ flowchart TD
 | DiagramArtifact | diagram_id、format、content_ref | 图形工件 | `abe_model::ModelArtifact`（`Mermaid` kind） |
 | DiagramNode | node_id、ir_element_ref、attributes | 图形节点 | ✅ `abe_model::visualization::DiagramNode`（`node_id` + `ir_element_ref`） |
 | DiagramEdge | edge_id、source、target、relation | 图形关系 | ✅ `abe_model::visualization::DiagramEdge` |
-| RuntimeTrace | trace_id、execution_id | 执行轨迹 | `abe_conformance::RuntimeEvent` |
-| RuntimeEvent | event_id、timestamp、event_type | 运行事件 | `abe_conformance::RuntimeEvent` |
+| RuntimeTrace | trace_id、execution_id | 执行轨迹 | ✅ `abe_conformance::ExecutionTimeline`（VIS Phase 3） |
+| RuntimeEvent | event_id、timestamp、event_type | 运行事件 | ✅ `abe_conformance::RuntimeEvent`（采集记录为 `CollectedEvent`，区分发生/采集时间） |
 | Evidence | evidence_id、source_ref、result | 验证证据 | `abe_evidence::EvidenceEnvelope` |
 | TraceLink | source_id、target_id、relation | 追溯关系 | `abe_ir::TraceLink` |
 
@@ -738,7 +739,8 @@ ABE-ENG-001 §5 的 crate 清单与 §18 的首期交付清单对 R1.0 是封闭
 | `DiagramNode` / `DiagramEdge` 数据类型 | ✅ 已实现（VIS Phase 1，稳定 `node_id` + `ir_element_ref`） |
 | 节点级 IR 双向定位 | ✅ 已实现（`DiagramTraceIndex` + `contains_element`） |
 | SVG / PNG / PDF 导出 | ✅ 已实现（内置写出器，无外部工具；PNG/PDF 文本限 ASCII） |
-| Runtime 事件采集与轨迹存储 | ⬜ Phase 3 |
+| Runtime 事件采集与轨迹存储 | ✅ 已实现（VIS Phase 3：`abe_conformance::trace` + `abe_storage::TraceStore`） |
+| Runtime 动态视图（Execution Timeline / Runtime Sequence / Agent State / Tool Trace / Durable Recovery） | ✅ 已实现（VIS Phase 3：`abe_conformance::trace_view` + `abe trace`） |
 | Model-to-Runtime Mapping Engine | ⬜ Phase 4 |
 | Comparison Engine（五种分析结果） | ⬜ Phase 4 |
 | 可视化工作台前端 | ⬜ Phase 2（需先补 ADR） |

@@ -1,4 +1,10 @@
 //! TLA+ Verifier 适配。
+//!
+//! 报告必须携带可复现证据：工具版本、模型输入摘要、资源配置与假设边界
+//! （ABE-ENG-001 §8.3）。工具不可用时结论固定为 `UNKNOWN`，
+//! **不得**映射为通过。
+
+use std::path::PathBuf;
 
 use abe_core::{Digest, FeatureSet};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -8,6 +14,7 @@ use abe_model::{
     VerificationReport, VerifierDescriptor,
 };
 
+use crate::counterexample;
 use crate::projector::project_to_tla;
 use crate::runner::{TlcOutcome, TlcRunner};
 
@@ -32,6 +39,52 @@ impl TlaVerifier {
             runner: TlcRunner::default(),
         }
     }
+
+    /// 设置反例归档目录；反例被检出时轨迹会落盘为可读 JSON。
+    pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.runner = self.runner.with_archive_dir(dir);
+        self
+    }
+
+    /// 设置模块落盘目录。
+    pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.runner = self.runner.with_workdir(dir);
+        self
+    }
+
+    /// 本次验证实际生效的资源限制。
+    fn effective_limits(&self, limits: &VerificationLimits) -> VerificationLimits {
+        VerificationLimits {
+            // 调用方给定的超时优先于 Runner 默认值；为 0 时退回默认值。
+            timeout_seconds: if limits.timeout_seconds > 0 {
+                limits.timeout_seconds
+            } else {
+                self.runner.timeout_seconds
+            },
+            memory_limit_mb: limits.memory_limit_mb.or(Some(self.runner.memory_limit_mb)),
+            max_states: limits.max_states,
+        }
+    }
+}
+
+/// 报告里必须披露的模型边界：投影显式省略的维度逐条列出。
+fn model_boundary(artifact: &FormalArtifact) -> String {
+    let mut boundary =
+        String::from("guards are projected as opaque expressions and are not evaluated");
+    if !artifact.omitted_semantics.is_empty() {
+        boundary.push_str("; omitted dimensions (not modelled, not claimed): ");
+        boundary.push_str(&artifact.omitted_semantics.join("; "));
+    }
+    boundary
+}
+
+/// 报告里必须披露的假设。
+fn assumptions() -> Vec<String> {
+    vec![
+        "the model covers only the projected Canonical IR semantics; environment behaviour is not modelled".to_string(),
+        "omitted semantic dimensions are not modelled and no conclusion is implied for them".to_string(),
+        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher".to_string(),
+    ]
 }
 
 impl FormalVerifier for TlaVerifier {
@@ -86,6 +139,7 @@ impl FormalVerifier for TlaVerifier {
             content: projection.module,
             input_digest: projection.input_digest,
             properties: projection.properties,
+            omitted_semantics: projection.omitted_semantics,
         })
     }
 
@@ -95,12 +149,12 @@ impl FormalVerifier for TlaVerifier {
         limits: &VerificationLimits,
     ) -> Result<Vec<VerificationReport>, Vec<Diagnostic>> {
         let mut reports = Vec::new();
-        // 调用方给定的超时优先于 Runner 默认值；为 0 时退回默认值
-        let effective_timeout = if limits.timeout_seconds > 0 {
-            limits.timeout_seconds
-        } else {
-            self.runner.timeout_seconds
-        };
+        let limits_used = self.effective_limits(limits);
+        let boundary = model_boundary(artifact);
+        // 「模型输入摘要」与实际喂给工具的文本绑定，而不是 IR 摘要：
+        // 两者都记录，才能区分「IR 变了」与「投影变了」。
+        let input_digest = Digest::of_str(&artifact.content);
+        let source_ir_digest = artifact.input_digest.clone();
 
         if !self.runner.is_available() {
             // 诊断必须随报告一起返回：调用方需要「为什么是 UNKNOWN」的结构化证据。
@@ -121,34 +175,111 @@ impl FormalVerifier for TlaVerifier {
                     assumptions: vec![
                         "the external model checker was not available; no conclusion is implied"
                             .to_string(),
+                        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
+                            .to_string(),
                     ],
-                    model_boundary: None,
+                    model_boundary: Some(boundary.clone()),
                     tool_version: self.runner.tool_version.clone(),
+                    input_digest: Some(input_digest.clone()),
+                    source_ir_digest: Some(source_ir_digest.clone()),
+                    resource_limits: limits_used.clone(),
+                    omitted_semantics: artifact.omitted_semantics.clone(),
                     diagnostics: vec![unavailable.clone()],
                 });
             }
             return Ok(reports);
         }
 
+        // 投影是内存中的文本；TLC 只能检查文件，先落盘（内容不变）。
+        let module_path = match self
+            .runner
+            .materialize(&artifact.artifact_id, &artifact.content)
+        {
+            Ok(path) => path,
+            Err(error) => {
+                let diagnostic = Diagnostic::error(
+                    DiagnosticCode::new(DiagnosticCategory::Formal, 4),
+                    format!(
+                        "the projected TLA+ module could not be written to disk: {error}; verification cannot be claimed"
+                    ),
+                )
+                .remediation("fix the work directory permissions or record the property as UNKNOWN")
+                .build();
+                for property in &artifact.properties {
+                    reports.push(VerificationReport {
+                        property_id: property.property_id.clone(),
+                        outcome: VerificationOutcome::Unknown,
+                        counterexample: None,
+                        assumptions: assumptions(),
+                        model_boundary: Some(boundary.clone()),
+                        tool_version: self.runner.tool_version.clone(),
+                        input_digest: Some(input_digest.clone()),
+                        source_ir_digest: Some(source_ir_digest.clone()),
+                        resource_limits: limits_used.clone(),
+                        omitted_semantics: artifact.omitted_semantics.clone(),
+                        diagnostics: vec![diagnostic.clone()],
+                    });
+                }
+                return Ok(reports);
+            }
+        };
+
         for property in &artifact.properties {
+            let mut diagnostics = Vec::new();
             let (outcome, runner_output) = match self.runner.run(
-                std::path::Path::new(&artifact.content),
+                &module_path,
                 &property.property_id,
-                effective_timeout,
+                limits_used.timeout_seconds,
             ) {
                 Ok((outcome, output)) => (outcome, output),
-                Err(_) => (TlcOutcome::ToolUnavailable, String::new()),
+                Err(error) => {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(DiagnosticCategory::Formal, 5),
+                            format!(
+                                "the external model checker could not be executed: {error}; verification cannot be claimed"
+                            ),
+                        )
+                        .element_ref(property.property_id.clone())
+                        .build(),
+                    );
+                    (TlcOutcome::ToolUnavailable, String::new())
+                }
             };
 
             let (mapped, counterexample) = match outcome {
                 TlcOutcome::Verified => (VerificationOutcome::Verified, None),
-                TlcOutcome::CounterexampleFound => (
-                    VerificationOutcome::CounterexampleFound,
-                    Some(runner_output),
-                ),
+                TlcOutcome::CounterexampleFound => {
+                    let example = counterexample::parse_output(
+                        &property.property_id,
+                        &self.runner.tool_version,
+                        &runner_output,
+                    );
+                    if let Some(dir) = &self.runner.archive_dir {
+                        if let Err(error) = counterexample::write_archive(&example, dir) {
+                            diagnostics.push(
+                                Diagnostic::warning(
+                                    DiagnosticCode::new(DiagnosticCategory::Formal, 6),
+                                    format!(
+                                        "the counterexample for `{}` could not be archived to {}: {error}",
+                                        property.property_id,
+                                        dir.display()
+                                    ),
+                                )
+                                .element_ref(property.property_id.clone())
+                                .build(),
+                            );
+                        }
+                    }
+                    (
+                        VerificationOutcome::CounterexampleFound,
+                        Some(example.render()),
+                    )
+                }
                 TlcOutcome::Timeout => (VerificationOutcome::Timeout, None),
                 TlcOutcome::Unknown => (VerificationOutcome::Unknown, None),
                 TlcOutcome::ToolError => (VerificationOutcome::ToolError, None),
+                // 工具不可用绝不等于通过。
                 TlcOutcome::ToolUnavailable => (VerificationOutcome::Unknown, None),
             };
 
@@ -156,15 +287,14 @@ impl FormalVerifier for TlaVerifier {
                 property_id: property.property_id.clone(),
                 outcome: mapped,
                 counterexample,
-                assumptions: vec![
-                    "the model covers only the projected IR semantics; environment behaviour is not modelled"
-                        .to_string(),
-                ],
-                model_boundary: Some(
-                    "guards are projected as opaque expressions and are not evaluated".to_string(),
-                ),
+                assumptions: assumptions(),
+                model_boundary: Some(boundary.clone()),
                 tool_version: self.runner.tool_version.clone(),
-                diagnostics: Vec::new(),
+                input_digest: Some(input_digest.clone()),
+                source_ir_digest: Some(source_ir_digest.clone()),
+                resource_limits: limits_used.clone(),
+                omitted_semantics: artifact.omitted_semantics.clone(),
+                diagnostics,
             });
         }
 
