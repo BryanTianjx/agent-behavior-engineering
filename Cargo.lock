@@ -30,9 +30,11 @@ dependencies = [
  "abe-project",
  "abe-validator",
  "axum",
+ "http-body-util",
  "serde",
  "serde_json",
  "tokio",
+ "tower",
 ]
 
 [[package]]

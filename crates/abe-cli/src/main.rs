@@ -10,7 +10,7 @@ use abe_backend_bpmn::BpmnBackend;
 use abe_backend_msc::MscBackend;
 use abe_backend_sdl::SdlBackend;
 use abe_compiler::{CompilationGate, Compiler};
-use abe_conformance::ConformanceEngine;
+use abe_conformance::{ConformanceEngine, DirectoryPayloadRepository};
 use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{StableId, Version};
 use abe_diagnostics::Diagnostic;
@@ -492,7 +492,18 @@ fn run_conformance(
         serde_json::from_str(&evidence_raw).map_err(|e| format!("invalid evidence json: {e}"))?;
 
     let engine = ConformanceEngine::new();
-    let report = engine.check(&contract, &events, &evidence);
+    let report = match args.payload_root.as_deref() {
+        Some(root) => {
+            if !Path::new(root).is_dir() {
+                // 空目录会被当成「全部载荷不可得」，只会得到误导读数；
+                // 指向不存在的根目录属于调用错误，直接失败。
+                return Err(format!("payload root `{root}` is not a directory"));
+            }
+            let payloads = DirectoryPayloadRepository::new(root);
+            engine.check_with_payloads(&contract, &events, &evidence, &payloads)
+        }
+        None => engine.check(&contract, &events, &evidence),
+    };
 
     if args.json {
         println!(
@@ -500,7 +511,7 @@ fn run_conformance(
             serde_json::to_string_pretty(&report).unwrap_or_else(|_| "{}".to_string())
         );
     } else {
-        println!("conformance: {:?}", report.status);
+        println!("conformance: {}", conformance_status_name(report.status));
         println!(
             "  checked {} event(s), {} evidence item(s)",
             report.checked_events, report.checked_evidence
@@ -508,10 +519,25 @@ fn run_conformance(
         for violation in &report.violations {
             println!("  violation: {}", violation.description);
         }
-        print!("{}", render_diagnostics(&report.diagnostics));
+        let rendered = render_diagnostics(&report.diagnostics);
+        print!("{rendered}");
+        if !rendered.ends_with('\n') {
+            println!();
+        }
+        if let Some(note) = &report.assurance_note {
+            println!("  note: {note}");
+        }
     }
 
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// 四态结论的对外写法（ABE-ADR-011：`CONFORMANT` / `NON_CONFORMANT` / …）。
+fn conformance_status_name(status: abe_conformance::ConformanceStatus) -> String {
+    match serde_json::to_value(status) {
+        Ok(serde_json::Value::String(name)) => name,
+        _ => format!("{status:?}"),
+    }
 }
 
 fn run_report(args: abe_cli::commands::ReportArgs) -> Result<std::process::ExitCode, String> {

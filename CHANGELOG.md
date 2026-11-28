@@ -83,6 +83,23 @@
   `crates/abe-conformance/tests/negative_trajectories.rs` 逐份校验
   「具体态 + 非 CONFORMANT + error 级诊断」。
 
+### 本轮补强（CLI / REST 入口接入载荷完整性校验）
+
+- **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`
+  相对该目录读取载荷并重算 `integrity_digest`，摘要不符或载荷不可得即
+  `ABE-CONF-016`（error）→ `NON_CONFORMANT`；不给出时保持信封层检查，
+  `assurance_note` 明确披露「摘要未重算」。载荷根不是目录时命令直接失败，
+  不把「读不到载荷」伪装成检查结果。
+- **`POST /v1/conformance/checks`**（`abe-api`）：语义与 CLI 一致 —— 请求体可选
+  `payloads`（`payload_ref` → 载荷文本）以重算摘要；未提供则披露未重算。
+  **拒绝**客户端指定的 `payload_root`（服务器不按调用方给出的路径读文件，
+  以免暴露任意文件读取），空 `payloads`、非对象或非字符串取值一律 400。
+- **载荷仓库实现**（`abe-conformance::payload`）：`DirectoryPayloadRepository`
+  （仅接受根目录内的相对引用，绝对路径与 `..` 段视为载荷不可得）与
+  `InlinePayloadRepository`（逐字匹配 `payload_ref`，不触碰文件系统）。
+- **反向对照 fixture**：`fixtures/conformance/forged-digest/digest-matching-payload/`
+  提供「声明摘要真正覆盖的字节」，保证摘要校验不是一律报错。
+
 ### 本轮修复的真实缺陷
 
 - **MSC 解析器**：在 `=>` 处切分后却把 sender 与 receiver 都从右侧读取，
