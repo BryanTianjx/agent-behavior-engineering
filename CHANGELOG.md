@@ -241,6 +241,31 @@
 - **MSC `hscale` 行被当成参与者**：解析器把任何不含 `=>` 的行都当参与者声明，
   生成物里的 `hscale auto` 因此被登记为参与者；现按首词判别声明 / 指令行。
 
+### 本轮新增（ABE-CV-02：Backend 往返基线 / Golden / 语义损失报告）
+
+- **Golden 基线**（`fixtures/golden/`）：MSC / SDL / BPMN 三个 Backend 对固定 IR
+  （`examples/tool-agent/canonical-ir.json`）的输出规范化快照
+  （`msc.golden` / `sdl.golden` / `bpmn.golden`）与 `manifest.json`
+  （输入 IR 摘要、各基线字节摘要、Backend 与规则集版本）。规范化规则
+  （`CRLF → LF`、去行尾空白、单换行结尾）与重新生成命令写在
+  `fixtures/golden/README.md`；用仓内固定文件实现，**不引入** `insta` 等新依赖。
+- **往返等价性基线**（`crates/abe-cli/tests/backend_round_trip.rs`）：
+  `IR → 模型 → AST → 语义投影` 两侧投影后逐维度比较，子集逐 Backend 显式声明
+  （MSC：消息；SDL：状态 + 转换图；BPMN：活动），未比较的维度一律显式列出。
+  另有**敏感性**用例（篡改生成物后必须判为不等价）与「参与比较的维度不得为空」
+  前置断言，证明绿色不是空转。
+- **逐 Backend 语义损失报告**（`docs/reports/backend-semantic-losses.md`）：
+  由测试生成、禁止手工编辑；「声明损失」小节逐条等于各 Backend 的
+  `BackendDescriptor.known_semantic_losses`（`semantic_loss_report_declared_losses_match_descriptor`
+  断言），整份文件与生成器输出逐字节相同（`semantic_loss_report_is_current` 断言）。
+  报告另记「观测缺口」：往返暴露、但**尚未**进入 `known_semantic_losses` 的损失
+  （MSC 不承载 states/transitions 却声明支持、消息标识退化、SDL trigger 被效果后缀污染
+  与 guard/action_refs 不恢复、状态种类降级为两位、SDL 未声明 `RoundTrip` 能力、
+  BPMN sequenceFlow 解析后不恢复为转换等），按卡面 out of scope 只记录并挂后续卡，
+  不在本卡内改生成/解析语义。
+- **测试依赖**：`abe-cli` 的 `[dev-dependencies]` 增加 `abe-domain`（测试侧按
+  `StateKind` 做与 Backend AST 同粒度的降级投影），运行时代码依赖不变。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
