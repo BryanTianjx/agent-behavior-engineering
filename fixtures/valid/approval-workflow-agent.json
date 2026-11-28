@@ -1,0 +1,349 @@
+{
+  "package_id": "pkg:approval-workflow",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:approval-workflow",
+  "agent_definition": {
+    "agent_id": "agent:approval-workflow",
+    "display_name": "Human-in-the-loop Approval Agent",
+    "kind": "workflow",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-02",
+    "description": "提交请求、等待人工审批并记录最终决定。"
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-A1",
+      "description": "Agent 只能在具备人工审批 capability 时推进审批流程。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-A1",
+          "description": "缺少 review.approve capability 时拒绝推进。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-A1"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-A2",
+      "description": "审批决定必须附带人工授权证据后才可落库。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-A2",
+          "description": "落库前校验 EV-APPROVAL 存在且可信等级为 human_authorized。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-A2"
+          ]
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "actor_id": "requester",
+      "display_name": "Requester",
+      "kind": "user"
+    },
+    {
+      "actor_id": "agent",
+      "display_name": "Approval Agent",
+      "kind": "agent",
+      "agent_ref": "agent:approval-workflow"
+    },
+    {
+      "actor_id": "approver",
+      "display_name": "Human Approver",
+      "kind": "human",
+      "capability_requirements": [
+        "review.approve"
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "goal_id": "GOAL-A1",
+      "description": "完成一次带人工授权证据的审批并记录决定。",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-GA1",
+          "description": "APPROVED / REJECTED 均可回溯到人工审批证据。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-A2"
+          ]
+        }
+      ],
+      "requirement_refs": [
+        "REQ-A1",
+        "REQ-A2"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "TASK-A1",
+      "description": "把请求送入人工审批队列并等待决定。",
+      "goal_ref": "GOAL-A1",
+      "subtask_refs": []
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "submit_request",
+      "actor_ref": "requester",
+      "name": "submit_request",
+      "preconditions": [
+        "request is complete"
+      ],
+      "effects": [
+        "request submitted"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "action_id": "review_request",
+      "actor_ref": "approver",
+      "name": "review_request",
+      "preconditions": [
+        "request submitted",
+        "approver holds review.approve"
+      ],
+      "effects": [
+        "decision produced"
+      ],
+      "capability_requirements": [
+        "review.approve"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 86400000,
+        "on_timeout": "escalate to fallback approver"
+      },
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-APPROVAL"
+      ],
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "action_id": "record_decision",
+      "actor_ref": "agent",
+      "name": "record_decision",
+      "preconditions": [
+        "decision available",
+        "approval evidence present"
+      ],
+      "effects": [
+        "decision persisted"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-APPROVAL"
+      ],
+      "requirement_refs": [
+        "REQ-A2"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "state_id": "CREATED",
+      "name": "CREATED",
+      "kind": "initial",
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "state_id": "SUBMITTED",
+      "name": "SUBMITTED",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "state_id": "UNDER_REVIEW",
+      "name": "UNDER_REVIEW",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-A2"
+      ]
+    },
+    {
+      "state_id": "APPROVED",
+      "name": "APPROVED",
+      "kind": "terminal_success",
+      "requirement_refs": [
+        "REQ-A2"
+      ]
+    },
+    {
+      "state_id": "REJECTED",
+      "name": "REJECTED",
+      "kind": "terminal_failure",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-A1",
+      "source_state": "CREATED",
+      "target_state": "SUBMITTED",
+      "trigger": {
+        "event": "submit_request"
+      },
+      "action_refs": [
+        "action:submit_request"
+      ],
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "transition_id": "TR-A2",
+      "source_state": "SUBMITTED",
+      "target_state": "UNDER_REVIEW",
+      "trigger": {
+        "event": "review_request"
+      },
+      "action_refs": [
+        "action:review_request"
+      ],
+      "requirement_refs": [
+        "REQ-A1"
+      ]
+    },
+    {
+      "transition_id": "TR-A3",
+      "source_state": "UNDER_REVIEW",
+      "target_state": "APPROVED",
+      "trigger": {
+        "event": "approve"
+      },
+      "guard": "decision == approve",
+      "action_refs": [
+        "action:record_decision"
+      ],
+      "requirement_refs": [
+        "REQ-A2"
+      ]
+    },
+    {
+      "transition_id": "TR-A4",
+      "source_state": "UNDER_REVIEW",
+      "target_state": "REJECTED",
+      "trigger": {
+        "event": "reject"
+      },
+      "action_refs": [
+        "action:record_decision"
+      ],
+      "requirement_refs": [
+        "REQ-A2"
+      ]
+    }
+  ],
+  "interactions": [
+    {
+      "interaction_id": "INT-A1",
+      "name": "human approval round trip",
+      "message_refs": [
+        "MSG-A1",
+        "MSG-A2",
+        "MSG-A3"
+      ],
+      "state_ref": "UNDER_REVIEW"
+    }
+  ],
+  "workflows": [
+    {
+      "workflow_id": "WF-A1",
+      "name": "human approval",
+      "action_refs": [
+        "submit_request",
+        "review_request",
+        "record_decision"
+      ],
+      "transition_refs": [
+        "TR-A1",
+        "TR-A2",
+        "TR-A3",
+        "TR-A4"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_id": "CON-A1",
+      "description": "进入 APPROVED 必须有可验证的人工审批证据。",
+      "constraint_type": "invariant",
+      "expression": "APPROVED implies evidence(EV-APPROVAL).trust_level == human_authorized",
+      "evidence_requirement_refs": [
+        "EV-APPROVAL"
+      ]
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-APPROVAL",
+      "evidence_type": "human_approval",
+      "source": "approver-console",
+      "correlation_key": "request_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "human_authorized",
+      "required_for_completion": true
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "RES-A1",
+      "kind": "mutable_data",
+      "locator": "store://approvals",
+      "read_only": false
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "MSG-A1",
+      "sender_ref": "requester",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "SUBMIT_REQUEST",
+      "state_ref": "SUBMITTED"
+    },
+    {
+      "message_id": "MSG-A2",
+      "sender_ref": "agent",
+      "receiver_ref": "approver",
+      "direction": "send",
+      "name": "REVIEW_REQUEST",
+      "state_ref": "UNDER_REVIEW"
+    },
+    {
+      "message_id": "MSG-A3",
+      "sender_ref": "approver",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "DECISION",
+      "state_ref": "UNDER_REVIEW"
+    }
+  ],
+  "trace_links": [],
+  "extensions": {}
+}

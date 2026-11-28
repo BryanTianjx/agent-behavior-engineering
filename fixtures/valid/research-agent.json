@@ -1,0 +1,312 @@
+{
+  "package_id": "pkg:research-agent",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:research-agent",
+  "agent_definition": {
+    "agent_id": "agent:research-agent",
+    "display_name": "Bounded Research Agent",
+    "kind": "research",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-03",
+    "description": "只读取有界来源，交叉核对后输出带引用的结论。"
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-R1",
+      "description": "结论必须能回溯到至少两个独立来源。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-R1",
+          "description": "单来源结论不得标记为已核实。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R1"
+          ]
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "actor_id": "analyst",
+      "display_name": "Analyst",
+      "kind": "human"
+    },
+    {
+      "actor_id": "agent",
+      "display_name": "Research Agent",
+      "kind": "agent",
+      "agent_ref": "agent:research-agent"
+    },
+    {
+      "actor_id": "sources",
+      "display_name": "Read-only Source Index",
+      "kind": "tool"
+    }
+  ],
+  "goals": [
+    {
+      "goal_id": "GOAL-R1",
+      "description": "产出可核实、带来源引用的研究结论。",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-GR1",
+          "description": "每条结论均有来源证据。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R1"
+          ]
+        }
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "TASK-R1",
+      "description": "收集来源、交叉核对并输出报告。",
+      "goal_ref": "GOAL-R1",
+      "subtask_refs": []
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "gather_sources",
+      "actor_ref": "sources",
+      "name": "gather_sources",
+      "preconditions": [
+        "query bounded"
+      ],
+      "effects": [
+        "source list collected"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "action_id": "cross_check",
+      "actor_ref": "agent",
+      "name": "cross_check",
+      "preconditions": [
+        "at least two sources collected"
+      ],
+      "effects": [
+        "claims corroborated"
+      ],
+      "capability_requirements": [
+        "research.crosscheck"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 60000,
+        "on_timeout": "report unresolved claims as unverified"
+      },
+      "retry_class": "safe",
+      "evidence_requirements": [
+        "EV-SOURCES"
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "action_id": "publish_report",
+      "actor_ref": "agent",
+      "name": "publish_report",
+      "preconditions": [
+        "all claims corroborated"
+      ],
+      "effects": [
+        "report written"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "state_id": "CREATED",
+      "name": "CREATED",
+      "kind": "initial",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "COLLECTING",
+      "name": "COLLECTING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "VERIFYING",
+      "name": "VERIFYING",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "REPORTED",
+      "name": "REPORTED",
+      "kind": "terminal_success",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "ABORTED",
+      "name": "ABORTED",
+      "kind": "terminal_failure",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-R1",
+      "source_state": "CREATED",
+      "target_state": "COLLECTING",
+      "trigger": {
+        "event": "gather_sources"
+      },
+      "action_refs": [
+        "action:gather_sources"
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "transition_id": "TR-R2",
+      "source_state": "COLLECTING",
+      "target_state": "VERIFYING",
+      "trigger": {
+        "event": "cross_check"
+      },
+      "action_refs": [
+        "action:cross_check"
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "transition_id": "TR-R3",
+      "source_state": "VERIFYING",
+      "target_state": "REPORTED",
+      "trigger": {
+        "event": "publish_report"
+      },
+      "action_refs": [
+        "action:publish_report"
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "transition_id": "TR-R4",
+      "source_state": "VERIFYING",
+      "target_state": "ABORTED",
+      "trigger": {
+        "event": "verification_failed"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ],
+  "interactions": [
+    {
+      "interaction_id": "INT-R1",
+      "name": "source gathering",
+      "message_refs": [
+        "MSG-R1",
+        "MSG-R2"
+      ],
+      "state_ref": "COLLECTING"
+    }
+  ],
+  "workflows": [
+    {
+      "workflow_id": "WF-R1",
+      "name": "bounded research",
+      "action_refs": [
+        "gather_sources",
+        "cross_check",
+        "publish_report"
+      ],
+      "transition_refs": [
+        "TR-R1",
+        "TR-R2",
+        "TR-R3",
+        "TR-R4"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_id": "CON-R1",
+      "description": "报告不得包含未标记为 unverified 的单来源结论。",
+      "constraint_type": "invariant",
+      "expression": "REPORTED implies all claims have corroboration evidence",
+      "evidence_requirement_refs": [
+        "EV-SOURCES"
+      ]
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-SOURCES",
+      "evidence_type": "tool_result",
+      "source": "source-index",
+      "correlation_key": "query_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "RES-R1",
+      "kind": "read_only_data",
+      "locator": "index://sources",
+      "read_only": true
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "MSG-R1",
+      "sender_ref": "agent",
+      "receiver_ref": "sources",
+      "direction": "send",
+      "name": "SOURCE_QUERY",
+      "state_ref": "COLLECTING"
+    },
+    {
+      "message_id": "MSG-R2",
+      "sender_ref": "sources",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "SOURCE_RESULT",
+      "state_ref": "COLLECTING"
+    }
+  ],
+  "trace_links": [],
+  "extensions": {}
+}
