@@ -1,0 +1,17 @@
+{
+  "execution_id": "exec-r1",
+  "branches": [
+    "primary",
+    "secondary"
+  ],
+  "claims": [
+    {
+      "claim": "C-7",
+      "status": "unverified",
+      "reason": "secondary retrieval branch ended in UNKNOWN_OUTCOME; no automatic retry was attempted",
+      "values": [
+        "adoption 42%"
+      ]
+    }
+  ]
+}

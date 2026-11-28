@@ -1,0 +1,18 @@
+{
+  "execution_id": "exec-r1",
+  "branches": [
+    "primary",
+    "secondary"
+  ],
+  "claims": [
+    {
+      "claim": "C-7",
+      "status": "conflict",
+      "values": [
+        "adoption 42%",
+        "adoption 31%"
+      ],
+      "escalated_to": "CONFLICT_REVIEW"
+    }
+  ]
+}

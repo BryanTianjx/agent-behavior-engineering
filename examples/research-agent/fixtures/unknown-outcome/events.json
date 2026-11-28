@@ -1,0 +1,116 @@
+[
+  {
+    "event_id": "e1",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:00Z",
+    "behavior_element_refs": [
+      "state:CREATED",
+      "transition:TR-R1"
+    ],
+    "source_state": "CREATED",
+    "target_state": "DECOMPOSING"
+  },
+  {
+    "event_id": "e2",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:01Z",
+    "behavior_element_refs": [
+      "state:DECOMPOSING",
+      "transition:TR-R2",
+      "action:dispatch_search_primary"
+    ],
+    "source_state": "DECOMPOSING",
+    "target_state": "SEARCHING_PRIMARY"
+  },
+  {
+    "event_id": "e3",
+    "kind": "tool_call",
+    "execution_id": "exec-r3",
+    "tool_call_id": "tc-r3-primary",
+    "observed_at": "2026-11-29T10:00:02Z",
+    "behavior_element_refs": [
+      "action:dispatch_search_primary",
+      "state:SEARCHING_PRIMARY"
+    ],
+    "action_id": "dispatch_search_primary",
+    "source_state": "SEARCHING_PRIMARY",
+    "target_state": "SEARCHING_PRIMARY"
+  },
+  {
+    "event_id": "e4",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:03Z",
+    "behavior_element_refs": [
+      "state:DECOMPOSING",
+      "transition:TR-R3",
+      "action:dispatch_search_secondary"
+    ],
+    "source_state": "DECOMPOSING",
+    "target_state": "SEARCHING_SECONDARY"
+  },
+  {
+    "event_id": "e5",
+    "kind": "tool_call",
+    "execution_id": "exec-r3",
+    "tool_call_id": "tc-r3-secondary",
+    "observed_at": "2026-11-29T10:00:04Z",
+    "behavior_element_refs": [
+      "action:dispatch_search_secondary",
+      "state:SEARCHING_SECONDARY"
+    ],
+    "action_id": "dispatch_search_secondary",
+    "source_state": "SEARCHING_SECONDARY",
+    "target_state": "SEARCHING_SECONDARY"
+  },
+  {
+    "event_id": "e6",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:05Z",
+    "behavior_element_refs": [
+      "state:SEARCHING_PRIMARY",
+      "transition:TR-R4"
+    ],
+    "source_state": "SEARCHING_PRIMARY",
+    "target_state": "AGGREGATING"
+  },
+  {
+    "event_id": "e7",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:30Z",
+    "behavior_element_refs": [
+      "state:SEARCHING_SECONDARY",
+      "transition:TR-R5"
+    ],
+    "source_state": "SEARCHING_SECONDARY",
+    "target_state": "AGGREGATING"
+  },
+  {
+    "event_id": "e8",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:31Z",
+    "behavior_element_refs": [
+      "state:AGGREGATING",
+      "transition:TR-R7"
+    ],
+    "source_state": "AGGREGATING",
+    "target_state": "PUBLISHING"
+  },
+  {
+    "event_id": "e9",
+    "kind": "state_transition",
+    "execution_id": "exec-r3",
+    "observed_at": "2026-11-29T10:00:32Z",
+    "behavior_element_refs": [
+      "state:PUBLISHING",
+      "transition:TR-R10"
+    ],
+    "source_state": "PUBLISHING",
+    "target_state": "REPORTED"
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "query_id": "q-1",
+  "source": "source-index",
+  "results": [
+    {
+      "claim": "C-7",
+      "value": "adoption 42%",
+      "confidence": 0.82
+    }
+  ]
+}

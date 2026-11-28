@@ -1,0 +1,76 @@
+[
+  {
+    "evidence_id": "ev-primary-2",
+    "evidence_type": "tool_result",
+    "producer": "source-index",
+    "producer_kind": "tool",
+    "execution_id": "exec-r2",
+    "tool_call_id": "tc-r2-primary",
+    "behavior_element_refs": [
+      "action:dispatch_search_primary"
+    ],
+    "observed_at": "2026-11-29T10:00:02Z",
+    "correlation_id": "q-1",
+    "source_ref": "tool://source-index/query/q-1",
+    "integrity_digest": "4db6483a285ccd8c83ca35c10aeeb6eefb8026291cb11eb316f5c630f2500ea8",
+    "trust_level": "self_reported",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/primary-query-result.json"
+  },
+  {
+    "evidence_id": "ev-secondary-2",
+    "evidence_type": "tool_result",
+    "producer": "archive",
+    "producer_kind": "tool",
+    "execution_id": "exec-r2",
+    "tool_call_id": "tc-r2-secondary",
+    "behavior_element_refs": [
+      "action:dispatch_search_secondary"
+    ],
+    "observed_at": "2026-11-29T10:00:04Z",
+    "correlation_id": "q-1",
+    "source_ref": "archive://sources/secondary/q-1",
+    "integrity_digest": "ada2b68d296caa51642abfd2b1b5efd17d000f63b19054b589528a6b61b6aa07",
+    "trust_level": "self_reported",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/secondary-query-result.json"
+  },
+  {
+    "evidence_id": "ev-aggregate-2",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-r2",
+    "behavior_element_refs": [
+      "action:resolve_conflict"
+    ],
+    "observed_at": "2026-11-29T10:00:07Z",
+    "correlation_id": "exec-r2",
+    "source_ref": "runtime://exec-r2/aggregate",
+    "integrity_digest": "1a94842bda13800ed9d360a8b10e860ef0ae475c41068d19f84f1c67b435e357",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/aggregate-observation.json"
+  },
+  {
+    "evidence_id": "ev-conflict-2",
+    "evidence_type": "human_approval",
+    "producer": "analyst",
+    "producer_kind": "human",
+    "execution_id": "exec-r2",
+    "behavior_element_refs": [
+      "action:resolve_conflict"
+    ],
+    "observed_at": "2026-11-29T10:00:09Z",
+    "correlation_id": "C-7",
+    "source_ref": "human://analyst/claim/C-7",
+    "integrity_digest": "1c10c388e3bc62502b146ccdefe13014f20e00edd17947fde912f5b83afa47a3",
+    "trust_level": "human_authorized",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/conflict-decision.json"
+  }
+]
