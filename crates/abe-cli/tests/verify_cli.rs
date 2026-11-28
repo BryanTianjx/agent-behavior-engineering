@@ -124,3 +124,62 @@ fn petri_reachability_reports_an_unreachable_state() {
     assert!(stdout.contains("CounterexampleFound"), "got: {stdout}");
     assert!(stdout.contains("place_ORPHAN"), "got: {stdout}");
 }
+
+#[test]
+fn verify_reports_reproducibility_evidence_for_every_verifier() {
+    for verifier in ["tla", "alloy"] {
+        let output = run_abe(&[
+            "verify",
+            "--ir",
+            "examples/tool-agent/canonical-ir.json",
+            "--verifier",
+            verifier,
+        ]);
+        let stdout = stdout_of(&output);
+        assert!(!output.status.success(), "{verifier}: got: {stdout}");
+        for marker in [
+            "model input digest:",
+            "source ir digest:",
+            "resource limits:",
+            "assumption:",
+            "model boundary:",
+            "omitted semantics:",
+        ] {
+            assert!(
+                stdout.contains(marker),
+                "{verifier}: the report must print `{marker}`, got: {stdout}"
+            );
+        }
+        assert!(
+            !stdout.contains("Verified"),
+            "{verifier}: UNKNOWN must never be rendered as a pass, got: {stdout}"
+        );
+    }
+}
+
+#[test]
+fn unknown_outcome_writes_no_counterexample_archive() {
+    let dir = std::env::temp_dir().join(format!("abe-cli-verify-archive-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("archive dir");
+
+    let output = run_abe(&[
+        "verify",
+        "--ir",
+        "examples/tool-agent/canonical-ir.json",
+        "--verifier",
+        "tla",
+        "--archive-dir",
+        &dir.to_string_lossy(),
+    ]);
+    assert!(!output.status.success());
+    let entries = std::fs::read_dir(&dir)
+        .expect("read archive dir")
+        .collect::<Vec<_>>();
+    assert!(
+        entries.is_empty(),
+        "UNKNOWN must not fabricate a counterexample archive"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
