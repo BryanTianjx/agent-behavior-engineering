@@ -144,3 +144,53 @@ fn visualization_is_deterministic() {
     assert_eq!(a.content, b.content);
     assert_eq!(a.digest, b.digest);
 }
+
+#[test]
+fn diagram_artifact_carries_derived_view_markers() {
+    // 产物层面（不只是描述符）必须携带派生视图声明：
+    // source_ir_digest + is_derived_view=true + 非空 known_semantic_losses。
+    let backend = MermaidBackend::new();
+    let ir = sample_ir();
+    for view in ViewKind::all() {
+        if !view.is_ir_derived() {
+            continue;
+        }
+        let diagram = backend
+            .render_diagram(&ir, view)
+            .unwrap_or_else(|d| panic!("{view} renders: {d:?}"));
+        assert!(diagram.is_derived_view, "{view} 必须标记为派生视图");
+        assert_eq!(
+            diagram.source_ir_digest.as_ref(),
+            Some(&ir.digest()),
+            "{view} 必须携带源 IR 摘要"
+        );
+        assert!(
+            !diagram.known_semantic_losses.is_empty(),
+            "{view} 必须声明语义损失"
+        );
+        assert_eq!(diagram.source_facts_digest, None);
+        assert_eq!(
+            diagram.content_digest,
+            abe_core::Digest::of_str(&diagram.content)
+        );
+        // 文件化产物与图形产物必须来自同一份内容（不允许两条渲染路径漂移）
+        let artifact = VisualizationBackend::render(&backend, &ir, view).expect("artifact renders");
+        assert_eq!(artifact.content, diagram.content);
+        assert_eq!(artifact.source_ir_digest, ir.digest());
+        assert_eq!(artifact.kind, ModelArtifactKind::Mermaid);
+    }
+}
+
+#[test]
+fn all_declared_views_are_supported_by_the_mermaid_backend() {
+    let backend = MermaidBackend::new();
+    let descriptor = VisualizationBackend::descriptor(&backend);
+    for view in ViewKind::all() {
+        assert!(
+            descriptor.supported_views.contains(&view),
+            "描述符必须声明支持 `{}` 视图",
+            view.as_str()
+        );
+        assert_eq!(ViewKind::parse(view.as_str()), Some(view));
+    }
+}

@@ -10,11 +10,25 @@
 //!   「模型转换伪无损 / 错误保证」）；
 //! - 可视化产物**不得**进入 Runtime Contract / Evidence / Conformance 链路
 //!   （ABE-ENG-001 §7.2、§7.3）。
+//!
+//! 视图与数据来源（ABE-VIS-001 §9 Phase 1、§14）：
+//! - IR 派生视图：`sequence` / `state` / `flowchart` / `activity` / `workflow`，
+//!   节点携带 `ir_element_ref`，可在 Canonical IR 中解析；
+//! - 工程事实派生视图：`architecture` / `dependency`，复用
+//!   `abe_core::architecture` 的机器可读依赖事实，不另起一套推导。
 
 #![forbid(unsafe_code)]
 
+pub mod dependency;
+pub mod diagram;
+pub mod export;
 pub mod mermaid;
 
+pub use diagram::{
+    DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode, DiagramNodeType,
+    DiagramTraceIndex,
+};
+pub use export::{export_diagram, ExportFormat, ExportedFile};
 pub use mermaid::MermaidBackend;
 
 use serde::{Deserialize, Serialize};
@@ -26,15 +40,23 @@ use abe_ir::CanonicalIrPackage;
 use crate::artifact::ModelArtifact;
 
 /// 可视化视图种类。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ViewKind {
-    /// 时序 / 交互视图。
+    /// 时序 / 交互视图（IR `actors` + `messages`）。
     Sequence,
-    /// 状态机视图。
+    /// 状态机视图（IR `states` + `transitions`）。
     State,
-    /// 流程视图。
+    /// 流程视图（IR 状态 + 动作 + 转换）。
     Flowchart,
+    /// 活动视图（IR `actions` + 声明顺序）。
+    Activity,
+    /// 工作流视图（IR `workflows` + `actions`）。
+    Workflow,
+    /// 架构视图（crate 分层 + 依赖，来自工程事实）。
+    Architecture,
+    /// 依赖视图（crate → crate 依赖，来自工程事实）。
+    Dependency,
 }
 
 impl ViewKind {
@@ -44,7 +66,40 @@ impl ViewKind {
             ViewKind::Sequence => "sequence",
             ViewKind::State => "state",
             ViewKind::Flowchart => "flowchart",
+            ViewKind::Activity => "activity",
+            ViewKind::Workflow => "workflow",
+            ViewKind::Architecture => "architecture",
+            ViewKind::Dependency => "dependency",
         }
+    }
+
+    /// 由机器可读名称解析。
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::all().into_iter().find(|view| view.as_str() == raw)
+    }
+
+    /// 全部视图（顺序固定）。
+    pub fn all() -> [ViewKind; 7] {
+        [
+            ViewKind::Sequence,
+            ViewKind::State,
+            ViewKind::Flowchart,
+            ViewKind::Activity,
+            ViewKind::Workflow,
+            ViewKind::Architecture,
+            ViewKind::Dependency,
+        ]
+    }
+
+    /// 是否为 IR 派生视图（其余视图来自工程事实）。
+    pub fn is_ir_derived(&self) -> bool {
+        !matches!(self, ViewKind::Architecture | ViewKind::Dependency)
+    }
+}
+
+impl std::fmt::Display for ViewKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 

@@ -295,8 +295,7 @@ fn run_model(command: abe_cli::commands::ModelCommand) -> Result<std::process::E
 }
 
 fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process::ExitCode, String> {
-    let ir = load_ir(&args.ir)?;
-
+    // 视图与格式解析（未知值一律报错，不做静默回退）
     let views: Vec<abe_model::ViewKind> = if args.view.is_empty() {
         vec![
             abe_model::ViewKind::Sequence,
@@ -306,19 +305,74 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
     } else {
         let mut parsed = Vec::new();
         for raw in &args.view {
-            let view = match raw.as_str() {
-                "sequence" => abe_model::ViewKind::Sequence,
-                "state" => abe_model::ViewKind::State,
-                "flowchart" => abe_model::ViewKind::Flowchart,
-                other => {
-                    return Err(format!(
-                        "unknown view `{other}` (expected sequence, state or flowchart)"
-                    ))
+            if raw == "all" {
+                for view in abe_model::ViewKind::all() {
+                    if !parsed.contains(&view) {
+                        parsed.push(view);
+                    }
                 }
-            };
-            parsed.push(view);
+                continue;
+            }
+            let view = abe_model::ViewKind::parse(raw).ok_or_else(|| {
+                format!("unknown view `{raw}` (expected sequence, state, flowchart, activity, workflow, architecture, dependency or all)")
+            })?;
+            if !parsed.contains(&view) {
+                parsed.push(view);
+            }
         }
         parsed
+    };
+
+    // `mermaid` 是文本视图（不是导出格式），与 svg/png/pdf 一起被解析
+    let mut want_mermaid = args.format.is_empty();
+    let mut formats: Vec<abe_model::ExportFormat> = Vec::new();
+    for raw in &args.format {
+        if raw == "mermaid" {
+            want_mermaid = true;
+            continue;
+        }
+        let format = abe_model::ExportFormat::parse(raw)
+            .ok_or_else(|| format!("unknown format `{raw}` (expected mermaid, svg, png or pdf)"))?;
+        if !formats.contains(&format) {
+            formats.push(format);
+        }
+    }
+
+    if args.backend != "mermaid" {
+        return Err(format!("unknown backend `{}`", args.backend));
+    }
+
+    let needs_ir = views.iter().any(|view| view.is_ir_derived());
+    let needs_facts = views.iter().any(|view| !view.is_ir_derived());
+
+    let ir = match &args.ir {
+        Some(path) => Some(load_ir(path)?),
+        None => None,
+    };
+    if needs_ir && ir.is_none() {
+        return Err(format!(
+            "views [{}] are derived from the canonical IR; pass --ir <path>",
+            views
+                .iter()
+                .filter(|v| v.is_ir_derived())
+                .map(|v| v.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+
+    // 架构 / 依赖视图复用 abe-core 的机器可读依赖事实（与架构门禁同源）
+    let facts = if needs_facts {
+        let root = args.architecture_root.clone().ok_or_else(|| {
+            "architecture / dependency views need engineering facts; pass --architecture-root <repo root>"
+                .to_string()
+        })?;
+        Some(
+            abe_core::ArchitectureFacts::from_repo_root(std::path::Path::new(&root))
+                .map_err(|e| format!("cannot read architecture facts from `{root}`: {e}"))?,
+        )
+    } else {
+        None
     };
 
     let backend = abe_model::MermaidBackend::new();
@@ -335,19 +389,72 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
         println!("  semantic loss: {loss}");
     }
 
+    let stem = match &ir {
+        Some(package) => package.project_id.local_part().to_string(),
+        None => "abe-workspace".to_string(),
+    };
+
     for view in views {
-        let artifact = abe_model::VisualizationBackend::render(&backend, &ir, view)
-            .map_err(|d| format!("visualization failed: {}", render_diagnostics(&d)))?;
-        // 文件名必须包含视图种类：不同视图是不同产物，不能相互覆盖
-        let path = out.join(format!(
-            "{}.{}.{}",
-            ir.project_id.local_part(),
+        let diagram = if view.is_ir_derived() {
+            let package = ir.as_ref().ok_or("canonical IR is required")?;
+            abe_model::MermaidBackend::render_diagram(&backend, package, view)
+        } else {
+            let facts = facts.as_ref().ok_or("architecture facts are required")?;
+            abe_model::MermaidBackend::render_architecture_diagram(&backend, facts, view)
+        }
+        .map_err(|d| format!("visualization failed: {}", render_diagnostics(&d)))?;
+
+        println!(
+            "  {} view: {} node(s), {} edge(s), derived={}",
             view.as_str(),
-            artifact.kind.extension()
-        ));
-        std::fs::write(&path, &artifact.content)
-            .map_err(|e| format!("cannot write {path:?}: {e}"))?;
-        println!("  wrote {} ({} view)", path.display(), view.as_str());
+            diagram.nodes.len(),
+            diagram.edges.len(),
+            diagram.is_derived_view
+        );
+        for loss in &diagram.known_semantic_losses {
+            println!("    view semantic loss: {loss}");
+        }
+
+        // 文件名必须包含视图种类：不同视图是不同产物，不能相互覆盖
+        let file_stem = format!("{stem}.{}", view.as_str());
+
+        if want_mermaid {
+            let path = out.join(format!("{file_stem}.mmd"));
+            std::fs::write(&path, &diagram.content)
+                .map_err(|e| format!("cannot write {path:?}: {e}"))?;
+            println!("  wrote {} (mermaid)", path.display());
+        }
+        for format in &formats {
+            let exported = abe_model::export_diagram(&diagram, *format)
+                .map_err(|d| format!("export failed: {}", render_diagnostics(&d)))?;
+            let path = out.join(format!("{file_stem}.{}", format.extension()));
+            std::fs::write(&path, &exported.bytes)
+                .map_err(|e| format!("cannot write {path:?}: {e}"))?;
+            println!(
+                "  wrote {} ({format}, {} bytes, digest {})",
+                path.display(),
+                exported.bytes.len(),
+                exported.digest
+            );
+            for warning in &exported.warnings {
+                println!("    export warning: {warning}");
+            }
+        }
+
+        if args.json {
+            let index = abe_model::DiagramArtifact::to_index_json(&diagram)
+                .map_err(|e| format!("cannot serialize diagram index: {e}"))?;
+            println!("{index}");
+        }
+    }
+
+    if let (true, Some(facts)) = (needs_facts, facts.as_ref()) {
+        // 架构事实摘要：让「视图来自哪份事实」可回溯核对
+        println!(
+            "architecture facts digest: {} ({} crates)",
+            facts.digest(),
+            facts.crates().len()
+        );
     }
 
     Ok(std::process::ExitCode::SUCCESS)

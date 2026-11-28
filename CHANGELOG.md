@@ -162,6 +162,37 @@
 - **反向对照 fixture**：`fixtures/conformance/forged-digest/digest-matching-payload/`
   提供「声明摘要真正覆盖的字节」，保证摘要校验不是一律报错。
 
+### 本轮新增（ABE VIS Phase 1：静态模型可视化）
+
+- **统一节点标识**（`abe-model::visualization::diagram`）
+  - `DiagramNode`（`node_id` + `ir_element_ref` + 属性）与 `DiagramEdge`
+    （`source` / `target` / `relation` / `ir_element_ref`）：节点 id 由 IR 元素引用
+    或 crate 名派生，**不依赖** Mermaid 行号或图形坐标；同一 IR 元素在不同视图中
+    得到同一 `node_id`。
+  - `DiagramArtifact`：携带 `source_ir_digest` / `source_facts_digest`、
+    `is_derived_view`、`known_semantic_losses`，并可从 IR 派生视图无损转换为
+    `ModelArtifact`（两条渲染路径共用同一份内容，不允许漂移）。
+  - `DiagramTraceIndex`：节点 ⇄ IR 元素**双向**定位索引。
+- **视图扩展**：`sequence` / `state` / `flowchart` / `activity` / `workflow` /
+  `architecture` / `dependency`。`sequence` / `state` 的视图文面保持不变；
+  `flowchart` 的文面已随统一节点模型重写（节点改用形状语法内联标签、转换改用
+  `A --> B: label` 标签位，并去掉按 `action_refs` 生成的 5 条无意义动作自环），
+  原因是旧文面把状态与动作混写在同一节点语法里，自环也不表达任何 IR 关系。
+  仓库内示例产物 `examples/tool-agent/generated/diagrams/*.mmd` 已用新 CLI 重新生成，
+  同时修正了 `state` 视图 `WAITING_TOOL --> RUNNING` 标签的基线遗留漂移
+  （旧文件写 `collect_result`，工具输出为 `message:MSG-002`）。
+- **架构事实单一来源**（`abe_core::architecture`）：crate 分层表与内部 path 依赖
+  从架构门禁测试中抽出，门禁与依赖视图消费同一份事实，视图不可能与门禁结论漂移；
+  未登记分层的 crate 会让事实构造直接失败，而不是让规则静默失效。
+- **IR 引用补齐**：`ElementRefKind` 增加 `Message` / `Resource`（IR 已存在但此前
+  无法引用）；新增 `CanonicalIrPackage::contains_element` 作为「节点可定位到 IR 元素」
+  的判据入口。
+- **导出**：`svg` / `png` / `pdf` 三种格式，内置确定性布局与写出器（PNG 使用内置
+  光栅器 + stored-deflate 编码器，PDF 使用基础字体），**不依赖外部工具**；
+  PNG / PDF 的非 ASCII 标签降级为 `?` 并写入导出 `warnings`（文本保真用 SVG）。
+- **CLI**：`abe visualize --view <v>` / `--format <f>` / `--architecture-root <root>` /
+  `--json`（打印节点级追溯索引）。
+
 ### 本轮修复的真实缺陷
 
 - **参考 Runtime 证据信任等级自证**：`record_tool_evidence` 把工具结果直接写成

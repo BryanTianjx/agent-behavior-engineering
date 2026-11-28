@@ -133,15 +133,29 @@ pub struct CrossCheckArgs {
 /// `abe visualize` 参数。
 #[derive(Debug, Args)]
 pub struct VisualizeArgs {
-    /// Canonical IR 文件路径。
+    /// Canonical IR 文件路径（IR 派生视图必需；只渲染架构 / 依赖视图时可省略）。
     #[arg(long)]
-    pub ir: String,
+    pub ir: Option<String>,
     /// 可视化后端：mermaid。
     #[arg(long, default_value = "mermaid")]
     pub backend: String,
-    /// 视图种类：sequence / state / flowchart（可重复）。
+    /// 视图种类（可重复或逗号分隔）：sequence / state / flowchart / activity /
+    /// workflow / architecture / dependency / all。
+    ///
+    /// 缺省渲染 sequence、state、flowchart（与 R1.0 行为一致）。
     #[arg(long, value_delimiter = ',')]
     pub view: Vec<String>,
+    /// 输出格式（可重复或逗号分隔）：mermaid / svg / png / pdf。
+    ///
+    /// 缺省只写 Mermaid 文本。
+    #[arg(long, value_delimiter = ',')]
+    pub format: Vec<String>,
+    /// 架构 / 依赖视图的事实根目录（含 `crates/` 的仓库根）。
+    #[arg(long)]
+    pub architecture_root: Option<String>,
+    /// 以 JSON 打印机器可读的节点索引（node_id ⇄ ir_element_ref）。
+    #[arg(long)]
+    pub json: bool,
     /// 输出目录。
     #[arg(long, default_value = "generated/diagrams")]
     pub output: String,

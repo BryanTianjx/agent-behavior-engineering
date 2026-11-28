@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod architecture;
 pub mod digest;
 pub mod error;
 pub mod feature;
@@ -15,6 +16,10 @@ pub mod severity;
 pub mod toolpin;
 pub mod version;
 
+pub use architecture::{
+    layer_of, ArchitectureFacts, CrateFacts, CRATE_LAYERS, FORBIDDEN_IN_DOMAIN,
+    WORKSPACE_CRATE_COUNT,
+};
 pub use digest::{Digest, DigestAlgorithm};
 pub use error::{Error, Result};
 pub use feature::FeatureSet;

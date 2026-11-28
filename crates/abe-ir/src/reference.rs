@@ -32,6 +32,10 @@ pub enum ElementRefKind {
     Constraint,
     /// 证据要求。
     EvidenceRequirement,
+    /// 消息（MSC / 时序视图的最小可定位单元）。
+    Message,
+    /// 资源。
+    Resource,
 }
 
 impl ElementRefKind {
@@ -50,6 +54,8 @@ impl ElementRefKind {
             ElementRefKind::Workflow => "workflow",
             ElementRefKind::Constraint => "constraint",
             ElementRefKind::EvidenceRequirement => "evidence",
+            ElementRefKind::Message => "message",
+            ElementRefKind::Resource => "resource",
         }
     }
 }
@@ -97,6 +103,8 @@ impl ElementRef {
             "workflow" => Some(ElementRefKind::Workflow),
             "constraint" => Some(ElementRefKind::Constraint),
             "evidence" => Some(ElementRefKind::EvidenceRequirement),
+            "message" => Some(ElementRefKind::Message),
+            "resource" => Some(ElementRefKind::Resource),
             _ => None,
         }
     }
@@ -146,5 +154,19 @@ mod tests {
     fn unknown_prefix_has_no_kind() {
         let r = ElementRef::parse("mystery:thing");
         assert_eq!(r.kind(), None);
+    }
+
+    #[test]
+    fn message_and_resource_references_are_addressable() {
+        // 消息与资源是 IR 的一等元素（`messages` / `resources`），
+        // 视图需要能把图形节点定位到它们。
+        let message = ElementRef::parse("message:MSG-001");
+        assert_eq!(message.kind(), Some(ElementRefKind::Message));
+        assert_eq!(message.id(), "MSG-001");
+
+        let resource =
+            ElementRef::new(ElementRefKind::Resource, &StableId::new("RES-001").unwrap());
+        assert_eq!(resource.as_str(), "resource:RES-001");
+        assert_eq!(resource.kind(), Some(ElementRefKind::Resource));
     }
 }

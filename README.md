@@ -38,7 +38,14 @@ cargo test --workspace
 ./target/debug/abe model generate --ir examples/tool-agent/canonical-ir.json --backend msc
 ./target/debug/abe model generate --ir examples/tool-agent/canonical-ir.json --backend sdl
 ./target/debug/abe model generate --ir examples/tool-agent/canonical-ir.json --backend bpmn
+# 可视化：7 个视图 × 4 种格式（Mermaid / SVG / PNG / PDF）
 ./target/debug/abe visualize --ir examples/tool-agent/canonical-ir.json
+./target/debug/abe visualize --ir examples/tool-agent/canonical-ir.json \
+  --view all --format mermaid,svg,png,pdf --architecture-root .
+# 只渲染架构 / 依赖视图（来源是 crates/*/Cargo.toml 的机器可读依赖事实）
+./target/debug/abe visualize --view architecture,dependency --architecture-root .
+# 打印节点级追溯索引（node_id ⇄ ir_element_ref）
+./target/debug/abe visualize --ir examples/tool-agent/canonical-ir.json --view state --json
 
 # 跨模型一致性检查（CV-002 / CV-003 / CV-004 / CV-009）
 ./target/debug/abe cross-check \
@@ -106,7 +113,7 @@ Mermaid 等仅为派生视图（见 [ABE-ADR-011](docs/adr/ABE-ADR-011-native-fo
 | `abe model check` | 解析 / 检查模型 |
 | `abe cross-check` | 跨模型一致性检查（CV-002/003/004/009） |
 | `abe run` | 运行参考 Runtime（强制执行契约并产出事件与证据） |
-| `abe visualize` | 生成派生可视化视图（Mermaid） |
+| `abe visualize` | 派生可视化视图：7 视图（sequence/state/flowchart/activity/workflow/architecture/dependency）× 4 格式（mermaid/svg/png/pdf），节点可回溯到 IR |
 | `abe verify` | 形式化验证（`--verifier tla\|alloy`） |
 | `abe compile` | 生成 Runtime Contract + Mapping Manifest |
 | `abe conformance` | 执行轨迹符合性检查 |

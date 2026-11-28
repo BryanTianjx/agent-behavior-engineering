@@ -448,8 +448,8 @@ flowchart TD
 | VisualizationProject | project_id、version | 项目 | `abe_project::ProjectManifest` |
 | ModelArtifact | model_id、model_type、ir_ref | 模型工件 | `abe_model::ModelArtifact` |
 | DiagramArtifact | diagram_id、format、content_ref | 图形工件 | `abe_model::ModelArtifact`（`Mermaid` kind） |
-| DiagramNode | node_id、ir_node_id、attributes | 图形节点 | 🟡 待建 |
-| DiagramEdge | edge_id、source、target、relation | 图形关系 | 🟡 待建 |
+| DiagramNode | node_id、ir_element_ref、attributes | 图形节点 | ✅ `abe_model::visualization::DiagramNode`（`node_id` + `ir_element_ref`） |
+| DiagramEdge | edge_id、source、target、relation | 图形关系 | ✅ `abe_model::visualization::DiagramEdge` |
 | RuntimeTrace | trace_id、execution_id | 执行轨迹 | `abe_conformance::RuntimeEvent` |
 | RuntimeEvent | event_id、timestamp、event_type | 运行事件 | `abe_conformance::RuntimeEvent` |
 | Evidence | evidence_id、source_ref、result | 验证证据 | `abe_evidence::EvidenceEnvelope` |
@@ -480,8 +480,10 @@ visualization:
 
 > **实现约束**：R1.0 已实现在 `abe_model::ModelArtifact` 上携带
 > `source_ir_digest`（源 IR 摘要），这是「派生视图可回溯核对」的最小保证。
-> 上表的完整 `DiagramNode` 结构在 R1.1 随 `DiagramNode` / `DiagramEdge`
-> 类型一并引入。
+> `DiagramNode` / `DiagramEdge` 已随 VIS Phase 1 落地：节点 `node_id` 由 IR 元素引用
+> （`kind:id`）或 crate 名派生，**不依赖** Mermaid 行号或图形坐标；IR 派生节点的
+> `ir_element_ref` 由 `CanonicalIrPackage::contains_element` 判定可解析性
+> （IR 是判据，视图是被告）。
 
 ### 6.2 Runtime Event 统一事件契约
 
@@ -727,18 +729,20 @@ ABE-ENG-001 §5 的 crate 清单与 §18 的首期交付清单对 R1.0 是封闭
 | 项 | 状态 |
 | --- | --- |
 | `VisualizationBackend` 契约 | ✅ 已实现 |
-| `MermaidBackend`（sequence / state / flowchart） | ✅ 已实现 |
+| `MermaidBackend`（sequence / state / flowchart / activity / workflow / architecture / dependency） | ✅ 已实现（VIS Phase 1） |
 | `ModelArtifactKind::Mermaid` + `source_ir_digest` | ✅ 已实现 |
-| `is_derived_view` 显式标记 | ✅ 已实现 |
-| `known_semantic_losses` 必填 | ✅ 已实现 |
-| `abe visualize` CLI 命令 | ✅ 已实现 |
-| 依赖关系视图（复用 architecture 测试结果） | 🟡 文档已有，视图未实现 |
-| `DiagramNode` / `DiagramEdge` 数据类型 | ⬜ R1.1 |
+| `is_derived_view` 显式标记 | ✅ 已实现（描述符 + 产物双层） |
+| `known_semantic_losses` 必填 | ✅ 已实现（后端级 + 视图级） |
+| `abe visualize` CLI 命令 | ✅ 已实现（`--view` / `--format` / `--json` / `--architecture-root`） |
+| 依赖关系视图（复用 architecture 测试结果） | ✅ 已实现（`abe_core::architecture` + `--view architecture,dependency`） |
+| `DiagramNode` / `DiagramEdge` 数据类型 | ✅ 已实现（VIS Phase 1，稳定 `node_id` + `ir_element_ref`） |
+| 节点级 IR 双向定位 | ✅ 已实现（`DiagramTraceIndex` + `contains_element`） |
+| SVG / PNG / PDF 导出 | ✅ 已实现（内置写出器，无外部工具；PNG/PDF 文本限 ASCII） |
 | Runtime 事件采集与轨迹存储 | ⬜ Phase 3 |
 | Model-to-Runtime Mapping Engine | ⬜ Phase 4 |
 | Comparison Engine（五种分析结果） | ⬜ Phase 4 |
 | 可视化工作台前端 | ⬜ Phase 2（需先补 ADR） |
-| UML / Workflow / Security Model 视图 | ⬜ R1.1+ |
+| UML / Security Model 视图 | ⬜ R1.1+ |
 | 其余四份配套规范 | ⬜ 待编写 |
 
 ---
