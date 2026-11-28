@@ -12,7 +12,7 @@ use abe_domain::{
     Resource,
 };
 
-use crate::reference::TraceLink;
+use crate::reference::{ElementRef, ElementRefKind, TraceLink};
 use crate::transition::BehaviorTransition;
 
 /// 需求条目。
@@ -206,6 +206,48 @@ impl CanonicalIrPackage {
             .find(|e| e.evidence_requirement_id.as_str() == id)
     }
 
+    /// 判定元素引用是否指向本包内的元素（`kind:id` 精确匹配）。
+    ///
+    /// 这是「图形节点可定位到 Canonical IR 元素」的判据入口：IR 是判据，视图是被告。
+    /// 未知前缀（`ElementRef::kind()` 为 `None`）一律返回 `false`，不做宽松匹配。
+    pub fn contains_element(&self, element: &ElementRef) -> bool {
+        let Some(kind) = element.kind() else {
+            return false;
+        };
+        let id = element.id();
+        match kind {
+            ElementRefKind::Agent => self.agent_definition.agent_id.as_str() == id,
+            ElementRefKind::Requirement => self
+                .requirements
+                .iter()
+                .any(|e| e.requirement_id.as_str() == id),
+            ElementRefKind::Actor => self.actors.iter().any(|e| e.actor_id.as_str() == id),
+            ElementRefKind::Goal => self.goals.iter().any(|e| e.goal_id.as_str() == id),
+            ElementRefKind::Task => self.tasks.iter().any(|e| e.task_id.as_str() == id),
+            ElementRefKind::Action => self.actions.iter().any(|e| e.action_id.as_str() == id),
+            ElementRefKind::State => self.states.iter().any(|e| e.state_id.as_str() == id),
+            ElementRefKind::Transition => self
+                .transitions
+                .iter()
+                .any(|e| e.transition_id.as_str() == id),
+            ElementRefKind::Interaction => self
+                .interactions
+                .iter()
+                .any(|e| e.interaction_id.as_str() == id),
+            ElementRefKind::Workflow => self.workflows.iter().any(|e| e.workflow_id.as_str() == id),
+            ElementRefKind::Constraint => self
+                .constraints
+                .iter()
+                .any(|e| e.constraint_id.as_str() == id),
+            ElementRefKind::EvidenceRequirement => self
+                .evidence_requirements
+                .iter()
+                .any(|e| e.evidence_requirement_id.as_str() == id),
+            ElementRefKind::Message => self.messages.iter().any(|e| e.message_id.as_str() == id),
+            ElementRefKind::Resource => self.resources.iter().any(|e| e.resource_id.as_str() == id),
+        }
+    }
+
     /// 全部 IR 元素引用（用于引用完整性校验）。
     pub fn known_element_ids(&self) -> Vec<String> {
         let mut ids = Vec::new();
@@ -324,5 +366,18 @@ mod tests {
     fn known_element_ids_include_states() {
         let p = sample_package();
         assert!(p.known_element_ids().iter().any(|id| id == "WAITING_TOOL"));
+    }
+
+    #[test]
+    fn contains_element_matches_kind_and_id() {
+        let p = sample_package();
+        assert!(p.contains_element(&ElementRef::parse("state:WAITING_TOOL")));
+        assert!(p.contains_element(&ElementRef::parse("agent:agent:tool-agent")));
+        // 前缀合法但标识不存在
+        assert!(!p.contains_element(&ElementRef::parse("state:NOPE")));
+        // 前缀未知：不做宽松匹配
+        assert!(!p.contains_element(&ElementRef::parse("mystery:WAITING_TOOL")));
+        // 种类不匹配：状态 ID 不能当作动作引用
+        assert!(!p.contains_element(&ElementRef::parse("action:WAITING_TOOL")));
     }
 }
