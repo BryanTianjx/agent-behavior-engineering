@@ -127,14 +127,15 @@ Mermaid 等仅为派生视图（见 [ABE-ADR-011](docs/adr/ABE-ADR-011-native-fo
 | --- | --- |
 | E0 Repo Bootstrap | ✅ 完成 |
 | E1 IR Foundation | ✅ 完成（IR / Schema / Validator / 负向 Fixture 矩阵已实现） |
-| E2 Modeling PoC | ✅ 完成（三 Backend + Cross-model Validator CV-002/003/004/009 已实现） |
-| E3 Assurance PoC | 🟡 进行中（Adapter 骨架已实现，外部工具待锁定版本） |
+| E2 Modeling PoC | ✅ 完成（三 Backend + Cross-model Validator CV-001…CV-010 全部 10 条已实现） |
+| E3 Assurance PoC | 🟡 进行中（TLA+ / Alloy 工具链已锁版并登记摘要；投影语义完备性已补强。**真实工具尚未在本机执行过**，`abe verify` 仍返回 `UNKNOWN`） |
 | E4 Contract & Runtime | ✅ 完成（Compiler + 参考 Runtime 强制执行已实现） |
-| E5 Evidence & Conformance | 🟡 进行中（Evidence / Conformance 已实现） |
-| E6 Integration Release | ⬜ 未开始 |
+| E5 Evidence & Conformance | ✅ 完成（Evidence / Conformance 四态 + 负向检测面已实现） |
+| E6 Integration Release | 🟡 进行中（`integrations/` 下 codex / hermes / claude / generic / runtime-contract 五套接入契约与样例已落地；**尚无采集器/适配器**，这些目录的 `enforced_features` 为空） |
 
 **未实现的部分明确标注为未实现**：`formal verify` 在外部工具未安装时返回 `UNKNOWN`，
-绝不当作通过（fail-closed）。
+绝不当作通过（fail-closed）。`integrations/*/` 目前只有接入契约与样例，没有真实采集器，
+因此符合性结论不会因此判定任何外部 Runtime 符合。
 
 ## 贡献与治理
 
