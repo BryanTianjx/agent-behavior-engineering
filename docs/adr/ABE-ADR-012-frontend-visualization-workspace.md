@@ -269,8 +269,8 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
   换掉 React 不影响任何 Rust 契约（决策 3、8、9）。
 - 不新增 crate、不改分层：`cargo test -p abe-core --test architecture` 继续作为
   §5 / §5.1 的硬约束，架构不会因引入 UI 而松动。
-- 只读 bundle 同时服务三个消费者：浏览器工作台、静态导出、未来的 WASM 离线模式
-  （2.4 已延后，但契约先冻结，后路不被堵死）。
+- 只读 bundle 一份数据面服务三种消费方式：浏览器工作台、命令行 `--json` 的人工追溯核对、
+  未来的 WASM 离线模式（2.4 已延后，但契约先冻结，后路不被堵死）。
 
 ### 4.2 代价
 
