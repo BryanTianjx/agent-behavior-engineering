@@ -4,6 +4,8 @@
 
 # Rust / Cargo
 /target/
+# 各卡的独占 CARGO_TARGET_DIR 偶尔会落在仓库根的 .targets/（构建产物，非仓库内容）
+/.targets/
 **/*.rs.bk
 Cargo.lock.orig
 
