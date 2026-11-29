@@ -56,6 +56,9 @@ pub enum Command {
     Assurance(AssuranceArgs),
     /// 汇总 Assurance 报告。
     Report(ReportArgs),
+    /// Canonical IR Schema 兼容性报告与门禁（ABE-GOV-02）。
+    #[command(subcommand)]
+    Schema(SchemaCommand),
 }
 
 /// `abe init` 参数。
@@ -338,4 +341,56 @@ pub struct ReportArgs {
     /// 输出文件。
     #[arg(long)]
     pub out: Option<String>,
+}
+
+/// `abe schema` 子命令。
+#[derive(Debug, Subcommand)]
+pub enum SchemaCommand {
+    /// 比对两份 Canonical IR Schema 并产出兼容性报告（JSON + Markdown）。
+    CompatibilityReport(CompatibilityReportArgs),
+    /// 校验已提交的兼容性报告覆盖本次实际差异；破坏性变更必须失败。
+    CheckCompatibilityReport(CheckCompatibilityReportArgs),
+}
+
+/// `abe schema compatibility-report` 参数。
+///
+/// 基线必须来自可复现来源：`--baseline-ref` 取 git 引用下同路径内容，
+/// `--baseline` 取仓库内文件；两者都必须显式给出。
+#[derive(Debug, Args)]
+pub struct CompatibilityReportArgs {
+    /// 基线 Schema 文件路径。
+    #[arg(long, conflicts_with = "baseline_ref")]
+    pub baseline: Option<String>,
+    /// 基线 Schema 的 git 引用（例如 `origin/main`、`<sha>`）。
+    #[arg(long, conflicts_with = "baseline")]
+    pub baseline_ref: Option<String>,
+    /// 当前 Schema 文件路径。
+    #[arg(long)]
+    pub current: String,
+    /// 机器可读报告输出路径（JSON）。
+    #[arg(long)]
+    pub json_out: Option<String>,
+    /// 人可读报告输出路径（Markdown）。
+    #[arg(long)]
+    pub markdown_out: Option<String>,
+}
+
+/// `abe schema check-compatibility-report` 参数。
+#[derive(Debug, Args)]
+pub struct CheckCompatibilityReportArgs {
+    /// 本次实际差异（由 `compatibility-report` 产出的 JSON）。
+    #[arg(long)]
+    pub actual: String,
+    /// 仓库中已提交的机器可读报告。
+    #[arg(
+        long,
+        default_value = "docs/specifications/ir-schema-compatibility-report.json"
+    )]
+    pub report: String,
+    /// 仓库中已提交的人可读报告。
+    #[arg(
+        long,
+        default_value = "docs/specifications/ir-schema-compatibility-report.md"
+    )]
+    pub markdown: String,
 }

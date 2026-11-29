@@ -635,6 +635,40 @@ workspace 用例数 495 → **544**：
 - **未改语义**：`compiler.rs` 两条 `cannot be traced back to the IR` 诊断在当前派生方式下
   不可达（防御性代码），未改；`abe-domain` 的降级损失只被测试钉住，未被「修复」。
 
+### 本轮新增（ABE-GOV-02：IR Schema 兼容性报告机制与发布门禁）
+
+旧 `ir-schema-compatibility` job 只做「报告文件是否存在」检查，且只在 PR 标题含
+`[schema]` 时运行；旧 `release-artifacts` 的 `cargo cyclonedx --workspace` 与上传
+`target/*.cdx.json` 既不成立也匹配不到产物。本轮把这三点改成实质校验：
+
+- **兼容性比对引擎**：`abe-schema::compat` 把两份 JSON Schema 展开成
+  「字段路径 → 结构约束」表再做集合差，产出新增 / 删除 / 变更三类清单与破坏性判定
+  （删除字段、改类型、收紧必填 / 枚举 / pattern / 长度上下界 ⇒ 破坏）。
+- **CLI**：`abe schema compatibility-report`（基线可用 `--baseline-ref <git-ref>`
+  取可复现来源，或 `--baseline <path>`；产出 JSON + Markdown）与
+  `abe schema check-compatibility-report`（门禁：破坏性变更必失败；报告漏项 /
+  过期项 / 结论不一致 / Markdown 缺字段一律失败）。
+- **报告**：`docs/specifications/ir-schema-compatibility-report.{json,md}` 由工具生成
+  （当前 main 与分支 Schema 无结构差异，故三类清单为空，门禁通过）。
+- **CI 门禁**：`ir-schema-compatibility` 去掉 PR 标题条件（无条件执行）、`fetch-depth: 0`
+  取 base 提交，用工具重算实际差异后再解析已提交报告逐项比对；破坏性变更、
+  报告漏项 / 过期项 / 结论不一致一律失败。实测反证：把 Schema 的
+  `agent_definition.description` 真删掉后，该 job 的两条命令分别输出
+  `removed=1 breaking=true` 与 `::error::破坏性变更必须失败…`，退出码 1。
+- **发布产物**：`cargo cyclonedx` 没有 `--workspace` 子命令（实测
+  `error: unexpected argument '--workspace' found`，退出码 2），默认即按 workspace
+  逐包产出且落在**包目录**。CI 改为 `cargo cyclonedx --format json --spec-version 1.5`
+  → `crates/<pkg>/<pkg>.cdx.json`（实测 22 份，与 `cargo metadata` 的 22 个包一致），
+  收口到 `dist/` 后断言份数等于 workspace 包数、逐份校验 `bomFormat=CycloneDX`
+  与 `specVersion=1.5`；`sha256sum target/release/abe > dist/abe.sha256` 后
+  `sha256sum -c` 现场回验，`upload-artifact` 的 `target/release/abe` + `dist/`
+  与产物路径一致。
+- **自测夹具与报告样本**：`fixtures/schema-compatibility/next/canonical-ir.schema.json`
+  （假想 v0.2，同时含新增 / 删除 / 兼容变更 / 破坏性变更）让三类清单都有真实内容；
+  `expected-report.{json,md}` 是工具对其产出的**逐字节样本**（新增 1 / 删除 1 /
+  变更 2、`breaking=true`），由测试重新生成并比对，样本过期即失败。确定性另由
+  「同一对 Schema 两次运行输出逐字节一致」的单元 + CLI 测试钉住。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**
@@ -674,4 +708,3 @@ workspace 用例数 495 → **544**：
 - `fixtures/{invalid,warnings,cross-model}` 下的 IR 样例尚未声明
   `evidence_requirements[].producer_kind`；这些样例不参与符合性证据匹配，
   若被 `abe conformance` 使用，其证据要求按「不可满足」处理（fail-closed）。
-

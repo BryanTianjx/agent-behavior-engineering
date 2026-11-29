@@ -47,7 +47,14 @@
 - 记录位置：`CanonicalIrPackage.schema_version`（`crates/abe-ir/src/package.rs`）、`schemas/canonical-ir/<version>/`、`abe.project.yaml` 的 `ir_schema_version`。
 - 兼容（次版本）：新增**可选**字段；新增枚举值且消费方按「未知即忽略」处理；放宽约束。
 - 破坏（主版本）：删除 / 重命名字段；字段类型或语义变化；收紧必填约束；`additionalProperties: false` 下新增必填字段。
-- **门禁**：IR Schema 变更必须产出兼容性报告（ENG-001 §14），CI 已按 PR 标题 `[schema]` 检查 `docs/specifications/ir-schema-compatibility-report.md` 是否存在（`.github/workflows/ci.yml` 的 `ir-schema-compatibility` job）。
+- **门禁**：IR Schema 变更必须产出兼容性报告（ENG-001 §14）。CI 的 `ir-schema-compatibility`
+  job **无条件执行**：用 `abe schema compatibility-report` 比对「base 提交里的同名 Schema」
+  与「当前 Schema」（基线是可复现的 git 引用，不是本地临时副本），得到新增 / 删除 / 变更
+  三类字段清单；随后 `abe schema check-compatibility-report` **解析并逐项比对**已提交报告
+  `docs/specifications/ir-schema-compatibility-report.{json,md}`。破坏性变更、报告漏项 /
+  过期项、结论不一致一律失败，不存在按 PR 标题 `[schema]` 绕过的路径。
+  报告由工具生成（`abe schema compatibility-report --baseline-ref <ref> ...`），
+  不得手工编辑；同一对 Schema 两次运行输出逐字节一致。
 - **禁止**：为迁就某个 Backend 而修改 Canonical IR 语义；Backend 的私有 AST 不得进入 IR。
 
 ### 3.3 Behavior Model — `behavior_version`
@@ -186,7 +193,7 @@
 
 | 门禁 | 触发条件 | 检查内容 | 位置 |
 | --- | --- | --- | --- |
-| IR Schema 兼容性报告 | PR 标题含 `[schema]` | `docs/specifications/ir-schema-compatibility-report.md` 必须存在 | `.github/workflows/ci.yml` → `ir-schema-compatibility` |
+| IR Schema 兼容性报告 | 每次 push / PR（无条件） | 用工具重算基线（base 提交）→ 当前的字段差异，解析已提交报告并逐项比对；破坏性变更 / 漏项 / 过期项一律失败 | `.github/workflows/ci.yml` → `ir-schema-compatibility`（`abe schema compatibility-report` + `abe schema check-compatibility-report`） |
 | Backend Golden / 往返 | Backend 变更 | 产物稳定 + 语义损失报告 | ENG-001 §14 |
 | Contract 兼容性 | Contract 变更 | Runtime Compatibility Test；禁止能力回退 | ENG-001 §14 |
 | 全量质量门禁 | 每次变更 | `cargo fmt --check`、`clippy -D warnings`、`cargo test` | `.github/workflows/ci.yml` → `quality` |
@@ -196,3 +203,4 @@
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
 | 1.0 | 2026-11-28 | 初版：八个版本对象逐一成文、执行期 Pin Set、迁移报告要求、兼容矩阵、实现差距登记 | ENG-001 §15 / §14 / §7.1–§7.3 |
+| 1.1 | 2026-11-29 | §3.2 与 §8 的 Schema 门禁改为实质性校验：CI 无条件执行、基线取 base 提交、解析已提交报告并逐项比对、破坏性变更必失败（ABE-GOV-02）；策略规则本身不变 | ENG-001 §14 / §15 |

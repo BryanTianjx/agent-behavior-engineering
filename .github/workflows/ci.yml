@@ -74,15 +74,22 @@ jobs:
             diff -r "/tmp/abe-ci-check/$backend" "examples/tool-agent/generated/$backend"
           done
 
-  # 变更门禁：IR Schema 变更必须产出兼容性报告，禁止静默破坏既有项目包
+  # 变更门禁：IR Schema 变更必须产出兼容性报告，破坏性变更必须失败（ABE-GOV-02）
+  #
+  # 与旧实现的区别（旧实现两个硬伤）：
+  # 1. 旧实现只检查 `docs/specifications/ir-schema-compatibility-report.md` 是否存在；
+  # 2. 旧实现只在 PR 标题含 `[schema]` 时运行，带破坏性变更但不写标题即可绕过。
+  #
+  # 现在：无条件执行；基线取 base 提交里的同一份 Schema（git 引用，可复现，
+  # 不依赖本地临时副本）；用工具重新算出**实际差异**，再解析已提交报告并逐项比对。
+  # 破坏性变更（删除字段 / 改类型 / 收紧约束）必然让门禁失败。
   ir-schema-compatibility:
     name: IR Schema Compatibility
     runs-on: ubuntu-latest
-    if: |
-      github.event_name == 'pull_request' &&
-      contains(github.event.pull_request.title, '[schema]')
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -93,13 +100,46 @@ jobs:
       - name: Build
         run: cargo build --workspace --locked
 
-      - name: Compatibility report required
+      - name: Compute compatibility diff against the base commit schema
+        shell: bash
         run: |
-          if [ ! -f docs/specifications/ir-schema-compatibility-report.md ]; then
-            echo "::error::IR Schema 变更必须提供兼容性报告 (docs/specifications/ir-schema-compatibility-report.md)"
-            exit 1
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            baseline_ref="${{ github.event.pull_request.base.sha }}"
+          else
+            baseline_ref="${{ github.event.before }}"
           fi
-          echo "compatibility report present"
+          case "$baseline_ref" in
+            ""|0000000000000000000000000000000000000000)
+              echo "::error::无法确定 IR Schema 基线提交（baseline_ref='$baseline_ref'）：门禁 fail-closed"
+              exit 1
+              ;;
+          esac
+          echo "baseline ref: $baseline_ref"
+          ./target/debug/abe schema compatibility-report \
+            --baseline-ref "$baseline_ref" \
+            --current schemas/canonical-ir/v0.1/canonical-ir.schema.json \
+            --json-out "$RUNNER_TEMP/ir-schema-compat.actual.json" \
+            --markdown-out "$RUNNER_TEMP/ir-schema-compat.actual.md"
+
+      - name: Verify committed report covers the actual diff (fails on breaking changes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./target/debug/abe schema check-compatibility-report \
+            --actual "$RUNNER_TEMP/ir-schema-compat.actual.json" \
+            --report docs/specifications/ir-schema-compatibility-report.json \
+            --markdown docs/specifications/ir-schema-compatibility-report.md
+
+      - name: Upload computed compatibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ir-schema-compatibility
+          path: |
+            ${{ runner.temp }}/ir-schema-compat.actual.json
+            ${{ runner.temp }}/ir-schema-compat.actual.md
+          if-no-files-found: warn
 
   # 发布：生成 SBOM、二进制摘要与变更日志（ABE-ENG-001 §14）
   release-artifacts:
@@ -118,21 +158,76 @@ jobs:
       - name: Build release binaries
         run: cargo build --workspace --release --locked
 
+      # cargo-cyclonedx 没有 `--workspace` 参数（实测：`error: unexpected argument
+      # '--workspace' found`，退出码 2）；它默认就按 workspace 逐包产出 SBOM，
+      # 产物落在**包目录**（`crates/<pkg>/<pkg>.cdx.json`），默认格式是 XML。
+      # 旧配置 `cargo cyclonedx --workspace` + 上传 `target/*.cdx.json`
+      # 既跑不通，上传路径也永远匹配不到任何产物（ABE-GOV-02 实测）。
       - name: Generate SBOM
+        shell: bash
         run: |
-          cargo install cargo-cyclonedx --locked
-          cargo cyclonedx --workspace
+          set -euo pipefail
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          cargo cyclonedx --format json --spec-version 1.5
+          expected=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["packages"]))')
+          mkdir -p dist
+          mapfile -t sboms < <(find crates -mindepth 2 -maxdepth 2 -type f -name '*.cdx.json' | sort)
+          if [ "${#sboms[@]}" -eq 0 ]; then
+            echo "::error::cargo cyclonedx 未产出任何 *.cdx.json（SBOM 产物路径与预期不符）"
+            exit 1
+          fi
+          if [ "${#sboms[@]}" -ne "$expected" ]; then
+            echo "::error::SBOM 数量 ${#sboms[@]} 与 workspace 包数 $expected 不一致"
+            exit 1
+          fi
+          for file in "${sboms[@]}"; do
+            cp "$file" "dist/$(basename "$file")"
+            echo "SBOM: $file -> dist/$(basename "$file")"
+          done
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          files = sorted(pathlib.Path("dist").glob("*.cdx.json"))
+          if not files:
+              sys.exit("::error::dist/ 下没有 *.cdx.json")
+          for path in files:
+              doc = json.loads(path.read_text(encoding="utf-8"))
+              if doc.get("bomFormat") != "CycloneDX":
+                  sys.exit(f"::error::{path} 不是 CycloneDX SBOM")
+              if doc.get("specVersion") != "1.5":
+                  sys.exit(f"::error::{path} specVersion={doc.get('specVersion')} != 1.5")
+          print(f"validated {len(files)} CycloneDX 1.5 SBOMs in dist/")
+          PY
 
       - name: Binary digests
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
           sha256sum target/release/abe > dist/abe.sha256
           cat dist/abe.sha256
+          sha256sum -c dist/abe.sha256
+
+      - name: Verify release artifacts are complete
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x target/release/abe
+          test -s dist/abe.sha256
+          sbom_count=$(find dist -maxdepth 1 -type f -name '*.cdx.json' | wc -l)
+          if [ "$sbom_count" -lt 1 ]; then
+            echo "::error::dist/ 下没有 SBOM（*.cdx.json），发布产物不完整"
+            exit 1
+          fi
+          ls -l dist
 
       - uses: actions/upload-artifact@v4
         with:
           name: abe-release-artifacts
           path: |
             target/release/abe
-            dist/abe.sha256
-            target/*.cdx.json
+            dist/
+          if-no-files-found: error

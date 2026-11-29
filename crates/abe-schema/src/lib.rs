@@ -5,10 +5,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod compat;
 pub mod loader;
 pub mod registry;
 pub mod validate;
 
+pub use compat::{ReportVerification, SchemaDiff, SchemaRef, REPORT_FORMAT};
 pub use loader::{SchemaLoader, SchemaSource};
 pub use registry::{SchemaRegistry, SchemaVersion};
 pub use validate::{SchemaValidator, StructuralValidationReport};
