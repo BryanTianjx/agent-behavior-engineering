@@ -39,9 +39,24 @@ pub fn pinned_version() -> Option<&'static str> {
     pinned_tool().map(|pin| pin.version.as_str())
 }
 
-/// 登记启动器名称（如 `tlc2`）；未登记时为 `None`。
+/// 登记启动器名称（如 `java`）；未登记时为 `None`。
 pub fn pinned_launcher() -> Option<&'static str> {
     pinned_tool().map(|pin| pin.launcher.as_str())
+}
+
+/// 登记的 jar 入口主类（如 `tlc2.TLC`）；未登记时为 `None`。
+///
+/// 命令行里的 `-cp … tlc2.TLC` 不是可以自由漂移的细节，因此它同样登记在
+/// `tools/tla/tool.lock.json`，代码只读取、不复制。
+pub fn pinned_main_class() -> Option<&'static str> {
+    pinned_tool().and_then(|pin| pin.main_class.as_deref())
+}
+
+/// 登记产物文件名（如 `tla2tools.jar`）；未登记时为 `None`。
+pub fn pinned_artifact_name() -> Option<&'static str> {
+    pinned_tool()
+        .and_then(|pin| pin.artifact.as_ref())
+        .map(|artifact| artifact.name.as_str())
 }
 
 #[cfg(test)]
@@ -54,6 +69,10 @@ mod tests {
         assert_eq!(pin.tool_id, "tlc");
         assert_eq!(pin.version, "1.7.4");
         assert_ne!(pin.version, UNREGISTERED_VERSION);
+        // 启动前缀（`java -cp … tlc2.TLC`）来自清单，不在代码里另写一份。
+        assert_eq!(pinned_launcher(), Some("java"));
+        assert_eq!(pinned_main_class(), Some("tlc2.TLC"));
+        assert_eq!(pinned_artifact_name(), Some("tla2tools.jar"));
     }
 
     #[test]

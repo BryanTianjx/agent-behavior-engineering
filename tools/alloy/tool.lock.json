@@ -16,5 +16,11 @@
   "requirements": {
     "java": ">=11"
   },
-  "invocation": "java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>"
+  "invocation": "java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>",
+  "invocation_notes": [
+    "`-jar` 之后必须是登记的 Analyzer 产物 `<workdir>/<artifact.name>`，模型路径是**最后一个**参数；把 `.als` 直接放在 `-jar` 之后会让 java 报 `Unable to access jarfile`。",
+    "`<workdir>` 是 `AlloyRunner` 的工作目录（默认 `<system temp>/abe-formal-alloy`），显式 `with_jar()` 可覆盖产物路径。",
+    "`<model.als>` 是 `materialize` 生成的模型路径。",
+    "参数顺序即契约，由 `crates/abe-formal-alloy/tests/argv_contract.rs` 逐 token 钉住。"
+  ]
 }

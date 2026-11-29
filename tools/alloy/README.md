@@ -42,13 +42,26 @@ tools/scripts/verify-tool.sh alloy         # 校验是否与登记一致
 
 ## 运行方式
 
-`AlloyRunner` 期望 `PATH` 上存在 `java`；absence 时 `is_available()` 为
-`false`，`abe verify --verifier alloy` 输出 `UNKNOWN` 且退出码非 0
-（ABE-ENG-001 §8.3）。
+`AlloyRunner` 按登记清单启动通用运行时 + 登记的 jar：
 
-Alloy 6.2.0 起提供命令行入口（`java -jar alloy.jar help`）。`tool.lock.json`
-的 `invocation` 字段记录规范化调用形式；Adapter 当前只把模型路径交给启动器，
-并不声称已经完成 ALS 语义投影与反例解析。
+```bash
+java -jar <workdir>/org.alloytools.alloy.dist.jar <workdir>/<projection>.als
+```
+
+- `<workdir>` 是 `AlloyRunner` 的工作目录（默认 `<system temp>/abe-formal-alloy`）；
+  `install-tool.sh` 把产物放到 `tools/alloy/artifacts/`，实际使用前要么把它放进
+  工作目录，要么用 `AlloyRunner::with_jar(<path>)` 指定。
+- `-jar` 之后的实参**必须**是 Analyzer 产物，模型路径是最后一个参数。此前实现把
+  `.als` 直接放在 `-jar` 之后，java 会报 `Unable to access jarfile`（QA-002）。
+- 参数顺序即契约，由 `crates/abe-formal-alloy/tests/argv_contract.rs` 与
+  `tools/alloy/tool.lock.json` 的 `invocation` 逐 token 比对钉住。
+
+`java` 或登记的 jar 任一缺失时 `is_available()` 为 `false`，
+`abe verify --verifier alloy` 输出 `UNKNOWN` 且退出码非 0（ABE-ENG-001 §8.3）。
+产物校验值仍为 `null`（见上），因此本机即使装了 jar 也不构成「已锁定安装」。
+
+Adapter 只负责把投影模型交给 Analyzer 并归一化输出，**不**声称 ALS 语义投影
+已经完备（不变量与性质体的投影语义见 E3-02 的后续卡）。
 
 ## 版本升级流程
 

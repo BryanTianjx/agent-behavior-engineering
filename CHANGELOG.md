@@ -175,6 +175,34 @@
 - **硬约束不变**：工具不可用、执行失败或输出无法判定时结论均为 `UNKNOWN`，
   `counterexample` 为空；**不**把「模型生成成功」当作「模型验证通过」。
 
+### 本轮修复（QA-002：形式化工具调用参数与登记清单对齐）
+
+- **TLC 调用形式与 `tools/tla/tool.lock.json` 一致**
+  - `TlcRunner` 默认按清单启动 `java -cp <workdir>/tla2tools.jar tlc2.TLC …`：
+    `launcher`（`java`）与新增的 `main_class`（`tlc2.TLC`）都登记在清单里，
+    代码只读取、不另写一份启动前缀。
+  - `materialize` 现在同时落盘 `.tla` 与配套 `.cfg`（`SPECIFICATION Spec`），
+    `-config` 收到的是 `.cfg` 路径。此前传的是性质 ID（如 `P-default`），
+    TLC 会把它当文件名找不到而立刻失败。
+  - 配置**只引用模块里真实定义的算子**（`operator_names(module)` 动态检测，
+    `Spec` 缺失时退回 `INIT` / `NEXT`），不伪造检查点；未被编码为 TLA+ 谓词的
+    性质与不变量在配置里明确声明「未被引用」，不因为它们存在就假装检查过。
+  - 投影模块补上 `Spec == Init /\ [][Next]_vars`，使配置里的 `SPECIFICATION Spec`
+    指向真实算子。
+  - `is_available()` 在 `Pinned` 模式下同时要求启动器可执行**且**登记的 jar
+    存在（只探测 `java` 会把「有 JVM、没 jar」说成可用）。
+- **Alloy 调用形式与 `tools/alloy/tool.lock.json` 一致**
+  - `AlloyRunner` 现在传 `java -jar <workdir>/org.alloytools.alloy.dist.jar <model.als>`；
+    此前把 `.als` 直接放在 `-jar` 之后，java 会报 `Unable to access jarfile`。
+- **契约被结构性钉住**：`crates/abe-formal-tla/tests/argv_contract.rs` /
+  `crates/abe-formal-alloy/tests/argv_contract.rs` 用清单自己的占位符展开
+  `invocation`，与实际拼出的 argv 逐 token 比对，不依赖真实工具是否安装；
+  另有「假 `java` + 占位 jar」的端到端用例断言真正 spawn 出去的参数表。
+- `TlcRunner::new(binary)` / `AlloyRunner::new(binary)` 仍是「直接启动给定可执行文件」
+  （`Direct`，测试替身/本地包装脚本），不参与清单契约；生产路径是默认构造的 `Pinned`。
+- 未执行真实 TLC / Alloy：本机没有 Java 与登记的 jar，因此本轮**不**宣称任何
+  `VERIFIED`；`UNKNOWN` / `TIMEOUT` 到 `VerificationOutcome` 的映射未变。
+
 ### 本轮补强（E3 投影语义完备性：未编码即声明，QA-001 / QA-004）
 
 - **投影不再伪造可检查的不变量 / 性质**（`abe-formal-tla` / `abe-formal-alloy`）
@@ -200,6 +228,26 @@
   - 投影落盘失败（workdir 不可写）⇒ `UNKNOWN`、`counterexample` 为空、不建归档目录；
   - 可用性探针通过但可执行文件随后消失 ⇒ `ToolUnavailable` 分支 ⇒ `UNKNOWN`；
   - 两处分支各自做 `Unknown → Verified` 变异后用例均变红。
+
+### 复审整改（QA-001 / QA-002 / QA-003：让「工具可用 ⇒ 可复现验证」真的成立）
+
+- **QA-001 落盘模块名与文件名一致**：`project_to_tla` 不再固定输出
+  `---- MODULE ABehavior ----`，改为按投影标识归一化出的 TLA+ 标识符
+  （`tla:pkg:tool-agent` → `tla_pkg_tool_agent`）；`TlcRunner::materialize` 用
+  **同一个** `projector::module_name()` 命名 `.tla` / `.cfg`，并核对模块头与它一致，
+  不一致即失败关闭。此前文件名是 `tla_pkg_tool-agent.tla`、模块头却是 `ABehavior`，
+  TLC/SANY 会以「File name … does not match the name … of the top level module」
+  拒绝解析——`-config` 修对了也一样跑不起来。
+- **QA-002 移除清单里的 `-deadlock`**：TLC 的 `-deadlock` 含义是「**不**检查死锁」。
+  带上它，`TlcRunner` 解析 `Deadlock reached` 的分支永不可达，存在死锁的规格可能被
+  报成「没有错误」。现在不传该 flag，恢复 TLC 默认的死锁检查；新增假工具用例
+  断言「输出 `Deadlock reached` ⇒ `CounterexampleFound`」。
+- **QA-003 移除清单里的 `-timeout`**：TLC 1.7.4 的 `-help` / 官方参数表没有这个
+  CLI 选项。墙钟超时一直由 ABE 的子进程监督强制（结论 `TIMEOUT`），因此调用里不再
+  携带未经真机确认的 token；`tool.lock.json` 与 `tools/tla/README.md` 写明了理由。
+- **契约用例加强**：`argv_contract.rs` 增加「清单与 argv 都不得包含 `-deadlock` /
+  `-timeout`」以及「落盘 `.tla` 的文件名 stem == 模块头里的模块名 == 投影标识
+  归一化结果」两条不依赖真实工具的结构性断言。
 
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 

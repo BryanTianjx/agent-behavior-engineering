@@ -43,6 +43,13 @@ pub fn pinned_launcher() -> Option<&'static str> {
     pinned_tool().map(|pin| pin.launcher.as_str())
 }
 
+/// 登记产物文件名（如 `org.alloytools.alloy.dist.jar`）；未登记时为 `None`。
+pub fn pinned_artifact_name() -> Option<&'static str> {
+    pinned_tool()
+        .and_then(|pin| pin.artifact.as_ref())
+        .map(|artifact| artifact.name.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,6 +60,12 @@ mod tests {
         assert_eq!(pin.tool_id, "alloy");
         assert_eq!(pin.version, "6.2.0");
         assert_ne!(pin.version, UNREGISTERED_VERSION);
+        // 启动器的 `-jar` 实参必须来自登记产物，而不是交给它的模型路径。
+        assert_eq!(pinned_launcher(), Some("java"));
+        assert_eq!(
+            pinned_artifact_name(),
+            Some("org.alloytools.alloy.dist.jar")
+        );
     }
 
     #[test]

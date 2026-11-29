@@ -201,6 +201,146 @@ fn verify_prints_the_unencoded_properties_disclosure() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // AC3：端到端反证。假启动器输出与 TLC 真实措辞同形的「没有错误」，
+    // 但投影**没有**编码任何性质体（`properties_encoded == false`），
+    // 因此结论必须是 `Unknown`、退出码非 0，且输出里不得出现 `Verified`。
+    // 同时把落盘的 `.tla` / `.cfg` 断言到「文件名 stem == 模块头」与
+    // 「cfg 只引用模块里真实定义的算子」（AC4/AC5）。
+    let dir = std::env::temp_dir().join(format!("abe-cli-fake-tlc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).expect("bin dir");
+    let workdir = dir.join("tmp").join("abe-formal-tla");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    std::fs::write(workdir.join("tla2tools.jar"), b"jar placeholder").expect("jar placeholder");
+
+    let argv_file = dir.join("seen-argv.txt");
+    let script = bin.join("java");
+    let body = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' \"$@\" > '{}'\n/bin/cat <<'TLC_OUT'\nTLC2 Version 2.19 of 08 August 2024\nStarting SANY...\nModel checking completed. No error has been found.\nTLC_OUT\n",
+        argv_file.display()
+    );
+    std::fs::write(&script, body).expect("write fake java");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_abe"))
+        .args([
+            "verify",
+            "--ir",
+            "examples/tool-agent/canonical-ir.json",
+            "--verifier",
+            "tla",
+        ])
+        .current_dir(repo_root())
+        .env("PATH", &bin)
+        .env("TMPDIR", dir.join("tmp"))
+        .output()
+        .expect("abe binary runs");
+    let stdout = stdout_of(&output);
+
+    assert!(
+        !output.status.success(),
+        "an unencoded model must not exit 0 even when the tool says `no error`, stdout={stdout}"
+    );
+    assert!(
+        stdout.contains("Unknown"),
+        "the outcome must be UNKNOWN, got: {stdout}"
+    );
+    assert!(
+        !stdout.contains("Verified"),
+        "UNKNOWN must never be rendered as a pass, got: {stdout}"
+    );
+    assert!(
+        stdout.contains("properties encoded: false"),
+        "the output must disclose that properties are unencoded, got: {stdout}"
+    );
+
+    // 落盘产物：`.tla` stem == 模块头名，`.cfg` 与模块配对。
+    let seen: Vec<String> = std::fs::read_to_string(&argv_file)
+        .expect("the fake launcher must record its argv")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert!(
+        !seen
+            .iter()
+            .any(|token| token == "-deadlock" || token == "-timeout"),
+        "the real call must carry neither `-deadlock` nor `-timeout`, got: {seen:?}"
+    );
+    let config = PathBuf::from(
+        &seen[seen
+            .iter()
+            .position(|arg| arg == "-config")
+            .expect("argv must carry -config")
+            + 1],
+    );
+    let module = PathBuf::from(seen.last().expect("module path is the last argument"));
+    assert!(
+        config.exists() && module.exists(),
+        "the cfg and module handed to TLC must exist on disk (cfg={}, module={})",
+        config.display(),
+        module.display()
+    );
+    let module_text = std::fs::read_to_string(&module).expect("read the written module");
+    let declared = module_text
+        .lines()
+        .find_map(|line| {
+            line.trim()
+                .strip_prefix("---- MODULE ")?
+                .strip_suffix(" ----")
+                .map(str::to_string)
+        })
+        .expect("the module must declare `---- MODULE <name> ----`");
+    assert_eq!(
+        module.file_stem().and_then(|stem| stem.to_str()),
+        Some(declared.as_str()),
+        "TLC requires the file stem to equal the declared module name"
+    );
+    assert!(
+        !module_text.contains("== TRUE"),
+        "the projection must not fabricate vacuous `== TRUE` definitions:\n{module_text}"
+    );
+    assert!(
+        module_text.contains("Unencoded obligations (declared, NOT evaluated)"),
+        "the invariant/property text must live in the unencoded comment block:\n{module_text}"
+    );
+
+    // cfg 的每个检查点都必须是模块里真实定义的算子。
+    let config_text = std::fs::read_to_string(&config).expect("read the written cfg");
+    let mut references = 0;
+    for line in config_text
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('\\'))
+    {
+        let trimmed = line.trim();
+        for keyword in ["SPECIFICATION", "INVARIANT", "INIT", "NEXT"] {
+            let Some(name) = trimmed.strip_prefix(keyword).map(str::trim) else {
+                continue;
+            };
+            assert!(
+                module_text
+                    .lines()
+                    .any(|def| def.trim().starts_with(&format!("{name} =="))),
+                "`{keyword} {name}` is not defined by the module, cfg:\n{config_text}"
+            );
+            references += 1;
+        }
+    }
+    assert!(
+        references > 0,
+        "the cfg must reference at least one operator"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn unknown_outcome_writes_no_counterexample_archive() {
     let dir = std::env::temp_dir().join(format!("abe-cli-verify-archive-{}", std::process::id()));

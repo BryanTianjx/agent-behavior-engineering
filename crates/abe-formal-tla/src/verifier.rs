@@ -100,6 +100,10 @@ fn assumptions(artifact: &FormalArtifact) -> Vec<String> {
         "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher"
             .to_string(),
     );
+    assumptions.push(
+        "the generated TLC configuration declares `SPECIFICATION Spec` and references only operators the projected module actually defines; property and invariant bodies the projection did not encode as TLA+ predicates are not referenced by the configuration, and a violation the tool reports is attributed to the selected property id"
+            .to_string(),
+    );
     assumptions
 }
 
@@ -209,12 +213,15 @@ impl FormalVerifier for TlaVerifier {
             return Ok(reports);
         }
 
-        // 投影是内存中的文本；TLC 只能检查文件，先落盘（内容不变）。
-        let module_path = match self
-            .runner
-            .materialize(&artifact.artifact_id, &artifact.content)
-        {
-            Ok(path) => path,
+        // 投影是内存中的文本；TLC 只能检查文件，先落盘（模块 + 与它配套的 `.cfg`）。
+        // `-config` 只接受配置文件：配置按模块里真实定义的算子生成，性质 ID 只作为
+        // 「本次选了哪条性质」的标注，**不**当作文件名（QA-002）。
+        let materialized = match self.runner.materialize(
+            &artifact.artifact_id,
+            &artifact.content,
+            &artifact.properties,
+        ) {
+            Ok(materialized) => materialized,
             Err(error) => {
                 let diagnostic = Diagnostic::error(
                     DiagnosticCode::new(DiagnosticCategory::Formal, 4),
@@ -247,8 +254,8 @@ impl FormalVerifier for TlaVerifier {
         for property in &artifact.properties {
             let mut diagnostics = Vec::new();
             let (outcome, runner_output) = match self.runner.run(
-                &module_path,
-                &property.property_id,
+                &materialized.module,
+                &materialized.config,
                 limits_used.timeout_seconds,
             ) {
                 Ok((outcome, output)) => (outcome, output),
