@@ -18,7 +18,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 quick-xml = "0.42.0"
 
-# 集成测试直接构造领域实体来组装 IR。
+# Integration tests construct domain entities directly to assemble the IR.
 [dev-dependencies]
 abe-domain = { path = "../abe-domain", version = "0.1.0" }
 

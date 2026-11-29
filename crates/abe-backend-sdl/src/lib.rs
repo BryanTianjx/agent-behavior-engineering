@@ -1,7 +1,7 @@
-//! `abe-backend-sdl` — IR ↔ SDL / OpenGEODE 适配与能力声明。
+//! `abe-backend-sdl` — IR ↔ SDL / OpenGEODE adapter and capability declarations.
 //!
-//! SDL 是**状态行为**的主要 Backend。
-//! 约束（ABE-ENG-001 §5）：本 crate **不承担** Runtime 状态机执行。
+//! SDL is the primary backend for **state behavior**.
+//! Constraint (ABE-ENG-001 §5): this crate **does not perform** runtime state-machine execution.
 
 #![forbid(unsafe_code)]
 

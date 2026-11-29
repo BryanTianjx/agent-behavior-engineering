@@ -1,16 +1,16 @@
-//! `abe-analysis-petri` — Petri 网投影与可达性 / 死锁分析 Adapter。
+//! `abe-analysis-petri` — Petri net projection and reachability / deadlock analysis adapter.
 //!
-//! 首期支持普通 P/T 网；彩色网与时间 Petri 网延后（ABE-ENG-001 §4）。
-//! 约束（ABE-ENG-001 §5）：**不**作为通用 Runtime Scheduler。
+//! The first phase supports ordinary P/T nets; colored nets and timed Petri nets are deferred (ABE-ENG-001 §4).
+//! Constraint (ABE-ENG-001 §5): **not** a general-purpose Runtime Scheduler.
 //!
-//! 模块划分：
-//! - [`net`]：网结构、标记与点火语义；
-//! - [`projection`]：Canonical IR → P/T 网投影（含显式省略的语义维度）；
-//! - [`analysis`]：标记图可达性与死锁分析（有界探索，截断即结论不完整）；
-//! - [`verifier`]：`FormalVerifier` 适配，供 `abe verify --verifier petri` 使用。
+//! Module layout:
+//! - [`net`]: net structure, markings, and firing semantics;
+//! - [`projection`]: Canonical IR → P/T net projection (including explicitly omitted semantic dimensions);
+//! - [`analysis`]: marking graph reachability and deadlock analysis (bounded exploration; truncation means the verdict is incomplete);
+//! - [`verifier`]: `FormalVerifier` adapter for use by `abe verify --verifier petri`.
 //!
-//! 结论语义（ABE-ENG-001 §8.3）：探索被截断时结论是 `UNKNOWN`，
-//! **不得**把「没找到反例」当成「已证明」。
+//! Verdict semantics (ABE-ENG-001 §8.3): when exploration is truncated, the verdict is `UNKNOWN`,
+//! **must not** treat "no counterexample found" as "proven".
 
 #![forbid(unsafe_code)]
 

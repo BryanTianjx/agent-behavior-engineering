@@ -1,73 +1,73 @@
-//! P/T 网（Place/Transition Net）结构、标记与点火语义。
+//! P/T net (Place/Transition Net) structure, markings, and firing semantics.
 //!
-//! 首期只支持**普通 P/T 网**（整数 token、弧权重以重复弧表示）；彩色网与时间
-//! Petri 网延后（ABE-ENG-001 §4）。本模块只做网结构与形式语义，不实现任何
-//! Runtime 调度（ABE-ENG-001 §5：`abe-analysis-petri` 不作为通用 Runtime Scheduler）。
+//! The first phase supports only **ordinary P/T nets** (integer tokens, arc weights represented by repeated arcs); colored nets and timed
+//! Petri nets are deferred (ABE-ENG-001 §4). This module only handles net structure and formal semantics, and implements no
+//! runtime scheduling (ABE-ENG-001 §5: `abe-analysis-petri` is not a general-purpose Runtime Scheduler).
 
 use std::collections::BTreeMap;
 
 use petgraph::graph::DiGraph;
 use serde::{Deserialize, Serialize};
 
-/// 标记（Marking）：位置 → token 数。
+/// Marking: place → token count.
 ///
-/// 不变式：只保存 token 数 **大于 0** 的位置。这样同一标记只有唯一序列化形式，
-/// 可达集判重与报告输出才具确定性。
+/// Invariant: only places with a token count **greater than 0** are stored. Thus each marking has a unique serialization,
+/// making reachable-set deduplication and report output deterministic.
 pub type Marking = BTreeMap<String, usize>;
 
-/// 一个 Petri 网位置（Place）。
+/// A Petri net place.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriPlace {
-    /// 位置标识。
+    /// Place identifier.
     pub place_id: String,
-    /// 位置名称。
+    /// Place name.
     pub name: String,
-    /// 初始标记。
+    /// Initial marking.
     pub initial_tokens: usize,
-    /// 该位置持有 token 是否代表一次**合法结束**（终态位置）。
+    /// Whether this place holding a token represents a **valid completion** (terminal place).
     ///
-    /// 只有被标记为终态的位置才能吸收 token 而不构成死锁；这是区分
-    /// 「正常完成」与「卡死」的唯一依据。
+    /// Only places marked as terminal can absorb a token without constituting a deadlock; this is the sole
+    /// basis for distinguishing "normal completion" from "stuck".
     #[serde(default, skip_serializing_if = "is_false")]
     pub final_marking: bool,
-    /// 映射回 IR 元素。
+    /// Maps back to an IR element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_element_ref: Option<String>,
 }
 
-/// 一个 Petri 网迁移（Transition）。
+/// A Petri net transition.
 ///
-/// 弧权重以「同一位置在 `consumes` / `produces` 中出现次数」表示：
-/// 出现 n 次即权重 n（普通 P/T 网语义）。
+/// Arc weights are represented by "the number of times the same place appears in `consumes` / `produces`":
+/// appearing n times means a weight of n (ordinary P/T net semantics).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriTransition {
-    /// 迁移标识。
+    /// Transition identifier.
     pub transition_id: String,
-    /// 迁移名称。
+    /// Transition name.
     pub name: String,
-    /// 消耗弧（输入位置）。
+    /// Consuming arcs (input places).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consumes: Vec<String>,
-    /// 产生弧（输出位置）。
+    /// Producing arcs (output places).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub produces: Vec<String>,
-    /// 映射回 IR 元素。
+    /// Maps back to an IR element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_element_ref: Option<String>,
 }
 
-/// 内部 Petri 网。
+/// Internal Petri net.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriNet {
-    /// 位置。
+    /// Places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<PetriPlace>,
-    /// 迁移。
+    /// Transitions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transitions: Vec<PetriTransition>,
 }
 
-/// 位置在迁移中出现的次数（弧权重）。
+/// The number of times a place appears in a transition (arc weight).
 fn arc_weights<'a>(places: impl IntoIterator<Item = &'a str>) -> BTreeMap<&'a str, usize> {
     let mut weights: BTreeMap<&str, usize> = BTreeMap::new();
     for place in places {
@@ -76,13 +76,13 @@ fn arc_weights<'a>(places: impl IntoIterator<Item = &'a str>) -> BTreeMap<&'a st
     weights
 }
 
-/// `serde` 辅助：`false` 时不参与序列化，保证 JSON 输出最小且稳定。
+/// `serde` helper: when `false`, it is excluded from serialization, keeping JSON output minimal and stable.
 fn is_false(value: &bool) -> bool {
     !*value
 }
 
 impl PetriNet {
-    /// 初始标记：所有 `initial_tokens > 0` 的位置。
+    /// Initial marking: all places with `initial_tokens > 0`.
     pub fn initial_marking(&self) -> Marking {
         let mut marking = Marking::new();
         for place in &self.places {
@@ -93,37 +93,37 @@ impl PetriNet {
         marking
     }
 
-    /// 迁移的输入弧权重表。
+    /// The table of input arc weights for the transition.
     pub fn consumes_weights(transition: &PetriTransition) -> BTreeMap<&str, usize> {
         arc_weights(transition.consumes.iter().map(String::as_str))
     }
 
-    /// 迁移的输出弧权重表。
+    /// The table of output arc weights for the transition.
     pub fn produces_weights(transition: &PetriTransition) -> BTreeMap<&str, usize> {
         arc_weights(transition.produces.iter().map(String::as_str))
     }
 
-    /// 位置是否存在（未登记的位置不参与使能判定）。
+    /// Whether a place exists (unregistered places do not participate in enablement checks).
     pub fn has_place(&self, place_id: &str) -> bool {
         self.places.iter().any(|p| p.place_id == place_id)
     }
 
-    /// 迁移在给定标记下是否使能：每个输入位置的 token 数不少于弧权重。
+    /// Whether the transition is enabled under the given marking: each input place has a token count no less than its arc weight.
     pub fn is_enabled(&self, transition: &PetriTransition, marking: &Marking) -> bool {
         Self::consumes_weights(transition)
             .into_iter()
             .all(|(place_id, weight)| {
                 if !self.has_place(place_id) {
-                    // 投影产生的悬空弧不应让迁移「凭空使能」
+                    // Dangling arcs from projection must not enable a transition "out of thin air"
                     return false;
                 }
                 marking.get(place_id).copied().unwrap_or(0) >= weight
             })
     }
 
-    /// 点火：消耗输入 token、产生输出 token。
+    /// Firing: consumes input tokens and produces output tokens.
     ///
-    /// 迁移未使能时返回 `None`（调用方必须先判定使能，不得「强行点火」）。
+    /// Returns `None` when the transition is not enabled (the caller must check enablement first and must not "force firing").
     pub fn fire(&self, transition: &PetriTransition, marking: &Marking) -> Option<Marking> {
         if !self.is_enabled(transition, marking) {
             return None;
@@ -143,23 +143,23 @@ impl PetriNet {
         Some(next)
     }
 
-    /// 该标记是否代表一次合法结束：至少一个终态位置持有 token。
+    /// Whether this marking represents a valid completion: at least one terminal place holds a token.
     pub fn is_final_marking(&self, marking: &Marking) -> bool {
         self.places.iter().any(|place| {
             place.final_marking && marking.get(&place.place_id).copied().unwrap_or(0) > 0
         })
     }
 
-    /// 所有位置标识（按网声明顺序，保证报告确定性）。
+    /// All place identifiers (in net declaration order, to ensure report determinism).
     pub fn place_ids(&self) -> Vec<String> {
         self.places.iter().map(|p| p.place_id.clone()).collect()
     }
 
-    /// 构建用于结构展示的图（位置 → 迁移 → 位置）。
+    /// Builds a graph for structural display (place → transition → place).
     ///
-    /// 节点顺序不变式：**前 `places.len()` 个节点是位置，其后是迁移**。
-    /// 该图是结构视图（拓扑），**不是**标记可达图 —— 可达性分析见
-    /// [`crate::analysis`]。
+    /// Node order invariant: **the first `places.len()` nodes are places, followed by transitions**.
+    /// This graph is a structural view (topology), **not** the marking reachability graph — for reachability analysis, see
+    /// [`crate::analysis`].
     pub fn to_graph(&self) -> DiGraph<String, ()> {
         let mut graph: DiGraph<String, ()> = DiGraph::new();
         let mut place_nodes: Vec<(String, petgraph::graph::NodeIndex)> = Vec::new();
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn multi_arc_weight_requires_enough_tokens() {
-        // 弧权重 2：同一位置在 consumes 中出现两次
+        // Arc weight 2: the same place appears twice in consumes
         let net = PetriNet {
             places: vec![place("p0", 1, false), place("p1", 0, false)],
             transitions: vec![transition("t0", &["p0", "p0"], &["p1"])],

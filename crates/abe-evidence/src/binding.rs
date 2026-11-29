@@ -1,68 +1,68 @@
-//! 证据要求 ↔ 证据信封的生产者绑定（ABE-ENG-001 §11、§14）。
+//! Producer binding between evidence requirements and evidence envelopes (ABE-ENG-001 §11, §14).
 //!
-//! 强制证据是否齐备，**不能**只比较 `evidence_type` 与 `trust_level`：
-//! 同为 `tool_result`，Agent 自述（`producer_kind = agent`）与工具产物
-//! （`producer_kind = tool`）的可信含义完全不同。只比较前两个维度时，
-//! 一份由别的生产者 / 别的来源产出的单据就能「冒名」满足本要求 ——
-//! 尤其在信任等级按策略下调（`tool_result` 的策略上界只有 `self_reported`）之后，
-//! Agent 的自述恰好落在同一等级，冒名面才真正暴露出来。
+//! Whether mandatory evidence is complete **cannot** be determined by comparing only `evidence_type` and `trust_level`:
+//! although both are `tool_result`, an agent's self-report (`producer_kind = agent`) and a tool artifact
+//! (`producer_kind = tool`) carry entirely different trust meanings. When only the first two dimensions are compared,
+//! a record produced by another producer / another source can "impersonate" satisfaction of the requirement —
+//! especially after the trust level is downgraded by policy (`tool_result` has a policy ceiling of only `self_reported`),
+//! the agent's self-report falls exactly at the same level, and the impersonation surface is truly exposed.
 //!
-//! 因此一条证据要求同时绑定四个维度：
+//! Therefore an evidence requirement binds four dimensions at once:
 //!
-//! | 维度 | 判定 |
+//! | Dimension | Criterion |
 //! | --- | --- |
-//! | `evidence_type` | 相等 |
-//! | `producer_kind` | 相等（**必须绑定**，缺失即不可满足） |
-//! | `source` | 相等，或信封 `source_ref` 以 `source` 为前缀（**必须绑定**，缺失即不可满足） |
-//! | `trust_level` | 信封等级 >= 要求等级（下界） |
+//! | `evidence_type` | equal |
+//! | `producer_kind` | equal (**must be bound**; missing means unsatisfiable) |
+//! | `source` | equal, or the envelope's `source_ref` is prefixed by `source` (**must be bound**; missing means unsatisfiable) |
+//! | `trust_level` | envelope level >= required level (lower bound) |
 //!
-//! 「缺失绑定按不可满足处理」是 fail-closed 选择：没有声明期望生产者的要求，
-//! 无法判断任何单据是否来自期望的生产者，因此不得被任何单据满足。
+//! "Treat a missing binding as unsatisfiable" is a fail-closed choice: a requirement that does not declare the expected producer
+//! cannot determine whether any record comes from the expected producer, so it must not be satisfied by any record.
 
 use crate::envelope::{EvidenceEnvelope, EvidenceType, ProducerKind};
 use crate::trust::TrustLevel;
 
-/// 一条证据要求对证据信封的绑定。
+/// The binding of an evidence requirement to an evidence envelope.
 ///
-/// 由调用方从契约 / IR 的证据要求字段构造（字段均为机器可读名），
-/// 判定逻辑集中在这里，避免符合性判定与 IR 校验各写一份规则。
+/// Constructed by the caller from the contract / IR evidence-requirement fields (all fields are machine-readable names);
+/// the decision logic is centralized here to avoid writing the rules twice in conformance checking and IR validation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EvidenceRequirementBinding<'a> {
-    /// 要求的证据类型（机器可读名，例如 `tool_result`）。
+    /// The required evidence type (machine-readable name, e.g. `tool_result`).
     pub evidence_type: &'a str,
-    /// 要求的最低信任等级（机器可读名，例如 `self_reported`）。
+    /// The minimum required trust level (machine-readable name, e.g. `self_reported`).
     pub trust_level: &'a str,
-    /// 要求的生产者类别（机器可读名，例如 `tool`）。
+    /// The required producer kind (machine-readable name, e.g. `tool`).
     ///
-    /// `None` / 空串表示**未绑定** —— 该要求对任何信封都不可满足。
+    /// `None` / an empty string means **unbound** — the requirement cannot be satisfied by any envelope.
     pub producer_kind: Option<&'a str>,
-    /// 要求的证据来源（例如 `read-only-tool`）。
+    /// The required evidence source (e.g. `read-only-tool`).
     ///
-    /// 空串表示**未绑定** —— 该要求对任何信封都不可满足。
+    /// An empty string means **unbound** — the requirement cannot be satisfied by any envelope.
     pub source: &'a str,
 }
 
-/// 信封不满足绑定的具体维度。
+/// The specific dimension by which an envelope fails the binding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindingGap {
-    /// 要求没有声明 `producer_kind`：无法判断生产者，按不可满足处理。
+    /// The requirement does not declare `producer_kind`: the producer cannot be determined, treated as unsatisfiable.
     UnboundProducerKind,
-    /// 要求声明的 `producer_kind` 不是已知的生产者类别：无法判断生产者，按不可满足处理。
+    /// The declared `producer_kind` is not a known producer kind: the producer cannot be determined, treated as unsatisfiable.
     UnknownProducerKind,
-    /// 要求没有声明 `source`：无法判断来源，按不可满足处理。
+    /// The requirement does not declare `source`: the source cannot be determined, treated as unsatisfiable.
     UnboundSource,
-    /// 证据类型不符。
+    /// Evidence type mismatch.
     EvidenceType,
-    /// 生产者类别不符（「别的生产者」冒名面）。
+    /// Producer kind mismatch (the "another producer" impersonation surface).
     ProducerKind,
-    /// 来源不符（「别的来源」冒名面）。
+    /// Source mismatch (the "another source" impersonation surface).
     Source,
-    /// 信任等级低于要求。
+    /// Trust level is below the requirement.
     TrustLevel,
 }
 
 impl BindingGap {
-    /// 维度名（诊断文案用）。
+    /// Dimension name (for diagnostic messages).
     pub fn dimension(&self) -> &'static str {
         match self {
             BindingGap::UnboundProducerKind
@@ -74,7 +74,7 @@ impl BindingGap {
         }
     }
 
-    /// 是否为「要求自身没有可用的绑定」—— 任何信封都无法满足。
+    /// Whether "the requirement itself has no usable binding" — no envelope can satisfy it.
     pub fn is_unbound(&self) -> bool {
         matches!(
             self,
@@ -86,13 +86,13 @@ impl BindingGap {
 }
 
 impl<'a> EvidenceRequirementBinding<'a> {
-    /// 判定一条信封是否满足该绑定；满足时返回 `None`。
+    /// Determines whether an envelope satisfies the binding; returns `None` when satisfied.
     ///
-    /// 判定顺序：要求的绑定完整性 → `evidence_type` → `producer_kind` →
-    /// `source` → `trust_level`。先判身份（谁产的、从哪来）再判等级，
-    /// 这样诊断文案指出的是「冒名」而不是「等级不够」。
+    /// Decision order: binding completeness of the requirement → `evidence_type` → `producer_kind` →
+    /// `source` → `trust_level`. Identity (who produced it, where it came from) is judged before level,
+    /// so the diagnostic points to "impersonation" rather than "insufficient level".
     pub fn gap(&self, envelope: &EvidenceEnvelope) -> Option<BindingGap> {
-        // 1. 要求自身必须可判定：未绑定 / 未知生产者类别 / 未绑定来源 → 不可满足
+        // 1. The requirement itself must be decidable: unbound / unknown producer kind / unbound source → unsatisfiable
         if let Some(gap) = self.requirement_gap() {
             return Some(gap);
         }
@@ -101,22 +101,22 @@ impl<'a> EvidenceRequirementBinding<'a> {
             .expect("requirement_gap() ensures the producer kind is known");
         let required_source = self.source.trim();
 
-        // 2. 证据类型
+        // 2. Evidence type
         if !self.evidence_type_matches(envelope) {
             return Some(BindingGap::EvidenceType);
         }
 
-        // 3. 生产者类别（谁产的）
+        // 3. Producer kind (who produced it)
         if envelope.producer_kind != required_kind {
             return Some(BindingGap::ProducerKind);
         }
 
-        // 4. 来源（从哪来）
+        // 4. Source (where it came from)
         if !source_matches(required_source, envelope) {
             return Some(BindingGap::Source);
         }
 
-        // 5. 信任等级下界
+        // 5. Trust level lower bound
         match TrustLevel::parse(self.trust_level) {
             Some(required) => {
                 if envelope.trust_level < required {
@@ -124,7 +124,7 @@ impl<'a> EvidenceRequirementBinding<'a> {
                 }
             }
             None => {
-                // 未知等级名：按字典序比较会得出无意义结论，直接视为不满足。
+                // Unknown level name: lexicographic comparison would give a meaningless result, so treat it as unsatisfied.
                 if envelope.trust_level.as_str() < self.trust_level {
                     return Some(BindingGap::TrustLevel);
                 }
@@ -134,10 +134,10 @@ impl<'a> EvidenceRequirementBinding<'a> {
         None
     }
 
-    /// 只看**要求自身**是否可判定；`Some(gap)` 表示任何信封都无法满足它。
+    /// Checks only whether the **requirement itself** is decidable; `Some(gap)` means no envelope can satisfy it.
     ///
-    /// 单独暴露出来，是因为「没有提供任何证据」时也要能说明「缺的是要求侧的绑定」，
-    /// 而不是笼统地说「没有证据」。
+    /// Exposed separately so that when "no evidence was provided" we can still state that "what is missing is the requirement-side binding",
+    /// rather than generically saying "no evidence".
     pub fn requirement_gap(&self) -> Option<BindingGap> {
         match self.producer_kind.map(str::trim) {
             Some(raw) if !raw.is_empty() => {
@@ -153,7 +153,7 @@ impl<'a> EvidenceRequirementBinding<'a> {
         None
     }
 
-    /// 信封的证据类型是否与要求一致。
+    /// Whether the envelope's evidence type matches the requirement.
     pub fn evidence_type_matches(&self, envelope: &EvidenceEnvelope) -> bool {
         match EvidenceType::parse(self.evidence_type) {
             Some(required) => envelope.evidence_type == required,
@@ -161,7 +161,7 @@ impl<'a> EvidenceRequirementBinding<'a> {
         }
     }
 
-    /// 要求声明的生产者类别（已校验可解析）。
+    /// The producer kind declared by the requirement (already validated as parseable).
     fn known_producer_kind(&self) -> Option<ProducerKind> {
         self.producer_kind
             .map(str::trim)
@@ -169,21 +169,21 @@ impl<'a> EvidenceRequirementBinding<'a> {
             .and_then(ProducerKind::parse)
     }
 
-    /// 信封是否满足该绑定。
+    /// Whether the envelope satisfies the binding.
     pub fn is_satisfied_by(&self, envelope: &EvidenceEnvelope) -> bool {
         self.gap(envelope).is_none()
     }
 }
 
-/// 来源是否匹配。
+/// Whether the source matches.
 ///
-/// 两种等价写法都接受：
-/// - 生产者自报名等于要求的来源（`producer = "read-only-tool"`）；
-/// - 证据的 `source_ref` 以要求的来源为**整段前缀**
-///   （要求 `runtime://exec-1` 绑定 `runtime://exec-1/capability`）。
+/// Two equivalent spellings are accepted:
+/// - the producer's self-reported name equals the required source (`producer = "read-only-tool"`);
+/// - the evidence's `source_ref` has the required source as a **whole-segment prefix**
+///   (requiring `runtime://exec-1` binds `runtime://exec-1/capability`).
 ///
-/// 前缀判定要求前缀之后是分隔符或字符串结尾，避免
-/// `tool://read-only` 误绑定 `tool://read-only-tool`。
+/// Prefix matching requires a separator or end-of-string after the prefix, to avoid
+/// `tool://read-only` incorrectly binding `tool://read-only-tool`.
 fn source_matches(required_source: &str, envelope: &EvidenceEnvelope) -> bool {
     if envelope.producer == required_source {
         return true;
@@ -205,8 +205,8 @@ mod tests {
 
     use abe_core::{Digest, StableId};
 
-    /// 构造一条信封；`producer_kind` 与 `trust_level` 由调用方指定，
-    /// 便于构造「策略上界内但冒名」的诚实越权样本。
+    /// Constructs an envelope; `producer_kind` and `trust_level` are specified by the caller,
+    /// to facilitate constructing honest-overreach samples that are "within the policy ceiling but impersonating".
     fn envelope(
         evidence_type: EvidenceType,
         producer: &str,
@@ -238,10 +238,10 @@ mod tests {
         }
     }
 
-    /// AC1 对照表：要求 × 信封 → 满足 / 不满足（并指出缺哪个维度）。
+    /// AC1 comparison table: requirement × envelope → satisfied / unsatisfied (and which dimension is missing).
     ///
-    /// 每行都显式带上「哪条要求」，这样同一张表里既能放「要求绑定齐全」
-    /// 的冒名样本，也能放「要求自身未绑定」的 fail-closed 样本。
+    /// Each row explicitly names "which requirement", so the same table can hold both "requirement fully bound"
+    /// impersonation samples and "requirement itself unbound" fail-closed samples.
     #[test]
     fn requirement_binding_table() {
         let requirement = tool_result_requirement();
@@ -256,7 +256,7 @@ mod tests {
             Option<BindingGap>,
         )> = vec![
             (
-                "tool + tool_result + self_reported + 同名来源",
+                "tool + tool_result + self_reported + same-name source",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -268,7 +268,7 @@ mod tests {
                 None,
             ),
             (
-                "tool + tool_result + self_reported（source_ref 不同但自报名同名）",
+                "tool + tool_result + self_reported (different source_ref but same self-reported name)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -280,7 +280,7 @@ mod tests {
                 None,
             ),
             (
-                "tool + tool_result + runtime_observed（高于下界也满足）",
+                "tool + tool_result + runtime_observed (above the lower bound also satisfies)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -292,7 +292,7 @@ mod tests {
                 None,
             ),
             (
-                "agent + tool_result + self_reported（Agent 冒名工具产物）",
+                "agent + tool_result + self_reported (agent impersonating a tool artifact)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -304,7 +304,7 @@ mod tests {
                 Some(BindingGap::ProducerKind),
             ),
             (
-                "runtime + tool_result + runtime_observed（Runtime 冒名工具产物）",
+                "runtime + tool_result + runtime_observed (runtime impersonating a tool artifact)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -316,7 +316,7 @@ mod tests {
                 Some(BindingGap::ProducerKind),
             ),
             (
-                "tool + tool_result + 别的来源",
+                "tool + tool_result + another source",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -328,7 +328,7 @@ mod tests {
                 Some(BindingGap::Source),
             ),
             (
-                "tool + tool_result + 前缀越界（tool://read-only-tool 不得绑定 read-only-tool）",
+                "tool + tool_result + prefix overreach (tool://read-only-tool must not bind read-only-tool)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -340,7 +340,7 @@ mod tests {
                 Some(BindingGap::Source),
             ),
             (
-                "tool + runtime_observation（类型不符）",
+                "tool + runtime_observation (type mismatch)",
                 requirement,
                 envelope(
                     EvidenceType::RuntimeObservation,
@@ -352,7 +352,7 @@ mod tests {
                 Some(BindingGap::EvidenceType),
             ),
             (
-                "tool + tool_result + unverified（低于下界）",
+                "tool + tool_result + unverified (below the lower bound)",
                 requirement,
                 envelope(
                     EvidenceType::ToolResult,
@@ -364,7 +364,7 @@ mod tests {
                 Some(BindingGap::TrustLevel),
             ),
             (
-                "要求未绑定 producer_kind → 任何信封都不满足",
+                "requirement unbound producer_kind → no envelope satisfies it",
                 unbound_kind,
                 envelope(
                     EvidenceType::ToolResult,
@@ -380,23 +380,26 @@ mod tests {
         for (name, binding, envelope, expected) in cases {
             let satisfied = binding.is_satisfied_by(&envelope);
             if let Some(expected) = expected {
-                assert!(!satisfied, "{name}: 不应满足，实际被判为满足");
+                assert!(
+                    !satisfied,
+                    "{name}: should not be satisfied, but was judged satisfied"
+                );
                 assert_eq!(
                     binding.gap(&envelope),
                     Some(expected),
-                    "{name}: 缺失维度应为 {expected:?}"
+                    "{name}: missing dimension should be {expected:?}"
                 );
             } else {
                 assert!(
                     satisfied,
-                    "{name}: 应满足，实际缺失 {:?}",
+                    "{name}: should be satisfied, but missing {:?}",
                     binding.gap(&envelope)
                 );
             }
         }
     }
 
-    /// 要求未绑定 `producer_kind` / `source` 时按不可满足处理（fail-closed）。
+    /// When a requirement has unbound `producer_kind` / `source`, treat it as unsatisfiable (fail-closed).
     #[test]
     fn unbound_requirements_cannot_be_satisfied() {
         let envelope = envelope(
@@ -442,8 +445,8 @@ mod tests {
         assert_eq!(no_source.gap(&envelope), Some(BindingGap::UnboundSource));
     }
 
-    /// 来源写成 URI 前缀时，`source_ref` 的**整段前缀**即算绑定；
-    /// 别的执行（`runtime://exec-2/...`）不得冒名。
+    /// When the source is written as a URI prefix, a **whole-segment prefix** of `source_ref` counts as bound;
+    /// another execution (`runtime://exec-2/...`) must not impersonate it.
     #[test]
     fn uri_style_sources_bind_by_source_ref_prefix() {
         let requirement = EvidenceRequirementBinding {
@@ -471,11 +474,11 @@ mod tests {
         assert_eq!(
             requirement.gap(&other_execution),
             Some(BindingGap::Source),
-            "别的执行产出的观测不得绑定本执行的要求"
+            "observations produced by another execution must not bind this execution's requirement"
         );
     }
 
-    /// 诊断维度名与 `is_unbound` 的语义必须稳定（诊断文案依赖它们）。
+    /// Diagnostic dimension names and the semantics of `is_unbound` must be stable (diagnostic messages depend on them).
     #[test]
     fn gap_dimensions_are_stable() {
         assert_eq!(BindingGap::ProducerKind.dimension(), "producer_kind");

@@ -16,7 +16,7 @@ abe-model = { path = "../abe-model", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 
-# 仅测试需要：集成测试直接构造领域实体来组装 IR。运行时代码不依赖 abe-domain。
+# Test-only: integration tests construct domain entities directly to assemble the IR. Runtime code does not depend on abe-domain.
 [dev-dependencies]
 abe-domain = { path = "../abe-domain", version = "0.1.0" }
 

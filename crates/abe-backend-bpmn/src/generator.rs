@@ -1,19 +1,19 @@
-//! BPMN 2.0 XML 子集生成器。
+//! BPMN 2.0 XML subset generator.
 //!
-//! 生成物的形态（`abe` 命名空间是本 Backend 的扩展，不属于 BPMN 标准）：
+//! Shape of the generated artifact (the `abe` namespace is an extension of this backend, not part of the BPMN standard):
 //!
-//! - 每个 IR 状态一个流程节点：`<startEvent>`（`INITIAL`）、`<endEvent>`
-//!   （三种终态）、`<intermediateCatchEvent>`（`NORMAL` / `WAITING`），
-//!   节点标识 `State_<id>`，`<abe:irElementRef kind="state" id stateKind>` 记录
-//!   IR 状态标识与种类；
-//! - 每个 IR 动作一个 `<task>`（活动目录），`<abe:irElementRef kind="action" id>`；
-//! - 每个 IR 转换一条 `<sequenceFlow>`（**全部**转换，不只工作流声明过的），
-//!   端点就是源 / 目标状态的流程节点，`name` 承载触发事件，
-//!   `<abe:irTransition id sourceState targetState actionRefs>` 记录转换标识、
-//!   IR 状态端点与动作引用，守卫用标准 `<conditionExpression>` 承载。
+//! - One flow node per IR state: `<startEvent>` (`INITIAL`), `<endEvent>`
+//!   (three terminal states), `<intermediateCatchEvent>` (`NORMAL` / `WAITING`),
+//!   node identifier `State_<id>`, `<abe:irElementRef kind="state" id stateKind>` records
+//!   the IR state identifier and kind;
+//! - One `<task>` per IR action (activity catalog), `<abe:irElementRef kind="action" id>`;
+//! - One `<sequenceFlow>` per IR transition (**all** transitions, not only those declared by workflows),
+//!   endpoints are the flow nodes of the source / target states, `name` carries the triggering event,
+//!   `<abe:irTransition id sourceState targetState actionRefs>` records the transition identifier,
+//!   IR state endpoints and action references; the guard is carried by a standard `<conditionExpression>`.
 //!
-//! 因此「顺序流图」等于 IR 的状态转换图，而不是由动作先后启发式推导出来的
-//! 近似图（ABE-CV-02-FU 缺口 8 / 9 / 10）。
+//! Therefore the "sequence flow graph" equals the IR state transition graph, not an
+//! approximation heuristically derived from action ordering (ABE-CV-02-FU gaps 8 / 9 / 10).
 
 use abe_core::{FeatureSet, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -26,18 +26,18 @@ use abe_model::{
 
 use crate::parser::parse_bpmn;
 
-/// 本 Backend 冻结支持的 BPMN 子集版本。
+/// The BPMN subset version frozen and supported by this backend.
 pub const BPMN_SUBSET_VERSION: &str = "0.1.0";
 
-/// 状态流程节点的标识前缀（解析器据此回退到「端点即状态」）。
+/// The identifier prefix for state flow nodes (the parser uses this to fall back to "endpoint is state").
 pub const STATE_NODE_PREFIX: &str = "State_";
 
-/// BPMN Backend。
+/// BPMN Backend.
 #[derive(Clone, Debug, Default)]
 pub struct BpmnBackend;
 
 impl BpmnBackend {
-    /// 构造 Backend。
+    /// Constructs the backend.
     pub fn new() -> Self {
         Self
     }
@@ -47,13 +47,13 @@ impl BpmnBackend {
             backend_id: "bpmn".to_string(),
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
             supported_language_version: BPMN_SUBSET_VERSION.to_string(),
-            // 状态以流程节点承载、转换以顺序流承载，因此 `states` 也在支持特性内。
+            // States are carried by flow nodes and transitions by sequence flows, so `states` is also a supported feature.
             //
-            // `workflows` 的口径（QA-R2-004）：本 Backend 把 IR **全部**转换投影为
-            // 顺序流（不按工作流过滤），所以「工作流引用的转换」不会丢失；但
-            // `workflows[]` 自身的分组成员关系（工作流标识 / 名称 / `action_refs` /
-            // `transition_refs` 分组）在生成物与 `ModelAst` 中都没有承载，故必须
-            // 在 `known_semantic_losses` 中逐字声明，不能只声明 action ordering。
+            // Convention for `workflows` (QA-R2-004): this backend projects **all** IR transitions into
+            // sequence flows (without filtering by workflow), so "transitions referenced by workflows" are not lost; however,
+            // the grouping membership of `workflows[]` itself (workflow identifier / name / `action_refs` /
+            // `transition_refs` grouping) is carried in neither the generated artifact nor `ModelAst`, so it must be
+            // declared verbatim in `known_semantic_losses`; declaring only action ordering is insufficient.
             supported_ir_features: FeatureSet::from_iter_str([
                 "states",
                 "workflows",
@@ -74,14 +74,14 @@ impl BpmnBackend {
             supports_diagnostic_locations: true,
             determinism: "deterministic".to_string(),
             known_semantic_losses: vec![
-                // 转换的守卫与动作引用由扩展元素承载，但「动作先后」不是 BPMN
-                // 顺序流表达的内容：task 是活动目录，不按工作流排序（缺口 9 / 10 的
-                // 剩余部分，显式声明）。
+                // Transition guards and action references are carried by extension elements, but "action ordering" is not something BPMN
+                // sequence flows express: tasks form an activity catalog and are not ordered by workflow (the remaining part
+                // of gaps 9 / 10, declared explicitly).
                 "BPMN tasks are not wired by sequence flows: IR workflow action ordering is not represented"
                     .to_string(),
-                // QA-R2-004：`workflows` 仍声明为支持特性（全部转换都投影），但工作流
-                // 分组成员关系在生成物与 `ModelAst`（只有 states / transitions /
-                // messages / participants）中都没有承载，必须逐字声明。
+                // QA-R2-004: `workflows` is still declared as a supported feature (all transitions are projected), but workflow
+                // grouping membership is carried in neither the generated artifact nor `ModelAst` (which has only states / transitions /
+                // messages / participants), so it must be declared verbatim.
                 "IR workflow membership (`workflows[].transition_refs`) is not represented in the BPMN subset"
                     .to_string(),
                 "compensation and timer events are out of subset scope".to_string(),
@@ -141,7 +141,7 @@ impl ModelBackend for BpmnBackend {
             env!("CARGO_PKG_VERSION"),
             BPMN_SUBSET_VERSION
         ));
-        // 必须声明 abe 命名空间，否则 <abe:irElementRef> 不是合法 XML
+        // The abe namespace must be declared, otherwise <abe:irElementRef> is not valid XML
         xml.push_str("<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" ");
         xml.push_str("xmlns:abe=\"https://abe.dev/bpmn/extension\" ");
         xml.push_str(&format!(
@@ -150,7 +150,7 @@ impl ModelBackend for BpmnBackend {
         ));
         xml.push_str("  <process id=\"Process_ABE\" isExecutable=\"false\">\n");
 
-        // 状态节点：每个 IR 状态一个流程节点，顺序流端点无须推导。
+        // State nodes: one flow node per IR state; sequence flow endpoints need no inference.
         for state in &ir.states {
             let element = match state.kind {
                 StateKind::Initial => "startEvent",
@@ -173,7 +173,7 @@ impl ModelBackend for BpmnBackend {
             xml.push_str(&format!("    </{element}>\n"));
         }
 
-        // 活动节点：每个动作一个 task（活动目录，不按工作流排序）。
+        // Activity nodes: one task per action (activity catalog, not ordered by workflow).
         for action in &ir.actions {
             xml.push_str(&format!(
                 "    <task id=\"Task_{}\" name=\"{}\">\n",
@@ -187,8 +187,8 @@ impl ModelBackend for BpmnBackend {
             xml.push_str("    </task>\n");
         }
 
-        // 顺序流：**全部** IR 转换（不按 `workflows[].transition_refs` 过滤），
-        // 端点 = 源 / 目标状态的流程节点；语义内容放在 abe 扩展里。
+        // Sequence flows: **all** IR transitions (not filtered by `workflows[].transition_refs`),
+        // endpoints = flow nodes of the source / target states; semantic content is placed in abe extensions.
         for (index, transition) in ir.transitions.iter().enumerate() {
             let action_refs: Vec<&str> = transition
                 .action_refs
@@ -273,7 +273,7 @@ impl ModelBackend for BpmnBackend {
     }
 }
 
-/// IR 状态种类 → 扩展属性的词表（与解析器对称）。
+/// Vocabulary mapping IR state kinds → extension attributes (symmetric with the parser).
 fn state_kind_token(kind: StateKind) -> &'static str {
     match kind {
         StateKind::Initial => "initial",
@@ -285,7 +285,7 @@ fn state_kind_token(kind: StateKind) -> &'static str {
     }
 }
 
-/// XML 转义（属性值与文本节点共用）。
+/// XML escaping (shared by attribute values and text nodes).
 fn escape_xml(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {

@@ -1,24 +1,24 @@
-//! Petri 网投影：Canonical IR → P/T 网。
+//! Petri net projection: Canonical IR → P/T net.
 //!
-//! 投影是 `Projection` 映射类型（ABE-ARCH-001 §8）：被省略的语义维度必须显式
-//! 声明，不得隐式丢弃。本投影只承载**状态机骨架**：
+//! Projection is a `Projection` mapping type (ABE-ARCH-001 §8): omitted semantic dimensions must be explicitly
+//! declared and must not be silently discarded. This projection carries only the **state-machine skeleton**:
 //!
-//! | IR 概念 | P/T 网元素 | 说明 |
+//! | IR concept | P/T net element | Description |
 //! | --- | --- | --- |
-//! | `BehaviorState` | 位置（Place） | `initial` 状态放 1 个 token；终态位置标记为 `final_marking` |
-//! | `BehaviorTransition` | 迁移（Transition） | 单输入 / 单输出，弧权重 1 |
-//! | 并发、守卫、动作、消息 | **不建模** | 见 [`OMITTED_SEMANTICS`] |
+//! | `BehaviorState` | Place | the `initial` state holds 1 token; terminal places are marked as `final_marking` |
+//! | `BehaviorTransition` | Transition | single input / single output, arc weight 1 |
+//! | Concurrency, guards, actions, messages | **not modeled** | see [`OMITTED_SEMANTICS`] |
 //!
-//! IR v0.1 的状态转换是单源单目标，因此投影结果是 1-safe 状态机语义；真正的
-//! 并发 P/T 网用例由 `fixtures/petri/` 直接以网结构提供，用于验证分析器本身
-//! （ABE-ENG-001 §12.4 POC-014）。
+//! IR v0.1 state transitions are single-source single-target, so the projection result has 1-safe state-machine semantics; genuine
+//! concurrent P/T net cases are provided directly as net structures by `fixtures/petri/` to verify the analyzer itself
+//! (ABE-ENG-001 §12.4 POC-014).
 
 use abe_domain::StateKind;
 use abe_ir::CanonicalIrPackage;
 
 use crate::net::{PetriNet, PetriPlace, PetriTransition};
 
-/// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
+/// Semantic dimensions explicitly omitted by the projection (must be reported with the artifact, not silently discarded).
 pub const OMITTED_SEMANTICS: &[&str] = &[
     "concurrency within a state (IR has no parallel regions in v0.1)",
     "guard expressions (carried as opaque text, never evaluated)",
@@ -28,10 +28,10 @@ pub const OMITTED_SEMANTICS: &[&str] = &[
     "capability and authorisation constraints",
 ];
 
-/// 从 Canonical IR 投影 Petri 网。
+/// Projects a Petri net from Canonical IR.
 ///
-/// 每个 `BehaviorState` 生成一个位置、每个 `BehaviorTransition` 生成一个迁移；
-/// 初始态持有 1 个 token，终态位置标记为合法结束位置。
+/// Generates one place per `BehaviorState` and one transition per `BehaviorTransition`;
+/// the initial state holds 1 token and terminal places are marked as valid completion places.
 pub fn project_to_petri_net(ir: &CanonicalIrPackage) -> PetriNet {
     let mut net = PetriNet::default();
 

@@ -1,11 +1,11 @@
-//! `abe-backend-msc` 集成测试：IR ↔ MSC 子集的生成、解析与校验。
+//! `abe-backend-msc` integration tests: generation, parsing, and validation of the IR ↔ MSC subset.
 //!
-//! 覆盖 ABE-ENG-001 §4 要求的三类用例：
-//! - 正向：生成参与者与消息、解析回内部 AST、校验通过、往返保持消息名；
-//! - 负向：畸形消息行不得被凭空补成合法交互，且必须返回可见的 ABE-PARSE-001
-//!   error 级诊断（ABE-BUG-01 D1）；
-//! - 边界：无消息的 IR 只产出骨架（并给出映射告警）、空输入不产生节点但透出
-//!   告警诊断、注释与 `hscale` 等声明行被忽略（ABE-BUG-01 D3）。
+//! Covers the three categories of cases required by ABE-ENG-001 §4:
+//! - Positive: generate participants and messages, parse back to an internal AST, pass validation, and preserve message names across round trips;
+//! - Negative: malformed message lines must not be fabricated into valid interactions, and must return a visible ABE-PARSE-001
+//!   error-level diagnostic (ABE-BUG-01 D1);
+//! - Boundary: an IR with no messages produces only a skeleton (with a mapping warning), empty input produces no nodes but surfaces
+//!   a warning diagnostic, and comments and declaration lines such as `hscale` are ignored (ABE-BUG-01 D3).
 
 use std::collections::BTreeMap;
 
@@ -33,7 +33,7 @@ fn message(message_id: &str, sender: &str, receiver: &str, name: &str) -> Messag
     }
 }
 
-/// 一份带交互场景的 IR：`INT-001` 引用两条消息。
+/// An IR with an interaction scenario: `INT-001` references two messages.
 fn ir_with_interaction() -> CanonicalIrPackage {
     CanonicalIrPackage {
         package_id: id("pkg:tool-agent"),
@@ -75,7 +75,7 @@ fn ir_with_interaction() -> CanonicalIrPackage {
     }
 }
 
-/// 一份没有任何消息 / 交互场景的 IR（边界）。
+/// An IR with no messages / interaction scenarios (boundary).
 fn ir_without_messages() -> CanonicalIrPackage {
     let mut ir = ir_with_interaction();
     ir.messages.clear();
@@ -129,16 +129,22 @@ fn positive_generate_emits_participants_messages_and_provenance() {
     );
     assert_eq!(generated.artifact.source_ir_digest, ir.digest());
     assert_eq!(generated.artifact.digest, Digest::of_str(content));
-    assert!(generated.diagnostics.is_empty(), "合法 IR 不应有转换诊断");
+    assert!(
+        generated.diagnostics.is_empty(),
+        "valid IR should have no conversion diagnostics"
+    );
 
-    assert!(content.contains("msc"), "必须声明 msc 头：{content}");
+    assert!(
+        content.contains("msc"),
+        "must declare the msc header: {content}"
+    );
     assert!(
         content.contains("agent [Tool Agent]"),
-        "必须声明参与者：{content}"
+        "must declare participants: {content}"
     );
     assert!(
         content.contains("tool [Read-only Tool]"),
-        "必须声明参与者：{content}"
+        "must declare participants: {content}"
     );
     assert!(content.contains("agent => tool : READ_REQUEST"));
     assert!(content.contains("tool => agent : READ_RESULT"));
@@ -158,7 +164,7 @@ fn positive_parse_recovers_messages_and_participants() {
     assert_eq!(document.backend_id, "msc");
     assert!(
         document.diagnostics.is_empty(),
-        "合法生成物不应产生解析诊断：{:?}",
+        "valid generated output should not produce parsing diagnostics: {:?}",
         document.diagnostics
     );
     assert_eq!(document.ast.messages.len(), 2);
@@ -172,10 +178,10 @@ fn positive_parse_recovers_messages_and_participants() {
     assert_eq!(
         request.node.ir_element_ref,
         Some(id("MSG-001")),
-        "消息标识必须能回溯到 IR `MSG-*`"
+        "message identifiers must be traceable back to IR `MSG-*`"
     );
 
-    // 参与者声明按生成物的声明顺序进入 AST（标识 + 显示名）。
+    // Participant declarations enter the AST in the declaration order of the generated artifact (identifier + display name).
     let participants: Vec<(&str, &str)> = document
         .ast
         .participants
@@ -217,11 +223,11 @@ fn positive_capability_check_reports_supported_ir() {
     assert_eq!(
         descriptor.supported_language_version,
         abe_backend_msc::MSC_SUBSET_VERSION,
-        "描述符必须回显子集版本常量"
+        "the descriptor must echo the subset version constant"
     );
     assert_ne!(
         descriptor.supported_language_version, "0.1.0",
-        "消息行已带必选标识记号，子集版本不得停在 0.1.0（QA-R2-003）"
+        "message lines already carry the mandatory identifier token; the subset version must not remain at 0.1.0 (QA-R2-003)"
     );
     assert!(descriptor.supports(abe_model::BackendCapability::RoundTrip));
     assert!(descriptor
@@ -253,19 +259,24 @@ fn positive_round_trip_preserves_message_names() {
 
 #[test]
 fn negative_parse_does_not_invent_messages_from_malformed_lines() {
-    // 负向输入：`agent => : READ_REQUEST`（缺少接收方）。
-    // ABE-BUG-01 D1：畸形消息行必须返回 ABE-PARSE-001 的 error 级诊断，而不是
-    // 带着空 AST 静默成功；`Err` 同时保证不会凭空补出接收方或消息节点。
-    let diagnostics =
-        parse_msc("msc\nagent => : READ_REQUEST\n").expect_err("畸形消息行必须返回 Err 诊断");
+    // Negative input: `agent => : READ_REQUEST` (missing receiver).
+    // ABE-BUG-01 D1: malformed message lines must return an ABE-PARSE-001 error-level diagnostic rather than
+    // silently succeeding with an empty AST; `Err` also ensures no receiver or message node is fabricated.
+    let diagnostics = parse_msc("msc\nagent => : READ_REQUEST\n")
+        .expect_err("malformed message line must return an Err diagnostic");
 
     let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
-    assert_eq!(blocking.len(), 1, "只应有一条阻断诊断：{:?}", diagnostics);
+    assert_eq!(
+        blocking.len(),
+        1,
+        "only one blocking diagnostic expected: {:?}",
+        diagnostics
+    );
     assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-001");
     assert_eq!(blocking[0].severity, Severity::Error);
     assert!(
         blocking[0].message.contains("line 2"),
-        "诊断应定位到具体行：{}",
+        "the diagnostic should locate the specific line: {}",
         blocking[0].message
     );
 }
@@ -278,7 +289,10 @@ fn negative_validate_flags_self_message_but_does_not_block() {
 
     let report = backend.validate(&document).expect("validate");
 
-    assert!(report.passed, "自环消息只是语义降级，不应阻断");
+    assert!(
+        report.passed,
+        "a self-loop message is only a semantic degradation and should not block"
+    );
     assert_eq!(report.diagnostics.len(), 1);
     assert_eq!(report.diagnostics[0].code.to_string(), "ABE-MAP-003");
     assert_eq!(report.diagnostics[0].severity, Severity::Warning);
@@ -298,7 +312,7 @@ fn boundary_generate_without_messages_emits_mapping_warning() {
     assert!(generated.artifact.content.contains("msc"));
     assert!(
         !generated.artifact.content.contains("=>"),
-        "无消息时不得伪造交互"
+        "must not fabricate interactions when there are no messages"
     );
     assert_eq!(generated.diagnostics.len(), 1);
     assert_eq!(generated.diagnostics[0].code.to_string(), "ABE-MAP-002");
@@ -307,8 +321,8 @@ fn boundary_generate_without_messages_emits_mapping_warning() {
 
 #[test]
 fn boundary_parse_empty_input_yields_empty_ast_with_warning() {
-    // ABE-BUG-01 D1：空输入的 ABE-PARSE-002 告警过去被丢弃，现在挂在
-    // `ModelDocument::diagnostics` 上；解析成功不等于没有诊断。
+    // ABE-BUG-01 D1: the ABE-PARSE-002 warning for empty input was previously discarded; it is now attached to
+    // `ModelDocument::diagnostics`; successful parsing does not mean no diagnostics.
     let document = parse_msc("# only a comment\n").expect("parse empty input");
 
     assert!(document.ast.is_empty());
@@ -320,19 +334,22 @@ fn boundary_parse_empty_input_yields_empty_ast_with_warning() {
 
 #[test]
 fn boundary_parse_does_not_treat_hscale_directive_as_participant() {
-    // ABE-BUG-01 D3：生成物里的 `  hscale auto` 是声明行，不是参与者。
-    // 判别回归可见性：若 `hscale` 被当成参与者，输入就被视为「有参与者」，
-    // ABE-PARSE-002 告警便不会出现 —— 本用例用该告警钉住行类型判别。
+    // ABE-BUG-01 D3: `  hscale auto` in the generated artifact is a declaration line, not a participant.
+    // Regression visibility of the discrimination: if `hscale` were treated as a participant, the input would be seen as "having participants",
+    // and the ABE-PARSE-002 warning would not appear — this case uses that warning to pin down the line-type discrimination.
     let document = parse_msc("msc\n  hscale auto\n---\n").expect("parse directive-only input");
 
-    assert!(document.ast.is_empty(), "声明行不得产生 AST 节点");
+    assert!(
+        document.ast.is_empty(),
+        "declaration lines must not produce AST nodes"
+    );
     assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
     assert_eq!(document.diagnostics[0].code.to_string(), "ABE-PARSE-002");
     assert!(
         document.diagnostics[0]
             .message
             .contains("neither participants"),
-        "`hscale` 不得被登记为参与者：{}",
+        "`hscale` must not be registered as a participant: {}",
         document.diagnostics[0].message
     );
 }
@@ -363,11 +380,11 @@ fn boundary_parse_handles_participant_declarations_without_messages() {
             .map(|participant| participant.node_id.as_str())
             .collect::<Vec<_>>(),
         vec!["agent", "tool"],
-        "参与者声明必须按声明顺序进入 AST"
+        "participant declarations must enter the AST in declaration order"
     );
     assert!(
         document.diagnostics.is_empty(),
-        "参与者声明是合法输入，不应产生诊断：{:?}",
+        "participant declarations are valid input and should not produce diagnostics: {:?}",
         document.diagnostics
     );
 }
@@ -385,5 +402,8 @@ fn positive_artifact_parse_is_deterministic() {
         .parse(&generated.artifact, &ParseOptions::default())
         .expect("parse twice");
 
-    assert_eq!(first, second, "同一产物重复解析必须得到相同 AST（确定性）");
+    assert_eq!(
+        first, second,
+        "repeated parsing of the same artifact must yield the same AST (determinism)"
+    );
 }

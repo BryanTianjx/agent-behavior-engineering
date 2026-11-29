@@ -1,44 +1,44 @@
-//! SDL 子集解析器。
+//! SDL subset parser.
 //!
-//! 只支持本 crate 冻结的子集；不引入 ANTLR 运行时（首期以纯 Rust 解析实现，
-//! 后续按 ABE-ENG-001 §4 切换为 ANTLR4 Grammar / Parser Adapter）。
+//! Supports only the subset frozen by this crate; no ANTLR runtime is introduced (the first phase uses a pure Rust parser,
+//! later switching to an ANTLR4 Grammar / Parser Adapter per ABE-ENG-001 §4).
 //!
-//! 本子集识别的行形态：
+//! Line forms recognized by this subset:
 //!
 //! - `state <STATE-ID> <KIND>;` —— `KIND` ∈ {`INITIAL`, `NORMAL`, `WAITING`,
-//!   `TERMINAL_SUCCESS`, `TERMINAL_FAILURE`, `TERMINAL_CANCELLED`}，映射为
-//!   IR [`StateKind`] 的六个取值（不再压成两位）；
+//!   `TERMINAL_SUCCESS`, `TERMINAL_FAILURE`, `TERMINAL_CANCELLED`}, mapped to
+//!   the six values of IR [`StateKind`] (no longer compressed into two digits);
 //! - `transition [<TRANSITION-ID>] <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`
-//!   —— `<effects>` 是逗号分隔的 `guard("…")` / `action(<id>)`，与触发事件**分离**；
-//!   没有标识时节点标识退化为 `transition:unnamed`（旧形态的多条转换会共用同一
-//!   节点标识 —— 这是该形态的已知退化；生成物恒带标识，子集 0.2.0，无标识形态
-//!   即 0.1.0 产物）。
+//!   — `<effects>` is a comma-separated list of `guard("…")` / `action(<id>)`, **separate** from the trigger event;
+//!   without an identifier, the node identifier degrades to `transition:unnamed` (multiple transitions share the same
+//!   node identifier — a known degradation of that form; the generated artifact always carries an identifier (subset 0.2.0), while the identifier-free form
+//!   is a 0.1.0 artifact).
 //!
-//! 标识可省略使读取器同时兼容 0.1.0 与 0.2.0 产物；**写出**只用 0.2.0 形态。
-//! 反过来，0.1.0 时代的读取器（`2a15b37` 的 `SdlBackend::parse`）解析 0.2.0 产物会
-//! 返回 `Err` + 8 条 Parse error（`invalid SDL transition identifier`）—— 明确拒绝，
-//! 因此新版输出需要新版读取器（QA-R2-003，探针实测见本卡证据包）。
+//! The optional identifier lets the reader accept both 0.1.0 and 0.2.0 artifacts; **writing** uses only the 0.2.0 form.
+//! Conversely, the 0.1.0-era reader (`2a15b37`'s `SdlBackend::parse`) parsing 0.2.0 output will
+//! return `Err` + 8 Parse errors (`invalid SDL transition identifier`) — an explicit rejection,
+//! so new output needs a new reader (QA-R2-003; see this card's evidence bundle for probe measurements).
 
 use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_domain::StateKind;
 use abe_model::{ModelAst, ModelDocument, ModelNode, ModelNodeKind, StateNode, TransitionNode};
 
-/// 状态行前缀。
+/// State line prefix.
 const STATE_PREFIX: &str = "state ";
-/// 转换行前缀。
+/// Transition line prefix.
 const TRANSITION_PREFIX: &str = "transition ";
-/// 效果后缀里守卫的标记。
+/// Marker for a guard in the effects suffix.
 const GUARD_MARKER: &str = "guard(";
-/// 效果后缀里动作的标记。
+/// Marker for an action in the effects suffix.
 const ACTION_MARKER: &str = "action(";
 
-/// 解析 SDL 文本为内部 AST。
+/// Parses SDL text into an internal AST.
 ///
-/// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
-/// 半成品文档；只有告警时返回 `Ok`，并把告警挂在
-/// [`ModelDocument::diagnostics`] 上（ABE-ENG-001 §10：错误状态不得通过空报告
-/// 或默认成功掩盖）。
+/// Returns `Err(Vec<Diagnostic>)` when blocking diagnostics (`Severity::Error`) exist, without handing out
+/// a half-built document; returns `Ok` when there are only warnings, attaching the warnings to
+/// [`ModelDocument::diagnostics`] (ABE-ENG-001 §10: error states must not be masked
+/// by an empty report or a default success).
 pub fn parse_sdl(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut states = Vec::new();
@@ -61,7 +61,7 @@ pub fn parse_sdl(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         }
     }
 
-    // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+    // Blocking diagnostics must be handed to the caller and must not be discarded in `Ok` (ABE-ENG-001 §10).
     if diagnostics.iter().any(Diagnostic::is_blocking) {
         return Err(diagnostics);
     }
@@ -79,14 +79,14 @@ pub fn parse_sdl(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     })
 }
 
-/// 解析一行状态声明。
+/// Parses a single state declaration line.
 fn parse_state(
     rest: &str,
     line_number: usize,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<StateNode> {
-    // 生成器的状态行以 `;` 结尾（`state CREATED INITIAL;`），解析器必须先剥离
-    // 行尾终止符，否则种类会被读成 `INITIAL;`（ABE-BUG-01 D2）。
+    // The generator's state lines end with `;` (`state CREATED INITIAL;`); the parser must first strip
+    // the line-ending terminator, otherwise the kind would be read as `INITIAL;` (ABE-BUG-01 D2).
     let rest = rest.trim().trim_end_matches(';').trim();
     let mut parts = rest.split_whitespace();
     let Some(id) = parts.next() else {
@@ -113,8 +113,8 @@ fn parse_state(
     let (kind, initial, terminal) = match state_kind_from_token(token) {
         Some(kind) => (Some(kind), kind == StateKind::Initial, kind.is_terminal()),
         None => {
-            // 未知种类：保留旧的两位语义（不阻断），但把它报告出来 ——
-            // 静默把未知种类当成 NORMAL 会让状态机语义悄悄变化。
+            // Unknown kind: retain the old two-digit semantics (non-blocking), but report it —
+            // silently treating an unknown kind as NORMAL would quietly change the state-machine semantics.
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::new(DiagnosticCategory::Parse, 5),
@@ -143,7 +143,7 @@ fn parse_state(
     })
 }
 
-/// 解析一行转换声明。
+/// Parses a single transition declaration line.
 fn parse_transition(
     rest: &str,
     line_number: usize,
@@ -159,7 +159,7 @@ fn parse_transition(
         return None;
     };
 
-    // `->` 之前允许一个可选的转换标识：`transition TR-001 CREATED -> READY : …`。
+    // An optional transition identifier is allowed before `->`: `transition TR-001 CREATED -> READY : …`.
     let mut head = before_arrow.split_whitespace();
     let first = head.next();
     let second = head.next();
@@ -207,7 +207,7 @@ fn parse_transition(
         }
     };
 
-    // 触发事件与效果后缀分离：`[guard("…"), action(…)…]` 是效果，不是 trigger。
+    // The trigger event is separated from the effects suffix: `[guard("…"), action(…)…]` are effects, not the trigger.
     let effect = effect_raw.trim();
     let (trigger, suffix) = match (effect.rfind(" ["), effect.ends_with(']')) {
         (Some(index), true) => (
@@ -281,7 +281,7 @@ fn parse_transition(
     })
 }
 
-/// SDL 状态种类关键字 → IR `StateKind`。
+/// SDL state-kind keywords → IR `StateKind`.
 fn state_kind_from_token(token: &str) -> Option<StateKind> {
     match token {
         "INITIAL" => Some(StateKind::Initial),
@@ -294,11 +294,11 @@ fn state_kind_from_token(token: &str) -> Option<StateKind> {
     }
 }
 
-/// 按顶层逗号切分效果后缀（忽略引号与括号内的逗号）。
+/// Splits the effects suffix on top-level commas (ignoring commas inside quotes and parentheses).
 ///
-/// 只有**未转义**的 `"` 才是引号边界：`generator::escape_quoted` 会把守卫文本里的
-/// `"` 写成 `\"`、`\` 写成 `\\`，把这些转义引号也计入会让引号状态收敛到错误值，
-/// 于是含奇数个 `"` 的守卫会吞掉整段后缀（`guard` / `action_refs` 静默丢语义）。
+/// Only an **unescaped** `"` is a quote boundary: `generator::escape_quoted` writes
+/// `"` in guard text as `\"` and `\` as `\\`; counting these escaped quotes too would make the quote state converge to a wrong value,
+/// so a guard with an odd number of `"` would swallow the whole suffix (`guard` / `action_refs` silently lose semantics).
 fn split_suffix_items(suffix: &str) -> Vec<String> {
     let mut items = Vec::new();
     let mut current = String::new();
@@ -342,7 +342,7 @@ fn split_suffix_items(suffix: &str) -> Vec<String> {
     items
 }
 
-/// `guard("…")` 的内层文本；形态不匹配时返回 `None`。
+/// The inner text of `guard("…")`; returns `None` when the form does not match.
 fn strip_guard(item: &str) -> Option<String> {
     let inner = item.strip_prefix(GUARD_MARKER)?.strip_suffix(')')?;
     Some(
@@ -354,13 +354,13 @@ fn strip_guard(item: &str) -> Option<String> {
     )
 }
 
-/// `action(…)` 的内层文本；形态不匹配时返回 `None`。
+/// The inner text of `action(…)`; returns `None` when the form does not match.
 fn strip_action(item: &str) -> Option<String> {
     let inner = item.strip_prefix(ACTION_MARKER)?.strip_suffix(')')?;
     Some(inner.trim().to_string())
 }
 
-/// 还原 `guard("…")` 里被转义的引号与反斜杠。
+/// Restores escaped quotes and backslashes in `guard("…")`.
 fn unescape_quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars();

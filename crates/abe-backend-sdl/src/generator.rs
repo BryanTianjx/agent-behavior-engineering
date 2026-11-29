@@ -1,18 +1,18 @@
-//! SDL 子集生成器。
+//! SDL subset generator.
 //!
-//! # 子集语言版本（`SDL_SUBSET_VERSION = 0.2.0`）
+//! # Subset language version (`SDL_SUBSET_VERSION = 0.2.0`)
 //!
-//! 写出方**恒**产出 0.2.0 形态：每条转换行都带 IR 转换标识
-//! （`transition <TR-ID> <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`）。
-//! 标识记号是必选文法元素，与 0.1.0 形态
-//! （`transition <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`）**不是**读侧可
-//! 互换的：0.1.0 时代的读取器（`2a15b37` 的 `SdlBackend::parse`）解析 0.2.0 产物
-//! 返回 `Err` + 8 条 Parse error（`invalid SDL transition identifier`）—— **明确拒绝**，
-//! 不是静默误读，也不是忽略。因此文法变化必然体现为版本号变化（QA-R2-003）。
+//! The writer **always** produces the 0.2.0 form: every transition line carries the IR transition identifier
+//! (`transition <TR-ID> <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`).
+//! The identifier token is a mandatory grammar element and is therefore **not** read-side interchangeable with the 0.1.0 form
+//! (`transition <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`):
+//! the 0.1.0-era reader (`2a15b37`'s `SdlBackend::parse`) parsing 0.2.0 output
+//! returns `Err` + 8 Parse errors (`invalid SDL transition identifier`) — an **explicit rejection**,
+//! not a silent misreading and not an ignoring of it. Therefore grammar changes must be reflected as version number changes (QA-R2-003).
 //!
-//! 读取方（`crate::parser`）同时接受 0.1.0 与 0.2.0 两种形态：旧形态的节点标识
-//! 退化为 `transition:unnamed`（多条转换共用同一标识），这是**读侧**向后兼容，
-//! 不改变「新版输出需要新版读取器」这一事实。
+//! The reader (`crate::parser`) accepts both the 0.1.0 and 0.2.0 forms: the node identifier of the old form
+//! degrades to `transition:unnamed` (multiple transitions share one identifier). This is **read-side** backward compatibility
+//! and does not change the fact that "new output needs a new reader".
 
 use abe_core::{FeatureSet, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -22,18 +22,18 @@ use abe_model::{
     ModelBackend, ModelDocument, ParseOptions, ValidationReport,
 };
 
-/// 本 Backend 冻结支持的 SDL 子集版本。
+/// The SDL subset version frozen and supported by this backend.
 ///
-/// 0.1.0 → 0.2.0：转换行新增**必选** IR 转换标识记号
-/// （`transition <TR-ID> …`），0.1.0 形态的读取方无法正确解析该形态。
+/// 0.1.0 → 0.2.0: transition lines gain a **mandatory** IR transition identifier token
+/// (`transition <TR-ID> …`), which a reader of the 0.1.0 form cannot parse correctly.
 pub const SDL_SUBSET_VERSION: &str = "0.2.0";
 
-/// SDL Backend。
+/// SDL Backend.
 #[derive(Clone, Debug, Default)]
 pub struct SdlBackend;
 
 impl SdlBackend {
-    /// 构造 Backend。
+    /// Constructs the backend.
     pub fn new() -> Self {
         Self
     }
@@ -46,18 +46,18 @@ impl SdlBackend {
             supported_ir_features: FeatureSet::from_iter_str(["states", "transitions", "actions"]),
             unsupported_features: FeatureSet::from_iter_str(["timing", "htn", "bpmn"]),
             mapping_types: vec!["projection".to_string()],
-            // `RoundTrip` 与 MSC / BPMN 口径一致：本 Backend 在自己的声明子集上
-            // 支持 generate → parse 等价（ABE-CV-02-FU 缺口 7）。
+            // `RoundTrip` follows the same convention as MSC / BPMN: this backend supports
+            // generate → parse equivalence on its own declared subset (ABE-CV-02-FU gap 7).
             capabilities: vec![
                 BackendCapability::Generate,
                 BackendCapability::Parse,
                 BackendCapability::RoundTrip,
             ],
             external_tool: Some("opengeode".to_string()),
-            // R1.0 的 SDL Backend 是纯 Rust 子集实现（execution_mode = "in_process"），
-            // 不调用 OpenGEODE，也没有登记版本；此处必须为 None，
-            // 不得用字面量冒充已锁定的外部工具版本（ABE-ENG-001 §4、§11）。
-            // 接入外部工具时才改为读取 tools/opengeode/tool.lock.json（见该目录 README）。
+            // The R1.0 SDL backend is a pure Rust subset implementation (execution_mode = "in_process"),
+            // does not invoke OpenGEODE and has no registered version; this must be None,
+            // and a literal must not be used to impersonate a locked external tool version (ABE-ENG-001 §4, §11).
+            // Only when integrating an external tool should this read tools/opengeode/tool.lock.json (see that directory's README).
             external_tool_version: None,
             execution_mode: "in_process".to_string(),
             resource_limits: "input limited to 8 MiB and nesting depth 32".to_string(),
@@ -150,8 +150,8 @@ impl ModelBackend for SdlBackend {
             } else {
                 format!(" [{}]", parts.join(", "))
             };
-            // 转换标识进入生成物：没有它，`TR-*` 在 generate → parse 后不可恢复
-            // （推理只能靠 source/target 对，且同端点多重转换会退化）。
+            // The transition identifier enters the generated artifact: without it, `TR-*` cannot be recovered after generate → parse
+            // (inference could only rely on source/target pairs, and multiple transitions with the same endpoints would degrade).
             lines.push(format!(
                 "  transition {} {} -> {} : {}{};",
                 transition.transition_id,
@@ -221,7 +221,7 @@ impl ModelBackend for SdlBackend {
     }
 }
 
-/// 在 `guard("…")` 内转义引号与反斜杠，使 `generate → parse` 能还原原文。
+/// Escapes quotes and backslashes inside `guard("…")` so that `generate → parse` can restore the original text.
 fn escape_quoted(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {

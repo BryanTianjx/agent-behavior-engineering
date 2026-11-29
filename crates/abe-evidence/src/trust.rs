@@ -1,29 +1,29 @@
-//! 证据信任等级与信任策略。
+//! Evidence trust levels and trust policy.
 
 use serde::{Deserialize, Serialize};
 
 use crate::envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus};
 
-/// 信任等级。
+/// Trust level.
 ///
-/// 等级由**验证策略**决定，Agent 不得自行声明提升（ABE-ENG-001 §11）。
+/// The level is determined by the **verification policy**; an agent must not declare its own elevation (ABE-ENG-001 §11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TrustLevel {
-    /// 未受信。
+    /// Untrusted.
     Unverified,
-    /// 自述级：仅代表 Agent 或工具自己的说法。
+    /// Self-reported level: represents only the agent's or tool's own claim.
     SelfReported,
-    /// 运行时观测级：来自可信 Runtime 的观测。
+    /// Runtime-observed level: an observation from a trusted runtime.
     RuntimeObserved,
-    /// 外部确认级：来自外部系统的独立确认。
+    /// Externally-confirmed level: an independent confirmation from an external system.
     ExternallyConfirmed,
-    /// 人工授权级：来自人工审批。
+    /// Human-authorized level: from human approval.
     HumanAuthorized,
 }
 
 impl TrustLevel {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             TrustLevel::Unverified => "unverified",
@@ -36,7 +36,7 @@ impl TrustLevel {
 }
 
 impl TrustLevel {
-    /// 解析机器可读名称。
+    /// Parses a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "unverified" => Some(TrustLevel::Unverified),
@@ -49,15 +49,15 @@ impl TrustLevel {
     }
 }
 
-/// 信任策略：根据生产者、证据类型与验证状态决定信任等级。
+/// Trust policy: determines the trust level from producer, evidence type, and verification status.
 ///
-/// 关键规则：**Agent 自述永远不高于 `SelfReported`**，即使其 `verification_status`
-/// 为 `Verified`（自述只能由外部来源确认才能升级）。
+/// Key rule: **an agent self-report is never higher than `SelfReported`**, even when its `verification_status`
+/// is `Verified` (a self-report can only be elevated by confirmation from an external source).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TrustPolicy;
 
 impl TrustPolicy {
-    /// 计算信任等级。
+    /// Computes the trust level.
     pub fn evaluate(
         producer_kind: ProducerKind,
         evidence_type: EvidenceType,
@@ -79,18 +79,18 @@ impl TrustPolicy {
         }
     }
 
-    /// 一条证据**最多可以声明**的信任等级。
+    /// The trust level that a piece of evidence can **declare at most**.
     ///
-    /// 可声明上界**就是**策略值 [`TrustPolicy::evaluate`]：信任等级只由验证策略
-    /// 决定（ABE-ENG-001 §11「证据可信度不得由 Agent 自己声明提升；信任等级由
-    /// 验证策略决定」）。因此不存在「生产者类别自带的额外额度」——`evaluate`
-    /// 既是生效等级，也是可声明上界，声明更高即为越级（伪造）。
+    /// The declareable ceiling **is** the policy value [`TrustPolicy::evaluate`]: the trust level is determined only by the verification policy
+    /// (ABE-ENG-001 §11: "evidence trustworthiness must not be elevated by the agent's own declaration; the trust level is determined by
+    /// the verification policy"). Therefore there is no "extra allowance inherent to a producer kind" — `evaluate`
+    /// is both the effective level and the declareable ceiling; declaring a higher level is over-leveling (forgery).
     ///
-    /// 条件放宽只有一处，且由**证据类型**承载，不由生产者类别承载：
-    /// `Tool` 只有在证据类型为 [`EvidenceType::ExternalConfirmation`]（工具只是
-    /// **代理**外部系统的确认回执）时才可声明 `ExternallyConfirmed`；同为 `Tool`
-    /// 的 `tool_result` 只是工具自己的说法，上界是 `SelfReported`。这样既不误报
-    /// 合法的「工具转呈外部确认」，也不会让工具用自己的产物给自己升两级。
+    /// There is only one conditional relaxation, carried by the **evidence type**, not by the producer kind:
+    /// `Tool` may be elevated only when the evidence type is [`EvidenceType::ExternalConfirmation`]
+    /// (the tool merely **proxies** an external system's confirmation receipt), in which case `ExternallyConfirmed` applies; the same `Tool`
+    /// kind with a `tool_result` is just the tool's own claim, with a ceiling of `SelfReported`. This neither falsely reports
+    /// a legitimate "tool relaying external confirmation", nor lets a tool elevate itself two levels using its own artifact.
     pub fn max_assertable(
         producer_kind: ProducerKind,
         evidence_type: EvidenceType,
@@ -99,7 +99,7 @@ impl TrustPolicy {
         Self::evaluate(producer_kind, evidence_type, verification_status)
     }
 
-    /// 声明的 `trust_level` 是否越过了该条证据的策略上界。
+    /// Whether the declared `trust_level` exceeds this evidence's policy ceiling.
     pub fn is_trust_escalation(envelope: &EvidenceEnvelope) -> bool {
         envelope.trust_level
             > Self::max_assertable(
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn agent_cannot_assert_more_than_self_reported() {
-        // 越级声明：Agent 自述却自称「人工授权」，即使 verification_status 为 Verified
+        // Over-leveling declaration: an agent self-report claiming "human authorized", even with verification_status of Verified
         let forged = envelope(
             ProducerKind::Agent,
             EvidenceType::AgentSelfReport,
@@ -208,7 +208,7 @@ mod tests {
         assert!(TrustPolicy::is_trust_escalation(&forged));
     }
 
-    /// AC1 对照表：策略值即参考实现应产出的值（`evaluate` == `max_assertable`）。
+    /// AC1 comparison table: the policy value is what the reference implementation should produce (`evaluate` == `max_assertable`).
     #[test]
     fn policy_value_is_the_assertable_ceiling_for_every_producer_and_type() {
         let table = [
@@ -257,7 +257,7 @@ mod tests {
             assert_eq!(
                 TrustPolicy::evaluate(producer_kind, evidence_type, VerificationStatus::Verified),
                 expected,
-                "evaluate({producer_kind:?}, {evidence_type:?}) 与策略表不一致"
+                "evaluate({producer_kind:?}, {evidence_type:?}) is inconsistent with the policy table"
             );
             assert_eq!(
                 TrustPolicy::max_assertable(
@@ -266,14 +266,14 @@ mod tests {
                     VerificationStatus::Verified
                 ),
                 expected,
-                "可声明上界必须等于策略值（{producer_kind:?}, {evidence_type:?}）"
+                "the declareable ceiling must equal the policy value ({producer_kind:?}, {evidence_type:?})"
             );
         }
     }
 
     #[test]
     fn tool_result_at_its_ceiling_is_not_an_escalation() {
-        // 诚实产出：工具结果按策略只能自述（SelfReported），恰好在上界上
+        // Honest output: a tool result can only be self-reported per policy (SelfReported), exactly at the ceiling
         let honest = envelope(
             ProducerKind::Tool,
             EvidenceType::ToolResult,
@@ -285,8 +285,8 @@ mod tests {
 
     #[test]
     fn tool_result_cannot_claim_external_confirmation() {
-        // 回归：参考 Runtime 曾经把 tool_result 直接写成 externally_confirmed，
-        // 比策略值高两级 —— 该声明现在必须被识别为越级（ABE-CONF-017）。
+        // Regression: the reference runtime once wrote tool_result directly as externally_confirmed,
+        // two levels above the policy value — such a declaration must now be recognized as over-leveling (ABE-CONF-017).
         let forged = envelope(
             ProducerKind::Tool,
             EvidenceType::ToolResult,
@@ -306,8 +306,8 @@ mod tests {
 
     #[test]
     fn tool_relayed_external_confirmation_is_not_an_escalation() {
-        // 有条件放宽：工具**代理**外部确认（证据类型本身是 external_confirmation）
-        // 时才能声明 externally_confirmed，这种情况不得误报。
+        // Conditional relaxation: a tool **proxying** external confirmation (the evidence type itself is external_confirmation)
+        // can declare externally_confirmed; this case must not be falsely reported.
         let relayed = envelope(
             ProducerKind::Tool,
             EvidenceType::ExternalConfirmation,
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn failed_verification_cannot_assert_a_trust_level() {
-        // 验证失败时策略值为 unverified，任何更高的声明都是自证
+        // When verification fails, the policy value is unverified; any higher declaration is self-attestation
         let forged = envelope(
             ProducerKind::Tool,
             EvidenceType::ToolResult,

@@ -1,16 +1,16 @@
-//! MSC 子集生成器。
+//! MSC subset generator.
 //!
-//! # 子集语言版本（`MSC_SUBSET_VERSION = 0.2.0`）
+//! # Subset language version (`MSC_SUBSET_VERSION = 0.2.0`)
 //!
-//! 写出方**恒**产出 0.2.0 形态：每条消息行都带 IR 消息标识
-//! （`message <MSG-ID> <sender> => <receiver> : <NAME>`）。标识记号是必选文法
-//! 元素，因此与 0.1.0 形态（`<sender> => <receiver> : <NAME>`）**不是**读侧可
-//! 互换的：0.1.0 读取器会把关键字 `message` 当作发送方（实测 `sender=message`，
-//! 0 条诊断，静默误读）。所以文法变化必须体现为版本号变化（QA-R2-003）。
+//! The writer **always** produces the 0.2.0 form: every message line carries the IR message identifier
+//! (`message <MSG-ID> <sender> => <receiver> : <NAME>`). The identifier token is a mandatory grammar
+//! element, so it is **not** read-side interchangeable with the 0.1.0 form (`<sender> => <receiver> : <NAME>`):
+//! a 0.1.0 reader treats the keyword `message` as the sender (observed `sender=message`,
+//! 0 diagnostics, silently misread). Therefore grammar changes must be reflected as version number changes (QA-R2-003).
 //!
-//! 读取方（`crate::parser`）同时接受 0.1.0 与 0.2.0 两种形态：旧形态退化为
-//! `message:<NAME>` 标识，这是**读侧**的向后兼容，不改变「新版输出需要新版
-//! 读取器」这一事实。
+//! The reader (`crate::parser`) accepts both the 0.1.0 and 0.2.0 forms: the old form degrades to
+//! a `message:<NAME>` identifier. This is **read-side** backward compatibility and does not change the fact that "new output needs a new
+//! reader".
 
 use abe_core::{FeatureSet, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -22,18 +22,18 @@ use abe_model::{
 
 use crate::parser::parse_msc;
 
-/// 本 Backend 冻结支持的 MSC 子集版本。
+/// The MSC subset version frozen and supported by this backend.
 ///
-/// 0.1.0 → 0.2.0：消息行新增**必选** IR 消息标识记号
-/// （`message <MSG-ID> …`），0.1.0 读取器无法正确解析该形态。
+/// 0.1.0 → 0.2.0: message lines gain a **mandatory** IR message identifier token
+/// (`message <MSG-ID> …`), which a 0.1.0 reader cannot parse correctly.
 pub const MSC_SUBSET_VERSION: &str = "0.2.0";
 
-/// MSC Backend。
+/// MSC Backend.
 #[derive(Clone, Debug, Default)]
 pub struct MscBackend;
 
 impl MscBackend {
-    /// 构造 Backend。
+    /// Constructs the backend.
     pub fn new() -> Self {
         Self
     }
@@ -43,9 +43,9 @@ impl MscBackend {
             backend_id: "msc".to_string(),
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
             supported_language_version: MSC_SUBSET_VERSION.to_string(),
-            // MSC 子集只承载「谁和谁交换了哪些消息」：参与者声明 + 消息序列。
-            // `states` / `transitions` / `actions` 不进入生成物，因此**不得**在
-            // 支持特性里声明（ABE-CV-02-FU 缺口 1；声明必须与实测一致）。
+            // The MSC subset only carries "who exchanged which messages with whom": participant declarations + message sequences.
+            // `states` / `transitions` / `actions` do not enter the generated artifact, so they **must not** be declared
+            // as supported features (ABE-CV-02-FU gap 1; declarations must match measured behavior).
             supported_ir_features: FeatureSet::from_iter_str([
                 "actors",
                 "messages",
@@ -147,11 +147,11 @@ impl ModelBackend for MscBackend {
         }
         lines.push("---".to_string());
 
-        // 消息按交互场景组织。
+        // Messages are organized by interaction scenario.
         //
-        // 每条消息行都带 IR 消息标识（`message <MSG-ID> <sender> => <receiver> : <NAME>`）：
-        // 只有名称不足以回溯 IR（同名消息会被合并，`MSG-*` 不可恢复），
-        // 因此标识必须进入生成物（ABE-CV-02-FU 缺口 2）。
+        // Every message line carries the IR message identifier (`message <MSG-ID> <sender> => <receiver> : <NAME>`):
+        // a name alone is insufficient to recover the IR (same-named messages are merged, `MSG-*` cannot be recovered),
+        // so the identifier must enter the generated artifact (ABE-CV-02-FU gap 2).
         let mut emitted = 0usize;
         for interaction in &ir.interactions {
             lines.push(format!("  // interaction {}", interaction.name));
@@ -165,7 +165,7 @@ impl ModelBackend for MscBackend {
                 }
             }
         }
-        // 未被任何场景引用的消息也必须输出，否则跨模型检查会漏项
+        // Messages not referenced by any scenario must also be output, otherwise cross-model checks would miss items
         for message in &ir.messages {
             let referenced = ir
                 .interactions

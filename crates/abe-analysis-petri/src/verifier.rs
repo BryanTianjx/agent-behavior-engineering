@@ -1,12 +1,12 @@
-//! Petri Net Verifier 适配（进程内分析，无外部工具）。
+//! Petri net verifier adapter (in-process analysis, no external tool).
 //!
-//! 与 TLA+ / Alloy 适配器不同，Petri 网分析在进程内完成，因此**没有**外部工具
-//! 版本可声明：`external_tool` / `external_tool_version` 均为 `None`。
+//! Unlike the TLA+ / Alloy adapters, Petri net analysis runs in-process, so there is **no** external tool
+//! version to declare: both `external_tool` and `external_tool_version` are `None`.
 //!
-//! 结论语义（ABE-ENG-001 §8.3）：
-//! - 找到死锁标记 / 不可达位置 ⇒ `COUNTEREXAMPLE_FOUND`（反例可复核）；
-//! - 探索被截断 ⇒ `UNKNOWN`（**不得**当成通过）；
-//! - 未截断且未发现反例 ⇒ `VERIFIED`。
+//! Verdict semantics (ABE-ENG-001 §8.3):
+//! - deadlock marking / unreachable place found ⇒ `COUNTEREXAMPLE_FOUND` (counterexample is reviewable);
+//! - exploration truncated ⇒ `UNKNOWN` (**must not** be treated as a pass);
+//! - not truncated and no counterexample found ⇒ `VERIFIED`.
 
 use abe_core::{Digest, FeatureSet};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -20,37 +20,37 @@ use crate::analysis::PetriAnalyzer;
 use crate::net::PetriNet;
 use crate::projection::{project_to_petri_net, OMITTED_SEMANTICS};
 
-/// 本适配器支持的性质类型。
+/// The property types supported by this adapter.
 pub const PETRI_SUPPORTED_PROPERTY_TYPES: &[&str] = &["deadlock", "reachability"];
 
-/// 进程内分析器版本（作为报告中的 `tool_version`，不是外部工具版本）。
+/// The in-process analyzer version (used as `tool_version` in reports, not an external tool version).
 fn analyzer_version() -> String {
     format!("abe-analysis-petri@{}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Petri 网 Verifier。
+/// Petri net verifier.
 #[derive(Clone, Debug, Default)]
 pub struct PetriVerifier {
     analyzer: PetriAnalyzer,
 }
 
 impl PetriVerifier {
-    /// 构造 Verifier。
+    /// Constructs a verifier.
     pub fn new(analyzer: PetriAnalyzer) -> Self {
         Self { analyzer }
     }
 
-    /// 使用默认探索上限构造。
+    /// Constructs with the default exploration limit.
     pub fn with_default_analyzer() -> Self {
         Self::default()
     }
 
-    /// 实际使用的分析器。
+    /// The analyzer actually used.
     pub fn analyzer(&self) -> &PetriAnalyzer {
         &self.analyzer
     }
 
-    /// 依据调用方限制收紧探索上限（调用方只能收紧，不能放宽）。
+    /// Tightens the exploration limit according to the caller's restriction (the caller can only tighten, not loosen).
     fn effective_analyzer(&self, limits: &VerificationLimits) -> PetriAnalyzer {
         match limits.max_states {
             Some(max_states) if max_states > 0 => {
@@ -85,11 +85,11 @@ impl FormalVerifier for PetriVerifier {
             supported_property_types: FeatureSet::from_iter_str(
                 PETRI_SUPPORTED_PROPERTY_TYPES.iter().copied(),
             ),
-            // 进程内分析：不调用外部工具，也就没有外部工具版本可声明。
+            // In-process analysis: no external tool is invoked, so there is no external tool version to declare.
             external_tool: None,
             external_tool_version: None,
             resource_limits: VerificationLimits {
-                // 进程内分析没有子进程超时；上界由标记数限制表达。
+                // In-process analysis has no subprocess timeout; the upper bound is expressed by the marking count limit.
                 timeout_seconds: 0,
                 memory_limit_mb: None,
                 max_states: Some(self.analyzer.max_markings() as u64),
@@ -119,7 +119,7 @@ impl FormalVerifier for PetriVerifier {
             input_digest: ir.digest(),
             properties: properties.to_vec(),
             omitted_semantics: OMITTED_SEMANTICS.iter().map(|s| (*s).to_string()).collect(),
-            // P/T 网分析真的求值 deadlock / reachability，而不是只投影原文。
+            // P/T net analysis actually evaluates deadlock / reachability, rather than merely projecting the source text.
             properties_encoded: true,
         })
     }
@@ -179,7 +179,7 @@ impl FormalVerifier for PetriVerifier {
                 "reachability" => {
                     let report = analyzer.analyze_reachability(&net);
                     if report.truncated {
-                        // 截断时「不可达位置」可能只是尚未探索到，不得当作反例。
+                        // When truncated, an "unreachable place" may simply be unexplored and must not be treated as a counterexample.
                         (
                             VerificationOutcome::Unknown,
                             None,

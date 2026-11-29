@@ -1,9 +1,9 @@
-//! `abe-backend-bpmn` 集成测试：IR ↔ BPMN 2.0 XML 子集的生成、解析与校验。
+//! `abe-backend-bpmn` integration tests: generation, parsing, and validation of the IR ↔ BPMN 2.0 XML subset.
 //!
-//! 覆盖 ABE-ENG-001 §4 要求的三类用例：
-//! - 正向：动作生成 `<task>`、扩展字段 `abe:irElementRef`、顺序流，解析后可回溯 IR 引用；
-//! - 负向：畸形 XML 与非法活动标识必须产生 error 级诊断（不得静默成功）；
-//! - 边界：无动作的 IR 只产出骨架、空文档告警、无活动节点的模型校验降级为告警。
+//! Covers the three categories of cases required by ABE-ENG-001 §4:
+//! - Positive: actions generate `<task>`, extension field `abe:irElementRef`, and sequence flows; after parsing, IR references are recoverable;
+//! - Negative: malformed XML and illegal activity identifiers must produce error-level diagnostics (no silent success);
+//! - Boundary: an IR with no actions produces only a skeleton, an empty-document warning, and model validation with no activity nodes degrades to a warning.
 
 use std::collections::BTreeMap;
 
@@ -42,7 +42,7 @@ fn state(state_id: &str, kind: StateKind) -> BehaviorState {
     }
 }
 
-/// 一份带工作流声明的 IR：两个动作 + 两条转换。
+/// An IR with a workflow declaration: two actions + two transitions.
 fn ir_with_workflow() -> CanonicalIrPackage {
     let mut first = BehaviorTransition::new(
         id("TR-001"),
@@ -98,7 +98,7 @@ fn ir_with_workflow() -> CanonicalIrPackage {
     }
 }
 
-/// 没有动作与工作流的 IR（边界）。
+/// An IR with no actions or workflows (boundary).
 fn ir_without_actions() -> CanonicalIrPackage {
     let mut ir = ir_with_workflow();
     ir.actions.clear();
@@ -135,7 +135,7 @@ fn positive_parse_hand_written_artifact_recovers_ir_element_ref() {
     assert_eq!(
         document.ast.messages[0].node.ir_element_ref,
         Some(id("a")),
-        "必须把 abe:irElementRef 映射回 IR 动作标识"
+        "must map abe:irElementRef back to the IR action identifier"
     );
 }
 
@@ -178,13 +178,13 @@ fn positive_parse_recovers_activities_and_ir_element_refs() {
     assert_eq!(document.backend_id, "bpmn");
     assert!(
         document.diagnostics.is_empty(),
-        "合法生成物不应产生解析诊断：{:?}",
+        "valid generated output should not produce parsing diagnostics: {:?}",
         document.diagnostics
     );
     assert_eq!(
         document.ast.messages.len(),
         2,
-        "每个动作必须被解析为一个活动节点"
+        "each action must be parsed as an activity node"
     );
 
     let do_work = document
@@ -213,27 +213,36 @@ fn positive_validate_accepts_generated_model() {
 
 #[test]
 fn negative_parse_malformed_xml_returns_parse_diagnostics() {
-    // 负向输入：结束标签与开始标签不匹配。
-    // ABE-BUG-01 D1：`parse_bpmn` 必须先收集诊断再决定返回，畸形 XML 不得被
-    // 静默接受。阻断级诊断（ABE-PARSE-002）必须走 `Err`，让调用方看到代码与级别。
+    // Negative input: end tag does not match start tag.
+    // ABE-BUG-01 D1: `parse_bpmn` must collect diagnostics before deciding what to return; malformed XML must not be
+    // silently accepted. Blocking diagnostics (ABE-PARSE-002) must go through `Err` so the caller sees the code and severity.
     let diagnostics = parse_bpmn("<?xml version=\"1.0\"?><definitions></wrong>")
-        .expect_err("畸形 XML 必须返回 Err 诊断，不得静默成功");
+        .expect_err("malformed XML must return an Err diagnostic, not silently succeed");
 
     let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
-    assert_eq!(blocking.len(), 1, "畸形 XML 必须产生恰好一条阻断诊断");
+    assert_eq!(
+        blocking.len(),
+        1,
+        "malformed XML must produce exactly one blocking diagnostic"
+    );
     assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-002");
     assert_eq!(blocking[0].severity, Severity::Error);
 }
 
 #[test]
 fn negative_parse_does_not_register_illegal_activity_identifier() {
-    // ABE-BUG-01 D1：非法活动标识过去的诊断被丢弃；现在必须以 ABE-PARSE-001
-    // 的 error 级诊断返回，且不得登记活动节点（Err 不交出半成品文档）。
+    // ABE-BUG-01 D1: diagnostics for illegal activity identifiers were previously discarded; they must now be returned as ABE-PARSE-001
+    // error-level diagnostics, and the activity node must not be registered (Err does not hand out a half-built document).
     let diagnostics = parse_bpmn("<definitions><task id=\"bad id\"></task></definitions>")
-        .expect_err("非法活动标识必须返回 Err 诊断");
+        .expect_err("illegal activity identifier must return an Err diagnostic");
 
     let blocking: Vec<_> = diagnostics.iter().filter(|d| d.is_blocking()).collect();
-    assert_eq!(blocking.len(), 1, "只应有一条阻断诊断：{:?}", diagnostics);
+    assert_eq!(
+        blocking.len(),
+        1,
+        "only one blocking diagnostic expected: {:?}",
+        diagnostics
+    );
     assert_eq!(blocking[0].code.to_string(), "ABE-PARSE-001");
     assert_eq!(blocking[0].severity, Severity::Error);
 }
@@ -244,7 +253,10 @@ fn negative_validate_warns_when_no_activity_is_parsed() {
     let document = parse_bpmn("<definitions></definitions>").expect("parse empty definitions");
     let report = backend.validate(&document).expect("validate");
 
-    assert!(report.passed, "无活动节点属于可诊断的降级，不应阻断");
+    assert!(
+        report.passed,
+        "no activity nodes is a diagnosable degradation and should not block"
+    );
     assert_eq!(report.diagnostics.len(), 1);
     assert_eq!(report.diagnostics[0].code.to_string(), "ABE-MAP-005");
     assert_eq!(report.diagnostics[0].severity, Severity::Warning);
@@ -252,8 +264,8 @@ fn negative_validate_warns_when_no_activity_is_parsed() {
 
 #[test]
 fn boundary_parse_empty_document_yields_empty_ast_with_warning() {
-    // ABE-BUG-01 D1：空文档的告警（ABE-PARSE-003）过去被丢弃，现在挂在
-    // `ModelDocument::diagnostics` 上 —— 解析成功不等于无诊断。
+    // ABE-BUG-01 D1: warnings for an empty document (ABE-PARSE-003) were previously discarded; they are now attached to
+    // `ModelDocument::diagnostics` — successful parsing does not mean no diagnostics.
     let document = parse_bpmn("").expect("parse empty input");
 
     assert!(document.ast.is_empty());
@@ -276,24 +288,24 @@ fn boundary_generate_without_actions_keeps_valid_skeleton() {
     assert!(content.contains("</process>"));
     assert!(
         !content.contains("<task "),
-        "无动作时不得伪造活动节点：{content}"
+        "must not fabricate activity nodes when there are no actions: {content}"
     );
     assert!(
         !content.contains("<sequenceFlow "),
-        "无工作流时不得伪造顺序流"
+        "must not fabricate sequence flows when there are no workflows"
     );
     assert!(generated.diagnostics.is_empty());
 }
 
 #[test]
 fn boundary_parse_truncated_document_yields_no_activities_but_reports_warnings() {
-    // ABE-BUG-01 D1：未闭合活动（ABE-PARSE-004）与空文档（ABE-PARSE-003）都是
-    // 非阻断告警，必须随文档一起透出，而不是被丢弃。
+    // ABE-BUG-01 D1: unclosed activities (ABE-PARSE-004) and empty documents (ABE-PARSE-003) are both
+    // non-blocking warnings that must be surfaced with the document rather than discarded.
     let document = parse_bpmn("<definitions><task id=\"T1\">").expect("parse truncated document");
 
     assert!(
         document.ast.is_empty(),
-        "未闭合的活动不得被登记：{:?}",
+        "unclosed activities must not be registered: {:?}",
         document.ast
     );
     let codes: Vec<String> = document
@@ -303,14 +315,14 @@ fn boundary_parse_truncated_document_yields_no_activities_but_reports_warnings()
         .collect();
     assert!(
         codes.contains(&"ABE-PARSE-004".to_string()),
-        "未闭合活动必须产生 ABE-PARSE-004：{codes:?}"
+        "unclosed activities must produce ABE-PARSE-004: {codes:?}"
     );
     assert!(
         document
             .diagnostics
             .iter()
             .all(|d| d.severity == Severity::Warning),
-        "未闭合 / 空文档属于告警级，不应阻断：{:?}",
+        "unclosed / empty documents are warning-level and should not block: {:?}",
         document.diagnostics
     );
 }
@@ -326,5 +338,8 @@ fn boundary_parse_is_deterministic_for_same_input() {
     let first: ModelDocument = parse_bpmn(&xml).expect("parse once");
     let second: ModelAst = parse_bpmn(&xml).expect("parse twice").ast;
 
-    assert_eq!(first.ast, second, "同一输入重复解析必须得到相同 AST");
+    assert_eq!(
+        first.ast, second,
+        "repeated parsing of the same input must yield the same AST"
+    );
 }

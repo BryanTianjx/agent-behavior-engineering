@@ -1,11 +1,11 @@
-//! `abe-backend-sdl` 集成测试：IR ↔ SDL 子集的生成、解析与校验。
+//! `abe-backend-sdl` integration tests: generation, parsing, and validation of the IR ↔ SDL subset.
 //!
-//! 覆盖 ABE-ENG-001 §4 要求的三类用例：
-//! - 正向：状态 / 转换 / 守卫 / 动作被生成，解析回内部 AST，校验通过；
-//!   generate → parse 后 `initial` / `terminal` 标记完整保留（ABE-BUG-01 D2）；
-//! - 负向：格式错误的转换行与非法状态标识必须返回 ABE-PARSE 的 error 级诊断
-//!   （ABE-BUG-01 D1），悬空状态引用必须校验失败；
-//! - 边界：空 IR 仍产出完整 STATES...END_STATESPACE 骨架、注释与空行被忽略。
+//! Covers the three categories of cases required by ABE-ENG-001 §4:
+//! - Positive: states / transitions / guards / actions are generated, parsed back into an internal AST, and validated;
+//!   after generate → parse the `initial` / `terminal` markers are fully preserved (ABE-BUG-01 D2);
+//! - Negative: malformed transition lines and illegal state identifiers must return ABE-PARSE error-level diagnostics
+//!   (ABE-BUG-01 D1), and dangling state references must fail validation;
+//! - Boundary: an empty IR still produces a complete STATES...END_STATESPACE skeleton, and comments and blank lines are ignored.
 
 use std::collections::BTreeMap;
 
@@ -37,7 +37,7 @@ fn state(state_id: &str, kind: StateKind) -> BehaviorState {
     }
 }
 
-/// 一份带守卫与动作的状态机 IR。
+/// A state-machine IR with guards and actions.
 fn ir_with_states() -> CanonicalIrPackage {
     let mut guarded = BehaviorTransition::new(
         id("TR-001"),
@@ -93,7 +93,7 @@ fn ir_with_states() -> CanonicalIrPackage {
     }
 }
 
-/// 只有骨架、没有任何状态 / 转换的 IR（边界）。
+/// An IR with only a skeleton and no states / transitions (boundary).
 fn empty_ir() -> CanonicalIrPackage {
     let mut ir = ir_with_states();
     ir.states.clear();
@@ -134,7 +134,7 @@ fn positive_generate_emits_states_transitions_and_guards() {
 
     assert!(
         content.contains("STATESPACE"),
-        "缺少状态空间骨架：{content}"
+        "missing state-space skeleton: {content}"
     );
     assert!(content.contains("state CREATED INITIAL;"));
     assert!(content.contains("state RUNNING NORMAL;"));
@@ -142,7 +142,7 @@ fn positive_generate_emits_states_transitions_and_guards() {
     assert!(content.contains("END_STATESPACE;"));
     assert!(
         content.contains("transition TR-001 CREATED -> RUNNING : validate_request [guard(\"request is bounded\"), action(do_work)];"),
-        "守卫、动作与转换标识必须被保留：{content}"
+        "guards, actions, and transition identifiers must be preserved: {content}"
     );
     assert!(content.contains("transition TR-002 RUNNING -> DONE : unconditional;"));
     assert!(content.contains(&format!("subset {SDL_SUBSET_VERSION}")));
@@ -156,7 +156,7 @@ fn positive_generate_emits_states_transitions_and_guards() {
 #[test]
 fn positive_parse_recovers_states_and_initial_terminal_flags() {
     let backend = SdlBackend::new();
-    // 子集语法（无行尾终止符）是解析器声明支持的形式。
+    // Subset syntax (without a line-ending terminator) is a form the parser declares support for.
     let document = backend
         .parse(
             &artifact(
@@ -170,7 +170,7 @@ fn positive_parse_recovers_states_and_initial_terminal_flags() {
     assert_eq!(document.ast.states.len(), 3);
     assert!(
         document.diagnostics.is_empty(),
-        "合法输入不应产生解析诊断：{:?}",
+        "valid input should not produce parsing diagnostics: {:?}",
         document.diagnostics
     );
 
@@ -202,15 +202,15 @@ fn positive_parse_recovers_transitions_from_generated_content() {
     assert_eq!(first.target_state, id("RUNNING"));
     assert!(
         first.trigger.starts_with("validate_request"),
-        "触发器必须保留：{}",
+        "the trigger must be preserved: {}",
         first.trigger
     );
 }
 
 #[test]
 fn positive_round_trip_preserves_initial_and_terminal_flags() {
-    // ABE-BUG-01 D2：生成器输出 `state CREATED INITIAL;`，解析器必须先剥离行尾
-    // 终止符再判种类，否则 `initial` 在 generate → parse 后丢失。
+    // ABE-BUG-01 D2: the generator outputs `state CREATED INITIAL;`, so the parser must first strip the line-ending
+    // terminator before judging the kind, otherwise `initial` is lost after generate → parse.
     let backend = SdlBackend::new();
     let generated = backend
         .generate(&ir_with_states(), &BackendOptions::default())
@@ -223,18 +223,18 @@ fn positive_round_trip_preserves_initial_and_terminal_flags() {
     let created = document.ast.state("CREATED").expect("CREATED parsed");
     assert!(
         created.initial,
-        "generate → parse 必须保留 INITIAL 标记：{:?}",
+        "generate → parse must preserve the INITIAL marker: {:?}",
         document.ast.states
     );
     assert!(!created.terminal);
     let done = document.ast.state("DONE").expect("DONE parsed");
-    assert!(done.terminal, "终态标记必须保留");
+    assert!(done.terminal, "the terminal marker must be preserved");
     assert!(!done.initial);
     let running = document.ast.state("RUNNING").expect("RUNNING parsed");
     assert!(!running.initial && !running.terminal);
     assert!(
         document.diagnostics.is_empty(),
-        "合法生成物不应产生解析诊断：{:?}",
+        "valid generated output should not produce parsing diagnostics: {:?}",
         document.diagnostics
     );
 }
@@ -252,7 +252,7 @@ fn positive_validate_accepts_model_parsed_from_generate() {
 
     assert!(
         report.passed,
-        "生成 → 解析后的模型必须自洽：{:?}",
+        "the model after generate → parse must be self-consistent: {:?}",
         report.diagnostics
     );
     assert!(report.diagnostics.is_empty());
@@ -287,7 +287,10 @@ fn negative_validate_rejects_transition_to_unknown_state() {
 
     let report = backend.validate(&document).expect("validate");
 
-    assert!(!report.passed, "悬空状态引用必须校验失败");
+    assert!(
+        !report.passed,
+        "dangling state references must fail validation"
+    );
     assert_eq!(report.diagnostics.len(), 1);
     assert_eq!(report.diagnostics[0].severity, Severity::Error);
     assert_eq!(report.diagnostics[0].code.to_string(), "ABE-MAP-004");
@@ -298,20 +301,25 @@ fn negative_validate_rejects_transition_to_unknown_state() {
 
 #[test]
 fn negative_parse_malformed_transition_returns_parse_error() {
-    // 负向输入：`transition A ->`（缺少目标状态）。
+    // Negative input: `transition A ->` (missing target state).
     //
-    // ABE-BUG-01 D1：`parse` 过去向内部 `diagnostics` 推入 ABE-PARSE-002 后仍返回
-    // `Ok`，诊断被丢弃。现在阻断级诊断必须走 `Err`：既不会凭空产生转换，也不
-    // 允许调用方把畸形输入当成解析成功。
+    // ABE-BUG-01 D1: `parse` used to push ABE-PARSE-002 into internal `diagnostics` and still return
+    // `Ok`, discarding the diagnostic. Now blocking diagnostics must go through `Err`: no transition is fabricated, and
+    // the caller is not allowed to treat malformed input as a successful parse.
     let backend = SdlBackend::new();
     let diagnostics = backend
         .parse(
             &artifact("STATESPACE\n  transition A ->\nEND_STATESPACE;"),
             &ParseOptions::default(),
         )
-        .expect_err("畸形转换行必须返回 Err 诊断");
+        .expect_err("malformed transition line must return an Err diagnostic");
 
-    assert_eq!(diagnostics.len(), 1, "只应有一条诊断：{:?}", diagnostics);
+    assert_eq!(
+        diagnostics.len(),
+        1,
+        "only one diagnostic expected: {:?}",
+        diagnostics
+    );
     assert_eq!(diagnostics[0].code.to_string(), "ABE-PARSE-002");
     assert_eq!(diagnostics[0].severity, Severity::Error);
     assert!(diagnostics[0].is_blocking());
@@ -338,7 +346,7 @@ fn negative_parse_rejects_illegal_state_identifier() {
         &ParseOptions::default(),
     );
 
-    let diagnostics = result.expect_err("非法状态标识必须返回 Err 诊断");
+    let diagnostics = result.expect_err("illegal state identifier must return an Err diagnostic");
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].severity, Severity::Error);
     assert_eq!(diagnostics[0].code.to_string(), "ABE-PARSE-001");
@@ -357,7 +365,7 @@ fn boundary_generate_without_states_emits_complete_skeleton() {
     assert!(content.contains("END_STATESPACE;"));
     assert!(
         !content.contains("state "),
-        "无状态时不得伪造状态行：{content}"
+        "must not fabricate state lines when there are no states: {content}"
     );
     assert!(!content.contains("transition "));
     assert!(generated.diagnostics.is_empty());
@@ -376,17 +384,17 @@ fn boundary_parse_ignores_comments_and_blank_lines() {
     assert!(document.ast.is_empty());
 }
 
-/// QA-R2-002：`split_suffix_items` 只认**未转义**的 `"` 作为引号边界。
+/// QA-R2-002: `split_suffix_items` recognizes only an **unescaped** `"` as a quote boundary.
 ///
-/// `escape_quoted` 把守卫文本里的 `"` 转义成 `\"`；若切分器把这些被转义的引号也
-/// 计入，守卫文本里含奇数个 `"` 时 `in_quote` 收敛到 `true`，整段效果后缀不再被
-/// 顶层逗号切分，`strip_guard` / `strip_action` 双双失配 → `guard=None`、
-/// `action_refs=[]`，只留一条 `unknown SDL effect` 警告（AST 静默丢语义）。
+/// `escape_quoted` escapes `"` in guard text as `\"`; if the splitter counts these escaped quotes too,
+/// then when guard text has an odd number of `"`, `in_quote` converges to `true` and the whole effects suffix is no longer
+/// split on top-level commas, `strip_guard` / `strip_action` both fail to match → `guard=None`,
+/// `action_refs=[]`, leaving only one `unknown SDL effect` warning (the AST silently loses semantics).
 #[test]
 fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
     let backend = SdlBackend::new();
-    // (用例名, 效果后缀片段, 期望还原的守卫文本)。
-    // 转义引号个数：0 / 0 / 1 / 3（奇数，正是缺陷触发条件）/ 反斜杠各一组。
+    // (case name, effects-suffix fragment, expected restored guard text).
+    // Counts of escaped quotes: 0 / 0 / 1 / 3 (odd — the defect trigger condition) / one group each of backslashes.
     let cases = [
         (
             "quoted-guard",
@@ -415,7 +423,7 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
             .expect("parse");
 
         if document.ast.transitions.len() != 1 {
-            failures.push(format!("{name}: 转换必须被解析（SDL: {text}）"));
+            failures.push(format!("{name}: transition must be parsed (SDL: {text})"));
             continue;
         }
         let transition = &document.ast.transitions[0];
@@ -426,24 +434,24 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
             .collect::<Vec<_>>();
         if transition.guard.as_deref() != Some(expected_guard) {
             failures.push(format!(
-                "{name}: 守卫文本必须逐字还原，得到 {:?}，期望 {:?}（SDL: {text}）",
+                "{name}: guard text must be restored verbatim, got {:?}, expected {:?} (SDL: {text})",
                 transition.guard, expected_guard
             ));
         }
         if actions != vec!["do_work"] {
             failures.push(format!(
-                "{name}: action_refs 不得丢失，得到 {actions:?}（SDL: {text}）"
+                "{name}: action_refs must not be lost, got {actions:?} (SDL: {text})"
             ));
         }
         if transition.trigger != "go" {
             failures.push(format!(
-                "{name}: 效果后缀不得混入 trigger，得到 {:?}（SDL: {text}）",
+                "{name}: effects suffix must not be mixed into the trigger, got {:?} (SDL: {text})",
                 transition.trigger
             ));
         }
         if !document.diagnostics.is_empty() {
             failures.push(format!(
-                "{name}: 合法效果后缀不应产生诊断：{:?}",
+                "{name}: a valid effects suffix should not produce diagnostics: {:?}",
                 document.diagnostics
             ));
         }
@@ -451,15 +459,15 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
 
     assert!(
         failures.is_empty(),
-        "{} 组边界输入共 {} 处断言失败：\n{}",
+        "{} boundary cases produced {} assertion failures:\n{}",
         cases.len(),
         failures.len(),
         failures.join("\n")
     );
 }
 
-/// `escape_quoted`（generator.rs）与 `unescape_quoted`（parser.rs）对 `\` 与 `"`
-/// 的组合必须对称：generate → parse 后守卫文本逐字恢复，动作引用不丢。
+/// `escape_quoted` (generator.rs) and `unescape_quoted` (parser.rs) must be symmetric for `\` and `"`
+/// combinations: after generate → parse the guard text is restored verbatim and action references are not lost.
 #[test]
 fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
     let backend = SdlBackend::new();
@@ -488,7 +496,7 @@ fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
         assert_eq!(
             transition.guard.as_deref(),
             Some(guard_text),
-            "守卫文本往返必须逐字等价（生成物：{}）",
+            "guard text must be equivalent across the round trip verbatim (generated: {})",
             generated.artifact.content
         );
         assert_eq!(
@@ -498,23 +506,23 @@ fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
                 .map(|a| a.as_str())
                 .collect::<Vec<_>>(),
             vec!["do_work"],
-            "动作引用往返不得丢失（生成物：{}）",
+            "action references must not be lost across the round trip (generated: {})",
             generated.artifact.content
         );
         assert!(
             document.diagnostics.is_empty(),
-            "生成物必须可无诊断地解析：{:?}",
+            "the generated artifact must parse without diagnostics: {:?}",
             document.diagnostics
         );
     }
 }
 
-/// QA 探针 `quoted-guard-odd(1 quote)` 的输入逐字节是 `guard("say \"hi\")`：
-/// 连收尾的**结构引号**也被转义，字符串永不闭合（`escape_quoted` 对守卫 `say "hi`
-/// 的产物是 `guard("say \"hi")`，由上一条用例覆盖）。
+/// The input of the QA probe `quoted-guard-odd(1 quote)` is byte-for-byte `guard("say \"hi\")`:
+/// even the closing **structural quote** is escaped, so the string never closes (`escape_quoted` on guard `say "hi`
+/// produces `guard("say \"hi")`, covered by the previous case).
 ///
-/// 这种不平衡输入不能"修好"——切分器必须退化为**一条 warning 且不 panic**，
-/// 既不得把半截后缀当成合法效果，也不得把转换整行丢掉。
+/// Such an unbalanced input cannot be "fixed" — the splitter must degrade to **one warning with no panic**,
+/// it must neither treat a partial suffix as a valid effect nor discard the entire transition line.
 #[test]
 fn boundary_unterminated_guard_quote_degrades_to_warning() {
     let backend = SdlBackend::new();
@@ -527,11 +535,18 @@ fn boundary_unterminated_guard_quote_degrades_to_warning() {
             ),
             &ParseOptions::default(),
         )
-        .expect("未闭合引号不是阻断级诊断");
+        .expect("an unclosed quote is not a blocking-level diagnostic");
 
-    assert_eq!(document.ast.transitions.len(), 1, "整行转换不得被丢弃");
+    assert_eq!(
+        document.ast.transitions.len(),
+        1,
+        "the entire transition line must not be discarded"
+    );
     let transition = &document.ast.transitions[0];
-    assert_eq!(transition.trigger, "go", "触发器在效果后缀之前解析");
+    assert_eq!(
+        transition.trigger, "go",
+        "the trigger is parsed before the effects suffix"
+    );
     assert_eq!(transition.guard, None);
     assert!(transition.action_refs.is_empty());
     assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);

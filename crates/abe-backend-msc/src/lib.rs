@@ -1,7 +1,7 @@
-//! `abe-backend-msc` — IR ↔ MSC 子集生成 / 解析 Adapter。
+//! `abe-backend-msc` — IR ↔ MSC subset generation / parsing adapter.
 //!
-//! MSC（Message Sequence Chart）是**交互行为**的主要 Backend。
-//! 约束（ABE-ENG-001 §5）：本 crate **不**定义 Canonical IR 语义。
+//! MSC (Message Sequence Chart) is the primary backend for **interaction behavior**.
+//! Constraint (ABE-ENG-001 §5): this crate **does not** define Canonical IR semantics.
 
 #![forbid(unsafe_code)]
 

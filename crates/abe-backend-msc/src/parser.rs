@@ -1,44 +1,44 @@
-//! MSC 子集解析器。
+//! MSC subset parser.
 //!
-//! 只支持本 crate 冻结的子集；不引入 ANTLR 运行时（首期以纯 Rust 解析实现，
-//! 后续按 ABE-ENG-001 §4 切换为 ANTLR4 Grammar / Parser Adapter）。
+//! Supports only the subset frozen by this crate; no ANTLR runtime is introduced (the first phase uses a pure Rust parser,
+//! later switching to an ANTLR4 Grammar / Parser Adapter per ABE-ENG-001 §4).
 //!
-//! 本子集识别的行形态：
+//! Line forms recognized by this subset:
 //!
-//! - `msc` / `---` / `hscale auto` 等声明与分割行：不产生 AST 节点；
-//! - `<participant-id> [<display name>]`：参与者声明，进入
-//!   [`ModelAst::participants`]（标识 + 显示名 + 声明顺序都可恢复）；
-//! - `message <MSG-ID> <sender> => <receiver> : <NAME>`：带 IR 消息标识的消息
-//!   （生成物恒用此形态，标识可回溯到 IR `MSG-*`；子集 0.2.0）；
-//! - `<sender> => <receiver> : <NAME>`：不带标识的传统形态（子集 0.1.0），
-//!   节点标识退化为 `message:<NAME>`（同名消息合并为同一节点 —— 这是该形态的
-//!   已知退化，生成器不会产出它）。
+//! - declaration and separator lines such as `msc` / `---` / `hscale auto`: produce no AST nodes;
+//! - `<participant-id> [<display name>]`: participant declarations, entering
+//!   [`ModelAst::participants`] (identifier + display name + declaration order are all recoverable);
+//! - `message <MSG-ID> <sender> => <receiver> : <NAME>`: messages with an IR message identifier
+//!   (the generated artifact always uses this form; the identifier is traceable to IR `MSG-*`; subset 0.2.0);
+//! - `<sender> => <receiver> : <NAME>`: the legacy form without an identifier (subset 0.1.0),
+//!   whose node identifier degrades to `message:<NAME>` (same-named messages merge into one node — this is a known
+//!   degradation of that form, which the generator never produces).
 //!
-//! 两种形态都接受：读取器同时兼容 0.1.0 与 0.2.0 产物；**写出**只用 0.2.0
-//! 形态，因此 0.1.0 读取器无法正确解析本 crate 0.2.0 的输出（QA-R2-003）。
+//! Both forms are accepted: the reader is compatible with both 0.1.0 and 0.2.0 artifacts; **writing** uses only the 0.2.0
+//! form, so a 0.1.0 reader cannot correctly parse this crate's 0.2.0 output (QA-R2-003).
 
 use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_model::{InteractionNode, ModelAst, ModelDocument, ModelNode, ModelNodeKind};
 
-/// MSC 子集中的声明 / 指令关键字。
+/// Declaration / directive keywords in the MSC subset.
 ///
-/// 这些行以关键字开头，语义上不是参与者声明。缺了这层行类型判别，
-/// 生成物里的 `hscale auto` 会被登记成名为 `hscale` 的参与者（ABE-BUG-01 D3）。
+/// These lines start with a keyword and are semantically not participant declarations. Without this line-type discrimination,
+/// the `hscale auto` in the generated artifact would be registered as a participant named `hscale` (ABE-BUG-01 D3).
 const MSC_DIRECTIVES: [&str; 8] = [
     "msc", "endmsc", "hscale", "vscale", "height", "width", "scale", "time",
 ];
 
-/// 消息标识前缀关键字（`message MSG-001 agent => tool : READ_REQUEST`）。
+/// Message identifier prefix keyword (`message MSG-001 agent => tool : READ_REQUEST`).
 const MESSAGE_KEYWORD: &str = "message";
 
-/// 该行是否为 MSC 声明 / 指令行（首词命中 [`MSC_DIRECTIVES`]）。
+/// Whether a line is an MSC declaration / directive line (first word matches [`MSC_DIRECTIVES`]).
 fn is_msc_directive(line: &str) -> bool {
     let first = line.split_whitespace().next().unwrap_or_default();
     MSC_DIRECTIVES.contains(&first)
 }
 
-/// 参与者声明行的形态判别：`<id> [<display name>]`。
+/// Shape discrimination for participant declaration lines: `<id> [<display name>]`.
 fn parse_participant(line: &str) -> (String, String) {
     if let (Some(open), true) = (line.find(" ["), line.ends_with(']')) {
         let id = line[..open].trim();
@@ -51,12 +51,12 @@ fn parse_participant(line: &str) -> (String, String) {
     (first.to_string(), String::new())
 }
 
-/// 解析 MSC 文本为内部 AST。
+/// Parses MSC text into an internal AST.
 ///
-/// 存在阻断级诊断（`Severity::Error`）时返回 `Err(Vec<Diagnostic>)`，不交出
-/// 半成品文档；只有告警时返回 `Ok`，并把告警挂在
-/// [`ModelDocument::diagnostics`] 上（ABE-ENG-001 §10：错误状态不得通过空报告
-/// 或默认成功掩盖）。
+/// Returns `Err(Vec<Diagnostic>)` when blocking diagnostics (`Severity::Error`) exist, without handing out
+/// a half-built document; returns `Ok` when there are only warnings, attaching the warnings to
+/// [`ModelDocument::diagnostics`] (ABE-ENG-001 §10: error states must not be masked
+/// by an empty report or a default success).
 pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
     let mut diagnostics = Vec::new();
     let mut messages = Vec::new();
@@ -71,7 +71,7 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
             continue;
         }
 
-        // 消息标识（可选）：`message <MSG-ID> <sender> => <receiver> : <NAME>`。
+        // Message identifier (optional): `message <MSG-ID> <sender> => <receiver> : <NAME>`.
         let (declared_id, rest) = match line.strip_prefix(MESSAGE_KEYWORD) {
             Some(after_keyword) if after_keyword.starts_with(char::is_whitespace) => {
                 let mut parts = after_keyword.trim_start().splitn(2, char::is_whitespace);
@@ -83,8 +83,8 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         };
 
         if let Some((lhs, rhs)) = rest.split_once("=>") {
-            // 形如 `sender => receiver : NAME`
-            // 发送方在 `=>` 左侧，接收方在右侧冒号之前。
+            // Of the form `sender => receiver : NAME`
+            // The sender is to the left of `=>`, and the receiver is before the colon on the right.
             let sender = lhs
                 .split_whitespace()
                 .next()
@@ -112,7 +112,7 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
                 continue;
             }
             for party in [&sender, &receiver] {
-                // 未声明的端点按首次出现顺序补登记，保证参与者视图至少不丢参与者身份。
+                // Undeclared endpoints are registered in order of first appearance, ensuring the participant view at least does not lose participant identities.
                 if !participants.iter().any(|p| p.node_id.as_str() == party) {
                     if let Ok(party_id) = StableId::new(party.clone()) {
                         participants.push(ModelNode {
@@ -161,10 +161,10 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
                 }),
             });
         } else if is_msc_directive(line) {
-            // `hscale auto` 等声明 / 指令行：不是参与者，也不产生 AST 节点。
+            // Declaration / directive lines such as `hscale auto`: not participants and produce no AST nodes.
             continue;
         } else {
-            // participant 声明行：`<id> [<display name>]`
+            // participant declaration line: `<id> [<display name>]`
             let (id, display) = parse_participant(line);
             if id.is_empty() {
                 continue;
@@ -205,7 +205,7 @@ pub fn parse_msc(content: &str) -> Result<ModelDocument, Vec<Diagnostic>> {
         );
     }
 
-    // 阻断级诊断必须交给调用方，不得在 `Ok` 里被丢弃（ABE-ENG-001 §10）。
+    // Blocking diagnostics must be handed to the caller and must not be discarded in `Ok` (ABE-ENG-001 §10).
     if diagnostics.iter().any(Diagnostic::is_blocking) {
         return Err(diagnostics);
     }

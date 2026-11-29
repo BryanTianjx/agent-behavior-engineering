@@ -1,14 +1,14 @@
-//! POC-014 集成测试：Petri Net 死锁与可达性分析（ABE-ENG-001 §12.4）。
+//! POC-014 integration test: Petri net deadlock and reachability analysis (ABE-ENG-001 §12.4).
 //!
-//! 覆盖两个方向：
-//! - **死锁**：`fixtures/petri/mutual-wait.petri.json`（A/B 互等资源）与
-//!   `fixtures/petri/stuck-state.ir.json`（投影后的非终态死路）；
-//! - **可达性**：`fixtures/petri/reachable-flow.ir.json`（全部可达、正常结束）、
-//!   `fixtures/petri/unreachable-state.ir.json`（存在不可达状态）与
-//!   `examples/tool-agent/canonical-ir.json`（真实 PoC 模型）。
+//! Covers two dimensions:
+//! - **Deadlock**: `fixtures/petri/mutual-wait.petri.json` (A/B mutually waiting for resources) and
+//!   `fixtures/petri/stuck-state.ir.json` (a non-terminal dead end after projection);
+//! - **Reachability**: `fixtures/petri/reachable-flow.ir.json` (all reachable, normal completion),
+//!   `fixtures/petri/unreachable-state.ir.json` (an unreachable state exists) and
+//!   `examples/tool-agent/canonical-ir.json` (a real PoC model).
 //!
-//! 另含一条回归断言：**终态位置持有 token 且无出边不是死锁** —— 旧实现把这种
-//! 位置当成死锁候选，会把「正常结束」误报为缺陷。
+//! Also includes a regression assertion: **a terminal place holding a token with no outgoing edge is not a deadlock** — the old implementation treated such
+//! places as deadlock candidates and falsely reported "normal completion" as a defect.
 
 use std::path::{Path, PathBuf};
 
@@ -46,7 +46,7 @@ fn load_ir(path: &Path) -> CanonicalIrPackage {
 }
 
 // ---------------------------------------------------------------------------
-// 死锁方向
+// Deadlock dimension
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -74,8 +74,8 @@ fn mutual_wait_fixture_reports_a_reachable_deadlock() {
         Some(&1),
         "counterexample marking must be reproducible: {deadlock:?}"
     );
-    // A 先完成、B 先完成两条路径都存在，因此终态标记可达 —— 死锁是**可能的**
-    // 交错，而不是必然结果。分析器必须报出「存在死锁路径」，同时保留终态计数。
+    // Both paths (A completing first and B completing first) exist, so the terminal marking is reachable — deadlock is **possible**
+    // interleaving, not an inevitable outcome. The analyzer must report "a deadlock path exists" while retaining the terminal count.
     assert_eq!(deadlock.final_markings, 2, "both completion markings exist");
     assert_eq!(deadlock.explored_markings, 6, "6 reachable markings");
 }
@@ -112,7 +112,7 @@ fn stuck_state_ir_projects_to_a_deadlock() {
     assert_eq!(deadlock.deadlock_places, vec!["place_STUCK".to_string()]);
 }
 
-/// 回归：终态位置无出边是「正常结束」，不得报死锁（旧实现会误报）。
+/// Regression: a terminal place with no outgoing edge is "normal completion" and must not be reported as a deadlock (the old implementation falsely reported it).
 #[test]
 fn terminal_sink_is_not_reported_as_deadlock() {
     let ir = load_ir(&petri_fixture("unreachable-state.ir.json"));
@@ -127,7 +127,7 @@ fn terminal_sink_is_not_reported_as_deadlock() {
 }
 
 // ---------------------------------------------------------------------------
-// 可达性方向
+// Reachability dimension
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -179,9 +179,9 @@ fn tool_agent_ir_deadlocks_nowhere_and_only_cancelled_is_unreachable() {
     assert!(deadlock.final_markings >= 1, "a normal completion exists");
 
     let reachability = analyzer.analyze_reachability(&net);
-    // 事实：examples/tool-agent 的 IR 没有任何指向 CANCELLED 的转换，
-    // 因此该状态在投影后不可达。这是示例模型的真实缺口（记录在
-    // fixtures/petri/README.md），不是分析器缺陷。
+    // Fact: the IR of examples/tool-agent has no transition to CANCELLED,
+    // so that state is unreachable after projection. This is a genuine gap in the example model (recorded in
+    // fixtures/petri/README.md), not an analyzer defect.
     assert_eq!(
         reachability.unreachable_places,
         vec!["place_CANCELLED".to_string()],
@@ -196,7 +196,7 @@ fn tool_agent_ir_deadlocks_nowhere_and_only_cancelled_is_unreachable() {
 }
 
 // ---------------------------------------------------------------------------
-// FormalVerifier 适配：反例 / UNKNOWN 的映射
+// FormalVerifier adapter: mapping of counterexample / UNKNOWN
 // ---------------------------------------------------------------------------
 
 fn property(kind: &str) -> Property {

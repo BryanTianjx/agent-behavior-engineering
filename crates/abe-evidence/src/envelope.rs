@@ -1,4 +1,4 @@
-//! Evidence Envelope。
+//! Evidence Envelope.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,26 +6,26 @@ use abe_core::{Digest, StableId};
 
 use crate::trust::TrustLevel;
 
-/// 证据类型。
+/// Evidence type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceType {
-    /// Agent 自述（可信度最低）。
+    /// Agent self-report (lowest trustworthiness).
     AgentSelfReport,
-    /// Runtime 观测。
+    /// Runtime observation.
     RuntimeObservation,
-    /// 工具返回。
+    /// Tool result.
     ToolResult,
-    /// 外部系统确认。
+    /// External system confirmation.
     ExternalConfirmation,
-    /// 人工审批。
+    /// Human approval.
     HumanApproval,
-    /// 测试结果。
+    /// Test result.
     TestResult,
 }
 
 impl EvidenceType {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             EvidenceType::AgentSelfReport => "agent_self_report",
@@ -37,7 +37,7 @@ impl EvidenceType {
         }
     }
 
-    /// 解析机器可读名称。
+    /// Parses a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "agent_self_report" => Some(EvidenceType::AgentSelfReport),
@@ -51,26 +51,26 @@ impl EvidenceType {
     }
 }
 
-/// 生产者类别。
+/// Producer kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProducerKind {
-    /// Agent 自述。
+    /// Agent self-report.
     Agent,
-    /// Runtime。
+    /// Runtime.
     Runtime,
-    /// 工具。
+    /// Tool.
     Tool,
-    /// 外部系统。
+    /// External system.
     ExternalSystem,
-    /// 人工。
+    /// Human.
     Human,
-    /// 测试框架。
+    /// Test framework.
     TestHarness,
 }
 
 impl ProducerKind {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             ProducerKind::Agent => "agent",
@@ -82,7 +82,7 @@ impl ProducerKind {
         }
     }
 
-    /// 解析机器可读名称。
+    /// Parses a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         match raw {
             "agent" => Some(ProducerKind::Agent),
@@ -96,64 +96,64 @@ impl ProducerKind {
     }
 }
 
-/// 验证状态。
+/// Verification status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VerificationStatus {
-    /// 未验证。
+    /// Unverified.
     Unverified,
-    /// 已验证。
+    /// Verified.
     Verified,
-    /// 验证失败。
+    /// Verification failed.
     Failed,
-    /// 无法验证。
+    /// Cannot be verified.
     Inconclusive,
 }
 
-/// Evidence Envelope。
+/// Evidence Envelope.
 ///
-/// 结构对应 ABE-ENG-001 §7.3。Envelope 本身**不**意味着 ABE 已验证 payload 的真实性。
+/// The structure corresponds to ABE-ENG-001 §7.3. The envelope itself **does not** mean ABE has verified the authenticity of the payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EvidenceEnvelope {
-    /// 证据标识（幂等去重键）。
+    /// Evidence identifier (idempotent deduplication key).
     pub evidence_id: StableId,
-    /// 证据类型。
+    /// Evidence type.
     pub evidence_type: EvidenceType,
-    /// 生产者。
+    /// Producer.
     pub producer: String,
-    /// 生产者类别。
+    /// Producer kind.
     pub producer_kind: ProducerKind,
-    /// 所属执行。
+    /// Owning execution.
     pub execution_id: StableId,
-    /// 所属尝试（可选）。
+    /// Owning attempt (optional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt_id: Option<StableId>,
-    /// 所属工具调用（可选）。
+    /// Owning tool call (optional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<StableId>,
-    /// 关联的行为元素引用。
+    /// Associated behavior element reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behavior_element_refs: Vec<String>,
-    /// 观测时间戳（RFC 3339）。
+    /// Observation timestamp (RFC 3339).
     pub observed_at: String,
-    /// 关联键。
+    /// Correlation key.
     pub correlation_id: String,
-    /// 证据来源引用。
+    /// Evidence source reference.
     pub source_ref: String,
-    /// 完整性摘要。
+    /// Integrity digest.
     pub integrity_digest: Digest,
-    /// 信任等级。
+    /// Trust level.
     pub trust_level: TrustLevel,
-    /// 验证状态。
+    /// Verification status.
     pub verification_status: VerificationStatus,
-    /// 载荷媒体类型。
+    /// Payload media type.
     pub payload_media_type: String,
-    /// 载荷引用。
+    /// Payload reference.
     pub payload_ref: String,
 }
 
 impl EvidenceEnvelope {
-    /// 构造证据封装。
+    /// Constructs an evidence envelope.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         evidence_id: StableId,
@@ -186,10 +186,10 @@ impl EvidenceEnvelope {
         }
     }
 
-    /// 校验给定载荷是否与声明的 `integrity_digest` 一致。
+    /// Validates whether a given payload is consistent with the declared `integrity_digest`.
     ///
-    /// Envelope 本身不证明 payload 真实 —— 只有拿到载荷字节并重算摘要，
-    /// 才能判断声明与内容是否一致（ABE-ENG-001 §7.3、§11）。
+    /// The envelope itself does not prove the payload is authentic — only by obtaining the payload bytes and recomputing the digest
+    /// can one determine whether the declaration matches the content (ABE-ENG-001 §7.3, §11).
     pub fn verify_integrity(&self, payload: &[u8]) -> bool {
         Digest::of_bytes(payload) == self.integrity_digest
     }

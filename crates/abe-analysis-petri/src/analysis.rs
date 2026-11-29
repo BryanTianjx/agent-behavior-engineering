@@ -1,18 +1,18 @@
-//! Petri 网分析：标记可达性与死锁检测。
+//! Petri net analysis: marking reachability and deadlock detection.
 //!
-//! 验收依据（ABE-ENG-001 §12.4 POC-014）：至少一个死锁用例与一个可达性用例
-//! 可在本机复现。
+//! Acceptance basis (ABE-ENG-001 §12.4 POC-014): at least one deadlock case and one reachability case
+//! can be reproduced locally.
 //!
-//! ## 语义约定
+//! ## Semantic conventions
 //!
-//! - **可达性**：在**标记图**（marking graph）上从初始标记出发，通过迁移点火可
-//!   到达的全部标记。可达位置 = 在某个可达标记中 token 数 > 0 的位置。
-//! - **死锁**：一个可达标记，其中**没有任何迁移使能**，且该标记**不是**终态标记
-//!   （没有终态位置持有 token）。终态位置持有 token 且没有后继迁移属于**正常
-//!   结束**，不是死锁。
-//! - **有界探索**：标记图可能无界，本分析器按 `max_markings` 截断。一旦截断，
-//!   结论即为**不完整**：调用方必须把结论标记为 `UNKNOWN`，不得把「没找到死锁」
-//!   当成「无死锁」（ABE-ENG-001 §8.3）。
+//! - **Reachability**: on the **marking graph**, starting from the initial marking, all markings reachable
+//!   by transition firing. Reachable place = a place whose token count > 0 in some reachable marking.
+//! - **Deadlock**: a reachable marking in which **no transition is enabled**, and the marking is **not** a terminal marking
+//!   (no terminal place holding a token). A terminal place holding a token with no successor transition is a **normal
+//!   completion**, not a deadlock.
+//! - **Bounded exploration**: the marking graph may be unbounded; this analyzer truncates at `max_markings`. Once truncated,
+//!   the verdict is **incomplete**: the caller must mark the verdict as `UNKNOWN` and must not treat "no deadlock found"
+//!   as "no deadlock" (ABE-ENG-001 §8.3).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -20,64 +20,64 @@ use serde::{Deserialize, Serialize};
 
 use crate::net::{Marking, PetriNet};
 
-/// 默认标记探索上限（超出即截断，结论降级为未知）。
+/// Default marking exploration limit (exceeding it truncates exploration and downgrades the verdict to unknown).
 pub const DEFAULT_MAX_MARKINGS: usize = 10_000;
 
-/// 死锁分析报告。
+/// Deadlock analysis report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeadlockReport {
-    /// 是否存在死锁标记。
+    /// Whether a deadlock marking exists.
     pub has_deadlock: bool,
-    /// 死锁所在位置（所有死锁标记中含 token 的位置并集）。
+    /// Places where the deadlock occurs (the union of token-holding places across all deadlock markings).
     pub deadlock_places: Vec<String>,
-    /// 死锁标记本身（按发现顺序，便于复核反例）。
+    /// The deadlock markings themselves (in discovery order, to facilitate counterexample review).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deadlock_markings: Vec<Marking>,
-    /// 探索是否因达到上限而被截断：截断时 `has_deadlock == false` **不是**证明。
+    /// Whether exploration was truncated on reaching the limit: when truncated, `has_deadlock == false` is **not** proof.
     pub truncated: bool,
-    /// 实际探索的标记数量。
+    /// The number of markings actually explored.
     pub explored_markings: usize,
-    /// 探索到的终态标记数量（正常结束的路径）。
+    /// The number of terminal markings found (paths with normal completion).
     pub final_markings: usize,
 }
 
 impl DeadlockReport {
-    /// 结论是否可以当作「已证明无死锁」：只有「未截断」才可采信。
+    /// Whether the verdict can be treated as "deadlock proven absent": only when not truncated is it trustworthy.
     pub fn is_conclusive(&self) -> bool {
         !self.truncated
     }
 }
 
-/// 可达性分析报告。
+/// Reachability analysis report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReachabilityReport {
-    /// 可达位置数量（在某个可达标记中持有 token 的位置）。
+    /// The number of reachable places (places holding a token in some reachable marking).
     pub reachable_places: usize,
-    /// 不可达位置。
+    /// Unreachable places.
     ///
-    /// **截断时不可采信**：未探索到的位置会被列在这里，因此只有
-    /// `!truncated` 时该列表才构成「不可达」证据。
+    /// **Not trustworthy when truncated**: unexplored places are listed here, so only
+    /// when `!truncated` does this list constitute "unreachable" evidence.
     pub unreachable_places: Vec<String>,
-    /// 标记图中是否存在有向环：存在非空点火序列能回到同一标记（潜在活性风险）。
+    /// Whether the marking graph contains a directed cycle: a non-empty firing sequence returning to the same marking (a potential liveness risk).
     ///
-    /// 注意：多条路径到达同一标记（菱形汇合）**不算**环。
+    /// Note: multiple paths reaching the same marking (diamond join) **do not** form a cycle.
     pub has_cycle: bool,
-    /// 是否到达过终态标记（正常结束可达）。
+    /// Whether a terminal marking was ever reached (normal completion is reachable).
     pub reached_final_marking: bool,
-    /// 探索是否因达到上限而被截断。
+    /// Whether exploration was truncated on reaching the limit.
     pub truncated: bool,
-    /// 实际探索的标记数量。
+    /// The number of markings actually explored.
     pub explored_markings: usize,
 }
 
 impl ReachabilityReport {
-    /// 是否所有位置都可达（仅当未截断时可采信）。
+    /// Whether all places are reachable (trustworthy only when not truncated).
     pub fn all_places_reachable(&self) -> bool {
         self.unreachable_places.is_empty() && !self.truncated
     }
 }
 
-/// 标记图探索结果（死锁与可达性共用一次探索）。
+/// Marking graph exploration result (deadlock and reachability share a single exploration).
 #[derive(Clone, Debug)]
 struct Exploration {
     marking_count: usize,
@@ -88,10 +88,10 @@ struct Exploration {
     truncated: bool,
 }
 
-/// 标记图是否存在有向环（Kahn 拓扑排序无法处理全部节点即为有环）。
+/// Whether the marking graph contains a directed cycle (if Kahn's topological sort cannot process all nodes, a cycle exists).
 ///
-/// 「同一条标记可由多条路径到达」（菱形汇合）**不是**环；只有存在非空点火
-/// 序列回到同一标记才是环。
+/// "The same marking can be reached by multiple paths" (diamond join) **is not** a cycle; only a non-empty firing
+/// sequence returning to the same marking is a cycle.
 fn marking_graph_has_cycle(adjacency: &[BTreeSet<usize>]) -> bool {
     let mut in_degree = vec![0usize; adjacency.len()];
     for targets in adjacency {
@@ -121,7 +121,7 @@ fn marking_graph_has_cycle(adjacency: &[BTreeSet<usize>]) -> bool {
     processed < adjacency.len()
 }
 
-/// Petri 网分析器。
+/// Petri net analyzer.
 #[derive(Clone, Debug)]
 pub struct PetriAnalyzer {
     max_markings: usize,
@@ -134,26 +134,26 @@ impl Default for PetriAnalyzer {
 }
 
 impl PetriAnalyzer {
-    /// 使用默认探索上限构造分析器。
+    /// Constructs an analyzer with the default exploration limit.
     pub fn new() -> Self {
         Self {
             max_markings: DEFAULT_MAX_MARKINGS,
         }
     }
 
-    /// 指定标记探索上限（`0` 按 `1` 处理：不接受「不做探索」的配置）。
+    /// Constructs an analyzer with a specified marking exploration limit (`0` is treated as `1`: a "no exploration" configuration is not accepted).
     pub fn with_limit(max_markings: usize) -> Self {
         Self {
             max_markings: max_markings.max(1),
         }
     }
 
-    /// 当前探索上限。
+    /// The current exploration limit.
     pub fn max_markings(&self) -> usize {
         self.max_markings
     }
 
-    /// 从初始标记出发做广度优先标记图探索。
+    /// Performs a breadth-first marking graph exploration starting from the initial marking.
     fn explore(&self, net: &PetriNet) -> Exploration {
         let initial = net.initial_marking();
 
@@ -218,7 +218,7 @@ impl PetriAnalyzer {
         }
     }
 
-    /// 死锁分析。
+    /// Deadlock analysis.
     pub fn analyze_deadlock(&self, net: &PetriNet) -> DeadlockReport {
         let exploration = self.explore(net);
         let mut deadlock_places: BTreeSet<String> = BTreeSet::new();
@@ -238,7 +238,7 @@ impl PetriAnalyzer {
         }
     }
 
-    /// 可达性分析。
+    /// Reachability analysis.
     pub fn analyze_reachability(&self, net: &PetriNet) -> ReachabilityReport {
         let exploration = self.explore(net);
         let unreachable_places: Vec<String> = net
@@ -283,7 +283,7 @@ mod tests {
         }
     }
 
-    /// 终态位置吸收 token 且无出边 —— 正常结束，不得判为死锁。
+    /// A terminal place absorbs a token and has no outgoing edge: normal completion, must not be judged a deadlock.
     #[test]
     fn terminal_sink_is_not_a_deadlock() {
         let net = PetriNet {
@@ -299,7 +299,7 @@ mod tests {
         assert!(report.is_conclusive());
     }
 
-    /// 非终态的「卡住」位置才是死锁。
+    /// Only a non-terminal "stuck" place is a deadlock.
     #[test]
     fn non_terminal_sink_is_a_deadlock() {
         let net = PetriNet {
@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(report.deadlock_markings.len(), 1);
     }
 
-    /// 结构上「有出边」但标记不足以使能 —— 真正的 P/T 死锁。
+    /// Structurally "has an outgoing edge" but the marking is insufficient to enable it: a genuine P/T deadlock.
     #[test]
     fn marking_level_deadlock_is_detected() {
         let net = PetriNet {
