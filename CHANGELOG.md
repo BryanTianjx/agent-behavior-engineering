@@ -600,6 +600,41 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
   `docs/reports/backend-semantic-losses.md` 用 `ABE_UPDATE_REPORT=1` 重新生成。
   BPMN 生成物字节不变（`bpmn.golden` 无 diff）。
 
+### 本轮补齐（ABE-TEST-02：零测试 crate 的直接测试）
+
+四个 crate（`abe-compiler` / `abe-domain` / `abe-transform` / `abe-project`）此前只有
+架构测试的**依赖方向**校验、没有直接行为测试。本轮补齐 **49 条**直接测试，
+workspace 用例数 495 → **544**：
+
+- **`abe-compiler`（25 条）**：`CompilationGate::evaluate` 的 fail-closed 判定
+  （`Some(false)` ⇒ Deny；`None` + `require_validation_passed` ⇒ Deny；
+  `None` 下 `require_reports` 两个分支；blocking / warning 诊断；每条 Deny 的理由逐字断言）+
+  `compile` 产出（`source_ir_digest` 随 IR 内容变化、六种 `StateKind` 的
+  `(initial, terminal)` 投影、守卫驱动的语义损失 `affected_elements`、动作约束的源状态绑定、
+  capability / retry / timeout 投影、禁止类约束、未绑定 `producer_kind` 不补默认值、
+  缺验证/验证失败/阻断诊断三条拒绝路径、IR 缺必需字段时的解析失败）。
+- **缺陷修复**：`CompilationGate` 在 `require_reports && validation_passed.is_none()`
+  时只置 `blocking`、**不 push reason**，返回 `(Deny, [])` —— 拒绝却无可定位理由
+  （违反 ABE-ENG-001 §10 与本卡 AC）。补一行理由文本
+  `validation reports are missing (require_reports)`，**Allow/Deny 判定语义不变**；
+  由 `missing_reports_alone_denies_with_non_empty_reason` 覆盖，并以「回退该行 ⇒ 用例变红」
+  反证（`mutation3`）。
+- **`abe-domain`（11 条）**：`StateKind` 六值终态集合（穷举）、`(initial, terminal)`
+  布尔投影把三个终态塌缩为一（显式钉住已知降级损失）、serde snake_case 往返、
+  `BehaviorState` 相等包含 `kind`、`TransitionGuard` 透明字符串、`RiskClass` 全序、
+  `as_str()` 与 serde 名一致、`BehaviorAction` 默认 `retry_class = never`（fail-closed 默认值）。
+- **`abe-transform`（6 条）**：`MappingType` 损失分类、`has_semantic_loss()` 的两个判定分支、
+  假设去重保序、清单/规则集 serde 形态、规则按 id 精确查找、规则顺序与版本原样保留。
+- **`abe-project`（7 条）**：manifest YAML 无损往返、缺必需字段解析失败、
+  `RequiredCheck` snake_case、未声明后端路径不写成 `null`、产物图按 id 索引/覆盖、
+  `downstream_of` 递归收集且不混入无关节点、`derived_from` 成环时终止且不重复。
+- **敏感性证据**：对 `gate.rs` 的两条定向变异（① `require_validation_passed` 取反
+  ② 删除 `Some(false)` 的 `blocking = true`）分别使 5 条 / 2 条用例变红，
+  `git checkout --` 还原后复绿且 `sha256` 与提交版本逐字节一致；另对
+  `abe-domain::StateKind::is_terminal` 做一次变异（把 `Waiting` 也算终态），2 条 domain 用例变红。
+- **未改语义**：`compiler.rs` 两条 `cannot be traced back to the IR` 诊断在当前派生方式下
+  不可达（防御性代码），未改；`abe-domain` 的降级损失只被测试钉住，未被「修复」。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**

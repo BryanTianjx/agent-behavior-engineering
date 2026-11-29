@@ -97,3 +97,101 @@ impl ProjectManifest {
         serde_yaml_ng::from_str(raw)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn manifest() -> ProjectManifest {
+        ProjectManifest {
+            id: StableId::new("project:demo").expect("valid id"),
+            name: "Demo Project".to_string(),
+            project_version: Version::new(0, 1, 0),
+            ir_schema_version: Version::new(0, 1, 0),
+            behavior_profile: BehaviorProfileRef {
+                id: "BP-01".to_string(),
+                version: "0.1.0".to_string(),
+            },
+            artifacts: ArtifactPaths {
+                canonical_ir: "models/canonical-ir.json".to_string(),
+                requirements: "requirements/requirements.yaml".to_string(),
+                msc: Some("generated/msc/".to_string()),
+                sdl: None,
+                bpmn: None,
+            },
+            toolchain: ToolchainVersions {
+                abe_version: "0.1.0".to_string(),
+                backends: std::collections::BTreeMap::from([(
+                    "msc".to_string(),
+                    "locked-version".to_string(),
+                )]),
+            },
+            assurance: AssurancePolicy {
+                required_checks: vec![RequiredCheck::Schema, RequiredCheck::CrossModel],
+            },
+        }
+    }
+
+    #[test]
+    fn manifest_yaml_round_trip_preserves_every_field() {
+        let manifest = manifest();
+        let yaml = manifest.to_yaml().expect("serialize manifest to yaml");
+        let parsed = ProjectManifest::from_yaml(&yaml).expect("parse manifest from yaml");
+        assert_eq!(
+            parsed, manifest,
+            "manifest 的 YAML 往返必须无损（产物溯源依赖它）"
+        );
+        assert!(
+            yaml.contains("required_checks:") && yaml.contains("- cross_model"),
+            "必需检查项必须以机器可读名写入 YAML：\n{yaml}"
+        );
+    }
+
+    #[test]
+    fn manifest_rejects_yaml_missing_a_required_field() {
+        let yaml = manifest().to_yaml().expect("serialize manifest");
+        let broken = yaml
+            .lines()
+            .filter(|line| !line.starts_with("ir_schema_version:"))
+            .collect::<Vec<_>>()
+            .join("\n");
+
+        let error = ProjectManifest::from_yaml(&broken)
+            .expect_err("缺少 ir_schema_version 的 manifest 必须解析失败");
+        assert!(
+            error.to_string().contains("ir_schema_version"),
+            "解析错误必须指出缺失字段：{error}"
+        );
+    }
+
+    #[test]
+    fn required_checks_serialize_to_snake_case() {
+        let expected = [
+            (RequiredCheck::Schema, "schema"),
+            (RequiredCheck::Semantic, "semantic"),
+            (RequiredCheck::CrossModel, "cross_model"),
+            (RequiredCheck::Formal, "formal"),
+            (RequiredCheck::RuntimeConformance, "runtime_conformance"),
+        ];
+        for (check, name) in expected {
+            assert_eq!(
+                serde_json::to_string(&check).expect("serialize required check"),
+                format!("\"{name}\""),
+                "必需检查项的名称是对外契约（abe.project.yaml 里按名字声明）"
+            );
+        }
+    }
+
+    #[test]
+    fn unset_backend_artifact_paths_are_omitted() {
+        let yaml = manifest().to_yaml().expect("serialize manifest");
+        assert!(
+            yaml.contains("msc: generated/msc/"),
+            "已声明的后端路径必须写出：\n{yaml}"
+        );
+        assert!(
+            !yaml.contains("sdl:") && !yaml.contains("bpmn:"),
+            "未声明的后端路径不得写成显式 null：\n{yaml}"
+        );
+    }
+}

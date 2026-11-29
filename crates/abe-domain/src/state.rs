@@ -65,3 +65,137 @@ impl TransitionGuard {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 六种 `StateKind`：终态判定是 SDL / BPMN / MSC 三个后端与编译器共用的语义，
+    /// 这里把它逐值钉住（穷举，新增变体会导致本测试无法编译）。
+    const ALL_KINDS: [StateKind; 6] = [
+        StateKind::Initial,
+        StateKind::Normal,
+        StateKind::Waiting,
+        StateKind::TerminalSuccess,
+        StateKind::TerminalFailure,
+        StateKind::TerminalCancelled,
+    ];
+
+    #[test]
+    fn only_the_three_terminal_kinds_are_terminal() {
+        let terminal: Vec<StateKind> = ALL_KINDS
+            .iter()
+            .copied()
+            .filter(StateKind::is_terminal)
+            .collect();
+        assert_eq!(
+            terminal,
+            vec![
+                StateKind::TerminalSuccess,
+                StateKind::TerminalFailure,
+                StateKind::TerminalCancelled
+            ],
+            "Initial / Normal / Waiting 都不是终态"
+        );
+        assert!(!StateKind::Initial.is_terminal());
+        assert!(!StateKind::Normal.is_terminal());
+        assert!(
+            !StateKind::Waiting.is_terminal(),
+            "等待态仍可继续转换，不得被当作终态"
+        );
+    }
+
+    #[test]
+    fn boolean_projection_collapses_the_three_terminal_kinds() {
+        // 降级投影：只有 (initial, terminal) 两个布尔位的目标模型（Runtime Contract、
+        // BPMN 的单一 end 语义）无法区分三种终态 —— 这是已知的语义损失，
+        // 三个终态必须投影到同一个 (false, true)。
+        //
+        // 投影口径由消费者（abe-compiler / abe-cli 往返测试）使用：
+        // initial = matches!(kind, StateKind::Initial)，terminal = kind.is_terminal()。
+        fn project(kind: StateKind) -> (bool, bool) {
+            (matches!(kind, StateKind::Initial), kind.is_terminal())
+        }
+
+        assert_eq!(project(StateKind::Initial), (true, false));
+        assert_eq!(project(StateKind::Normal), (false, false));
+        assert_eq!(project(StateKind::Waiting), (false, false));
+        assert_eq!(project(StateKind::TerminalSuccess), (false, true));
+        assert_eq!(project(StateKind::TerminalFailure), (false, true));
+        assert_eq!(project(StateKind::TerminalCancelled), (false, true));
+
+        // 语义损失是**真实**的：六值塌缩成三种投影结果。
+        let mut projected: Vec<(bool, bool)> = ALL_KINDS.iter().copied().map(project).collect();
+        projected.sort_unstable();
+        projected.dedup();
+        assert_eq!(
+            projected.len(),
+            3,
+            "六种状态种类投影后只剩三种 (initial, terminal) 组合 —— 这就是降级损失"
+        );
+    }
+
+    #[test]
+    fn state_kind_serializes_to_snake_case_and_round_trips() {
+        let expected = [
+            ("\"initial\"", StateKind::Initial),
+            ("\"normal\"", StateKind::Normal),
+            ("\"waiting\"", StateKind::Waiting),
+            ("\"terminal_success\"", StateKind::TerminalSuccess),
+            ("\"terminal_failure\"", StateKind::TerminalFailure),
+            ("\"terminal_cancelled\"", StateKind::TerminalCancelled),
+        ];
+        for (json, kind) in expected {
+            assert_eq!(serde_json::to_string(&kind).expect("serialize"), json);
+            let parsed: StateKind =
+                serde_json::from_str(json).expect("deserialize must accept the emitted name");
+            assert_eq!(parsed, kind);
+        }
+    }
+
+    #[test]
+    fn all_kinds_are_pairwise_distinct() {
+        for (i, left) in ALL_KINDS.iter().enumerate() {
+            for right in &ALL_KINDS[i + 1..] {
+                assert_ne!(left, right, "{left:?} 与 {right:?} 不得相等");
+            }
+            assert_eq!(*left, *left, "相等必须自反");
+        }
+    }
+
+    #[test]
+    fn behavior_state_equality_includes_kind() {
+        let base = BehaviorState {
+            state_id: StableId::new("WAITING_TOOL").expect("valid id"),
+            name: "Waiting for tool".to_string(),
+            kind: StateKind::Waiting,
+            requirement_refs: Vec::new(),
+        };
+        assert_eq!(base.clone(), base);
+
+        let mut other = base.clone();
+        other.kind = StateKind::TerminalFailure;
+        assert_ne!(
+            base, other,
+            "只有种类不同也算不同状态 —— 往返比较依赖这个语义"
+        );
+
+        let mut renamed = base.clone();
+        renamed.name = "Waiting".to_string();
+        assert_ne!(base, renamed, "显示名称参与相等比较（IR 内的字段语义）");
+    }
+
+    #[test]
+    fn transition_guard_is_a_transparent_string() {
+        let guard = TransitionGuard::new("result.ok == true");
+        assert_eq!(guard.as_str(), "result.ok == true");
+        assert_eq!(
+            serde_json::to_string(&guard).expect("serialize guard"),
+            "\"result.ok == true\"",
+            "守卫在 IR JSON 里必须是裸字符串（透明序列化）"
+        );
+        let parsed: TransitionGuard =
+            serde_json::from_str("\"result.ok == true\"").expect("deserialize guard");
+        assert_eq!(parsed, guard);
+    }
+}

@@ -121,3 +121,98 @@ impl BehaviorAction {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn risk_class_orders_from_low_to_high() {
+        // 风险等级带全序：上层按 `>=` 决定是否要求人工审批，顺序写反会静默降低要求。
+        assert!(RiskClass::Low < RiskClass::Medium);
+        assert!(RiskClass::Medium < RiskClass::High);
+        assert!(RiskClass::Low < RiskClass::High);
+
+        let mut shuffled = vec![RiskClass::High, RiskClass::Low, RiskClass::Medium];
+        shuffled.sort();
+        assert_eq!(
+            shuffled,
+            vec![RiskClass::Low, RiskClass::Medium, RiskClass::High]
+        );
+        assert_eq!(shuffled.iter().max(), Some(&RiskClass::High));
+    }
+
+    #[test]
+    fn risk_class_names_match_serialized_names() {
+        // `as_str()` 的取值会写进 Runtime Contract（`risk_class`），必须与 IR JSON 的
+        // serde 名称一致，否则同一动作在两处有不同名字。
+        let expected = [
+            (RiskClass::Low, "low"),
+            (RiskClass::Medium, "medium"),
+            (RiskClass::High, "high"),
+        ];
+        for (risk, name) in expected {
+            assert_eq!(risk.as_str(), name);
+            assert_eq!(
+                serde_json::to_string(&risk).expect("serialize risk class"),
+                format!("\"{name}\"")
+            );
+        }
+    }
+
+    #[test]
+    fn retry_class_names_match_serialized_names() {
+        let expected = [
+            (RetryClass::Safe, "safe"),
+            (RetryClass::IdempotentOnly, "idempotent_only"),
+            (RetryClass::UnknownOutcome, "unknown_outcome"),
+            (RetryClass::Never, "never"),
+        ];
+        for (retry, name) in expected {
+            assert_eq!(retry.as_str(), name);
+            assert_eq!(
+                serde_json::to_string(&retry).expect("serialize retry class"),
+                format!("\"{name}\"")
+            );
+            let parsed: RetryClass =
+                serde_json::from_str(&format!("\"{name}\"")).expect("deserialize retry class");
+            assert_eq!(parsed, retry);
+        }
+    }
+
+    #[test]
+    fn behavior_action_defaults_are_fail_closed() {
+        let action = BehaviorAction::new(
+            StableId::new("read").expect("valid id"),
+            StableId::new("agent").expect("valid id"),
+            "Read tool",
+            RiskClass::Low,
+        );
+
+        assert_eq!(
+            action.retry_class,
+            RetryClass::Never,
+            "新建动作默认不得自动重试（未知结果必须对账）"
+        );
+        assert!(action.capability_requirements.is_empty());
+        assert!(action.timeout_policy.is_none());
+        assert!(action.preconditions.is_empty());
+        assert!(action.effects.is_empty());
+        assert!(action.evidence_requirements.is_empty());
+        assert_eq!(action.name, "Read tool");
+    }
+
+    #[test]
+    fn timeout_policy_omits_unset_aftermath() {
+        // `on_timeout` 缺省时不得出现在 IR JSON 里（否则缺省语义会被写成显式空值）。
+        let policy = TimeoutPolicy {
+            timeout_ms: 1500,
+            on_timeout: None,
+        };
+        let json = serde_json::to_string(&policy).expect("serialize timeout policy");
+        assert_eq!(json, "{\"timeout_ms\":1500}");
+
+        let parsed: TimeoutPolicy = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(parsed, policy);
+    }
+}
