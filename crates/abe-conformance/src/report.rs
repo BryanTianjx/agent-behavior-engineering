@@ -1,4 +1,4 @@
-//! 符合性报告。
+//! Conformance report.
 
 use serde::{Deserialize, Serialize};
 
@@ -9,56 +9,60 @@ use abe_evidence::{EvidenceEnvelope, TrustPolicy};
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 use crate::timeline;
 
-/// 事件乱序（含不可解析的时间戳）：无法建立可信时间序。
+/// Events out of order (including unparsable timestamps): a trustworthy temporal order cannot be established.
 const CONF_OUT_OF_ORDER: u16 = 13;
-/// 事件缺失：轨迹中出现「从未被到达的状态作为转换源」。
+/// Missing event: the trajectory shows "a state never reached used as a transition source".
 const CONF_MISSING_EVENT: u16 = 14;
-/// 时钟偏差：证据与对应事件的观测时间相差超过容差。
+/// Clock skew: the observed time of evidence and its matching event differ by more than the tolerance.
 const CONF_CLOCK_SKEW: u16 = 15;
-/// 证据伪造：载荷摘要与声明的 `integrity_digest` 不一致（或载荷不可得）。
+/// Forged evidence: the payload digest does not match the declared `integrity_digest` (or the payload is unavailable).
 const CONF_FORGED_DIGEST: u16 = 16;
-/// 证据伪造：`trust_level` 越过该条证据的策略值（`TrustPolicy::evaluate`）。
+/// Forged evidence: `trust_level` exceeds that evidence's policy value (`TrustPolicy::evaluate`).
 const CONF_TRUST_ESCALATION: u16 = 17;
+/// Unresolvable element reference: the reference is non-empty, but its target is neither in the contract nor in this observation set (ABE-005).
+const CONF_UNRESOLVED_ELEMENT_REF: u16 = 18;
+/// No runtime observation at all: an empty event stream cannot serve as evidence of "conformant" (ABE-006).
+const CONF_NO_OBSERVATION: u16 = 19;
 
-/// 默认的时钟偏差容差（秒）。
+/// Default clock skew tolerance (in seconds).
 ///
-/// 同一执行内，证据与对应事件的观测时间本应接近；超过该容差说明两者的
-/// 时钟基不同（或其中一方的时间戳不可信）。
+/// Within the same execution, the observed time of evidence and its matching event should be close; exceeding this tolerance shows the two
+/// have different clock bases (or one of the timestamps is untrustworthy).
 pub const DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS: u64 = 300;
 
-/// 证据载荷仓库：把 `payload_ref` 解析为实际载荷字节。
+/// Evidence payload repository: resolves `payload_ref` to the actual payload bytes.
 ///
-/// `integrity_digest` 只能通过重算载荷摘要来校验，因此该仓库是
-/// 「证据完整性闭环」的输入。未提供仓库时不得声称完整性已校验。
+/// `integrity_digest` can only be verified by recomputing the payload digest, so this repository is the input to
+/// the "evidence integrity loop". When no repository is supplied, integrity must not be claimed as verified.
 pub trait PayloadRepository {
-    /// 读取 `payload_ref` 指向的载荷。返回 `None` 表示载荷不可得。
+    /// Read the payload pointed to by `payload_ref`. Returns `None` when the payload is unavailable.
     fn payload(&self, payload_ref: &str) -> Option<Vec<u8>>;
 }
 
-/// 符合性结论。
+/// Conformance status.
 ///
-/// 序列化名称遵循权威文档（ABE-ADR-011、`docs/guides/getting-started.md` §7）的
-/// 四态写法 `CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` / `INCONCLUSIVE`；
-/// 不能用 `SCREAMING_SNAKE_CASE` 直接推导 —— 那会把 `Conforming` 写成
-/// `CONFORMING`，与规范名称不一致。
+/// Serialized names follow the authoritative documents (ABE-ADR-011, `docs/guides/getting-started.md` §7) four-state spellings
+/// `CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` / `INCONCLUSIVE`;
+/// they cannot be derived directly with `SCREAMING_SNAKE_CASE` — that would turn `Conforming` into
+/// `CONFORMING`, inconsistent with the canonical names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ConformanceStatus {
-    /// 完全符合。
+    /// Fully conformant.
     #[serde(rename = "CONFORMANT")]
     Conforming,
-    /// 不符合。
+    /// Non-conformant.
     #[serde(rename = "NON_CONFORMANT")]
     NonConforming,
-    /// 部分符合（可观测性不足）。
+    /// Partially conformant (insufficient observability).
     #[serde(rename = "PARTIAL")]
     Partial,
-    /// 无法判定。
+    /// Cannot be decided.
     #[serde(rename = "INCONCLUSIVE")]
     Inconclusive,
 }
 
 impl ConformanceStatus {
-    /// 规范四态名称（与序列化名称一致）。
+    /// Canonical four-state name (consistent with the serialized name).
     pub fn as_str(&self) -> &'static str {
         match self {
             ConformanceStatus::Conforming => "CONFORMANT",
@@ -68,7 +72,7 @@ impl ConformanceStatus {
         }
     }
 
-    /// 全部四态（固定顺序）。
+    /// All four states (in a fixed order).
     pub fn all() -> [ConformanceStatus; 4] {
         [
             ConformanceStatus::Conforming,
@@ -79,28 +83,28 @@ impl ConformanceStatus {
     }
 }
 
-/// 违规类别。
+/// Violation kind.
 ///
-/// 判定结论（四态）由 [`ConformanceEngine`] 独立给出；本字段只给**结构化分类**，
-/// 让下游视图（安全视图、行为分析）不必解析 `description` 文本 —— 文本会随措辞
-/// 变化，分类不应随之漂移。
+/// The verdict (four states) is given independently by [`ConformanceEngine`]; this field only provides a **structured classification**,
+/// so downstream views (security view, behaviour analysis) need not parse `description` text — text drifts with wording,
+/// and the classification should not drift with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ViolationKind {
-    /// 实际执行的转换不被契约允许。
+    /// A transition that actually executed is not allowed by the contract.
     UnauthorizedTransition,
-    /// 实际派发的动作不在契约允许列表中。
+    /// An action that was actually dispatched is not in the contract's allowed list.
     UnauthorizedAction,
-    /// 状态转换事件缺源 / 目标状态，无法判定合法性。
+    /// A state transition event lacks its source / target state, so legality cannot be decided.
     MalformedTransitionEvent,
-    /// 证据声明的信任等级越过策略上界。
+    /// The evidence's declared trust level exceeds the policy ceiling.
     TrustEscalation,
-    /// 证据载荷与声明的 `integrity_digest` 不符（或载荷不可得）。
+    /// The evidence payload does not match the declared `integrity_digest` (or the payload is unavailable).
     PayloadIntegrity,
 }
 
 impl ViolationKind {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             ViolationKind::UnauthorizedTransition => "unauthorized_transition",
@@ -112,52 +116,52 @@ impl ViolationKind {
     }
 }
 
-/// 违规记录。
+/// A violation record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Violation {
-    /// 违规类别。
+    /// Violation kind.
     pub kind: ViolationKind,
-    /// 违规描述。
+    /// Violation description.
     pub description: String,
-    /// 关联事件。
+    /// Linked event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// 关联的 IR 元素。
+    /// Linked IR elements.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub element_refs: Vec<String>,
 }
 
-/// 符合性报告。
+/// Conformance report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConformanceReport {
-    /// 结论。
+    /// Verdict.
     pub status: ConformanceStatus,
-    /// 违规。
+    /// Violations.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub violations: Vec<Violation>,
-    /// 诊断。
+    /// Diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
-    /// 检查的事件数量。
+    /// Number of checked events.
     pub checked_events: usize,
-    /// 检查的证据数量。
+    /// Number of checked evidence items.
     pub checked_evidence: usize,
-    /// 评估的保证等级说明。
+    /// Assurance-level note for the evaluation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance_note: Option<String>,
 }
 
-/// 符合性引擎。
+/// Conformance engine.
 ///
-/// 判定规则（ABE-ENG-001 §12.4）：
-/// - 出现禁止行为 / 非法转换 / 证据伪造 → `NON_CONFORMANT`；
-/// - 缺少强制证据、无法建立时间序、事件缺失、时钟偏差、事件无法关联 IR 元素
-///   → 不得判定为完全符合（`PARTIAL`）；
-/// - 信息不足时 `INCONCLUSIVE`。
+/// Judgement rules (ABE-ENG-001 §12.4):
+/// - prohibited behaviour / illegal transition / forged evidence → `NON_CONFORMANT`;
+/// - missing mandatory evidence, unestablishable temporal order, missing events, clock skew, events that cannot be linked to IR elements
+///   → must not be judged fully conformant (`PARTIAL`);
+/// - insufficient information → `INCONCLUSIVE`.
 ///
-/// 负向测试面（ABE-ENG-001 §14）由以下诊断码承载：`ABE-CONF-013`（乱序）、
-/// `ABE-CONF-014`（缺失）、`ABE-CONF-015`（时钟偏差）、
-/// `ABE-CONF-016`（摘要不符）、`ABE-CONF-017`（信任越级）。
+/// The negative test surface (ABE-ENG-001 §14) is carried by these diagnostic codes: `ABE-CONF-013` (out of order),
+/// `ABE-CONF-014` (missing), `ABE-CONF-015` (clock skew),
+/// `ABE-CONF-016` (digest mismatch), `ABE-CONF-017` (trust escalation).
 #[derive(Clone, Copy, Debug)]
 pub struct ConformanceEngine {
     clock_skew_tolerance_seconds: u64,
@@ -172,26 +176,26 @@ impl Default for ConformanceEngine {
 }
 
 impl ConformanceEngine {
-    /// 构造引擎（使用默认时钟偏差容差）。
+    /// Construct the engine (using the default clock skew tolerance).
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 设置时钟偏差容差（秒）。
+    /// Set the clock skew tolerance (in seconds).
     pub fn with_clock_skew_tolerance_seconds(mut self, seconds: u64) -> Self {
         self.clock_skew_tolerance_seconds = seconds;
         self
     }
 
-    /// 当前时钟偏差容差（秒）。
+    /// Current clock skew tolerance (in seconds).
     pub fn clock_skew_tolerance_seconds(&self) -> u64 {
         self.clock_skew_tolerance_seconds
     }
 
-    /// 执行符合性检查（只检查信封层，不重算 `integrity_digest`）。
+    /// Run the conformance check (envelope layer only, without recomputing `integrity_digest`).
     ///
-    /// 摘要校验需要载荷字节，见 [`ConformanceEngine::check_with_payloads`]。
-    /// 未重算摘要时，`assurance_note` 会明确标注该限制。
+    /// Digest verification needs the payload bytes; see [`ConformanceEngine::check_with_payloads`].
+    /// When the digest is not recomputed, `assurance_note` states this limitation explicitly.
     pub fn check(
         &self,
         contract: &RuntimeContract,
@@ -201,10 +205,10 @@ impl ConformanceEngine {
         self.evaluate(contract, events, evidence, None)
     }
 
-    /// 执行符合性检查，并用载荷仓库重算 `integrity_digest`。
+    /// Run the conformance check, recomputing `integrity_digest` with the payload repository.
     ///
-    /// 仓库返回 `None`（载荷不可得）时视为「证据不完整」，给出 error 级诊断
-    /// —— 缺证据时不得判定完整符合。
+    /// A `None` return (payload unavailable) is treated as "incomplete evidence" and yields an error-level diagnostic
+    /// — full conformance must not be judged when evidence is missing.
     pub fn check_with_payloads(
         &self,
         contract: &RuntimeContract,
@@ -225,7 +229,7 @@ impl ConformanceEngine {
         let mut violations = Vec::new();
         let mut diagnostics = Vec::new();
 
-        // 幂等：同一 Evidence ID 只计一次
+        // Idempotent: count each Evidence ID only once
         let mut seen_evidence: Vec<&str> = Vec::new();
         let mut unique_evidence: Vec<&EvidenceEnvelope> = Vec::new();
         for envelope in evidence {
@@ -245,7 +249,7 @@ impl ConformanceEngine {
             unique_evidence.push(envelope);
         }
 
-        // 状态转换合法性
+        // State transition legality
         for event in events {
             if event.kind != RuntimeEventKind::StateTransition {
                 continue;
@@ -275,7 +279,7 @@ impl ConformanceEngine {
             }
         }
 
-        // 动作必须在契约允许列表内
+        // The action must be in the contract's allowed list
         for event in events {
             if !matches!(
                 event.kind,
@@ -302,8 +306,8 @@ impl ConformanceEngine {
             }
         }
 
-        // 事件乱序：声明顺序必须与 `observed_at` 的时间序一致。
-        // 时间戳不可解析同样意味着无法建立时间序 —— 不得当作「时间一致」。
+        // Out-of-order events: declaration order must match the temporal order of `observed_at`.
+        // An unparsable timestamp also means the temporal order cannot be established — must not be treated as "time consistent".
         let mut previous: Option<(&RuntimeEvent, i64)> = None;
         for event in events {
             match timeline::parse_rfc3339_utc(&event.observed_at) {
@@ -354,8 +358,8 @@ impl ConformanceEngine {
             }
         }
 
-        // 事件缺失：进入某状态的转换源必须是「已到达的状态」。
-        // 若某转换的源状态从未被到达，说明轨迹缺少前序事件（不完整轨迹）。
+        // Missing events: the source of a transition into a state must be a "reached state".
+        // If a transition's source state was never reached, the trajectory is missing its preceding event(s) (incomplete trajectory).
         let mut reached_states: Vec<String> = contract
             .allowed_states
             .iter()
@@ -390,7 +394,7 @@ impl ConformanceEngine {
             reached_states.push(target.as_str().to_string());
         }
 
-        // 时钟偏差：证据与其对应工具调用事件的观测时间必须落在容差内。
+        // Clock skew: the observed time of evidence and its matching tool-call event must fall within the tolerance.
         for envelope in &unique_evidence {
             let Some(tool_call_id) = &envelope.tool_call_id else {
                 continue;
@@ -405,7 +409,7 @@ impl ConformanceEngine {
                 timeline::parse_rfc3339_utc(&envelope.observed_at),
                 timeline::parse_rfc3339_utc(&event.observed_at),
             ) else {
-                // 时间戳不可解析 → 无法建立时间基，不得当作「偏差为零」
+                // Unparsable timestamp → no time base can be established; must not be treated as "zero skew"
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_CLOCK_SKEW),
@@ -448,7 +452,7 @@ impl ConformanceEngine {
             }
         }
 
-        // 证据伪造：信任等级越级（声明的等级不得高于该条证据的策略值）。
+        // Forged evidence: trust-level escalation (the declared level must not exceed that evidence's policy value).
         for envelope in &unique_evidence {
             if TrustPolicy::is_trust_escalation(envelope) {
                 let ceiling = TrustPolicy::max_assertable(
@@ -495,7 +499,7 @@ impl ConformanceEngine {
             }
         }
 
-        // 证据伪造：`integrity_digest` 必须与载荷内容一致（需要载荷仓库）。
+        // Forged evidence: `integrity_digest` must match the payload content (requires the payload repository).
         if let Some(payloads) = payloads {
             for envelope in &unique_evidence {
                 match payloads.payload(&envelope.payload_ref) {
@@ -559,13 +563,13 @@ impl ConformanceEngine {
             }
         }
 
-        // 强制证据是否齐备
+        // Whether the mandatory evidence is complete
         //
-        // 判定必须绑定**生产者**（`producer_kind` + `source`），不能只看
-        // `evidence_type` + `trust_level`：只比较后两者时，别的生产者 / 别的来源
-        // 产出的单据可以冒名满足本要求 —— 例如 Agent 自述的 `tool_result`
-        // （Agent 的策略上界恰好是 `self_reported`）就能填充 `EV-TOOLRESULT`。
-        // 绑定规则集中在 `abe_evidence::EvidenceRequirementBinding`，这里只组织诊断。
+        // The binding must tie **producer** (`producer_kind` + `source`), not only
+        // `evidence_type` + `trust_level`: comparing only those two lets another producer / another source
+        // satisfy this requirement under a false name — e.g. an Agent self-reported `tool_result`
+        // (whose policy ceiling happens to be `self_reported`) can fill `EV-TOOLRESULT`.
+        // The binding rules are centralized in `abe_evidence::EvidenceRequirementBinding`; this code only organizes the diagnostics.
         let unmet_evidence: Vec<(&str, String)> = contract
             .evidence_requirements
             .iter()
@@ -598,7 +602,7 @@ impl ConformanceEngine {
             );
         }
 
-        // 事件关联性
+        // Event linkage
         let unlinked_events = events
             .iter()
             .filter(|e| e.behavior_element_refs.is_empty())
@@ -614,11 +618,61 @@ impl ConformanceEngine {
             );
         }
 
+        // Element references must resolve to real elements (ABE-005):
+        // a non-empty reference is not traceability — when it points at a non-existent state/action/event,
+        // "linked" is only a string that looks the part, and there is nothing to verify against.
+        let unresolved_refs =
+            crate::element_ref::ElementRefResolver::new(contract, events, evidence).unresolved();
+        for resolution in &unresolved_refs {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::new(
+                        DiagnosticCategory::Conformance,
+                        CONF_UNRESOLVED_ELEMENT_REF,
+                    ),
+                    format!(
+                        "element reference `{}` cannot be resolved: {}",
+                        resolution.reference,
+                        resolution.reason.clone().unwrap_or_default()
+                    ),
+                )
+                .element_ref(resolution.reference.clone())
+                .remediation(
+                    "point the reference at an element declared by the contract (`state:`, \
+                     `action:`, `transition:`) or observed in this execution (`event:`, \
+                     `evidence:`)",
+                )
+                .build(),
+            );
+        }
+
+        // No verdict when there is no observation (ABE-006): an empty event stream is neither "conformant"
+        // nor "non-conformant" — it is "no evidence to judge".
+        if events.is_empty() {
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_NO_OBSERVATION),
+                    "no runtime event was observed for this execution, so conformance cannot be \
+                     judged"
+                        .to_string(),
+                )
+                .element_ref("conformance:report")
+                .remediation(
+                    "collect the runtime event stream before judging conformance; an empty stream \
+                     is not evidence of compliant behaviour",
+                )
+                .build(),
+            );
+        }
+
         let has_error = diagnostics.iter().any(|d| d.is_blocking());
         let status = if !violations.is_empty() {
             ConformanceStatus::NonConforming
+        } else if events.is_empty() {
+            // Missing observations take priority over "partial": with not a single observation, there is no "partial" to speak of
+            ConformanceStatus::Inconclusive
         } else if has_error || unlinked_events > 0 {
-            // 缺少强制证据、时间序不可信或事件无法关联 IR 元素时，只能给出「部分符合」
+            // With missing mandatory evidence, an untrustworthy temporal order, or events that cannot link to IR elements, only "partial" can be given
             ConformanceStatus::Partial
         } else {
             ConformanceStatus::Conforming
@@ -655,16 +709,16 @@ impl ConformanceEngine {
     }
 }
 
-/// 说明一条强制证据要求为何未被满足 —— 缺的是哪个绑定维度。
+/// Explain why a mandatory evidence requirement is unmet — which binding dimension is missing.
 ///
-/// 三种情况分开说：
-/// 1. 要求自身未绑定生产者（`producer_kind` / `source` 缺失或不可解析）
-///    → 任何信封都无法满足，属于 IR 侧缺陷；
-/// 2. 有同类（`evidence_type` 相符）信封，但没有一条通过绑定
-///    → 指出最接近的候选缺哪个维度（冒名样本会落在 `producer_kind` / `source`）；
-/// 3. 连同类信封都没有 → 直接说缺该类型的证据。
+/// Three cases, told apart:
+/// 1. The requirement itself is not bound to a producer (`producer_kind` / `source` missing or unparsable)
+///    → no envelope can satisfy it; this is an IR-side defect;
+/// 2. There are same-kind envelopes (`evidence_type` matches), but none pass the binding
+///    → point out which dimension the nearest candidate misses (a false-name sample falls under `producer_kind` / `source`);
+/// 3. There is not even a same-kind envelope → state directly that this evidence type is missing.
 ///
-/// 返回 `None` 表示要求已被某条信封满足。
+/// Returns `None` when the requirement is already satisfied by some envelope.
 fn unmet_requirement_detail(
     binding: &abe_evidence::EvidenceRequirementBinding<'_>,
     evidence: &[abe_evidence::EvidenceEnvelope],
