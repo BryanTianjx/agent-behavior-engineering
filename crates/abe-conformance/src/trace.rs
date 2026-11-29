@@ -14,6 +14,14 @@
 //! 时间线**按发生时间排序**；采集时间只用于诊断（采集滞后、迟到事件），
 //! 不参与排序。二者可以不同，且不同不会改变事件顺序。
 //!
+//! # 来源摘要（`source_digest`）的身份口径
+//!
+//! 时间线的 [`ExecutionTimeline::source_digest`] 是**事件集身份**：由执行标识、
+//! 事件标识、到达序、发生时间与事件种类决定，**不包含采集时间**。
+//! 因此同一份事件输入（同一到达序）在任意一次运行中都得到同一摘要，可用于把
+//! 「视图 ↔ 轨迹」的对应关系跨运行核对；采集时间只出现在时间线条目与采集诊断里，
+//! 不参与身份（QA-004）。
+//!
 //! # 复用既有判定，不另起一套
 //!
 //! 乱序、缺失、时钟偏差、重复标识的处理全部复用 ABE-E5-01 的判定：
@@ -316,7 +324,8 @@ pub struct ExecutionTimeline {
     pub conformance: ConformanceReport,
     /// 采集层诊断（重复标识幂等）。
     pub collection_diagnostics: Vec<Diagnostic>,
-    /// 轨迹来源摘要（到达顺序 + 双时间 + 事件种类的规范文本）。
+    /// 轨迹来源摘要：执行标识 + 事件标识 + 到达序 + 发生时间 + 事件种类的规范文本；
+    /// **不含采集时间**，故同一份事件输入可跨运行复现（事件集身份，QA-004）。
     pub source_digest: Digest,
 }
 
@@ -605,18 +614,22 @@ fn maximum_or(candidate: i64, current: Option<i64>) -> i64 {
     current.map_or(candidate, |current| current.max(candidate))
 }
 
-/// 轨迹规范形式：到达顺序 + 双时间 + 事件种类。
+/// 轨迹身份摘要：执行标识 + 事件标识 + 到达序 + 发生时间 + 事件种类的规范文本。
 ///
 /// 视图产物携带该摘要，便于事后核对「视图对应哪一份轨迹」。
+///
+/// **不含采集时间**（`collected_at`）：采集时间是每次运行的墙钟，把它算进摘要会让
+/// 同一份事件在不同运行中得到不同摘要，摘要便不能作为「视图 ↔ 轨迹」的跨运行身份
+/// （QA-004）。摘要口径 = 事件集身份（含到达序）：同一份事件输入（同一到达序）
+/// 在任意一次运行中都得到相同摘要；到达序变化即另一条轨迹，摘要随之改变。
 fn source_digest(execution_id: &str, arrival_order: &[&CollectedEvent]) -> Digest {
     let mut canonical = String::new();
     for item in arrival_order {
         canonical.push_str(&format!(
-            "{execution_id}\t{}\t{}\t{}\t{}\t{}\n",
+            "{execution_id}\t{}\t{}\t{}\t{}\n",
             item.event.event_id,
             item.arrival_seq,
             item.event.observed_at,
-            item.collected_at,
             item.event.kind.as_str(),
         ));
     }

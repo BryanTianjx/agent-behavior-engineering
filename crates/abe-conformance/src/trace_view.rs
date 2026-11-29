@@ -77,7 +77,8 @@ pub struct RuntimeView {
     pub is_derived_view: bool,
     /// 该视图无法表达的语义（必填且非空，不得静默丢弃）。
     pub known_semantic_losses: Vec<String>,
-    /// 来源轨迹摘要（与 [`ExecutionTimeline::source_digest`] 一致）。
+    /// 来源轨迹摘要（与 [`ExecutionTimeline::source_digest`] 一致；事件集身份，
+    /// 不含采集时间，故同一份事件输入可跨运行比对）。
     pub source_trace_digest: String,
     /// 转换规则集版本。
     pub rule_set_version: String,

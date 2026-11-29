@@ -259,11 +259,16 @@ fn occurrence_and_collection_times_are_independent() {
     );
 
     // 换一组采集时钟（逆序）后，事件顺序 / 偏移 / 耗时完全不变，
-    // 只有来源摘要变化 —— 证明采集时间不参与排序。
+    // 来源摘要也**不变** —— 证明采集时间既不参与排序，也不参与摘要
+    // （QA-004：摘要是事件集身份，可跨运行复现）。
     let reversed_stamps: Vec<&'static str> = stamps.iter().rev().copied().collect();
     let recollected = collect_with_stamps(events, &reversed_stamps);
     let same_timeline = reconstruct_execution_timelines(&contract(), &recollected, &[]);
     let same_timeline = &same_timeline[0];
+    assert_ne!(
+        timeline.entries[0].collected_at, same_timeline.entries[0].collected_at,
+        "the two collections must use different clocks, otherwise the equality below is vacuous"
+    );
     assert_eq!(
         timeline
             .entries
@@ -284,7 +289,55 @@ fn occurrence_and_collection_times_are_independent() {
             ))
             .collect::<Vec<_>>()
     );
-    assert_ne!(timeline.source_digest, same_timeline.source_digest);
+    assert_eq!(timeline.source_digest, same_timeline.source_digest);
+}
+
+#[test]
+fn source_digest_is_reproducible_across_runs_of_the_same_event_set() {
+    // QA-004：同一份事件两次 CLI 运行曾得到不同摘要（采集时间是墙钟）。
+    // 摘要现在只覆盖事件集身份，因此两次采集（不同采集时钟）必须得到同一摘要；
+    // 反过来，到达序变化的轨迹必须给出不同摘要，证明摘要不是常量。
+    let events = success_events();
+    let occurrence_order: Vec<String> = events
+        .iter()
+        .map(|event| event.event_id.as_str().to_string())
+        .collect();
+
+    let first = collect_with_stamps(events.clone(), &constant_stamps(16));
+    let second = collect_with_stamps(events.clone(), &vec!["2031-06-01T12:34:56Z"; 16]);
+    let first_timeline = reconstruct_execution_timelines(&contract(), &first, &[]);
+    let second_timeline = reconstruct_execution_timelines(&contract(), &second, &[]);
+    let first_timeline = &first_timeline[0];
+    let second_timeline = &second_timeline[0];
+
+    assert_ne!(
+        first_timeline.entries[0].collected_at, second_timeline.entries[0].collected_at,
+        "the two runs must really differ in collection time"
+    );
+    for timeline in [first_timeline, second_timeline] {
+        assert_eq!(
+            timeline
+                .entries
+                .iter()
+                .map(|entry| entry.event_id().to_string())
+                .collect::<Vec<_>>(),
+            occurrence_order,
+            "both runs reconstruct the same execution"
+        );
+    }
+    assert_eq!(
+        first_timeline.source_digest, second_timeline.source_digest,
+        "the source digest is the event-set identity: collection time must not leak into it"
+    );
+
+    let mut reversed = events;
+    reversed.reverse();
+    let reversed_collected = collect_with_stamps(reversed, &constant_stamps(16));
+    let reversed_timelines = reconstruct_execution_timelines(&contract(), &reversed_collected, &[]);
+    assert_ne!(
+        first_timeline.source_digest, reversed_timelines[0].source_digest,
+        "a different arrival order is a different trace, so the digest must differ"
+    );
 }
 
 #[test]
@@ -592,6 +645,17 @@ fn runtime_views_are_derived_and_declare_semantic_losses() {
     assert!(tools.content.starts_with("flowchart TD"));
     assert!(tools.content.contains("dispatch_read_tool"));
     assert!(tools.content.contains("tc-1"));
+    // QA-005：不再满足于「清单非空」。这条损失声明是工具轨迹视图的合同条款
+    //（箭头只表达发生序，拒绝与它阻断的调用之间没有因果边）；删掉它本用例必须变红。
+    const NO_CAUSALITY: &str = "arrows chain events in occurrence order only: a rejection is not causally linked to the call it blocked";
+    assert!(
+        tools
+            .known_semantic_losses
+            .iter()
+            .any(|loss| loss == NO_CAUSALITY),
+        "tool_trace must declare that arrows carry occurrence order only: {:?}",
+        tools.known_semantic_losses
+    );
 
     let recovery = &views[4];
     assert!(recovery.content.starts_with("flowchart TD"));
@@ -651,6 +715,47 @@ fn tool_trace_keeps_occurrence_order_when_a_rejection_precedes_a_call() {
     assert!(
         !tools.content.contains("call0 -.-> reject0"),
         "a later call must not be drawn as preceding the earlier rejection:\n{}",
+        tools.content
+    );
+}
+
+#[test]
+fn tool_trace_paints_rejected_nodes_with_the_rejected_style() {
+    // QA-005：拒绝节点必须与调用节点在样式上可区分 —— 既要有 `classDef rejected`，
+    // 也要把该样式挂到拒绝节点上。删掉 definer 或 `class reject0 rejected` 任一行，
+    // 本用例单独变红。
+    let raw = std::fs::read_to_string(
+        repo_root().join("fixtures/vis/runtime/rejection-before-call-events.json"),
+    )
+    .expect("rejection-before-call fixture readable");
+    let events: Vec<abe_conformance::RuntimeEvent> =
+        serde_json::from_str(&raw).expect("rejection-before-call fixture parses");
+    let collected = collect_with_stamps(events, &constant_stamps(8));
+    let timelines = reconstruct_execution_timelines(&contract(), &collected, &[]);
+    let tools = abe_conformance::render_runtime_view(RuntimeViewKind::ToolTrace, &timelines[0]);
+
+    assert!(
+        tools
+            .content
+            .contains("reject0[\"rejected dispatch_write_tool"),
+        "the rejection node must be rendered:\n{}",
+        tools.content
+    );
+    assert!(
+        tools
+            .content
+            .contains("classDef rejected fill:#ffe3e3,stroke:#c92a2a,color:#1a1a1a"),
+        "the rejected style must be defined:\n{}",
+        tools.content
+    );
+    assert!(
+        tools.content.contains("class reject0 rejected"),
+        "the rejection node must carry the rejected style:\n{}",
+        tools.content
+    );
+    assert!(
+        !tools.content.contains("class call0 rejected"),
+        "a vetted tool call must not be painted as rejected:\n{}",
         tools.content
     );
 }
