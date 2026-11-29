@@ -74,7 +74,7 @@ petgraph = "0.8.3"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 
-# 禁止意外引入不需要的 feature，保持依赖面最小
+# Prevent accidental introduction of unneeded features and keep the dependency surface minimal
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

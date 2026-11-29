@@ -1,8 +1,8 @@
-# ABE 仓库级 Cargo 配置
+# ABE repository-level Cargo configuration
 #
-# 说明（ABE-ENG-001 §6）：
-# - 外部工具安装方式必须可复现，不得依赖开发者机器上的未声明全局环境；
-# - 本文件只声明可复现性相关的构建/网络策略，不引入任何本机绝对路径。
+# Notes (ABE-ENG-001 §6):
+# - External tool installation must be reproducible and must not depend on undeclared global environment state on developer machines;
+# - This file declares only reproducibility-related build/network policies and introduces no machine-specific absolute paths.
 
 [net]
 offline = false

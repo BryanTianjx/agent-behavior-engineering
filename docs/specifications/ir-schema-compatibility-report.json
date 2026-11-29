@@ -1,18 +1,18 @@
 {
   "format": "abe.ir-schema-compatibility/v1",
   "baseline": {
-    "label": "git:main",
+    "label": "schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "schema_id": "https://abe.dev/schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "title": "ABE Canonical IR Package v0.1",
-    "digest": "d7b08cd45e179f27f5df94ba10415b556f545db9d9fc0d3770c2420cd1164001",
-    "bytes": 9597
+    "digest": "86bb640fc385d4612befbdb46447d98a17e270ed940f62ecb3ded0081403f993",
+    "bytes": 9676
   },
   "current": {
     "label": "schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "schema_id": "https://abe.dev/schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "title": "ABE Canonical IR Package v0.1",
-    "digest": "d7b08cd45e179f27f5df94ba10415b556f545db9d9fc0d3770c2420cd1164001",
-    "bytes": 9597
+    "digest": "86bb640fc385d4612befbdb46447d98a17e270ed940f62ecb3ded0081403f993",
+    "bytes": 9676
   },
   "added": [],
   "removed": [],
