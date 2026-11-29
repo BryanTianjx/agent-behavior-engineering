@@ -48,6 +48,12 @@ pub enum Command {
     /// 事件按**发生时间**（`observed_at`）排序；采集时间只用于诊断
     /// 迟到与采集滞后。符合性结论复用 `abe conformance` 的判定。
     Trace(TraceArgs),
+    /// 行为符合性与可信保证分析视图（ABE-VIS-001 Phase 4）。
+    ///
+    /// 一次性给出五类结果、按模型元素计算的覆盖率、授权决策与执行事件的关联、
+    /// 可信保证证据与行为回归偏差。符合性结论复用 `abe conformance` 的判定，
+    /// `Uncovered` 只出现在覆盖度里，不进符合性四态。
+    Assurance(AssuranceArgs),
     /// 汇总 Assurance 报告。
     Report(ReportArgs),
 }
@@ -284,6 +290,40 @@ pub struct TraceArgs {
     /// 以 JSON 输出摘要与视图内容。
     #[arg(long)]
     pub json: bool,
+}
+
+/// `abe assurance` 参数（ABE-VIS-001 Phase 4）。
+#[derive(Debug, Args)]
+pub struct AssuranceArgs {
+    /// Canonical IR 文件路径（覆盖率的判据与分母来源）。
+    #[arg(long)]
+    pub ir: String,
+    /// Runtime Contract 文件路径（安全视图的声明依据；复用既有符合性判定）。
+    #[arg(long)]
+    pub contract: String,
+    /// Runtime Event 文件路径（JSON 数组）。
+    #[arg(long)]
+    pub events: String,
+    /// Evidence 文件路径（JSON 数组）。
+    #[arg(long)]
+    pub evidence: Option<String>,
+    /// 证据载荷根目录；给出时重算 `integrity_digest`（`ABE-CONF-016`）。
+    #[arg(long)]
+    pub payload_root: Option<String>,
+    /// 基线执行的事件文件；给出时输出行为回归与偏差分析。
+    #[arg(long)]
+    pub baseline_events: Option<String>,
+    /// 形式化验证报告（`VerificationReport` JSON 数组）。
+    ///
+    /// 不给出表示「没有验证结论」：结论不会因此变成 supported。
+    #[arg(long)]
+    pub verification_report: Option<String>,
+    /// 以 JSON 输出全部分析结果。
+    #[arg(long)]
+    pub json: bool,
+    /// 输出文件；不给出时打印到标准输出。
+    #[arg(long)]
+    pub out: Option<String>,
 }
 
 /// `abe report` 参数。

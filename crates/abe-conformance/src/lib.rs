@@ -7,22 +7,39 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analysis;
+pub mod assurance_view;
 pub mod events;
 pub mod payload;
 pub mod report;
 pub mod runtime;
+pub mod security_view;
 pub mod timeline;
 pub mod trace;
 pub mod trace_view;
 
+pub use analysis::{
+    analyze, compare_executions, AnalysisFinding, AnalysisOutcome, BehaviorAnalysis, CoverageGap,
+    CoverageMetric, CoverageMetricReport, CoverageReport, DesignRuntimeComparison, OutcomeCounts,
+    RegressionReport, RegressionVerdict, ANALYSIS_RULE_SET_VERSION,
+};
+pub use assurance_view::{
+    assurance_view, AssuranceConclusion, AssuranceEvidenceItem, AssuranceInputs,
+    AssuranceRequirementStatus, AssuranceView, FormalCheckResult, ASSURANCE_VIEW_RULE_SET_VERSION,
+};
 pub use events::{RuntimeEvent, RuntimeEventKind};
 pub use payload::{DirectoryPayloadRepository, InlinePayloadRepository};
 pub use report::{
     ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository, Violation,
+    ViolationKind,
 };
 pub use runtime::{
     DispatchDecision, NoopToolExecutor, ReferenceRuntime, RejectionReason, RuntimeState,
     ToolExecutor,
+};
+pub use security_view::{
+    security_view, AuthorizationBasis, AuthorizationDecision, AuthorizationVerdict, SecurityView,
+    SecurityViolation, SECURITY_VIEW_RULE_SET_VERSION,
 };
 pub use trace::{
     reconstruct_execution_timelines, reconstruct_with_engine, reconstruct_with_engine_and_payloads,
