@@ -53,8 +53,12 @@ java -cp <workdir>/tla2tools.jar tlc2.TLC \
   `install-tool.sh` 把产物放到 `tools/tla/artifacts/tla2tools.jar`，因此实际使用前
   要么把它放进工作目录，要么用 `TlcRunner::with_jar(<path>)` 指定：
   `cp tools/tla/artifacts/tla2tools.jar "${TMPDIR:-/tmp}/abe-formal-tla/"`。
-- `-config` 收到的是 `materialize` 生成的 `.cfg`（`SPECIFICATION Spec` +
-  模块里每条 `Invariant_*`）。TLC 的 `-config` 只接受配置文件，性质 ID 从来不是文件名。
+- `-config` 收到的是 `materialize` 生成的 `.cfg`。配置只引用模块里**真实定义**的算子
+  （`operator_names` 动态检测）：模块定义了 `Spec` 就写 `SPECIFICATION Spec`（它只覆盖
+  结构性的 `Init` / `Next`），否则退回 `INIT` / `NEXT`；只有模块里真的定义了
+  `Invariant_*` 算子时才写 `INVARIANT`。本章的投影把性质与不变量降为注释文本，所以
+  常规产物里**没有** `INVARIANT` 条目 —— 那表示这些义务**没有被编码**，而不是检查过了。
+  TLC 的 `-config` 只接受配置文件，性质 ID 从来不是文件名。
 - `materialize` 落盘的 `.tla` **文件名 stem 等于模块头里的 `MODULE <name>`**
   （模块名是投影标识归一化后的标识符，如 `tla:pkg:tool-agent` → `tla_pkg_tool_agent`）。
   TLC/SANY 对不一致的输入报

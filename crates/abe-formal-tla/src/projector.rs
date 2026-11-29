@@ -311,12 +311,15 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
             "   The Canonical IR states invariants and properties as opaque text, so this module\n",
         );
         module.push_str(
-            "   defines no TLA+ predicate for them and is paired with no `.cfg` INVARIANT or\n",
+            "   defines no TLA+ predicate for them: the generated `.cfg` carries no `INVARIANT`\n",
         );
         module.push_str(
-            "   SPECIFICATION entry. The lines below are inert comments kept for traceability;\n",
+            "   entry, and its `SPECIFICATION Spec` names only the structural `Spec` operator\n",
         );
-        module.push_str("   they are NOT definitions.\n");
+        module.push_str(
+            "   (`Init /\\ [][Next]_vars`) rather than any obligation. The lines below are inert\n",
+        );
+        module.push_str("   comments kept for traceability; they are NOT definitions.\n");
         for line in invariant_lines.iter().chain(property_lines.iter()) {
             module.push_str(&format!("   {line}\n"));
         }
