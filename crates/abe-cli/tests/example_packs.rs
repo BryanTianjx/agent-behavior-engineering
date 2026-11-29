@@ -1,12 +1,12 @@
-//! E6 示例包验收测试（ABE-IMPL-001 §3 场景 B / C）。
+//! E6 example pack acceptance tests (ABE-IMPL-001 §3 scenarios B / C).
 //!
-//! 覆盖：
-//! - `examples/research-agent`：分解研究任务、并行检索、汇总、冲突处理；
-//! - `examples/durable-toolcall`：外部调用后进程崩溃，恢复时识别 `UNKNOWN_OUTCOME` 并对账。
+//! Coverage:
+//! - `examples/research-agent`:decompose a research task, parallel retrieval, aggregation, conflict handling;
+//! - `examples/durable-toolcall`:process crash after an external call, recognize `UNKNOWN_OUTCOME` on recovery and reconcile.
 //!
-//! 断言全部基于仓内真实文件：Canonical IR、requirements、轨迹 fixture 与载荷。
-//! 轨迹 fixture 通过 `compile` 从 IR 生成的 Runtime Contract 做符合性检查，
-//! 结论按 `abe-conformance` 的四态判定，不在此处另造一套语义。
+//! All assertions are based on real files in the repository: Canonical IR, requirements, trajectory fixtures and payloads.
+//! Trajectory fixtures are checked for conformance against the Runtime Contract generated from the IR via `compile`,
+//! with verdicts following `abe-conformance`'s four-state judgment; no separate semantics are invented here.
 
 use std::path::{Path, PathBuf};
 
@@ -23,10 +23,10 @@ use abe_ir::CanonicalIrPackage;
 use abe_schema::SchemaValidator;
 use abe_validator::Validator;
 
-/// 场景 B / C 的示例目录名（位于 `examples/` 下）。
+/// Example directory names for scenarios B / C (under `examples/`).
 const EXAMPLES: &[&str] = &["research-agent", "durable-toolcall"];
 
-/// 每个示例都必须提供的轨迹分类。
+/// Trajectory cases that every example must provide.
 const REQUIRED_FIXTURE_CASES: &[&str] = &["success", "unknown-outcome"];
 
 fn repo_root() -> PathBuf {
@@ -56,7 +56,7 @@ fn load_ir(example: &str) -> CanonicalIrPackage {
         .unwrap_or_else(|e| panic!("{example}: canonical-ir.json must parse as Canonical IR: {e}"))
 }
 
-/// 与 `abe validate` 同一条路径：结构（schema）+ 语义（abe-validator）诊断。
+/// Same path as `abe validate`: structural (schema) + semantic (abe-validator) diagnostics.
 fn validate_example(example: &str) -> Vec<abe_diagnostics::Diagnostic> {
     let raw = read_example_ir(example);
     let instance: serde_json::Value = serde_json::from_str(&raw)
@@ -78,7 +78,7 @@ fn validate_example(example: &str) -> Vec<abe_diagnostics::Diagnostic> {
     diagnostics
 }
 
-/// 用与 `abe compile` 相同的门禁把 IR 编译成 Runtime Contract。
+/// Compile IR into a Runtime Contract using the same gate as `abe compile`.
 fn compiled_contract(ir: &CanonicalIrPackage) -> RuntimeContract {
     let compiler = Compiler::new(
         CompilationGate::default(),
@@ -128,7 +128,7 @@ fn load_evidence(example: &str, case: &str) -> Vec<EvidenceEnvelope> {
         .unwrap_or_else(|e| panic!("{}: evidence.json must parse: {e}", path.display()))
 }
 
-/// 对一个轨迹 fixture 执行符合性检查（含载荷摘要重算）。
+/// Run a conformance check on a trajectory fixture (including payload digest recomputation).
 fn check_trajectory(example: &str, case: &str) -> ConformanceReport {
     let ir = load_ir(example);
     let contract = compiled_contract(&ir);
@@ -138,7 +138,7 @@ fn check_trajectory(example: &str, case: &str) -> ConformanceReport {
     ConformanceEngine::new().check_with_payloads(&contract, &events, &evidence, &payloads)
 }
 
-/// 载荷提供后摘要必须被真的重算：`assurance_note` 不得再带 `NOT re-verified`。
+/// Once payloads are provided, the digest must really be recomputed: `assurance_note` must no longer carry `NOT re-verified`.
 fn assert_payloads_were_verified(case: &str, report: &ConformanceReport) {
     let note = report.assurance_note.as_deref().unwrap_or_default();
     assert!(
@@ -255,7 +255,7 @@ fn research_agent_example_decomposes_searches_in_parallel_and_handles_conflicts(
         );
     }
 
-    // 并行检索：DECOMPOSING 同时分叉到两条检索分支。
+    // Parallel retrieval: DECOMPOSING forks into two retrieval branches at once.
     let branches: Vec<&str> = ir
         .transitions
         .iter()
@@ -267,7 +267,7 @@ fn research_agent_example_decomposes_searches_in_parallel_and_handles_conflicts(
         "the decomposition state must fork into both retrieval branches, got {branches:?}"
     );
 
-    // 汇总：两条分支都汇合到 AGGREGATING。
+    // Aggregation: both branches converge into AGGREGATING.
     for branch in ["SEARCHING_PRIMARY", "SEARCHING_SECONDARY"] {
         assert!(
             ir.transitions
@@ -278,7 +278,7 @@ fn research_agent_example_decomposes_searches_in_parallel_and_handles_conflicts(
         );
     }
 
-    // 冲突处理：汇总后必须能进入等待态 CONFLICT_REVIEW，再据此决定是否发布。
+    // Conflict handling: after aggregation it must be possible to enter the waiting state CONFLICT_REVIEW, and then decide whether to publish.
     assert!(
         ir.state("CONFLICT_REVIEW")
             .map(|state| state.kind == StateKind::Waiting)
@@ -304,7 +304,7 @@ fn research_agent_example_decomposes_searches_in_parallel_and_handles_conflicts(
         "conflict resolution must bind a human approval evidence requirement"
     );
 
-    // 交互场景：并行检索与冲突决议各一个。
+    // Interaction scenarios: one for parallel retrieval and one for the conflict decision.
     let interactions: Vec<&str> = ir
         .interactions
         .iter()
@@ -338,7 +338,7 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
         "the timeout policy must forbid automatic retry, got `{on_timeout}`"
     );
 
-    // 重新派发只能在 RECONCILING 之后发生（由对账驱动，而不是自动重试）。
+    // Redispatch may only happen after RECONCILING (driven by reconciliation, not automatic retry).
     let redispatch = ir
         .action("redispatch_with_idempotency_key")
         .expect("a reconciliation-driven redispatch action must exist");
@@ -363,7 +363,7 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
         "redispatch may only be triggered from the reconciliation state"
     );
 
-    // 分类必须传到 Runtime Contract，而不是停留在 IR 里。
+    // The classification must propagate to the Runtime Contract, not stay only in the IR.
     let contract = compiled_contract(&ir);
     let policy = contract
         .retry_and_timeout_policies
@@ -375,7 +375,7 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
         "the Runtime Contract must propagate the unknown_outcome classification"
     );
 
-    // P4 必须作为不变量写进模型，而不是只靠字段约定。
+    // P4 must be written into the model as an invariant, not left to a field-only convention.
     let p4 = ir
         .constraints
         .iter()

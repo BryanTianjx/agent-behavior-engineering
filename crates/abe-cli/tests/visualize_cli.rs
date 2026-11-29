@@ -1,10 +1,10 @@
-//! `abe visualize` 端到端验收：真实执行二进制，检查落盘产物。
+//! `abe visualize` end-to-end acceptance: execute the real binary and inspect written artifacts.
 //!
-//! 覆盖卡面验收 1–4 的命令行入口：
-//! - `--view all` 渲染 7 个视图，`--format mermaid,svg,png,pdf` 产出 28 个文件；
-//! - 架构 / 依赖视图必须显式提供 `--architecture-root`（否则报错，不静默回退）；
-//! - IR 派生视图缺少 `--ir` 时报错；
-//! - 未知视图 / 格式报错。
+//! Cover the command-line entry points of card acceptance criteria 1-4:
+//! - `--view all` renders 7 views;`--format mermaid,svg,png,pdf` produces 28 files;
+//! - architecture / dependency views require an explicit `--architecture-root` (otherwise an error, no silent fallback);
+//! - IR-derived views error when `--ir` is missing;
+//! - unknown views / formats error.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -67,11 +67,11 @@ fn cli_renders_every_view_in_every_format() {
             let path = out.join(format!("tool-agent.{view}.{extension}"));
             let metadata = std::fs::metadata(&path)
                 .unwrap_or_else(|e| panic!("missing {}: {e}", path.display()));
-            assert!(metadata.len() > 0, "{} 是空文件", path.display());
+            assert!(metadata.len() > 0, "{} is an empty file", path.display());
         }
     }
 
-    // PNG 必须是真 PNG，SVG 必须带派生视图身份
+    // PNG must be a real PNG, SVG must carry derived-view identity
     let png = std::fs::read(out.join("tool-agent.state.png")).expect("state png readable");
     assert_eq!(&png[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
     let svg =
@@ -79,7 +79,7 @@ fn cli_renders_every_view_in_every_format() {
     assert!(svg.contains("data-derived-view=\"true\""));
     assert!(svg.contains("data-source-ir-digest="));
 
-    // 依赖视图的 SVG 携带事实摘要，而不是伪造 IR 摘要
+    // The dependency view's SVG carries the facts digest, not a fabricated IR digest
     let dep_svg = std::fs::read_to_string(out.join("tool-agent.dependency.svg"))
         .expect("dependency svg readable");
     assert!(dep_svg.contains("data-source-facts-digest="));
@@ -119,7 +119,7 @@ fn cli_prints_machine_readable_node_index_with_json() {
     for node in nodes {
         assert!(
             node["ir_element_ref"].as_str().is_some(),
-            "每个节点都必须带 ir_element_ref"
+            "every node must carry an ir_element_ref"
         );
         assert!(node["node_id"].as_str().is_some());
     }
@@ -139,12 +139,12 @@ fn cli_rejects_architecture_views_without_facts_root() {
     ]);
     assert!(
         !output.status.success(),
-        "缺少 --architecture-root 时必须失败"
+        "must fail when --architecture-root is missing"
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("architecture-root"),
-        "错误信息应指出所需参数，实际：{stderr}"
+        "the error message should name the required argument, actual: {stderr}"
     );
     let _ = std::fs::remove_dir_all(&out);
 }
@@ -159,11 +159,11 @@ fn cli_rejects_ir_views_without_ir() {
         "--output",
         out.to_str().expect("utf-8 path"),
     ]);
-    assert!(!output.status.success(), "缺少 --ir 时必须失败");
+    assert!(!output.status.success(), "must fail when --ir is missing");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("--ir"),
-        "错误信息应指出所需参数，实际：{stderr}"
+        "the error message should name the required argument, actual: {stderr}"
     );
     let _ = std::fs::remove_dir_all(&out);
 }

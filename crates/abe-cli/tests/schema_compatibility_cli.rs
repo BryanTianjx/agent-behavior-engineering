@@ -1,10 +1,10 @@
-//! `abe schema compatibility-report` / `check-compatibility-report` 的 CLI 行为测试
-//! （ABE-GOV-02；ABE-ENG-001 §14、§15）。
+//! `abe schema compatibility-report` / `check-compatibility-report` CLI behavior tests
+//! (ABE-GOV-02;ABE-ENG-001 §14,§15).
 //!
-//! 这些断言全部走真实二进制与真实文件，覆盖判据里最容易「假通过」的三处：
-//! 1. 报告确实产出新增 / 删除 / 变更三类清单（不是只写个空壳文件）；
-//! 2. 同一对 Schema 两次运行**逐字节一致**（可复现，不是靠时间戳碰巧相同）；
-//! 3. 门禁在破坏性变更、报告缺失、报告未覆盖实际差异时**真的返回非 0**。
+//! All assertions go through the real binary and real files, covering the three places in the criteria most prone to "false passes":
+//! 1. the report really produces the three lists of added / removed / changed (not just an empty shell file);
+//! 2. two runs on the same Schema pair are **byte-identical** (reproducible, not coincidentally identical timestamps);
+//! 3. the gate **really returns non-zero** on breaking changes, a missing report, or a report that does not cover the actual diff.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -43,7 +43,7 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).to_string()
 }
 
-/// 生成夹具差异报告，返回 (json 路径, markdown 路径)。
+/// Generate a fixture diff report, returning (json path, markdown path).
 fn generate_fixture_report(dir: &Path) -> (PathBuf, PathBuf) {
     let json = dir.join("report.json");
     let markdown = dir.join("report.md");
@@ -111,9 +111,9 @@ fn report_lists_added_removed_and_changed_fields() {
             "markdown report must list `{path}`: {markdown}"
         );
     }
-    assert!(markdown.contains("## 新增字段（1）"), "{markdown}");
-    assert!(markdown.contains("## 删除字段（1）"), "{markdown}");
-    assert!(markdown.contains("## 变更字段（2）"), "{markdown}");
+    assert!(markdown.contains("## Added fields (1)"), "{markdown}");
+    assert!(markdown.contains("## Removed fields (1)"), "{markdown}");
+    assert!(markdown.contains("## Changed fields (2)"), "{markdown}");
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn gate_fails_on_breaking_change() {
         String::from_utf8_lossy(&output.stdout)
     );
     assert!(
-        stderr(&output).contains("破坏性变更必须失败"),
+        stderr(&output).contains("Breaking changes must fail"),
         "gate must explain the breaking failure: {}",
         stderr(&output)
     );
@@ -187,7 +187,7 @@ fn gate_fails_when_report_is_missing() {
         "missing report must fail the gate"
     );
     assert!(
-        stderr(&output).contains("缺少机器可读报告"),
+        stderr(&output).contains("lacks a machine-readable report"),
         "gate must report the missing report: {}",
         stderr(&output)
     );
@@ -198,7 +198,7 @@ fn gate_fails_when_committed_report_does_not_cover_actual_diff() {
     let dir = work_dir("coverage");
     let (actual_json, _) = generate_fixture_report(&dir);
 
-    // 仓库里的报告对应「无结构差异」；夹具差异必须让它判定为未覆盖。
+    // The repository's report corresponds to "no structural difference"; the fixture diff must make it judge as uncovered.
     let output = run_abe(&[
         "schema",
         "check-compatibility-report",
@@ -213,7 +213,8 @@ fn gate_fails_when_committed_report_does_not_cover_actual_diff() {
     );
     let errors = stderr(&output);
     assert!(
-        errors.contains("报告未覆盖实际新增字段") && errors.contains("报告未覆盖实际删除字段"),
+        errors.contains("does not cover the actual added field")
+            && errors.contains("does not cover the actual removed field"),
         "gate must name the uncovered sections: {errors}"
     );
 }
@@ -297,10 +298,10 @@ fn baseline_can_be_resolved_from_git_ref() {
     );
 }
 
-/// 提交在夹具目录里的报告样本必须与工具的真实输出逐字节一致。
+/// The report sample committed in the fixture directory must be byte-identical to the tool's real output.
 ///
-/// 这条断言把「报告里三类清单都非空」这一判据固化成仓库内容：
-/// 判定依据是**工具跑出来的字节**，不是某个人手写的 Markdown。
+/// This assertion pins the criterion "all three lists in the report are non-empty" into repository content:
+/// the basis for judgment is **the bytes the tool produces**, not Markdown hand-written by someone.
 #[test]
 fn fixture_report_matches_committed_golden_sample() {
     let dir = work_dir("golden");
@@ -318,7 +319,7 @@ fn fixture_report_matches_committed_golden_sample() {
         let actual = std::fs::read_to_string(generated).expect("generated report readable");
         assert_eq!(
             actual, expected,
-            "`{committed}` 与工具输出不一致：改动 Schema / 夹具或报告格式后须重新生成并提交（见 fixtures/schema-compatibility/README.md）"
+            "`{committed}` does not match the tool output: after changing the Schema / fixture or report format, regenerate and commit (see fixtures/schema-compatibility/README.md)"
         );
     }
 }

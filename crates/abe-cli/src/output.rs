@@ -1,24 +1,24 @@
-//! 人类可读与机器可读输出渲染。
+//! Human-readable and machine-readable output rendering.
 
 use abe_diagnostics::Diagnostic;
 use serde::Serialize;
 
-/// 诊断的 JSON 视图（与 `abe-diagnostics` 的序列化结构一致）。
+/// The JSON view of a diagnostic (consistent with the `abe-diagnostics` serialization structure).
 #[derive(Debug, Serialize)]
 pub struct DiagnosticJson {
-    /// 诊断代码。
+    /// Diagnostic code.
     pub code: String,
-    /// 严重级别。
+    /// Severity level.
     pub severity: String,
-    /// 诊断类别。
+    /// Diagnostic category.
     pub category: String,
-    /// 消息。
+    /// Message.
     pub message: String,
-    /// 元素引用。
+    /// Element reference.
     pub element_refs: Vec<String>,
 }
 
-/// 渲染诊断为 JSON。
+/// Render a diagnostic as JSON.
 pub fn render_json(diagnostics: &[Diagnostic]) -> String {
     let view: Vec<DiagnosticJson> = diagnostics
         .iter()
@@ -33,7 +33,7 @@ pub fn render_json(diagnostics: &[Diagnostic]) -> String {
     serde_json::to_string_pretty(&view).unwrap_or_else(|_| "[]".to_string())
 }
 
-/// 渲染诊断为文本。
+/// Render a diagnostic as text.
 pub fn render_diagnostics(diagnostics: &[Diagnostic]) -> String {
     if diagnostics.is_empty() {
         return "no diagnostics".to_string();

@@ -1,10 +1,10 @@
-//! `abe trace` 端到端验收（ABE-VIS-001 §9 Phase 3）。
+//! `abe trace` end-to-end acceptance (ABE-VIS-001 §9 Phase 3).
 //!
-//! 覆盖：
-//! - 从真实事件文件重建时间线，输出五类派生视图；
-//! - 乱序事件沿用既有判定（`ABE-CONF-013` + `PARTIAL`），不因可视化而升级；
-//! - `--store` 幂等写入执行轨迹；`--out-dir` 落盘视图；
-//! - 未知视图 / 不存在载荷根显式失败。
+//! Coverage:
+//! - reconstruct the timeline from real event files and output five kinds of derived views;
+//! - out-of-order events keep the existing verdict (`ABE-CONF-013` + `PARTIAL`), not escalated because of visualization;
+//! - `--store` idempotently persists the execution trace; `--out-dir` writes views to disk;
+//! - unknown views / nonexistent payload roots fail explicitly.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -153,7 +153,7 @@ fn out_dir_and_store_are_written_idempotently() {
         std::fs::read_to_string(out_dir.join("exec-1.agent_state.mmd")).expect("state readable");
     assert!(state.starts_with("stateDiagram-v2"));
 
-    // 同一份轨迹再次写入：幂等，不新增事件。
+    // Write the same trace again: idempotent, no new events.
     let second = run(&base_args);
     assert!(
         second.status.success(),
@@ -170,8 +170,8 @@ fn out_dir_and_store_are_written_idempotently() {
 
 #[test]
 fn source_trace_digest_is_identical_across_two_cli_runs() {
-    // QA-004 的原始观察：同一份事件两次 `abe trace` 曾给出不同摘要（采集时间是墙钟）。
-    // 摘要现在是事件集身份，两次真实 CLI 运行必须一致，且每个视图的摘要与时间线一致。
+    // QA-004's original observation: two `abe trace` runs on the same events once produced different digests (collection time was wall-clock).
+    // The digest is now the event-set identity; two real CLI runs must agree, and each view's digest must match the timeline's.
     let events = fixture("out-of-order-events", "events.json");
     let args = [
         "trace",
@@ -188,8 +188,8 @@ fn source_trace_digest_is_identical_across_two_cli_runs() {
         "first run failed: {}",
         stderr(&first)
     );
-    // 采集时间戳是秒精度的墙钟：两次运行跨过一秒边界，本用例才能真正区分
-    // 「摘要含采集时间」与「摘要 = 事件集身份」。否则两次打戳相同，用例对前者不敏感。
+    // The collection timestamp is a wall clock with second precision: the two runs must cross a one-second boundary for this case to truly distinguish
+    // "digest includes collection time" from "digest = event-set identity". Otherwise both timestamps are the same and the case is insensitive to the former.
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let second = run(&args);
     assert!(

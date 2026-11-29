@@ -1,11 +1,11 @@
-//! `abe conformance --payload-root` 的入口级验收测试。
+//! Entry-level acceptance tests for `abe conformance --payload-root`.
 //!
-//! 覆盖 t_19e646b0 的四条行为：
-//! - 带载荷根 → 重算 `integrity_digest`：伪造载荷 → `ABE-CONF-016` + `NON_CONFORMANT`；
-//! - 不带载荷根 → 保持信封层检查，并在 `assurance_note` 披露摘要未重算；
-//! - 声明摘要覆盖的字节（诚实载荷）→ 不报伪造；
-//! - 载荷根存在但某条 `payload_ref` 缺失 → `PARTIAL` + `ABE-CONF-016`（证据不完整）；
-//! - 载荷根不存在 → 显式失败，不把「读不到载荷」伪装成检查结果。
+//! Cover four behaviors of t_19e646b0:
+//! - with a payload root → recompute `integrity_digest`: a forged payload → `ABE-CONF-016` + `NON_CONFORMANT`;
+//! - without a payload root → keep envelope-level checks and disclose in `assurance_note` that the digest was not recomputed;
+//! - bytes covered by the declared digest (honest payload) → no forgery reported;
+//! - payload root present but a `payload_ref` missing → `PARTIAL` + `ABE-CONF-016` (evidence incomplete);
+//! - payload root absent → fail explicitly, never disguise "payload unreadable" as a check result.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -45,27 +45,27 @@ fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// AC3：带载荷根时，改写过的载荷必须被判违规。
+/// AC3: with a payload root, an altered payload must be judged non-conformant.
 #[test]
 fn forged_payload_is_non_conformant_with_a_payload_root() {
     let output = run_conformance(Some(&fixture_dir()));
     let text = stdout(&output);
     assert!(
         output.status.success(),
-        "conformance 命令应正常退出，stderr: {}",
+        "the conformance command should exit normally, stderr: {}",
         stderr(&output)
     );
     assert!(
         text.contains("\"status\": \"NON_CONFORMANT\""),
-        "带载荷根时应判 NON_CONFORMANT，实际输出：\n{text}"
+        "with a payload root the verdict should be NON_CONFORMANT, actual output:\n{text}"
     );
     assert!(
         text.contains("ABE-CONF-016"),
-        "带载荷根时应报 ABE-CONF-016，实际输出：\n{text}"
+        "with a payload root it should report ABE-CONF-016, actual output:\n{text}"
     );
 }
 
-/// AC1：不给载荷根时行为不变，且必须披露摘要未重算。
+/// AC1: without a payload root, behavior is unchanged and the non-recomputation of the digest must be disclosed.
 #[test]
 fn absent_payload_root_discloses_unverified_digest() {
     let output = run_conformance(None);
@@ -73,15 +73,15 @@ fn absent_payload_root_discloses_unverified_digest() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(
         text.contains("NOT re-verified"),
-        "未给载荷根时必须披露摘要未重算，实际输出：\n{text}"
+        "without a payload root, non-recomputation of the digest must be disclosed, actual output:\n{text}"
     );
     assert!(
         !text.contains("ABE-CONF-016"),
-        "未给载荷根时不该凭空报摘要不符，实际输出：\n{text}"
+        "without a payload root, a digest mismatch must not be reported out of thin air, actual output:\n{text}"
     );
 }
 
-/// AC4：反向保证 —— 声明摘要覆盖的字节不得被判伪造。
+/// AC4: reverse guarantee - bytes covered by the declared digest must not be judged forged.
 #[test]
 fn digest_matching_payload_is_conformant() {
     let root = fixture_dir().join("digest-matching-payload");
@@ -90,18 +90,18 @@ fn digest_matching_payload_is_conformant() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(
         !text.contains("ABE-CONF-016"),
-        "载荷与声明摘要一致时不得报伪造，实际输出：\n{text}"
+        "when the payload matches the declared digest, no forgery may be reported, actual output:\n{text}"
     );
     assert!(
         text.contains("\"status\": \"CONFORMANT\""),
-        "诚实载荷应判 CONFORMANT，实际输出：\n{text}"
+        "an honest payload should be judged CONFORMANT, actual output:\n{text}"
     );
 }
 
-/// 载荷根存在但某条 `payload_ref` 缺失：证据不完整 → `PARTIAL` + `ABE-CONF-016`。
+/// Payload root present but a `payload_ref` missing: evidence incomplete → `PARTIAL` + `ABE-CONF-016`.
 ///
-/// 钉住「载荷不可得 ≠ 摘要不符」：缺失只产生 error 级诊断与「部分符合」，
-/// 不得升级成 `NON_CONFORMANT`（QA-001 文档漂移的回归防线）。
+/// Pins down "payload unavailable ≠ digest mismatch": a missing payload yields only an error-level diagnostic and "partial conformance",
+/// and must not be escalated to `NON_CONFORMANT` (regression guard against QA-001 documentation drift).
 #[test]
 fn missing_payload_reference_is_partial_not_non_conformant() {
     let honest = fixture_dir().join("digest-matching-payload/payload");
@@ -111,7 +111,7 @@ fn missing_payload_reference_is_partial_not_non_conformant() {
     ));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("payload")).expect("temp payload root is creatable");
-    // 两份诚实载荷在位，只缺 `ev-tool-1` 引用的 `payload/tool-result.json`。
+    // Both honest payloads are in place; only `payload/tool-result.json` referenced by `ev-tool-1` is missing.
     for name in ["capability.json", "acceptance.json"] {
         std::fs::copy(honest.join(name), root.join("payload").join(name))
             .expect("honest payload is copyable");
@@ -124,34 +124,34 @@ fn missing_payload_reference_is_partial_not_non_conformant() {
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(
         printed.contains("\"status\": \"PARTIAL\""),
-        "缺失载荷只能判 PARTIAL，实际输出：\n{printed}"
+        "a missing payload can only be judged PARTIAL, actual output:\n{printed}"
     );
     assert!(
         printed.contains("ABE-CONF-016"),
-        "缺失载荷必须报 ABE-CONF-016，实际输出：\n{printed}"
+        "a missing payload must be reported as ABE-CONF-016, actual output:\n{printed}"
     );
     assert!(
         printed.contains("is unavailable"),
-        "诊断应说明载荷不可得，实际输出：\n{printed}"
+        "the diagnostic should state that the payload is unavailable, actual output:\n{printed}"
     );
     assert!(
         !printed.contains("NON_CONFORMANT"),
-        "载荷不可得不是违规，不得判 NON_CONFORMANT，实际输出：\n{printed}"
+        "an unavailable payload is not a violation and must not be judged NON_CONFORMANT, actual output:\n{printed}"
     );
 }
 
-/// 载荷根指向不存在的目录：调用错误必须显式失败。
+/// Payload root pointing to a nonexistent directory: a usage error must fail explicitly.
 #[test]
 fn missing_payload_root_is_a_usage_error() {
     let output = run_conformance(Some(Path::new("/nonexistent/abe-payload-root")));
     assert!(
         !output.status.success(),
-        "不存在的载荷根不得静默通过，stdout: {}",
+        "a nonexistent payload root must not pass silently, stdout: {}",
         stdout(&output)
     );
     assert!(
         stderr(&output).contains("is not a directory"),
-        "错误信息应说明载荷根无效，stderr: {}",
+        "the error message should state that the payload root is invalid, stderr: {}",
         stderr(&output)
     );
 }

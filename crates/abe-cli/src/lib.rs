@@ -1,9 +1,9 @@
-//! `abe-cli` — 命令解析、工作流编排与人类可读输出。
+//! `abe-cli` -- command parsing, workflow orchestration and human-readable output.
 //!
-//! 约束（ABE-ENG-001 §5）：**不**复制核心业务逻辑；
-//! 命令只负责解析参数、调用库函数并渲染结果。
+//! Constraint (ABE-ENG-001 §5): must **not** duplicate core business logic;
+//! commands are only responsible for parsing arguments, calling library functions and rendering results.
 //!
-//! CLI 命令基线见 ABE-ENG-001 §9.1：
+//! The CLI command baseline is in ABE-ENG-001 §9.1:
 //! `init` / `validate` / `model generate` / `model check` / `verify` /
 //! `compile` / `conformance` / `report`。
 

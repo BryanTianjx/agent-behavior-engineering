@@ -50,7 +50,7 @@ abe-ir = { path = "../abe-ir", version = "0.1.0" }
 abe-model = { path = "../abe-model", version = "0.1.0" }
 abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
 abe-contract = { path = "../abe-contract", version = "0.1.0" }
-# 仅测试需要：往返基线的语义投影要按 `StateKind` 判定 initial / terminal
-# （Backend AST 只保留两位，投影必须在 IR 侧做同一降级）。运行时代码不依赖 abe-domain。
+# Test-only: the round-trip baseline's semantic projection must determine initial / terminal by `StateKind`
+# (the Backend AST only keeps two bits, so the projection must apply the same downgrade on the IR side). Runtime code does not depend on abe-domain.
 abe-domain = { path = "../abe-domain", version = "0.1.0" }
 serde_json = "1.0.154"

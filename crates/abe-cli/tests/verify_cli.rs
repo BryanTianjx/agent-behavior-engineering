@@ -1,12 +1,12 @@
-//! `abe verify` CLI 行为测试（ABE-ENG-001 §8.3、§12.4 POC-014）。
+//! `abe verify` CLI behavior tests (ABE-ENG-001 §8.3,§12.4 POC-014).
 //!
-//! 两条硬约束在这里被真实执行一遍（不是只看库函数返回值）：
-//! 1. 外部形式化工具不可用时，结论必须是 `UNKNOWN` 且退出码非 0；
-//! 2. Petri Net 分析（进程内）能给出 `Verified` / `CounterexampleFound`，
-//!    并把反例写进输出。
+//! Two hard constraints are actually executed here (not just checking library function return values):
+//! 1. when an external formal tool is unavailable, the verdict must be `UNKNOWN` and the exit code non-zero;
+//! 2. in-process Petri Net analysis can yield `Verified` / `CounterexampleFound`,
+//!    and write the counterexample into the output.
 //!
-//! 工具可用性通过清空子进程 `PATH` 强制为「不可用」，因此断言与开发机
-//! 是否装了 TLC / Java 无关（可复跑）。
+//! Tool availability is forced to "unavailable" by clearing the child process `PATH`, so assertions do not depend on
+//! whether TLC / Java are installed on the dev machine (reproducible).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -18,7 +18,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 运行 `abe`，并把子进程 `PATH` 清空（保证外部工具不可用）。
+/// Run `abe` with the child process `PATH` cleared (ensuring external tools are unavailable).
 fn run_abe(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_abe"))
         .args(args)
@@ -55,7 +55,7 @@ fn missing_external_tool_is_unknown_and_exits_non_zero() {
             !stdout.contains("Verified"),
             "{verifier}: UNKNOWN must never be rendered as a pass, got: {stdout}"
         );
-        // 版本仍然来自登记清单，证明「版本可复现」而非硬编码字符串
+        // the version still comes from the registry, proving "reproducible version" rather than a hardcoded string
         assert!(
             stdout.contains("(tool 1.7.4)") || stdout.contains("(tool 6.2.0)"),
             "{verifier}: the pinned tool version must be reported, got: {stdout}"
@@ -159,8 +159,8 @@ fn verify_reports_reproducibility_evidence_for_every_verifier() {
 
 #[test]
 fn verify_prints_the_unencoded_properties_disclosure() {
-    // QA-001：投影没有编码任何性质/不变量体时必须自述；
-    // 外部工具缺失的路径也要打印（读者不能因为「工具缺失」而看不到这个缺口）。
+    // QA-001: when the projection encodes no property/invariant bodies, it must say so itself;
+    // the external-tool-missing path must print it too (readers must not miss this gap just because the tool is missing).
     for verifier in ["tla", "alloy"] {
         let output = run_abe(&[
             "verify",
@@ -184,7 +184,7 @@ fn verify_prints_the_unencoded_properties_disclosure() {
         );
     }
 
-    // Petri 真正求值 deadlock / reachability，因此必须报 true。
+    // Petri actually evaluates deadlock / reachability, so it must report true.
     let output = run_abe(&[
         "verify",
         "--ir",
@@ -206,11 +206,11 @@ fn verify_prints_the_unencoded_properties_disclosure() {
 fn a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero() {
     use std::os::unix::fs::PermissionsExt;
 
-    // AC3：端到端反证。假启动器输出与 TLC 真实措辞同形的「没有错误」，
-    // 但投影**没有**编码任何性质体（`properties_encoded == false`），
-    // 因此结论必须是 `Unknown`、退出码非 0，且输出里不得出现 `Verified`。
-    // 同时把落盘的 `.tla` / `.cfg` 断言到「文件名 stem == 模块头」与
-    // 「cfg 只引用模块里真实定义的算子」（AC4/AC5）。
+    // AC3: end-to-end counterproof. The fake launcher outputs a "no error has been found" shaped like TLC's real wording,
+    // but the projection **does not** encode any property body (`properties_encoded == false`),
+    // so the verdict must be `Unknown`, the exit code non-zero, and `Verified` must not appear in the output.
+    // Also assert the written `.tla` / `.cfg` files for "file stem == module header" and
+    // "cfg references only operators actually defined in the module" (AC4/AC5).
     let dir = std::env::temp_dir().join(format!("abe-cli-fake-tlc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bin = dir.join("bin");
@@ -262,7 +262,7 @@ fn a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero() {
         "the output must disclose that properties are unencoded, got: {stdout}"
     );
 
-    // 落盘产物：`.tla` stem == 模块头名，`.cfg` 与模块配对。
+    // Written artifacts: `.tla` stem == module header name, `.cfg` paired with the module.
     let seen: Vec<String> = std::fs::read_to_string(&argv_file)
         .expect("the fake launcher must record its argv")
         .lines()
@@ -312,7 +312,7 @@ fn a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero() {
         "the invariant/property text must live in the unencoded comment block:\n{module_text}"
     );
 
-    // cfg 的每个检查点都必须是模块里真实定义的算子。
+    // Every checkpoint in the cfg must be an operator actually defined in the module.
     let config_text = std::fs::read_to_string(&config).expect("read the written cfg");
     let mut references = 0;
     for line in config_text

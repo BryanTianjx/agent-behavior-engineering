@@ -1,20 +1,20 @@
-//! `abe workspace bundle` 端到端验收（ABE-VIS-02 / ABE-ADR-012）。
+//! `abe workspace bundle` end-to-end acceptance (ABE-VIS-02 / ABE-ADR-012).
 //!
-//! 覆盖卡面判据 2 / 3 / 4 中可在 CI 里执行的断言：
-//! - 决策 9：bundle 根对象必须携带 `bundle_schema_version`（无版本前端必须拒绝加载）；
-//! - 决策 3 + ADR-011 决策 1：bundle 声明 `writes_back_to_ir = false`，且 CLI **不存在**
-//!   写回 IR 的子命令；
-//! - 决策 8：bundle 中每个视图的 `node_id` 集合与 `abe visualize --json` 输出**相等**；
-//! - 决策 7：覆盖率分母是 IR 模型元素（不是图形节点数），口径字段必须显式声明；
-//! - 版本比较：同一 `package_id` 的不同 `behavior_version` 允许同时进入 bundle 并产出比较结果，
-//!   完全重复的 `(package_id, behavior_version)` 必须被拒绝。
+//! Cover the assertions from card criteria 2 / 3 / 4 that can run in CI:
+//! - Decision 9: the bundle root object must carry `bundle_schema_version` (a versionless frontend must refuse to load);
+//! - Decision 3 + ADR-011 Decision 1: the bundle declares `writes_back_to_ir = false`, and the CLI **has no**
+//!   subcommand that writes back to the IR;
+//! - Decision 8: each view's `node_id` set in the bundle is **equal** to the `abe visualize --json` output;
+//! - Decision 7: the coverage denominator is IR model elements (not the number of diagram nodes), and the convention field must be declared explicitly;
+//! - Version comparison: different `behavior_version`s of the same `package_id` may enter the bundle together and produce a comparison,
+//!   while an exact duplicate `(package_id, behavior_version)` must be rejected.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use serde_json::Value;
 
-/// 仓库根目录（`crates/abe-cli` 上溯两级）。
+/// Repository root (two levels up from `crates/abe-cli`).
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -22,7 +22,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 独占的临时目录（按 PID + 名称隔离，重复运行前先清空）。
+/// Exclusive scratch directory (isolated by PID + name, cleared before each run).
 fn scratch_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("abe-ws-bundle-{}-{name}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -30,7 +30,7 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// 运行 `abe` 二进制。
+/// Run the `abe` binary.
 fn run(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_abe"))
         .args(args)
@@ -39,7 +39,7 @@ fn run(args: &[&str]) -> Output {
         .expect("abe binary runs")
 }
 
-/// 运行 `abe workspace bundle` 并返回落盘的 bundle JSON。
+/// Run `abe workspace bundle` and return the bundle JSON written to disk.
 fn build_bundle(models: &[&str], name: &str) -> Value {
     let dir = scratch_dir(name);
     let out = dir.join("workspace-bundle.json");
@@ -62,7 +62,7 @@ fn build_bundle(models: &[&str], name: &str) -> Value {
     serde_json::from_str(&raw).expect("bundle is valid JSON")
 }
 
-/// 从 `abe visualize --json` 的 stdout 里取出 JSON 对象（人类可读行在前，JSON 在尾部）。
+/// Extract the JSON object from `abe visualize --json` stdout (human-readable lines first, JSON at the end).
 fn visualize_artifact(ir: &str, view: &str) -> Value {
     let dir = scratch_dir(&format!("visualize-{view}"));
     let out_dir = dir.display().to_string();
@@ -90,9 +90,9 @@ fn visualize_artifact(ir: &str, view: &str) -> Value {
     serde_json::from_str(&json).expect("visualize --json emits a JSON object")
 }
 
-/// 生成同一 IR 包的第二个版本（只改 `behavior_version` 与一个状态名）。
+/// Generate a second version of the same IR package (changing only `behavior_version` and one state name).
 ///
-/// 版本比较必须能在**同一 `package_id`** 上覆盖，否则「模型版本比较」只能退化成跨模型对比。
+/// Version comparison must work on the **same `package_id`**, otherwise "model version comparison" degrades to cross-model comparison.
 fn write_version_two(dir: &Path) -> PathBuf {
     let raw = std::fs::read_to_string(repo_root().join("examples/tool-agent/canonical-ir.json"))
         .expect("example IR is readable");
@@ -122,11 +122,11 @@ fn bundle_declares_read_only_contract() {
 
     assert_eq!(
         bundle["bundle_schema_version"], "abe-workspace-bundle/v0.1",
-        "决策 9：bundle 根对象必须携带契约版本"
+        "Decision 9: the bundle root object must carry a contract version"
     );
     assert_eq!(
         bundle["read_only"]["writes_back_to_ir"], false,
-        "决策 3 / ADR-011 决策 1：bundle 不得声明写回 IR 的通道"
+        "Decision 3 / ADR-011 Decision 1: the bundle must not declare a channel that writes back to the IR"
     );
     assert_eq!(bundle["read_only"]["authoritative_source"], "Canonical IR");
 
@@ -135,7 +135,7 @@ fn bundle_declares_read_only_contract() {
         .expect("statements is an array");
     assert!(
         statements.len() >= 3,
-        "只读契约至少复述三条约束，实际 {}",
+        "the read-only contract must restate at least three constraints, actual {}",
         statements.len()
     );
     let joined = statements
@@ -145,10 +145,13 @@ fn bundle_declares_read_only_contract() {
         .join("\n");
     assert!(
         joined.contains("ABE-ADR-011"),
-        "必须复述 ADR-011 的派生视图约束"
+        "must restate ADR-011's derived-view constraint"
     );
-    assert!(joined.contains("ABE-VIS-001"), "必须复述 VIS-001 §3.2");
-    assert!(joined.contains("ABE-ADR-012"), "必须复述 ADR-012 决策 3");
+    assert!(joined.contains("ABE-VIS-001"), "must restate VIS-001 §3.2");
+    assert!(
+        joined.contains("ABE-ADR-012"),
+        "must restate ADR-012 Decision 3"
+    );
 }
 
 #[test]
@@ -160,11 +163,14 @@ fn workspace_cli_exposes_no_write_back_subcommand() {
         String::from_utf8_lossy(&output.stderr)
     );
     let help = String::from_utf8_lossy(&output.stdout).to_lowercase();
-    assert!(help.contains("bundle"), "`bundle` 子命令必须存在");
+    assert!(
+        help.contains("bundle"),
+        "the `bundle` subcommand must exist"
+    );
     for forbidden in ["write", "import", "apply", "upload", "sync", "edit"] {
         assert!(
             !help.contains(forbidden),
-            "决策 3：`abe workspace` 不得提供写回/导入子命令，但 help 含 `{forbidden}`"
+            "Decision 3: `abe workspace` must not offer write-back/import subcommands, but help contains `{forbidden}`"
         );
     }
 }
@@ -174,7 +180,7 @@ fn bundle_view_node_ids_match_visualize_json() {
     let bundle = build_bundle(&["examples/tool-agent/canonical-ir.json"], "node-ids");
     let model = &bundle["models"][0];
     let views = model["views"].as_array().expect("views is an array");
-    assert!(!views.is_empty(), "至少一个派生视图");
+    assert!(!views.is_empty(), "at least one derived view");
 
     for view in views {
         let name = view["view"].as_str().expect("view name");
@@ -195,7 +201,7 @@ fn bundle_view_node_ids_match_visualize_json() {
 
         assert_eq!(
             bundle_ids, cli_ids,
-            "决策 8：视图 `{name}` 的 node_id 集合必须与 `abe visualize --json` 相等"
+            "Decision 8: the `node_id` set of view `{name}` must equal `abe visualize --json`"
         );
     }
 }
@@ -207,7 +213,10 @@ fn bundle_projection_coverage_uses_ir_element_denominator() {
     let census_total = model["ir_element_census"]["total"]
         .as_u64()
         .expect("census total");
-    assert!(census_total > 0, "分母必须来自 IR 模型元素");
+    assert!(
+        census_total > 0,
+        "the denominator must come from IR model elements"
+    );
 
     let views = model["views"].as_array().expect("views is an array");
     for view in views {
@@ -215,14 +224,14 @@ fn bundle_projection_coverage_uses_ir_element_denominator() {
         assert_eq!(
             coverage["model_element_total"].as_u64(),
             Some(census_total),
-            "决策 7：覆盖率分母必须是 IR 模型元素总数，不是图形节点数"
+            "Decision 7: the coverage denominator must be the total number of IR model elements, not the number of diagram nodes"
         );
         let covered = coverage["covered_ir_elements"]
             .as_u64()
             .expect("covered elements");
         assert!(
             covered <= census_total,
-            "分子不得大于分母（{} > {census_total}）",
+            "the numerator must not exceed the denominator ({} > {census_total})",
             covered
         );
         let basis = coverage["denominator_basis"]
@@ -230,11 +239,11 @@ fn bundle_projection_coverage_uses_ir_element_denominator() {
             .expect("denominator_basis");
         assert!(
             basis.to_lowercase().contains("ir model elements"),
-            "口径必须显式声明为 IR 模型元素：{basis}"
+            "the convention must be explicitly declared as IR model elements: {basis}"
         );
         assert!(
             !basis.to_lowercase().contains("counted from diagram nodes"),
-            "口径不得以图形节点数为分母：{basis}"
+            "the convention must not use the diagram node count as the denominator: {basis}"
         );
     }
 }
@@ -250,22 +259,25 @@ fn bundle_compares_two_versions_of_the_same_package() {
     assert_eq!(
         bundle["models"].as_array().expect("models").len(),
         2,
-        "同一 package_id 的两个版本必须都能进入 bundle"
+        "both versions of the same package_id must be able to enter the bundle"
     );
     let comparison = &bundle["comparisons"][0];
-    assert_eq!(comparison["same_package"], true, "同包内的版本比较");
+    assert_eq!(
+        comparison["same_package"], true,
+        "version comparison within the same package"
+    );
     assert_eq!(comparison["left_behavior_version"], "0.1.0");
     assert_eq!(comparison["right_behavior_version"], "0.2.0");
     assert_eq!(
         comparison["ir_digest_changed"], true,
-        "版本变更必须改变 IR 摘要"
+        "a version change must change the IR digest"
     );
     assert_ne!(
         comparison["left_ir_digest"], comparison["right_ir_digest"],
-        "两侧摘要必须可区分"
+        "the two digests must be distinguishable"
     );
 
-    // 只改了状态名 → 至少一个视图出现 relabeled 节点
+    // Only a state name changed → at least one view has relabeled nodes
     let relabeled: usize = comparison["views"]
         .as_array()
         .expect("views")
@@ -279,7 +291,7 @@ fn bundle_compares_two_versions_of_the_same_package() {
         .sum();
     assert!(
         relabeled >= 1,
-        "版本比较必须能报出标签变化，实际 {relabeled}"
+        "version comparison must report label changes, actual {relabeled}"
     );
 }
 
@@ -305,11 +317,11 @@ fn bundle_rejects_duplicate_model_version() {
     ]);
     assert!(
         !output.status.success(),
-        "完全重复的 (package_id, behavior_version) 必须被拒绝"
+        "an exact duplicate (package_id, behavior_version) must be rejected"
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("duplicate"),
-        "错误必须指明重复，实际：{stderr}"
+        "the error must indicate the duplication, actual: {stderr}"
     );
 }

@@ -1,4 +1,4 @@
-//! `abe` 可执行入口。
+//! The `abe` executable entry point.
 
 use std::path::{Path, PathBuf};
 
@@ -104,9 +104,9 @@ fn run_init(args: abe_cli::commands::InitArgs) -> Result<std::process::ExitCode,
 }
 
 fn run_validate(args: abe_cli::commands::ValidateArgs) -> Result<std::process::ExitCode, String> {
-    // 先读入原始 JSON：结构层错误必须以结构化诊断报出，
-    // 不得以一条 stderr 字符串掩盖（ABE-ENG-001 §10：
-    // 「所有验证和转换命令均应支持机器可读 JSON 诊断」）。
+    // Read the raw JSON first: structural errors must be reported as structured diagnostics,
+    // not masked as a single stderr string (ABE-ENG-001 §10:
+    // "all validation and transformation commands must support machine-readable JSON diagnostics").
     let raw =
         std::fs::read_to_string(&args.ir).map_err(|e| format!("cannot read {}: {e}", args.ir))?;
 
@@ -131,7 +131,7 @@ fn run_validate(args: abe_cli::commands::ValidateArgs) -> Result<std::process::E
 
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
 
-    // Schema 校验（对原始 JSON 做结构校验，字段缺失/类型错误在此暴露）
+    // Schema validation (structural validation over the raw JSON; missing fields / type errors surface here)
     let schema_path = Path::new("schemas/canonical-ir/v0.1/canonical-ir.schema.json");
     if schema_path.exists() {
         let schema_raw =
@@ -143,7 +143,7 @@ fn run_validate(args: abe_cli::commands::ValidateArgs) -> Result<std::process::E
         diagnostics.extend(report.diagnostics);
     }
 
-    // 语义校验仅在结构可反序列化时进行
+    // Semantic validation only runs when the structure deserializes
     let ir = match CanonicalIrPackage::from_json(&raw) {
         Ok(ir) => Some(ir),
         Err(e) => {
@@ -299,7 +299,7 @@ fn run_model(command: abe_cli::commands::ModelCommand) -> Result<std::process::E
 }
 
 fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process::ExitCode, String> {
-    // 视图与格式解析（未知值一律报错，不做静默回退）
+    // View and format parsing (unknown values always error, no silent fallback)
     let views: Vec<abe_model::ViewKind> = if args.view.is_empty() {
         vec![
             abe_model::ViewKind::Sequence,
@@ -327,7 +327,7 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
         parsed
     };
 
-    // `mermaid` 是文本视图（不是导出格式），与 svg/png/pdf 一起被解析
+    // `mermaid` is a text view (not an export format), parsed together with svg/png/pdf
     let mut want_mermaid = args.format.is_empty();
     let mut formats: Vec<abe_model::ExportFormat> = Vec::new();
     for raw in &args.format {
@@ -365,7 +365,7 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
         ));
     }
 
-    // 架构 / 依赖视图复用 abe-core 的机器可读依赖事实（与架构门禁同源）
+    // Architecture / dependency views reuse abe-core's machine-readable dependency facts (same source as the architecture gate)
     let facts = if needs_facts {
         let root = args.architecture_root.clone().ok_or_else(|| {
             "architecture / dependency views need engineering facts; pass --architecture-root <repo root>"
@@ -419,7 +419,7 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
             println!("    view semantic loss: {loss}");
         }
 
-        // 文件名必须包含视图种类：不同视图是不同产物，不能相互覆盖
+        // The file name must include the view kind: different views are different artifacts and must not overwrite each other
         let file_stem = format!("{stem}.{}", view.as_str());
 
         if want_mermaid {
@@ -453,7 +453,7 @@ fn run_visualize(args: abe_cli::commands::VisualizeArgs) -> Result<std::process:
     }
 
     if let (true, Some(facts)) = (needs_facts, facts.as_ref()) {
-        // 架构事实摘要：让「视图来自哪份事实」可回溯核对
+        // Architecture fact digest: makes "which fact a view came from" traceably checkable
         println!(
             "architecture facts digest: {} ({} crates)",
             facts.digest(),
@@ -510,9 +510,9 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
                 .map_err(|d| format!("alloy verification failed: {}", render_diagnostics(&d)))?
         }
         "petri" => {
-            // 进程内 P/T 网分析：无外部工具，因此不受「工具不可用」影响，
-            // 但探索被截断时结论同样是 UNKNOWN（不得当成通过）。
-            // `--property` 在这里表示性质**类别**（deadlock / reachability）。
+            // In-process P/T net analysis: no external tool, so it is unaffected by "tool unavailable",
+            // but when exploration is truncated the verdict is likewise UNKNOWN (must not be treated as a pass).
+            // `--property` here denotes the property **class** (deadlock / reachability).
             let verifier = abe_analysis_petri::PetriVerifier::with_default_analyzer();
             let kind = args
                 .property
@@ -544,15 +544,15 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
             "{} -> {:?} (tool {})",
             report.property_id, report.outcome, report.tool_version
         );
-        // 可复现证据：模型输入摘要 + 源 IR 摘要 + 资源限制（ABE-ENG-001 §8.3）。
+        // Reproducibility evidence: model input digest + source IR digest + resource limits (ABE-ENG-001 §8.3).
         if let Some(digest) = &report.input_digest {
             println!("  model input digest: {digest}");
         }
         if let Some(digest) = &report.source_ir_digest {
             println!("  source ir digest: {digest}");
         }
-        // 语义完备性：性质/不变量体是否真的被检查。`false` 时工具报告的
-        // 「没有错误」不构成任何性质成立的证据（ABE-E3 硬约束）。
+        // Semantic completeness: whether the property/invariant body is actually checked. When `false`, a tool's
+        // "no errors" does not constitute evidence that any property holds (ABE-E3 hard constraint).
         if report.properties_encoded {
             println!("  properties encoded: true (the tool evaluates the encoded property bodies)");
         } else {
@@ -579,7 +579,7 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
                 report.omitted_semantics.join("; ")
             );
         }
-        // UNKNOWN / TIMEOUT 不得当作通过；诊断必须显式输出，便于复核「为什么是 UNKNOWN」。
+        // UNKNOWN / TIMEOUT must not be treated as a pass; diagnostics must be emitted explicitly so "why UNKNOWN" can be reviewed.
         if let Some(counterexample) = &report.counterexample {
             println!("  counterexample: {counterexample}");
             if let Some(dir) = &args.archive_dir {
@@ -593,7 +593,7 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
             all_passed = false;
         }
     }
-    // UNKNOWN / TIMEOUT 不得当作通过
+    // UNKNOWN / TIMEOUT must not be treated as a pass
     Ok(if all_passed {
         std::process::ExitCode::SUCCESS
     } else {
@@ -679,8 +679,8 @@ fn run_conformance(
     let report = match args.payload_root.as_deref() {
         Some(root) => {
             if !Path::new(root).is_dir() {
-                // 空目录会被当成「全部载荷不可得」，只会得到误导读数；
-                // 指向不存在的根目录属于调用错误，直接失败。
+                // An empty directory would be treated as "all payloads unavailable", yielding a misleading reading;
+                // A root directory that does not exist is a caller error and fails outright.
                 return Err(format!("payload root `{root}` is not a directory"));
             }
             let payloads = DirectoryPayloadRepository::new(root);
@@ -716,10 +716,10 @@ fn run_conformance(
     Ok(std::process::ExitCode::SUCCESS)
 }
 
-/// `abe trace`：从 Runtime 事件重建执行时间线与动态视图。
+/// `abe trace`: rebuild the execution timeline and dynamic views from Runtime events.
 ///
-/// 事件的发生时间取自事件自身的 `observed_at`；采集时间在本次运行中打戳。
-/// 时间线按发生时间排序，符合性结论原样复用 `ConformanceEngine`。
+/// An event's occurrence time is taken from its own `observed_at`; the collection time is stamped during this run.
+/// The timeline is ordered by occurrence time, and the conformance verdict reuses `ConformanceEngine` verbatim.
 fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCode, String> {
     let contract_raw = std::fs::read_to_string(&args.contract)
         .map_err(|e| format!("cannot read {}: {e}", args.contract))?;
@@ -740,12 +740,12 @@ fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCod
         None => Vec::new(),
     };
 
-    // 采集：保留事件自身的发生时间，另行打采集时间戳。
+    // Collection: keep each event's own occurrence time, stamp a separate collection timestamp.
     let mut collector = abe_conformance::RuntimeEventCollector::new();
     let mut source = events;
     let batch = collector.collect(&mut source);
 
-    // 轨迹持久化（可选）：幂等追加，不改变事件内容。
+    // Trajectory persistence (optional): idempotent append, does not change event content.
     let stored = match args.store.as_deref() {
         Some(path) => {
             let store = abe_storage::TraceStore::open(Path::new(path))
@@ -758,7 +758,7 @@ fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCod
         None => None,
     };
 
-    // 视图解析：未知名称直接失败（不静默回退）。
+    // View parsing: unknown names fail outright (no silent fallback).
     let kinds: Vec<abe_conformance::RuntimeViewKind> = if args.view.is_empty() {
         abe_conformance::RuntimeViewKind::all().to_vec()
     } else {
@@ -911,7 +911,7 @@ fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCod
     Ok(std::process::ExitCode::SUCCESS)
 }
 
-/// 四态结论的对外写法（ABE-ADR-011：`CONFORMANT` / `NON_CONFORMANT` / …）。
+/// The external spelling of the four-state verdict (ABE-ADR-011: `CONFORMANT` / `NON_CONFORMANT` / ...).
 fn conformance_status_name(status: abe_conformance::ConformanceStatus) -> String {
     match serde_json::to_value(status) {
         Ok(serde_json::Value::String(name)) => name,
@@ -919,10 +919,10 @@ fn conformance_status_name(status: abe_conformance::ConformanceStatus) -> String
     }
 }
 
-/// `abe assurance`：行为符合性与可信保证分析视图（ABE-VIS-001 Phase 4）。
+/// `abe assurance`: the behavior conformance and trust-assurance analysis view (ABE-VIS-001 Phase 4).
 ///
-/// 五类分析结果、覆盖率、授权决策、保证证据与回归偏差一次给出。
-/// 符合性结论复用既有 `ConformanceEngine`；`Uncovered` 只出现在覆盖度里。
+/// Provides in one shot the five analysis result classes, coverage, authorization decisions, assurance evidence and regression deviation.
+/// The conformance verdict reuses the existing `ConformanceEngine`; `Uncovered` appears only in the coverage.
 fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process::ExitCode, String> {
     let ir = load_ir(&args.ir)?;
     let contract_raw = std::fs::read_to_string(&args.contract)
@@ -981,7 +981,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
         return Err("no runtime events to analyse".to_string());
     }
 
-    // 基线执行（可选）：只用于回归对比，不参与本身的结论。
+    // Baseline execution (optional): used only for regression comparison, not part of its own verdict.
     let baseline = match args.baseline_events.as_deref() {
         Some(path) => {
             let mut baseline_collector = abe_conformance::RuntimeEventCollector::new();
@@ -1012,7 +1012,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
         let regression = baseline
             .as_ref()
             .map(|baseline| abe_conformance::compare_executions(&ir, baseline, timeline));
-        // `outcome_counts` 由视图方法计算（不存第二份），序列化时补进同一份 JSON。
+        // `outcome_counts` is computed by the view method (not stored twice) and folded into the same JSON at serialization.
         let mut analysis_value = serde_json::to_value(&analysis)
             .map_err(|e| format!("cannot serialise behaviour analysis: {e}"))?;
         if let Some(object) = analysis_value.as_object_mut() {
@@ -1156,7 +1156,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
     Ok(std::process::ExitCode::SUCCESS)
 }
 
-/// 读取 Runtime 事件 JSON 数组。
+/// Reads the Runtime event JSON array.
 fn read_runtime_events(path: &str) -> Result<Vec<abe_conformance::RuntimeEvent>, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("invalid runtime events json: {e}"))
@@ -1276,10 +1276,10 @@ fn run_schema(command: abe_cli::commands::SchemaCommand) -> Result<std::process:
     }
 }
 
-/// `abe schema compatibility-report`：比对基线 / 当前 Schema，产出结构化报告。
+/// `abe schema compatibility-report`: compare the baseline / current Schema and produce a structured report.
 ///
-/// 破坏性变更不会让本命令失败——报告必须能被写出来供评审；
-/// 失败判定在 `abe schema check-compatibility-report`（发布门禁）。
+/// A breaking change does not fail this command -- the report must be written out for review;
+/// the failure verdict lives in `abe schema check-compatibility-report` (the release gate).
 fn run_schema_compatibility_report(
     args: abe_cli::commands::CompatibilityReportArgs,
 ) -> Result<std::process::ExitCode, String> {
@@ -1333,19 +1333,19 @@ fn run_schema_compatibility_report(
             eprintln!("breaking: {reason}");
         }
         eprintln!(
-            "note: 破坏性变更会让 `abe schema check-compatibility-report` 失败；\
-             报告仍会写出，供按策略 §3.2 升主版本与提交迁移报告时评审。"
+            "note: a breaking change makes `abe schema check-compatibility-report` fail;\
+             the report is still written, for review when bumping the major version and committing the migration report per policy §3.2."
         );
     }
     Ok(std::process::ExitCode::SUCCESS)
 }
 
-/// `abe schema check-compatibility-report`：发布门禁。
+/// `abe schema check-compatibility-report`: the release gate.
 ///
-/// 三条判定（缺一不可）：
-/// 1. 实际差异存在破坏性项 ⇒ 失败（不看 PR 标题，不接受人工豁免）；
-/// 2. 已提交报告必须逐项覆盖实际差异（漏项 / 过期项都算失败）；
-/// 3. 人可读报告必须列出每个受影响字段路径。
+/// Three verdicts (all required):
+/// 1. If the actual differences contain a breaking item ⇒ fail (ignores PR titles, no manual exemption);
+/// 2. The committed report must cover every actual difference (a missing or stale item is a failure);
+/// 3. The human-readable report must list every affected field path.
 fn run_schema_check_compatibility_report(
     args: abe_cli::commands::CheckCompatibilityReportArgs,
 ) -> Result<std::process::ExitCode, String> {
@@ -1368,7 +1368,7 @@ fn run_schema_check_compatibility_report(
             return Ok(std::process::ExitCode::SUCCESS);
         }
         eprintln!(
-            "::error::IR Schema 存在实际结构差异但缺少机器可读报告 {}",
+            "::error::IR Schema has actual structural differences but lacks a machine-readable report {}",
             args.report
         );
         eprintln!(
@@ -1412,7 +1412,7 @@ fn write_text_file(path: &str, content: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 读取 `reference` 下与当前 Schema 同路径的内容（基线必须可复现）。
+/// Reads the same-path content under `reference` for the current Schema (the baseline must be reproducible).
 fn read_schema_at_git_ref(reference: &str, current: &Path) -> Result<String, String> {
     let root = std::process::Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
@@ -1480,7 +1480,7 @@ fn run_reference_runtime(
     let execution_id =
         StableId::new(&args.execution_id).map_err(|e| format!("invalid execution id: {e}"))?;
 
-    // 先取出派发目标（随后 contract 会被移入 runtime）
+    // Take out the dispatch target first (the contract is then moved into the runtime)
     let dispatch_target = contract
         .allowed_actions
         .iter()
@@ -1496,8 +1496,8 @@ fn run_reference_runtime(
         println!("granted capability `{capability}`");
     }
 
-    // 先在**当前状态**尝试派发，演示「非法状态下被拒绝」的强制执行。
-    // 此时 runtime 处于契约的初始状态（CREATED）。
+    // First attempt dispatch in the **current state**, demonstrating enforcement of "rejected in an illegal state".
+    // At this point the runtime is in the contract's initial state (CREATED).
     let mut dispatch_result = String::new();
     if let Some(action_id) = dispatch_target.clone() {
         let decision =
@@ -1513,8 +1513,8 @@ fn run_reference_runtime(
         }
     }
 
-    // 按契约允许的转换顺序推进；在动作**合法的状态**上尝试派发，
-    // 以便真实演示 capability 强制执行。
+    // Advance along the transition order allowed by the contract; attempt dispatch in a state where the action is **legal**,
+    // so that capability enforcement is demonstrated for real.
     let states = ["READY", "RUNNING", "WAITING_TOOL"];
     let mut transitions = Vec::new();
     for target in states {
@@ -1529,8 +1529,8 @@ fn run_reference_runtime(
         }
     }
 
-    // 此时处于 WAITING_TOOL —— dispatch_read_tool 在此状态下是合法的，
-    // 因此拒绝原因只能是缺少 capability。
+    // We are now in WAITING_TOOL -- dispatch_read_tool is legal in this state,
+    // so the rejection reason can only be the missing capability.
     if let Some(action_id) = dispatch_target.clone() {
         let decision =
             runtime.dispatch(&action_id, Some("tc-1"), &abe_conformance::NoopToolExecutor);
@@ -1547,7 +1547,7 @@ fn run_reference_runtime(
         }
     }
 
-    // 继续走完流程
+    // Continue through the rest of the flow
     for target in ["RUNNING", "COMPLETING", "SUCCEEDED"] {
         let decision = runtime.transition(&StableId::new(target).map_err(|e| e.to_string())?);
         match &decision {
@@ -1669,7 +1669,7 @@ fn run_cross_check(
     })
 }
 
-/// 解析一个模型文件为内部 AST。
+/// Parses a model file into an internal AST.
 fn parse_model(path: &str, backend: &str) -> Result<abe_model::ModelAst, String> {
     let content = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     let kind = match backend {
@@ -1704,7 +1704,7 @@ fn parse_model(path: &str, backend: &str) -> Result<abe_model::ModelAst, String>
             b.parse(&artifact, &options)
                 .map_err(|d| format!("bpmn parse failed: {}", render_diagnostics(&d)))?
         }
-        _ => unreachable!("backend 已校验"),
+        _ => unreachable!("the backend has been validated"),
     };
     Ok(document.ast)
 }

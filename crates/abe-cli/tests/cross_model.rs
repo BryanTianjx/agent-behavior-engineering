@@ -1,18 +1,18 @@
-//! 跨模型验证测试（ABE-ENG-001 §12.3 步骤 12、§12.4 POC-003/004/005）。
+//! Cross-model verification tests (ABE-ENG-001 §12.3 step 12, §12.4 POC-003/004/005).
 //!
-//! 覆盖人为注入的不一致：
-//! - POC-003：MSC 缺失必需响应消息 → Cross-model 检测交互不完整
-//! - POC-004：SDL 允许未授权状态转换 → Cross-model 检测违规路径
-//! - POC-005：BPMN 活动未映射到 IR Action → 报告未映射节点和严重度
-//! - CV-009：Runtime Contract 未覆盖 IR 状态 / 转换 / 禁止行为
+//! Cover artificially injected inconsistencies:
+//! - POC-003:MSC missing a required response message → Cross-model detects incomplete interaction
+//! - POC-004:SDL allowing an unauthorized state transition → Cross-model detects a violating path
+//! - POC-005:BPMN activity not mapped to an IR Action → report the unmapped node and severity
+//! - CV-009:Runtime Contract not covering IR states / transitions / prohibited behaviors
 //!
-//! 并覆盖 ABE-CV-01 补齐的六条规则（CV-001 / CV-005 / CV-006 / CV-007 /
-//! CV-008 / CV-010）：每条规则都有负向 fixture（`fixtures/cross-model/`）
-//! 与期望诊断（`fixtures/expected-diagnostics/`），以及正向用例证明
-//! 模型一致时不产生 error 级诊断。
+//! Also cover the six rules added by ABE-CV-01 (CV-001 / CV-005 / CV-006 / CV-007 /
+//! CV-008 / CV-010):each rule has a negative fixture (`fixtures/cross-model/`)
+//! and expected diagnostics (`fixtures/expected-diagnostics/`), plus a positive case proving
+//! that no error-level diagnostic is produced when models are consistent.
 //!
-//! 硬约束：跨模型规则只判定映射与覆盖，**不**把「模型生成成功」当作
-//! 「模型验证通过」；缺证据时本套用例要求报告 error，而不是默认通过。
+//! Hard constraint: cross-model rules only judge mapping and coverage; they **do not** treat "model generation succeeded" as
+//! "model verification passed"; when evidence is missing, this suite requires reporting an error rather than defaulting to a pass.
 
 use std::path::{Path, PathBuf};
 
@@ -105,7 +105,7 @@ fn parse_bpmn(name: &str) -> abe_model::ModelAst {
     doc.ast
 }
 
-/// 运行事件与证据封装的 fixture 形态（与 conformance 层导出结构一致）。
+/// Fixture form for runtime events and evidence envelopes (consistent with the conformance layer's exported structure).
 #[derive(Debug, serde::Deserialize)]
 struct RuntimeFixture {
     events: Vec<EventFixture>,
@@ -133,7 +133,7 @@ impl RuntimeFixture {
     }
 }
 
-/// 期望诊断描述（与 `crates/abe-validator/tests/fixture_matrix.rs` 同构）。
+/// Expected diagnostic description (isomorphic to `crates/abe-validator/tests/fixture_matrix.rs`).
 #[derive(Debug, serde::Deserialize)]
 struct ExpectedDiagnostic {
     code: String,
@@ -155,13 +155,16 @@ fn load_expected(name: &str) -> Vec<ExpectedDiagnostic> {
     file.expected_diagnostics
 }
 
-/// 断言实际诊断包含每一条期望诊断（额外诊断允许，期望项缺失即失败）。
+/// Assert that actual diagnostics include every expected diagnostic (extra diagnostics are allowed; a missing expected item fails).
 fn assert_expected(actual: &[abe_diagnostics::Diagnostic], expected: &[ExpectedDiagnostic]) {
-    assert!(!expected.is_empty(), "期望诊断不得为空");
+    assert!(
+        !expected.is_empty(),
+        "expected diagnostics must not be empty"
+    );
     for item in expected {
         assert!(
             !item.element_refs.is_empty(),
-            "期望诊断 `{}` 必须声明元素定位",
+            "expected diagnostic `{}` must declare an element location",
             item.code
         );
         let found = actual.iter().any(|diagnostic| {
@@ -173,25 +176,28 @@ fn assert_expected(actual: &[abe_diagnostics::Diagnostic], expected: &[ExpectedD
                     .iter()
                     .all(|reference| diagnostic.element_refs.contains(reference))
         });
-        assert!(found, "未找到期望诊断 {item:?}，实际诊断：{actual:#?}");
+        assert!(
+            found,
+            "expected diagnostic {item:?} not found, actual diagnostics: {actual:#?}"
+        );
     }
 }
 
-/// 断言每条诊断都带有元素定位（ABE-CV-01 验收标准 2）。
+/// Assert that every diagnostic carries an element location (ABE-CV-01 acceptance criterion 2).
 fn assert_all_located(diagnostics: &[abe_diagnostics::Diagnostic], context: &str) {
     assert!(
         !diagnostics.is_empty(),
-        "{context}: 注入的不一致必须被检出（空报告不构成通过）"
+        "{context}: the injected inconsistency must be detected (an empty report does not count as a pass)"
     );
     for diagnostic in diagnostics {
         assert!(
             !diagnostic.element_refs.is_empty(),
-            "{context}: 诊断 `{}` 缺少元素定位",
+            "{context}: diagnostic `{}` is missing an element location",
             diagnostic.code
         );
         assert!(
             diagnostic.is_blocking(),
-            "{context}: 跨模型不一致必须是 error 级诊断"
+            "{context}: a cross-model inconsistency must be an error-level diagnostic"
         );
     }
 }
@@ -213,7 +219,7 @@ fn all_rules() -> CrossModelValidator {
 }
 
 // ------------------------------------------------------------------
-// 既有规则：POC-003 / POC-004 / POC-005 / CV-009
+// Existing rules: POC-003 / POC-004 / POC-005 / CV-009
 // ------------------------------------------------------------------
 
 #[test]
@@ -221,14 +227,14 @@ fn poc_003_missing_msc_response_is_detected() {
     let ir = load_ir("missing-msc-response.ir.json");
     let msc = parse_msc("missing-msc-response.msc");
 
-    // 前置断言：该 MSC 确实缺少 READ_RESULT（IR 的 INT-001 要求它）
+    // Precondition: this MSC really lacks READ_RESULT (required by the IR's INT-001)
     assert!(
         !msc.messages.iter().any(|m| m.node.name == "READ_RESULT"),
-        "fixture 必须真的缺少 READ_RESULT 消息"
+        "the fixture must really lack the READ_RESULT message"
     );
     assert!(
         msc.messages.iter().any(|m| m.node.name == "READ_REQUEST"),
-        "fixture 必须保留 READ_REQUEST（只缺一条消息）"
+        "the fixture must keep READ_REQUEST (only one message is missing)"
     );
 
     let input = CrossModelInput {
@@ -239,7 +245,7 @@ fn poc_003_missing_msc_response_is_detected() {
 
     assert!(
         report.iter().any(|d| d.code.to_string() == "ABE-CROSS-003"),
-        "必须检测到交互不完整，实际：{:?}",
+        "incomplete interaction must be detected, actual: {:?}",
         report
     );
     assert!(!report.is_empty());
@@ -251,12 +257,12 @@ fn poc_004_unauthorized_sdl_transition_is_detected() {
     let ir = load_ir("unauthorized-transition.ir.json");
     let sdl = parse_sdl("unauthorized-transition.sdl");
 
-    // 前置断言：该 SDL 确实含有 IR 未授权的 CREATED -> SUCCEEDED
+    // Precondition: this SDL really contains CREATED -> SUCCEEDED, which the IR does not authorize
     assert!(
         sdl.transitions
             .iter()
             .any(|t| t.source_state.as_str() == "CREATED" && t.target_state.as_str() == "SUCCEEDED"),
-        "fixture 必须真的含有未授权转换"
+        "the fixture must really contain an unauthorized transition"
     );
 
     let input = CrossModelInput {
@@ -267,7 +273,7 @@ fn poc_004_unauthorized_sdl_transition_is_detected() {
 
     assert!(
         report.iter().any(|d| d.code.to_string() == "ABE-CROSS-002"),
-        "必须检测到 SDL 允许未授权转换，实际：{:?}",
+        "SDL allowing an unauthorized transition must be detected, actual: {:?}",
         report
     );
 }
@@ -277,7 +283,7 @@ fn poc_005_unmapped_bpmn_activity_is_detected_with_severity() {
     let ir = load_ir("unmapped-bpmn-activity.ir.json");
     let bpmn = parse_bpmn("unmapped-bpmn-activity.bpmn");
 
-    // 前置断言：解析器确实读到了 abe:irElementRef 扩展
+    // Precondition: the parser really read the abe:irElementRef extension
     let mapped = bpmn
         .messages
         .iter()
@@ -285,10 +291,10 @@ fn poc_005_unmapped_bpmn_activity_is_detected_with_severity() {
         .expect("validate_request activity parsed");
     assert!(
         mapped.node.ir_element_ref.is_some(),
-        "解析器必须提取 abe:irElementRef 扩展"
+        "the parser must extract the abe:irElementRef extension"
     );
 
-    // 未映射的活动
+    // The unmapped activity
     let orphan = bpmn
         .messages
         .iter()
@@ -296,7 +302,7 @@ fn poc_005_unmapped_bpmn_activity_is_detected_with_severity() {
         .expect("orphan activity parsed");
     assert!(
         orphan.node.ir_element_ref.is_none(),
-        "orphan_activity 不得有 IR 引用"
+        "orphan_activity must not have an IR reference"
     );
 
     let input = CrossModelInput {
@@ -308,11 +314,14 @@ fn poc_005_unmapped_bpmn_activity_is_detected_with_severity() {
     let diagnostic = report
         .iter()
         .find(|d| d.code.to_string() == "ABE-CROSS-002")
-        .expect("必须报告未映射的 BPMN 活动");
-    assert!(diagnostic.is_blocking(), "未映射节点必须报告严重度");
+        .expect("the unmapped BPMN activity must be reported");
+    assert!(
+        diagnostic.is_blocking(),
+        "an unmapped node must report severity"
+    );
     assert!(
         diagnostic.message.contains("orphan_activity"),
-        "诊断必须指出未映射节点，实际：{}",
+        "the diagnostic must point out the unmapped node, actual: {}",
         diagnostic.message
     );
 }
@@ -320,7 +329,7 @@ fn poc_005_unmapped_bpmn_activity_is_detected_with_severity() {
 #[test]
 fn cv_009_detects_contract_that_does_not_cover_ir() {
     let ir = load_ir("missing-msc-response.ir.json");
-    // 构造一个不覆盖 IR 全部状态的空契约
+    // Construct an empty contract that does not cover all IR states
     let contract = RuntimeContract {
         contract_id: abe_core::StableId::new("contract:partial").unwrap(),
         contract_version: abe_core::Version::new(0, 1, 0),
@@ -355,7 +364,7 @@ fn cv_009_detects_contract_that_does_not_cover_ir() {
 
     assert!(
         report.iter().any(|d| d.code.to_string() == "ABE-CROSS-009"),
-        "必须检测到契约未覆盖 IR，实际：{:?}",
+        "a contract not covering the IR must be detected, actual: {:?}",
         report
     );
 }
@@ -386,14 +395,14 @@ fn cross_model_validator_evaluates_all_ten_rules() {
     let mut ids = report.rules_evaluated.clone();
     ids.sort();
     ids.dedup();
-    assert_eq!(ids.len(), 10, "全部 10 条 CV 规则都必须被评估：{ids:?}");
+    assert_eq!(ids.len(), 10, "all 10 CV rules must be evaluated: {ids:?}");
     for expected in [
         "CV-001", "CV-002", "CV-003", "CV-004", "CV-005", "CV-006", "CV-007", "CV-008", "CV-009",
         "CV-010",
     ] {
         assert!(
             ids.iter().any(|id| id == expected),
-            "规则 {expected} 未出现在评估列表：{ids:?}"
+            "rule {expected} does not appear in the evaluated list: {ids:?}"
         );
     }
 }
@@ -413,11 +422,11 @@ fn cv_001_detects_uncovered_and_undeclared_activities() {
     };
     let diagnostics = Cv001Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-001 负向");
+    assert_all_located(&diagnostics, "CV-001 negative");
     assert_eq!(
         diagnostics.len(),
         2,
-        "应只报告「未覆盖」与「未声明」两处不一致，实际：{diagnostics:#?}"
+        "only the \"uncovered\" and \"undeclared\" inconsistencies should be reported, actual: {diagnostics:#?}"
     );
     assert_expected(&diagnostics, &load_expected("cv001-htn-uncovered.json"));
 }
@@ -435,7 +444,7 @@ fn cv_001_covered_decomposition_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "任务分解覆盖且未映射活动已声明时不得报错，实际：{diagnostics:#?}"
+        "no error when task decomposition is covered and the unmapped activity is declared, actual: {diagnostics:#?}"
     );
 }
 
@@ -454,7 +463,7 @@ fn cv_005_detects_concurrency_synchronisation_and_resource_conflicts() {
     };
     let diagnostics = Cv005Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-005 负向");
+    assert_all_located(&diagnostics, "CV-005 negative");
     assert_expected(&diagnostics, &load_expected("cv005-petri-conflict.json"));
 }
 
@@ -463,7 +472,7 @@ fn cv_005_projection_of_consistent_ir_passes() {
     let ir = load_ir("missing-msc-response.ir.json");
     let net: PetriView = load_json("cv005-petri-consistent.petri.json");
 
-    // 前置断言：该 fixture 是 IR 的完整投影（每个状态一个位置）
+    // Precondition: this fixture is a complete projection of the IR (one place per state)
     assert_eq!(net.places.len(), ir.states.len());
     assert!(net
         .places
@@ -478,7 +487,7 @@ fn cv_005_projection_of_consistent_ir_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "一致的 Petri 投影不得报错，实际：{diagnostics:#?}"
+        "a consistent Petri projection must not report errors, actual: {diagnostics:#?}"
     );
 }
 
@@ -497,11 +506,11 @@ fn cv_006_detects_decisions_violating_constraints_and_authorisation() {
     };
     let diagnostics = Cv006Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-006 负向");
+    assert_all_located(&diagnostics, "CV-006 negative");
     assert_eq!(
         diagnostics.len(),
         4,
-        "应报告约束违反、授权缺失、结果不可解释、动作不存在，实际：{diagnostics:#?}"
+        "should report constraint violation, missing authorization, unexplainable result, and nonexistent action, actual: {diagnostics:#?}"
     );
     assert_expected(&diagnostics, &load_expected("cv006-policy-violations.json"));
 }
@@ -519,7 +528,7 @@ fn cv_006_consistent_policy_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "决策表与约束一致时不得报错，实际：{diagnostics:#?}"
+        "no error when the decision table is consistent with the constraints, actual: {diagnostics:#?}"
     );
 }
 
@@ -541,11 +550,11 @@ fn cv_007_detects_stale_tla_module() {
     };
     let diagnostics = Cv007Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-007 负向");
+    assert_all_located(&diagnostics, "CV-007 negative");
     assert_eq!(
         diagnostics.len(),
         4,
-        "应报告摘要不同步、缺状态、缺动作、不变量不可追溯，实际：{diagnostics:#?}"
+        "should report out-of-sync digest, missing state, missing action, and untraceable invariant, actual: {diagnostics:#?}"
     );
     assert_expected(&diagnostics, &load_expected("cv007-stale-module.json"));
 }
@@ -567,7 +576,7 @@ fn cv_007_projection_of_current_ir_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "当前 IR 的 TLA+ 投影必须可追溯，实际：{diagnostics:#?}"
+        "the TLA+ projection of the current IR must be traceable, actual: {diagnostics:#?}"
     );
 }
 
@@ -586,11 +595,11 @@ fn cv_008_detects_timing_gaps() {
     };
     let diagnostics = Cv008Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-008 负向");
+    assert_all_located(&diagnostics, "CV-008 negative");
     assert_eq!(
         diagnostics.len(),
         3,
-        "应报告时钟假设缺失、上界不一致、引用不存在，实际：{diagnostics:#?}"
+        "should report missing clock assumption, inconsistent upper bound, and nonexistent reference, actual: {diagnostics:#?}"
     );
     assert_expected(&diagnostics, &load_expected("cv008-timing-gaps.json"));
 }
@@ -612,12 +621,12 @@ fn cv_008_detects_time_triggered_transition_without_clock() {
     };
     let diagnostics = Cv008Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-008 时间触发转换");
+    assert_all_located(&diagnostics, "CV-008 time-triggered transition");
     assert!(
         diagnostics.iter().any(|d| d
             .element_refs
             .contains(&"transition:TR-TIMEOUT".to_string())),
-        "必须报告缺少时钟的时间触发转换，实际：{diagnostics:#?}"
+        "a time-triggered transition with no clock must be reported, actual: {diagnostics:#?}"
     );
 }
 
@@ -634,7 +643,7 @@ fn cv_008_consistent_timing_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "时间约束映射完整时不得报错，实际：{diagnostics:#?}"
+        "no error when timing constraint mapping is complete, actual: {diagnostics:#?}"
     );
 }
 
@@ -655,11 +664,11 @@ fn cv_010_detects_evidence_gaps() {
     };
     let diagnostics = Cv010Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-010 负向");
+    assert_all_located(&diagnostics, "CV-010 negative");
     assert_eq!(
         diagnostics.len(),
         4,
-        "应报告事件断链与三条必需证据不可接受，实际：{diagnostics:#?}"
+        "should report broken event links and three unacceptable mandatory evidence items, actual: {diagnostics:#?}"
     );
     assert_expected(&diagnostics, &load_expected("cv010-evidence-gaps.json"));
 }
@@ -679,7 +688,7 @@ fn cv_010_consistent_evidence_passes() {
 
     assert!(
         diagnostics.is_empty(),
-        "证据来源、完整性、可信级别与事件关联齐备时不得报错，实际：{diagnostics:#?}"
+        "no error when evidence provenance, integrity, trust level and event correlation are all complete, actual: {diagnostics:#?}"
     );
 }
 
@@ -690,24 +699,24 @@ fn cv_010_missing_evidence_is_never_reported_as_success() {
 
     let diagnostics = Cv010Rule.check(&input);
 
-    assert_all_located(&diagnostics, "CV-010 缺证据");
+    assert_all_located(&diagnostics, "CV-010 missing evidence");
     assert_eq!(
         diagnostics.len(),
         ir.evidence_requirements.len(),
-        "每条必需证据缺失都必须单独报告，实际：{diagnostics:#?}"
+        "each missing mandatory evidence item must be reported separately, actual: {diagnostics:#?}"
     );
 }
 
 // ------------------------------------------------------------------
-// 正向总闸：模型一致时无 error 级诊断
+// Positive master gate: no error-level diagnostics when models are consistent
 // ------------------------------------------------------------------
 
 #[test]
 fn the_consistent_example_passes_cross_model_checks() {
-    // 反向保证：合法样例在全部视图一致时不得产生 error 级诊断。
+    // Reverse guarantee: a valid example must not produce error-level diagnostics when all views are consistent.
     let ir = load_ir("missing-msc-response.ir.json");
-    // 该交互场景引用了 MSG-001 (READ_REQUEST) 与 MSG-002 (TOOL_RESULT)，
-    // 因此「一致」的 MSC 视图必须包含这两条消息。
+    // This interaction scenario references MSG-001 (READ_REQUEST) and MSG-002 (TOOL_RESULT),
+    // so a "consistent" MSC view must contain both messages.
     let msc = abe_model::ModelAst {
         states: Vec::new(),
         transitions: Vec::new(),
@@ -727,7 +736,7 @@ fn the_consistent_example_passes_cross_model_checks() {
                 node: abe_model::ModelNode {
                     node_id: abe_core::StableId::new("message:READ_RESULT").unwrap(),
                     kind: abe_model::ModelNodeKind::Message,
-                    // IR 中该消息的名称是 READ_RESULT（不是 TOOL_RESULT）
+                    // In the IR this message is named READ_RESULT (not TOOL_RESULT)
                     name: "READ_RESULT".to_string(),
                     ir_element_ref: None,
                 },
@@ -762,7 +771,7 @@ fn the_consistent_example_passes_cross_model_checks() {
 
     assert!(
         report.passed(),
-        "模型一致时不得产生 error 级诊断，实际：{:#?}",
+        "no error-level diagnostic may be produced when models are consistent, actual: {:#?}",
         report.diagnostics
     );
     assert_eq!(report.rules_evaluated.len(), 10);

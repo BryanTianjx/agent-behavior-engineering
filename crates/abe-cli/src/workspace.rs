@@ -1,13 +1,13 @@
-//! 只读工作台 bundle 导出（ABE-VIS-02 / ABE-ADR-012 决策 9）。
+//! Read-only workbench bundle export (ABE-VIS-02 / ABE-ADR-012 decision 9).
 //!
-//! 数据流是单向的：`Canonical IR`（Rust）→ 只读 JSON bundle → 前端。
-//! 本模块只读取 IR 并派生视图，**不提供任何写回 IR 的路径**，也不改变
-//! Canonical IR 语义（ABE-ADR-001 决策 1、ABE-ADR-011 决策 1）。
+//! The data flow is one-way: `Canonical IR` (Rust) → read-only JSON bundle → frontend.
+//! This module only reads the IR and derives views; it provides **no path back to the IR** and does not change
+//! Canonical IR semantics (ABE-ADR-001 decision 1, ABE-ADR-011 decision 1).
 //!
-//! 前端**不得**自算判定（ABE-ADR-012 决策 7），因此：
-//! - 模型比较（节点 / 边的新增、删除、改标签）在这里计算，前端只渲染；
-//! - 诊断与验证结果来自 Rust 侧 `Validator`，前端只渲染 `status` 与条目；
-//! - 覆盖率以 **IR 模型元素** 为分母（不是图形节点数），并显式声明口径。
+//! The frontend must **not** compute verdicts itself (ABE-ADR-012 decision 7), therefore:
+//! - Model comparison (node / edge additions, deletions, label changes) is computed here; the frontend only renders;
+//! - Diagnostics and validation results come from the Rust-side `Validator`; the frontend only renders `status` and entries;
+//! - Coverage uses **IR model elements** as the denominator (not graph node counts), and states the criterion explicitly.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -20,146 +20,146 @@ use abe_schema::SchemaValidator;
 use abe_validator::Validator;
 use serde::{Deserialize, Serialize};
 
-/// 只读 bundle 的契约版本（ABE-ADR-012 决策 9）。破坏性变更必须升版本。
+/// The read-only bundle's contract version (ABE-ADR-012 decision 9). A breaking change must bump the version.
 pub const BUNDLE_SCHEMA_VERSION: &str = "abe-workspace-bundle/v0.1";
 
-/// 覆盖率分母口径（与 ABE-VIS-001 Phase 4 一致：IR 模型元素，不是图形节点）。
+/// The coverage denominator criterion (consistent with ABE-VIS-001 Phase 4: IR model elements, not graph nodes).
 const DENOMINATOR_BASIS: &str =
     "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes";
-/// 覆盖率分子口径：视图节点引用到的 IR 元素（去重）。
+/// The coverage numerator criterion: the IR elements referenced by the view's nodes (deduplicated).
 const COUNTING_SCOPE: &str =
     "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)";
 
-/// bundle 根对象。
+/// The bundle root object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceBundle {
-    /// 契约版本；缺失该字段的 bundle 前端必须拒绝加载（不得静默降级）。
+    /// Contract version; a bundle missing this field must be refused by the frontend (no silent downgrade).
     pub bundle_schema_version: String,
-    /// 生成器身份（版本来自 `abe` 二进制）。
+    /// Generator identity (version from the `abe` binary).
     pub generator: BundleGenerator,
-    /// 只读契约的机器可读复述。
+    /// The machine-readable restatement of the read-only contract.
     pub read_only: ReadOnlyContract,
-    /// 多模型导航的数据面（每个模型一份）。
+    /// The data plane for multi-model navigation (one per model).
     pub models: Vec<WorkspaceModel>,
-    /// 模型版本比较（由 Rust 侧计算，前端不得自算）。
+    /// Model version comparison (computed on the Rust side; the frontend must not compute it).
     pub comparisons: Vec<ModelComparison>,
-    /// 可选的 Runtime / Assurance 产物（`abe trace --json` / `abe assurance --json` 原样嵌入）。
+    /// Optional Runtime / Assurance artifacts (`abe trace --json` / `abe assurance --json` embedded verbatim).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runtime_artifacts: Vec<EmbeddedArtifact>,
 }
 
-/// 生成器身份。
+/// Generator identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BundleGenerator {
-    /// 生成器名称。
+    /// Generator name.
     pub name: String,
-    /// `abe` 二进制版本。
+    /// The `abe` binary version.
     pub version: String,
 }
 
-/// 只读契约复述（ABE-ADR-011 决策 1 + ABE-VIS-001 §3.2 + ABE-ADR-012 决策 3）。
+/// The read-only contract restatement (ABE-ADR-011 decision 1 + ABE-VIS-001 §3.2 + ABE-ADR-012 decision 3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReadOnlyContract {
-    /// 事实来源。
+    /// Fact source.
     pub authoritative_source: String,
-    /// bundle 的角色。
+    /// The bundle's role.
     pub bundle_role: String,
-    /// 是否存在写回 IR 的通道（恒为 `false`）。
+    /// Whether a path back to the IR exists (always `false`).
     pub writes_back_to_ir: bool,
-    /// 可被前端逐条显示的约束文本。
+    /// Constraint text that the frontend can display item by item.
     pub statements: Vec<String>,
 }
 
-/// 单个模型的只读视图集合。
+/// A single model's set of read-only views.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceModel {
-    /// 模型标识（IR `package_id`）。
+    /// Model identifier (IR `package_id`).
     pub model_id: String,
-    /// 人可读标签（IR `project_id` 的本地部分）。
+    /// Human-readable label (the local part of the IR `project_id`).
     pub label: String,
-    /// 输入 IR 路径（相对 / 绝对按调用方传入原样记录）。
+    /// Input IR path (relative / absolute recorded verbatim as passed by the caller).
     pub source_path: String,
-    /// IR Schema 版本。
+    /// IR Schema version.
     pub ir_schema_version: String,
-    /// 行为语义版本（版本比较的主要依据）。
+    /// Behavior semantics version (the main basis for version comparison).
     pub behavior_version: String,
-    /// IR 内容摘要（前端必须显示）。
+    /// IR content digest (the frontend must display it).
     pub source_ir_digest: String,
-    /// IR 模型元素普查（覆盖率分母来源）。
+    /// IR model element census (the coverage denominator source).
     pub ir_element_census: IrElementCensus,
-    /// IR 派生视图（sequence / state / flowchart / activity / workflow）。
+    /// IR-derived views (sequence / state / flowchart / activity / workflow).
     pub views: Vec<WorkspaceView>,
-    /// Rust 侧验证结果（前端只渲染）。
+    /// Rust-side validation results (the frontend only renders them).
     pub validation: ModelValidation,
 }
 
-/// 单个视图：派生工件 + 追溯索引 + 覆盖口径。
+/// A single view: derived artifact + traceability index + coverage criterion.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WorkspaceView {
-    /// 视图种类。
+    /// View kind.
     pub view: String,
-    /// 既有 `DiagramArtifact`（字段不裁剪，含 `known_semantic_losses`）。
+    /// The existing `DiagramArtifact` (fields not trimmed, including `known_semantic_losses`).
     pub artifact: DiagramArtifact,
-    /// 节点级双向追溯索引（`node_id ⇄ ir_element_ref`）。
+    /// Node-level bidirectional traceability index (`node_id ⇄ ir_element_ref`).
     pub trace_index: DiagramTraceIndex,
-    /// 视图投影覆盖率（分母为 IR 模型元素）。
+    /// View projection coverage (denominator is IR model elements).
     pub projection_coverage: ProjectionCoverage,
 }
 
-/// 视图投影覆盖率。
+/// View projection coverage.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectionCoverage {
-    /// 被本视图节点引用到的 IR 元素数。
+    /// Number of IR elements referenced by this view's nodes.
     pub covered_ir_elements: usize,
-    /// IR 模型元素总数（分母）。
+    /// Total number of IR model elements (denominator).
     pub model_element_total: usize,
-    /// 基点（万分之一）表示的比率；分母为 0 时为 `None`。
+    /// The ratio expressed in basis points (1/10000); `None` when the denominator is 0.
     pub percent_basis_points: Option<u32>,
-    /// 分母口径（强制声明）。
+    /// Denominator criterion (mandatorily declared).
     pub denominator_basis: String,
-    /// 分子口径（强制声明）。
+    /// Numerator criterion (mandatorily declared).
     pub counting_scope: String,
 }
 
-/// IR 模型元素普查。
+/// IR model element census.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrElementCensus {
-    /// 需求。
+    /// Requirements.
     pub requirements: usize,
-    /// 参与者。
+    /// Participants.
     pub actors: usize,
-    /// 目标。
+    /// Goals.
     pub goals: usize,
-    /// 任务。
+    /// Tasks.
     pub tasks: usize,
-    /// 动作。
+    /// Actions.
     pub actions: usize,
-    /// 状态。
+    /// States.
     pub states: usize,
-    /// 状态转换。
+    /// State transitions.
     pub transitions: usize,
-    /// 交互场景。
+    /// Interaction scenarios.
     pub interactions: usize,
-    /// 工作流。
+    /// Workflows.
     pub workflows: usize,
-    /// 约束。
+    /// Constraints.
     pub constraints: usize,
-    /// 证据要求。
+    /// Evidence requirements.
     pub evidence_requirements: usize,
-    /// 资源。
+    /// Resources.
     pub resources: usize,
-    /// 消息。
+    /// Message.
     pub messages: usize,
-    /// 追溯链接。
+    /// Traceability links.
     pub trace_links: usize,
-    /// 合计（覆盖率分母）。
+    /// Total (the coverage denominator).
     pub total: usize,
-    /// 计数口径声明。
+    /// Counting criterion declaration.
     pub basis: String,
 }
 
 impl IrElementCensus {
-    /// 逐类元素数量（顺序固定，用于比较与渲染）。
+    /// Per-class element counts (fixed order, used for comparison and rendering).
     pub fn entries(&self) -> [(&'static str, usize); 14] {
         [
             ("requirements", self.requirements),
@@ -180,114 +180,114 @@ impl IrElementCensus {
     }
 }
 
-/// Rust 侧模型验证结果。
+/// Rust-side model validation results.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelValidation {
-    /// `PASS` / `FAIL`（由阻断级诊断数量决定，前端只渲染）。
+    /// `PASS` / `FAIL` (determined by the number of blocking diagnostics; the frontend only renders).
     pub status: String,
-    /// 阻断级诊断数。
+    /// Number of blocking diagnostics.
     pub blocking_count: usize,
-    /// 警告数。
+    /// Number of warnings.
     pub warning_count: usize,
-    /// Schema 校验是否实际执行（未执行必须显式说明原因，不得默认「已通过」）。
+    /// Whether Schema validation actually ran (when it did not, the reason must be stated explicitly; "passed" must not be assumed).
     pub schema_validation: String,
-    /// 结构化诊断（原样透传）。
+    /// Structured diagnostics (passed through verbatim).
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// 两个模型的比较结果（由 Rust 侧计算）。
+/// The comparison result of two models (computed on the Rust side).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelComparison {
-    /// 左侧模型。
+    /// Left model.
     pub left_model_id: String,
-    /// 右侧模型。
+    /// Right model.
     pub right_model_id: String,
-    /// 两侧是否同一个 IR 包（同 `package_id`，仅 `behavior_version` 不同）。
-    /// 为 `true` 时这是一次**同一模型的版本比较**；为 `false` 时是跨模型比较。
+    /// Whether both sides are the same IR package (same `package_id`, differing only in `behavior_version`).
+    /// When `true` this is a **version comparison of the same model**; when `false` it is a cross-model comparison.
     pub same_package: bool,
-    /// 左侧行为版本。
+    /// Left behavior version.
     pub left_behavior_version: String,
-    /// 右侧行为版本。
+    /// Right behavior version.
     pub right_behavior_version: String,
-    /// 左侧 IR 摘要。
+    /// Left IR digest.
     pub left_ir_digest: String,
-    /// 右侧 IR 摘要。
+    /// Right IR digest.
     pub right_ir_digest: String,
-    /// IR 摘要是否变化。
+    /// Whether the IR digest changed.
     pub ir_digest_changed: bool,
-    /// 元素普查差异。
+    /// Element census differences.
     pub census: Vec<CensusDelta>,
-    /// 逐视图差异。
+    /// Per-view differences.
     pub views: Vec<ViewDiff>,
 }
 
-/// 单类元素的普查差异。
+/// The census difference for a single element class.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CensusDelta {
-    /// 元素种类。
+    /// Element class.
     pub element_kind: String,
-    /// 左侧数量。
+    /// Left count.
     pub left: usize,
-    /// 右侧数量。
+    /// Right count.
     pub right: usize,
-    /// 差值（右侧 − 左侧）。
+    /// Difference (right − left).
     pub delta: i64,
 }
 
-/// 单视图差异。
+/// Single-view differences.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewDiff {
-    /// 视图种类。
+    /// View kind.
     pub view: String,
-    /// 新增节点（`node_id`）。
+    /// Added nodes (`node_id`).
     pub nodes_added: Vec<String>,
-    /// 删除节点（`node_id`）。
+    /// Deleted nodes (`node_id`).
     pub nodes_removed: Vec<String>,
-    /// 同 `node_id` 但标签变化的节点。
+    /// Nodes with the same `node_id` but a changed label.
     pub nodes_relabeled: Vec<NodeLabelChange>,
-    /// 新增边（`source -[relation]-> target`）。
+    /// Added edges (`source -[relation]-> target`).
     pub edges_added: Vec<String>,
-    /// 删除边（`source -[relation]-> target`）。
+    /// Deleted edges (`source -[relation]-> target`).
     pub edges_removed: Vec<String>,
 }
 
-/// 节点标签变化。
+/// Node label changes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeLabelChange {
-    /// 节点标识。
+    /// Node identifier.
     pub node_id: String,
-    /// 左侧标签。
+    /// Left label.
     pub left_label: String,
-    /// 右侧标签。
+    /// Right label.
     pub right_label: String,
 }
 
-/// 原样嵌入的 Runtime / Assurance 产物（不解析语义、不改写）。
+/// Runtime / Assurance artifacts embedded verbatim (no semantic parsing, no rewriting).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EmbeddedArtifact {
-    /// `runtime_trace` 或 `assurance`。
+    /// `runtime_trace` or `assurance`.
     pub kind: String,
-    /// 来源路径。
+    /// Source path.
     pub source_path: String,
-    /// 文件字节摘要（可回溯核对）。
+    /// File byte digest (traceably checkable).
     pub sha256: String,
-    /// 原样 JSON。
+    /// The verbatim JSON.
     pub payload: serde_json::Value,
 }
 
-/// bundle 构建请求。
+/// Bundle build request.
 #[derive(Debug, Default)]
 pub struct BundleRequest {
-    /// 一个或多个 Canonical IR 路径。
+    /// One or more Canonical IR paths.
     pub models: Vec<PathBuf>,
-    /// 可选 `abe trace --json` 产物路径。
+    /// Optional `abe trace --json` artifact path.
     pub trace: Option<PathBuf>,
-    /// 可选 `abe assurance --json` 产物路径。
+    /// Optional `abe assurance --json` artifact path.
     pub assurance: Option<PathBuf>,
 }
 
 impl BundleRequest {
-    /// 构建只读 bundle。
+    /// Build the read-only bundle.
     pub fn build(&self) -> Result<WorkspaceBundle, String> {
         if self.models.is_empty() {
             return Err(
@@ -298,8 +298,8 @@ impl BundleRequest {
         }
 
         let mut models = Vec::new();
-        // 去重键是 `(package_id, behavior_version)`，不是 `package_id`：
-        // 同一模型的 v1 / v2 共享 `package_id`，正是「模型版本比较」的输入。
+        // The dedup key is `(package_id, behavior_version)`, not `package_id`:
+        // v1 / v2 of the same model share `package_id`, which is exactly the input for "model version comparison".
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
         for path in &self.models {
             let model = build_model(path)?;
@@ -404,7 +404,7 @@ fn build_model(path: &Path) -> Result<WorkspaceModel, String> {
     })
 }
 
-/// IR 模型元素普查。分母口径是 IR 元素，不是图形节点（Phase 4 已确立的口径）。
+/// IR model element census. The denominator criterion is IR elements, not graph nodes (the criterion established in Phase 4).
 fn census(ir: &CanonicalIrPackage) -> IrElementCensus {
     let mut out = IrElementCensus {
         requirements: ir.requirements.len(),
@@ -610,7 +610,7 @@ fn embed_artifact(kind: &str, path: &Path) -> Result<EmbeddedArtifact, String> {
     })
 }
 
-/// 生成 demo / CI 用的只读 bundle 的稳定 JSON 文本（pretty，键顺序由结构决定）。
+/// Generate the stable JSON text of the read-only bundle for demo / CI use (pretty, key order determined by the structure).
 pub fn render_bundle(bundle: &WorkspaceBundle) -> Result<String, String> {
     serde_json::to_string_pretty(bundle).map_err(|e| format!("cannot serialize bundle: {e}"))
 }
