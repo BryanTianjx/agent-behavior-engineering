@@ -48,6 +48,12 @@ impl BpmnBackend {
             backend_version: env!("CARGO_PKG_VERSION").to_string(),
             supported_language_version: BPMN_SUBSET_VERSION.to_string(),
             // 状态以流程节点承载、转换以顺序流承载，因此 `states` 也在支持特性内。
+            //
+            // `workflows` 的口径（QA-R2-004）：本 Backend 把 IR **全部**转换投影为
+            // 顺序流（不按工作流过滤），所以「工作流引用的转换」不会丢失；但
+            // `workflows[]` 自身的分组成员关系（工作流标识 / 名称 / `action_refs` /
+            // `transition_refs` 分组）在生成物与 `ModelAst` 中都没有承载，故必须
+            // 在 `known_semantic_losses` 中逐字声明，不能只声明 action ordering。
             supported_ir_features: FeatureSet::from_iter_str([
                 "states",
                 "workflows",
@@ -72,6 +78,11 @@ impl BpmnBackend {
                 // 顺序流表达的内容：task 是活动目录，不按工作流排序（缺口 9 / 10 的
                 // 剩余部分，显式声明）。
                 "BPMN tasks are not wired by sequence flows: IR workflow action ordering is not represented"
+                    .to_string(),
+                // QA-R2-004：`workflows` 仍声明为支持特性（全部转换都投影），但工作流
+                // 分组成员关系在生成物与 `ModelAst`（只有 states / transitions /
+                // messages / participants）中都没有承载，必须逐字声明。
+                "IR workflow membership (`workflows[].transition_refs`) is not represented in the BPMN subset"
                     .to_string(),
                 "compensation and timer events are out of subset scope".to_string(),
             ],

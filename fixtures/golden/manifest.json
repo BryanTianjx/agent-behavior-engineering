@@ -1,18 +1,18 @@
 {
   "backends": [
     {
-      "artifact_digest": "b971ab38436738ce35abb35e8fde4a00f3ee85ed37b390c486b8d4768535e04a",
+      "artifact_digest": "6128a370c08471c7c82206d9b473940096a74bfb4e5a5fb6415de2ef050eb115",
       "backend_id": "msc",
       "backend_version": "0.1.0",
-      "golden_digest": "6894783784bde66421cc7c4892a66adc21b532399e6102d64db50a8148b3d0fc",
+      "golden_digest": "2fb8074c2a076e84e7e8755188b738a301cbfcfd1834a61cd00ee46bb03ca028",
       "golden_file": "msc.golden",
       "rule_set_version": "0.1.0"
     },
     {
-      "artifact_digest": "eeb556ec1f2da72b355f522c8048a5b33687117d5ca2b5455c4581f4bb14a65f",
+      "artifact_digest": "3d50533b604c20c04df96118cbce42dd25f2889d2c39b856b2fb80e06355a78f",
       "backend_id": "sdl",
       "backend_version": "0.1.0",
-      "golden_digest": "996052b6b62ec6f2d9471a2aa8a1e9aad63967fb46919a1a94ff2da5b628533f",
+      "golden_digest": "8503e27407534fe7b1b5326dc031be258819a9a02dc332808ef94c1e610aff1e",
       "golden_file": "sdl.golden",
       "rule_set_version": "0.1.0"
     },

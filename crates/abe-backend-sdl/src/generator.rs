@@ -1,4 +1,18 @@
 //! SDL 子集生成器。
+//!
+//! # 子集语言版本（`SDL_SUBSET_VERSION = 0.2.0`）
+//!
+//! 写出方**恒**产出 0.2.0 形态：每条转换行都带 IR 转换标识
+//! （`transition <TR-ID> <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`）。
+//! 标识记号是必选文法元素，与 0.1.0 形态
+//! （`transition <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`）**不是**读侧可
+//! 互换的：0.1.0 时代的读取器（`2a15b37` 的 `SdlBackend::parse`）解析 0.2.0 产物
+//! 返回 `Err` + 8 条 Parse error（`invalid SDL transition identifier`）—— **明确拒绝**，
+//! 不是静默误读，也不是忽略。因此文法变化必然体现为版本号变化（QA-R2-003）。
+//!
+//! 读取方（`crate::parser`）同时接受 0.1.0 与 0.2.0 两种形态：旧形态的节点标识
+//! 退化为 `transition:unnamed`（多条转换共用同一标识），这是**读侧**向后兼容，
+//! 不改变「新版输出需要新版读取器」这一事实。
 
 use abe_core::{FeatureSet, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -9,7 +23,10 @@ use abe_model::{
 };
 
 /// 本 Backend 冻结支持的 SDL 子集版本。
-pub const SDL_SUBSET_VERSION: &str = "0.1.0";
+///
+/// 0.1.0 → 0.2.0：转换行新增**必选** IR 转换标识记号
+/// （`transition <TR-ID> …`），0.1.0 形态的读取方无法正确解析该形态。
+pub const SDL_SUBSET_VERSION: &str = "0.2.0";
 
 /// SDL Backend。
 #[derive(Clone, Debug, Default)]
