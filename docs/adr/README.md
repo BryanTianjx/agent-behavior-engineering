@@ -32,9 +32,10 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Under Review` | 评审材料已成文，待人工签署 |
 
-> §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条
-> （见「编号约定」）。
+> §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
+> ADR-012 是顺延的第二条（见「编号约定」）。
 
 ## 评审签署登记表
 
@@ -45,6 +46,9 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 > 逐份记录在各 ADR 的「签署来源与授权依据」小节；结论口径逐份取自该 ADR
 > 自己的「结论建议」节，其中 ADR-006 附隔离手段注记、ADR-008 与 ADR-009
 > 附整改条件。
+>
+> **ABE-ADR-012 尚未签署**：三栏留空，等待人工评审人填写（该行不适用上述
+> 2026-11-29 定稿说明）。
 
 | ADR | 结论（Accepted / Rejected） | 评审人署名 | 日期 |
 | --- | --- | --- | --- |
@@ -59,6 +63,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-009 | Accepted（附整改条件：`INCONCLUSIVE` 不可达） | BryanTianjx | 2026-11-29 |
 | ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-012 | 待评审人填写 | 待评审人填写 | 待评审人填写 |
 
 ## 治理文档
 
@@ -76,4 +81,6 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 ## 编号约定
 
 ADR 编号与 ENG-001 §16 的清单一致；§16 之外新增的决策顺延编号，
-并在本文档索引中登记。ADR-011 即为 §16 之外的第一条顺延决策。
+并在本文档索引中登记。ADR-011 即为 §16 之外的第一条顺延决策，
+ADR-012 为第二条顺延决策（前端 / 可视化工作台的引入，见
+[ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md)）。
