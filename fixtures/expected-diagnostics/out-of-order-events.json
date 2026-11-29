@@ -1,6 +1,6 @@
 {
   "fixture": "out-of-order-events",
-  "description": "e3 的 observed_at 晚于其后声明的 e4：轨迹声明顺序与时间序矛盾",
+  "description": "e3's observed_at is later than the subsequently declared e4: the trace declaration order contradicts the temporal order",
   "expected_status": "PARTIAL",
   "expected_diagnostics": [
     {

@@ -9,7 +9,7 @@
     "kind": "simple_tool",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-01",
-    "description": "投影后存在可达的非终态死路：CREATED -> STUCK，STUCK 既非终态也无出边。"
+    "description": "After projection there is a reachable non-terminal dead end: CREATED -> STUCK, where STUCK is neither terminal nor has outgoing edges."
   },
   "states": [
     { "state_id": "CREATED", "name": "CREATED", "kind": "initial", "requirement_refs": [] },

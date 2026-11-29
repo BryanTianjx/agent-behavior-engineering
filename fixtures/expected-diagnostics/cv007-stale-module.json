@@ -1,6 +1,6 @@
 {
   "fixture": "cv007-stale-module.tla",
-  "note": "CV-007 负向用例：TLA+ 模块与 IR 不同步（摘要不符、缺状态、缺动作、不变量不可追溯）。",
+  "note": "CV-007 negative case: the TLA+ module is out of sync with the IR (digest mismatch, missing states, missing actions, untraceable invariants).",
   "expected_diagnostics": [
     {
       "code": "ABE-CROSS-007",

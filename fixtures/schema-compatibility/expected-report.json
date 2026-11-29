@@ -4,63 +4,63 @@
     "label": "schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "schema_id": "https://abe.dev/schemas/canonical-ir/v0.1/canonical-ir.schema.json",
     "title": "ABE Canonical IR Package v0.1",
-    "digest": "d7b08cd45e179f27f5df94ba10415b556f545db9d9fc0d3770c2420cd1164001",
-    "bytes": 9597
+    "digest": "86bb640fc385d4612befbdb46447d98a17e270ed940f62ecb3ded0081403f993",
+    "bytes": 9676
   },
   "current": {
     "label": "fixtures/schema-compatibility/next/canonical-ir.schema.json",
     "schema_id": "https://abe.dev/schemas/canonical-ir/v0.2/canonical-ir.schema.json",
-    "title": "ABE Canonical IR Package v0.2（兼容性自测夹具，非真实 Schema）",
-    "digest": "fe6a90227cae7e3d59b2d6e196aafb0fd338f67498429aaa2286e6fcb897a886",
-    "bytes": 9916
+    "title": "ABE Canonical IR Package v0.2 (compatibility self-test fixture, not a real Schema)",
+    "digest": "b17d0e66639d9797359c2699ec9f40036128e74cbb8eeb6f545b5e3a0fee5d46",
+    "bytes": 10024
   },
   "added": [
     {
       "path": "/properties/agent_definition/properties/metadata",
       "breaking": false,
-      "summary": "新增可选字段"
+      "summary": "Added optional field"
     }
   ],
   "removed": [
     {
       "path": "/properties/agent_definition/properties/description",
       "breaking": true,
-      "summary": "删除字段"
+      "summary": "Removed field"
     }
   ],
   "changed": [
     {
       "path": "/properties/agent_definition/properties/kind",
       "breaking": false,
-      "summary": "`enum`：\"coding\"|\"high_assurance\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\" → \"coding\"|\"high_assurance\"|\"hybrid\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\"",
+      "summary": "`enum`: \"coding\"|\"high_assurance\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\" -> \"coding\"|\"high_assurance\"|\"hybrid\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\"",
       "deltas": [
         {
           "attribute": "enum",
           "before": "\"coding\"|\"high_assurance\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\"",
           "after": "\"coding\"|\"high_assurance\"|\"hybrid\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\"",
           "breaking": false,
-          "summary": "`enum`：\"coding\"|\"high_assurance\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\" → \"coding\"|\"high_assurance\"|\"hybrid\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\""
+          "summary": "`enum`: \"coding\"|\"high_assurance\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\" -> \"coding\"|\"high_assurance\"|\"hybrid\"|\"multi_agent\"|\"research\"|\"simple_tool\"|\"workflow\""
         }
       ]
     },
     {
       "path": "/properties/package_id",
       "breaking": true,
-      "summary": "`pattern`：\"^[A-Za-z0-9._:-]{1,200}$\" → \"^[A-Za-z0-9._:-]{1,120}$\"",
+      "summary": "`pattern`: \"^[A-Za-z0-9._:-]{1,200}$\" -> \"^[A-Za-z0-9._:-]{1,120}$\"",
       "deltas": [
         {
           "attribute": "pattern",
           "before": "\"^[A-Za-z0-9._:-]{1,200}$\"",
           "after": "\"^[A-Za-z0-9._:-]{1,120}$\"",
           "breaking": true,
-          "summary": "`pattern`：\"^[A-Za-z0-9._:-]{1,200}$\" → \"^[A-Za-z0-9._:-]{1,120}$\""
+          "summary": "`pattern`: \"^[A-Za-z0-9._:-]{1,200}$\" -> \"^[A-Za-z0-9._:-]{1,120}$\""
         }
       ]
     }
   ],
   "breaking": true,
   "breaking_reasons": [
-    "/properties/agent_definition/properties/description：删除字段",
-    "/properties/package_id：`pattern`：\"^[A-Za-z0-9._:-]{1,200}$\" → \"^[A-Za-z0-9._:-]{1,120}$\""
+    "/properties/agent_definition/properties/description: Removed field",
+    "/properties/package_id: `pattern`: \"^[A-Za-z0-9._:-]{1,200}$\" -> \"^[A-Za-z0-9._:-]{1,120}$\""
   ]
 }

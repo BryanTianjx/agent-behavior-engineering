@@ -9,7 +9,7 @@
     "kind": "simple_tool",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-01",
-    "description": "投影后存在从初始态不可达的状态 ORPHAN（无入边），用于可达性负向用例。"
+    "description": "After projection there is a state ORPHAN unreachable from the initial state (no incoming edges), used as a reachability negative case."
   },
   "states": [
     { "state_id": "CREATED", "name": "CREATED", "kind": "initial", "requirement_refs": [] },

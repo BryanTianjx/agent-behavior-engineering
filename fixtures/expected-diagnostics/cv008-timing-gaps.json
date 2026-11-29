@@ -1,6 +1,6 @@
 {
   "fixture": "cv008-timing-gaps.uppaal.json",
-  "note": "CV-008 负向用例：时钟假设缺失、时间上界与 IR 超时不一致、时钟引用不存在的动作。",
+  "note": "CV-008 negative case: a clock assumption is missing, a time upper bound is inconsistent with the IR timeout, and a clock references a nonexistent action.",
   "expected_diagnostics": [
     {
       "code": "ABE-CROSS-008",

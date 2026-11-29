@@ -1,6 +1,6 @@
 {
   "fixture": "trust-escalation",
-  "description": "Agent 自述证据声明 trust_level=human_authorized，越过生产者上界",
+  "description": "Agent self-reported evidence declares trust_level=human_authorized, exceeding the producer's upper bound",
   "expected_status": "NON_CONFORMANT",
   "expected_diagnostics": [
     {

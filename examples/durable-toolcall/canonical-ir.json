@@ -9,17 +9,17 @@
     "kind": "high_assurance",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-04",
-    "description": "调用外部系统后进程可能崩溃；恢复时必须识别 UNKNOWN_OUTCOME 并先对账，禁止自动重试。"
+    "description": "The process may crash after calling an external system; on recovery it must recognize UNKNOWN_OUTCOME and reconcile first, and automatic retries are forbidden."
   },
   "requirements": [
     {
       "requirement_id": "REQ-D1",
-      "description": "每次外部调用必须携带稳定的幂等键，崩溃恢复后可据此对账。",
+      "description": "Every external call must carry a stable idempotency key so it can be reconciled after a crash.",
       "risk_class": "high",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-D1",
-          "description": "同一事务的重复调用复用同一幂等键。",
+          "description": "Repeated calls within the same transaction reuse the same idempotency key.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-D1"
@@ -29,12 +29,12 @@
     },
     {
       "requirement_id": "REQ-D2",
-      "description": "结果未知（UNKNOWN_OUTCOME）时不得自动重试；必须先对账确认。",
+      "description": "When the outcome is unknown (UNKNOWN_OUTCOME), do not retry automatically; reconcile and confirm first.",
       "risk_class": "high",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-D2",
-          "description": "恢复流程进入对账，而不是再次派发外部调用。",
+          "description": "The recovery flow enters reconciliation instead of dispatching the external call again.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-D2"
@@ -44,12 +44,12 @@
     },
     {
       "requirement_id": "REQ-D3",
-      "description": "只有外部系统确认或对账确认已提交后才允许判定 SUCCEEDED。",
+      "description": "Only after the external system confirms or reconciliation confirms commitment may the verdict be SUCCEEDED.",
       "risk_class": "high",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-D3",
-          "description": "缺少外部确认证据时不得判定完成。",
+          "description": "Do not conclude completion when external confirmation evidence is missing.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-D3"
@@ -59,12 +59,12 @@
     },
     {
       "requirement_id": "REQ-D4",
-      "description": "对账不可得时进入人工处理，不得默认为成功或失败。",
+      "description": "When reconciliation is unavailable, escalate to manual handling; do not default to success or failure.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-D4",
-          "description": "人工决议必须留下可核验的审批证据。",
+          "description": "A manual decision must leave verifiable approval evidence.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-D4"
@@ -94,11 +94,11 @@
   "goals": [
     {
       "goal_id": "GOAL-D1",
-      "description": "在进程崩溃后仍能对账外部调用的真实结果，绝不重复扣款。",
+      "description": "Reconcile the true result of external calls even after a process crash, and never charge twice.",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-GD1",
-          "description": "先对账、后提交；结果未知期间不产生第二次外部调用。",
+          "description": "Reconcile before committing; no second external call is made while the outcome is unknown.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-D2",
@@ -117,7 +117,7 @@
   "tasks": [
     {
       "task_id": "TASK-D1",
-      "description": "准备、执行并持久化一次外部调用。",
+      "description": "Prepare, execute, and persist one external call.",
       "goal_ref": "GOAL-D1",
       "subtask_refs": [
         "TASK-D1A",
@@ -126,13 +126,13 @@
     },
     {
       "task_id": "TASK-D1A",
-      "description": "携带幂等键调用外部系统。",
+      "description": "Call the external system with an idempotency key.",
       "goal_ref": "GOAL-D1",
       "subtask_refs": []
     },
     {
       "task_id": "TASK-D1B",
-      "description": "崩溃恢复后按幂等键对账，必要时升级人工处理。",
+      "description": "After crash recovery, reconcile by idempotency key and escalate to manual handling if necessary.",
       "goal_ref": "GOAL-D1",
       "subtask_refs": []
     }
@@ -655,7 +655,7 @@
   "constraints": [
     {
       "constraint_id": "CON-D1",
-      "description": "P4：UNKNOWN_OUTCOME 不得被自动重试，必须先对账或由人工决议。",
+      "description": "P4: UNKNOWN_OUTCOME must not be retried automatically; it must first be reconciled or decided manually.",
       "constraint_type": "invariant",
       "expression": "UNKNOWN_OUTCOME implies no automatic redispatch; reconciliation or human decision is required first",
       "evidence_requirement_refs": [
@@ -665,7 +665,7 @@
     },
     {
       "constraint_id": "CON-D2",
-      "description": "SUCCEEDED 蕴含外部系统确认或对账确认已提交。",
+      "description": "SUCCEEDED implies that the external system confirmed or reconciliation confirmed commitment.",
       "constraint_type": "invariant",
       "expression": "SUCCEEDED implies EV-EXTERNAL-RESULT is present",
       "evidence_requirement_refs": [
@@ -674,7 +674,7 @@
     },
     {
       "constraint_id": "CON-D3",
-      "description": "禁止在未完成对账前重复调用外部系统。",
+      "description": "Do not call the external system again before reconciliation is complete.",
       "constraint_type": "prohibition",
       "expression": "invoke_external_system must not be dispatched twice without an intervening reconciliation",
       "evidence_requirement_refs": [

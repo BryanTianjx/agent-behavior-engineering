@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://abe.dev/schemas/canonical-ir/v0.2/canonical-ir.schema.json",
-  "title": "ABE Canonical IR Package v0.2（兼容性自测夹具，非真实 Schema）",
-  "description": "自测夹具：在 v0.1 之上同时包含「新增可选字段 / 删除字段 / 枚举放宽 / 约束收紧」四类变更，用于验证 abe schema compatibility-report 能分别产出新增、删除、变更三类清单并给出破坏性判定。本文件不是 Canonical IR 的正式版本，禁止用于校验真实项目包。",
+  "title": "ABE Canonical IR Package v0.2 (compatibility self-test fixture, not a real Schema)",
+  "description": "Self-test fixture: on top of v0.1 it contains all four kinds of changes - \"added optional field / removed field / relaxed enum / tightened constraint\" - to verify that abe schema compatibility-report can produce the three lists of added, removed and changed and give a breaking judgment. This file is not an official version of Canonical IR and must not be used to validate real project packages.",
   "type": "object",
   "required": [
     "package_id",
@@ -69,7 +69,7 @@
         },
         "metadata": {
           "type": "object",
-          "description": "假想 v0.2 新增的自由元数据（夹具）"
+          "description": "hypothetical free-form metadata added in v0.2 (fixture)"
         }
       }
     },
@@ -361,7 +361,7 @@
           },
           "producer_kind": {
             "type": "string",
-            "description": "期望的证据生产者类别。符合性判定要求 `producer_kind` 与信封相等；缺失时该证据要求按「不可满足」处理（fail-closed），即任何信封都无法填充它。",
+            "description": "Expected evidence producer category. Conformance requires `producer_kind` to equal the envelope's; when absent, the evidence requirement is treated as \"unsatisfiable\" (fail-closed), meaning no envelope can fill it.",
             "enum": [
               "agent",
               "runtime",
@@ -404,7 +404,7 @@
     },
     "extensions": {
       "type": "object",
-      "description": "命名空间隔离的非核心扩展；不得用于绕过必需字段或验证规则。",
+      "description": "Namespaced non-core extensions; must not be used to bypass required fields or validation rules.",
       "additionalProperties": true
     }
   }

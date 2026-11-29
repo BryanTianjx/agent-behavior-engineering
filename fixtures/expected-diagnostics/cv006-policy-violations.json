@@ -1,6 +1,6 @@
 {
   "fixture": "cv006-policy-violations.dmn.json",
-  "note": "CV-006 负向用例：决策结果违反禁止约束、缺少授权需求、结果不可解释、引用不存在的动作。",
+  "note": "CV-006 negative case: a decision result violates a prohibition constraint, lacks an authorization requirement, is unexplainable, and references a nonexistent action.",
   "expected_diagnostics": [
     {
       "code": "ABE-CROSS-006",

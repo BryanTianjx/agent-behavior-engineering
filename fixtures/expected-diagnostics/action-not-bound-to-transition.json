@@ -1,6 +1,6 @@
 {
   "fixture": "action-not-bound-to-transition.json",
-  "note": "期望诊断。实际诊断必须包含这里列出的每一项；实际诊断可以有额外项。",
+  "note": "Expected diagnostics. Actual diagnostics must include every item listed here; actual diagnostics may have additional items.",
   "expected_diagnostics": [
     {
       "code": "ABE-SEM-006",

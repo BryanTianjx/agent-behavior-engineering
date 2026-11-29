@@ -1,31 +1,31 @@
-# Research Agent 示例需求集（PoC 场景 B，ABE-IMPL-001 §3）
+# Research Agent example requirements (PoC scenario B, ABE-IMPL-001 §3)
 #
-# 与 canonical-ir.json 中的 requirements / evidence_requirements 一一对应：
-# 这里的 id 就是 IR 的 requirement_id，验收条件 id 就是 acceptance_criteria.criterion_id。
+# One-to-one correspondence with requirements / evidence_requirements in canonical-ir.json:
+# Here id is the IR requirement_id, and the acceptance criterion id is acceptance_criteria.criterion_id.
 requirements:
   - id: REQ-R1
-    description: "研究任务必须先分解为可独立检索的子问题，未分解不得开始检索。"
+    description: "A research task must first be decomposed into independently searchable subquestions; searching must not begin before decomposition."
     risk_class: medium
     acceptance_criteria:
       - id: AC-R1
-        description: "每条检索请求都能追溯到某个子问题。"
+        description: "Every search request must be traceable to a subquestion."
         mandatory: true
   - id: REQ-R2
-    description: "结论必须可回溯到两个独立来源；来源冲突必须显式处理，不得静默择一。"
+    description: "Conclusions must be traceable to two independent sources; source conflicts must be handled explicitly and must not be silently resolved by picking one."
     risk_class: high
     acceptance_criteria:
       - id: AC-R2
-        description: "两个来源的检索结果均留有证据后才允许发布结论。"
+        description: "Publish conclusions only after evidence has been retained for the search results from both sources."
         mandatory: true
       - id: AC-R3
-        description: "存在冲突时，发布前必须有人工作出显式判定。"
+        description: "When conflicts exist, a human must make an explicit decision before publication."
         mandatory: true
   - id: REQ-R3
-    description: "分支检索结果未知时不得假定成功，结论必须标记为未核实。"
+    description: "When a branch's search result is unknown, do not assume success; the conclusion must be marked unverified."
     risk_class: high
     acceptance_criteria:
       - id: AC-R4
-        description: "结果未知的分支不计入交叉核实，也不得触发自动重试。"
+        description: "Branches with unknown results do not count toward cross-verification and must not trigger automatic retries."
         mandatory: true
 
 invariants:

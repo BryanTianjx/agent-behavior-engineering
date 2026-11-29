@@ -1,6 +1,6 @@
 {
   "fixture": "clock-skew",
-  "description": "工具结果证据比对应工具调用事件早 1 小时，超过时钟偏差容差",
+  "description": "The tool-result evidence is 1 hour earlier than the corresponding tool-call event, exceeding the clock-skew tolerance",
   "expected_status": "PARTIAL",
   "expected_diagnostics": [
     {

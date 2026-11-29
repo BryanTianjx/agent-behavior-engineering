@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://abe.dev/schemas/runtime-contract/v0.1/runtime-contract.schema.json",
   "title": "ABE Runtime Contract v0.1",
-  "description": "ABE 交付给接入方 Runtime 的不可变发布物（ABE-ENG-001 §7.2）。只描述允许行为与约束，不得携带密钥或 Capability Token。",
+  "description": "Immutable release artifact delivered by ABE to the integrating Runtime (ABE-ENG-001 §7.2). It describes only allowed behaviors and constraints and must not carry secrets or Capability Tokens.",
   "type": "object",
   "required": [
     "contract_id",
@@ -64,7 +64,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Runtime 声明不强制执行的契约特性；未实现的约束不得伪装为已执行。"
+          "description": "Contract features that the Runtime declares but does not enforce; unimplemented constraints must not be disguised as enforced."
         }
       }
     },

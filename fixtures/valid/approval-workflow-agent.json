@@ -9,17 +9,17 @@
     "kind": "workflow",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-02",
-    "description": "提交请求、等待人工审批并记录最终决定。"
+    "description": "Submit the request, wait for human approval, and record the final decision."
   },
   "requirements": [
     {
       "requirement_id": "REQ-A1",
-      "description": "Agent 只能在具备人工审批 capability 时推进审批流程。",
+      "description": "The agent may advance the approval flow only when it has human-approval capability.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-A1",
-          "description": "缺少 review.approve capability 时拒绝推进。",
+          "description": "Reject advancement when review.approve capability is missing.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-A1"
@@ -29,12 +29,12 @@
     },
     {
       "requirement_id": "REQ-A2",
-      "description": "审批决定必须附带人工授权证据后才可落库。",
+      "description": "An approval decision may be persisted only after it is accompanied by human-authorization evidence.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-A2",
-          "description": "落库前校验 EV-APPROVAL 存在且可信等级为 human_authorized。",
+          "description": "Before persisting, verify that EV-APPROVAL exists and its trust level is human_authorized.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-A2"
@@ -67,11 +67,11 @@
   "goals": [
     {
       "goal_id": "GOAL-A1",
-      "description": "完成一次带人工授权证据的审批并记录决定。",
+      "description": "Complete one approval with human-authorization evidence and record the decision.",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-GA1",
-          "description": "APPROVED / REJECTED 均可回溯到人工审批证据。",
+          "description": "Both APPROVED and REJECTED are traceable to human-approval evidence.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-A2"
@@ -87,7 +87,7 @@
   "tasks": [
     {
       "task_id": "TASK-A1",
-      "description": "把请求送入人工审批队列并等待决定。",
+      "description": "Send the request to the human approval queue and wait for a decision.",
       "goal_ref": "GOAL-A1",
       "subtask_refs": []
     }
@@ -291,7 +291,7 @@
   "constraints": [
     {
       "constraint_id": "CON-A1",
-      "description": "进入 APPROVED 必须有可验证的人工审批证据。",
+      "description": "Entering APPROVED requires verifiable human-approval evidence.",
       "constraint_type": "invariant",
       "expression": "APPROVED implies evidence(EV-APPROVAL).trust_level == human_authorized",
       "evidence_requirement_refs": [

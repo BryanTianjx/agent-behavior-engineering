@@ -1,6 +1,6 @@
 {
   "fixture": "missing-events",
-  "description": "缺少 RUNNING -> COMPLETING，却出现 COMPLETING -> SUCCEEDED：轨迹缺事件",
+  "description": "RUNNING -> COMPLETING is missing but COMPLETING -> SUCCEEDED appears: the trace is missing an event",
   "expected_status": "PARTIAL",
   "expected_diagnostics": [
     {

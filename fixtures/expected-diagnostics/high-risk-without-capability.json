@@ -1,6 +1,6 @@
 {
   "fixture": "high-risk-without-capability.json",
-  "note": "期望诊断。这些样例只产生 warning 级诊断，在 `abe validate --strict` 下阻断，非 strict 下不阻断；因此它们位于 fixtures/warnings/ 而非 fixtures/invalid/。",
+  "note": "Expected diagnostics. These samples produce only warning-level diagnostics, which block under `abe validate --strict` but not in non-strict mode; therefore they are in fixtures/warnings/ rather than fixtures/invalid/.",
   "expected_diagnostics": [
     {
       "code": "ABE-SEM-004",

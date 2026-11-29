@@ -9,7 +9,7 @@
     "kind": "simple_tool",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-01",
-    "description": "最小正向用例：CREATED -> DONE（终态），所有位置可达、可正常结束、无死锁。"
+    "description": "Minimal positive case: CREATED -> DONE (terminal state), all places reachable, normal termination possible, no deadlock."
   },
   "states": [
     { "state_id": "CREATED", "name": "CREATED", "kind": "initial", "requirement_refs": [] },

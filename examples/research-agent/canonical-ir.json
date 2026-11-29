@@ -9,17 +9,17 @@
     "kind": "research",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-03",
-    "description": "把研究任务分解为子问题，并行检索两个独立来源，汇总后显式处理冲突，产出可回溯的结论。"
+    "description": "Decompose the research task into subquestions, search two independent sources in parallel, aggregate results, handle conflicts explicitly, and produce traceable conclusions."
   },
   "requirements": [
     {
       "requirement_id": "REQ-R1",
-      "description": "研究任务必须先分解为可独立检索的子问题，未分解不得开始检索。",
+      "description": "A research task must first be decomposed into independently searchable subquestions; searching must not begin before decomposition.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-R1",
-          "description": "每条检索请求都能追溯到某个子问题。",
+          "description": "Every search request must be traceable to a subquestion.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R1"
@@ -29,12 +29,12 @@
     },
     {
       "requirement_id": "REQ-R2",
-      "description": "结论必须可回溯到两个独立来源；来源冲突必须显式处理，不得静默择一。",
+      "description": "Conclusions must be traceable to two independent sources; source conflicts must be handled explicitly and must not be silently resolved by picking one.",
       "risk_class": "high",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-R2",
-          "description": "两个来源的检索结果均留有证据后才允许发布结论。",
+          "description": "Publish conclusions only after evidence has been retained for the search results from both sources.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R2"
@@ -42,7 +42,7 @@
         },
         {
           "criterion_id": "AC-R3",
-          "description": "存在冲突时，发布前必须有人工作出显式判定。",
+          "description": "When conflicts exist, a human must make an explicit decision before publication.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R2"
@@ -52,12 +52,12 @@
     },
     {
       "requirement_id": "REQ-R3",
-      "description": "分支检索结果未知时不得假定成功，结论必须标记为未核实。",
+      "description": "When a branch's search result is unknown, do not assume success; the conclusion must be marked unverified.",
       "risk_class": "high",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-R4",
-          "description": "结果未知的分支不计入交叉核实，也不得触发自动重试。",
+          "description": "Branches with unknown results do not count toward cross-verification and must not trigger automatic retries.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R3"
@@ -92,11 +92,11 @@
   "goals": [
     {
       "goal_id": "GOAL-R1",
-      "description": "产出可核实、带双来源引用的研究结论，并显式记录冲突处理结果。",
+      "description": "Produce verifiable research conclusions with dual-source citations and explicitly record conflict-resolution outcomes.",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-GR1",
-          "description": "每条结论都有两个独立来源的证据，或显式标记为未核实。",
+          "description": "Every conclusion has evidence from two independent sources, or is explicitly marked unverified.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R2",
@@ -114,7 +114,7 @@
   "tasks": [
     {
       "task_id": "TASK-R1",
-      "description": "编排研究任务：分解、并行检索、汇总、冲突处理。",
+      "description": "Orchestrate the research task: decomposition, parallel search, aggregation, and conflict handling.",
       "goal_ref": "GOAL-R1",
       "subtask_refs": [
         "TASK-R1A",
@@ -124,19 +124,19 @@
     },
     {
       "task_id": "TASK-R1A",
-      "description": "向主来源索引并行检索子问题。",
+      "description": "Search subquestions in parallel against the primary source index.",
       "goal_ref": "GOAL-R1",
       "subtask_refs": []
     },
     {
       "task_id": "TASK-R1B",
-      "description": "向独立存档并行检索同一组子问题。",
+      "description": "Search the same set of subquestions in parallel against an independent archive.",
       "goal_ref": "GOAL-R1",
       "subtask_refs": []
     },
     {
       "task_id": "TASK-R1C",
-      "description": "汇总两条检索分支并处理来源冲突。",
+      "description": "Aggregate the two search branches and handle source conflicts.",
       "goal_ref": "GOAL-R1",
       "subtask_refs": []
     }
@@ -565,7 +565,7 @@
   "constraints": [
     {
       "constraint_id": "CON-R1",
-      "description": "REPORTED 蕴含每条结论都带两个独立来源的证据，或显式标记为 unverified。",
+      "description": "REPORTED implies that every conclusion has evidence from two independent sources or is explicitly marked unverified.",
       "constraint_type": "invariant",
       "expression": "REPORTED implies every claim is corroborated by both retrieval branches or explicitly marked unverified",
       "evidence_requirement_refs": [
@@ -575,7 +575,7 @@
     },
     {
       "constraint_id": "CON-R2",
-      "description": "禁止在来源冲突时静默择一；冲突必须先进入显式决议。",
+      "description": "Do not silently pick one source when sources conflict; conflicts must first go to an explicit decision.",
       "constraint_type": "prohibition",
       "expression": "conflict_detected requires CONFLICT_REVIEW before publish_report",
       "evidence_requirement_refs": [

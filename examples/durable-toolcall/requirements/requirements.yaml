@@ -1,35 +1,35 @@
-# Durable ToolCall 示例需求集（PoC 场景 C，ABE-IMPL-001 §3 / §15）
+# Durable ToolCall example requirements (PoC scenario C, ABE-IMPL-001 §3 / §15)
 #
-# 与 canonical-ir.json 中的 requirements / evidence_requirements 一一对应。
-# P4 是本场景的核心不变量：UNKNOWN_OUTCOME 不得被自动重试。
+# One-to-one correspondence with requirements / evidence_requirements in canonical-ir.json.
+# P4 is the core invariant of this scenario: UNKNOWN_OUTCOME must not be retried automatically.
 requirements:
   - id: REQ-D1
-    description: "每次外部调用必须携带稳定的幂等键，崩溃恢复后可据此对账。"
+    description: "Every external call must carry a stable idempotency key so it can be reconciled after a crash."
     risk_class: high
     acceptance_criteria:
       - id: AC-D1
-        description: "同一事务的重复调用复用同一幂等键。"
+        description: "Repeated calls within the same transaction reuse the same idempotency key."
         mandatory: true
   - id: REQ-D2
-    description: "结果未知（UNKNOWN_OUTCOME）时不得自动重试；必须先对账确认。"
+    description: "When the outcome is unknown (UNKNOWN_OUTCOME), do not retry automatically; reconcile and confirm first."
     risk_class: high
     acceptance_criteria:
       - id: AC-D2
-        description: "恢复流程进入对账，而不是再次派发外部调用。"
+        description: "The recovery flow enters reconciliation instead of dispatching the external call again."
         mandatory: true
   - id: REQ-D3
-    description: "只有外部系统确认或对账确认已提交后才允许判定 SUCCEEDED。"
+    description: "Only after the external system confirms or reconciliation confirms commitment may the verdict be SUCCEEDED."
     risk_class: high
     acceptance_criteria:
       - id: AC-D3
-        description: "缺少外部确认证据时不得判定完成。"
+        description: "Do not conclude completion when external confirmation evidence is missing."
         mandatory: true
   - id: REQ-D4
-    description: "对账不可得时进入人工处理，不得默认为成功或失败。"
+    description: "When reconciliation is unavailable, escalate to manual handling; do not default to success or failure."
     risk_class: medium
     acceptance_criteria:
       - id: AC-D4
-        description: "人工决议必须留下可核验的审批证据。"
+        description: "A manual decision must leave verifiable approval evidence."
         mandatory: true
 
 invariants:

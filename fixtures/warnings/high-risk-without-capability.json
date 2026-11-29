@@ -9,17 +9,17 @@
     "kind": "simple_tool",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-01",
-    "description": "接收边界明确的任务，仅提议只读工具调用。"
+    "description": "Accept tasks with clear boundaries and propose only read-only tool calls."
   },
   "requirements": [
     {
       "requirement_id": "REQ-001",
-      "description": "Agent 只能在具备有效 capability 证据时派发工具调用。",
+      "description": "The agent may dispatch tool calls only when valid capability evidence is present.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-001",
-          "description": "缺少 capability 证据时参考 Runtime 拒绝派发。",
+          "description": "The reference Runtime rejects dispatch when capability evidence is missing.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-001"
@@ -29,12 +29,12 @@
     },
     {
       "requirement_id": "REQ-002",
-      "description": "缺少强制证据时不得判定为 SUCCEEDED。",
+      "description": "Do not conclude SUCCEEDED when mandatory evidence is missing.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-002",
-          "description": "完成判定要求全部强制证据齐备。",
+          "description": "A completion verdict requires all mandatory evidence to be complete.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-002"
@@ -64,11 +64,11 @@
   "goals": [
     {
       "goal_id": "GOAL-001",
-      "description": "完成一次受边界约束的只读工具调用并给出可信结论。",
+      "description": "Complete one bounded read-only tool call and give a trustworthy conclusion.",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-G1",
-          "description": "所有强制证据齐备且轨迹符合契约。",
+          "description": "All mandatory evidence is complete and the trace conforms to the contract.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-002"
@@ -84,7 +84,7 @@
   "tasks": [
     {
       "task_id": "TASK-001",
-      "description": "校验请求并授权只读工具。",
+      "description": "Validate the request and authorize the read-only tool.",
       "goal_ref": "GOAL-001",
       "subtask_refs": []
     }
@@ -402,7 +402,7 @@
   "constraints": [
     {
       "constraint_id": "CON-001",
-      "description": "禁止在 WAITING_TOOL 之外派发只读工具调用。",
+      "description": "Do not dispatch read-only tool calls outside WAITING_TOOL.",
       "constraint_type": "prohibition",
       "expression": "dispatch_read_tool requires state == WAITING_TOOL",
       "evidence_requirement_refs": []

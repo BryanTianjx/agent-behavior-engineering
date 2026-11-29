@@ -1,6 +1,6 @@
 {
   "fixture": "cv005-petri-conflict.petri.json",
-  "note": "CV-005 负向用例：并发状态缺位置、同步弧悬空、可变资源互斥容量不足。",
+  "note": "CV-005 negative case: a concurrent state is missing a place, a synchronization arc is dangling, and a mutable resource has insufficient mutual-exclusion capacity.",
   "expected_diagnostics": [
     {
       "code": "ABE-CROSS-005",

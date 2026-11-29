@@ -9,17 +9,17 @@
     "kind": "research",
     "behavior_version": "0.1.0",
     "behavior_profile_id": "BP-03",
-    "description": "只读取有界来源，交叉核对后输出带引用的结论。"
+    "description": "Read only bounded sources and, after cross-checking, output conclusions with citations."
   },
   "requirements": [
     {
       "requirement_id": "REQ-R1",
-      "description": "结论必须能回溯到至少两个独立来源。",
+      "description": "Conclusions must be traceable to at least two independent sources.",
       "risk_class": "medium",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-R1",
-          "description": "单来源结论不得标记为已核实。",
+          "description": "Single-source conclusions must not be marked verified.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R1"
@@ -49,11 +49,11 @@
   "goals": [
     {
       "goal_id": "GOAL-R1",
-      "description": "产出可核实、带来源引用的研究结论。",
+      "description": "Produce verifiable research conclusions with source citations.",
       "acceptance_criteria": [
         {
           "criterion_id": "AC-GR1",
-          "description": "每条结论均有来源证据。",
+          "description": "Every conclusion has source evidence.",
           "mandatory": true,
           "requirement_refs": [
             "REQ-R1"
@@ -68,7 +68,7 @@
   "tasks": [
     {
       "task_id": "TASK-R1",
-      "description": "收集来源、交叉核对并输出报告。",
+      "description": "Collect sources, cross-check, and output a report.",
       "goal_ref": "GOAL-R1",
       "subtask_refs": []
     }
@@ -262,7 +262,7 @@
   "constraints": [
     {
       "constraint_id": "CON-R1",
-      "description": "报告不得包含未标记为 unverified 的单来源结论。",
+      "description": "The report must not contain single-source conclusions that are not marked unverified.",
       "constraint_type": "invariant",
       "expression": "REPORTED implies all claims have corroboration evidence",
       "evidence_requirement_refs": [

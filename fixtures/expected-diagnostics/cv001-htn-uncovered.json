@@ -1,6 +1,6 @@
 {
   "fixture": "cv001-htn-uncovered.bpmn",
-  "note": "CV-001 负向用例：BPMN 活动既未被 HTN 任务分解覆盖，也未显式声明为未映射。",
+  "note": "CV-001 negative case: a BPMN activity is neither covered by HTN task decomposition nor explicitly declared unmapped.",
   "expected_diagnostics": [
     {
       "code": "ABE-CROSS-001",

@@ -1,6 +1,6 @@
 {
   "fixture": "forged-digest",
-  "description": "ev-tool-1 的载荷被改写，与声明的 integrity_digest 不符",
+  "description": "The payload of ev-tool-1 was rewritten and does not match the declared integrity_digest",
   "expected_status": "NON_CONFORMANT",
   "expected_diagnostics": [
     {

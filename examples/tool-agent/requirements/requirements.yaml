@@ -1,18 +1,18 @@
-# Tool Agent PoC 需求集（ABE-ENG-001 §12.2）
+# Tool Agent PoC requirements (ABE-ENG-001 §12.2)
 requirements:
   - id: REQ-001
-    description: "Agent 只能在具备有效 capability 证据时派发工具调用。"
+    description: "The agent may dispatch tool calls only when valid capability evidence is present."
     risk_class: medium
     acceptance_criteria:
       - id: AC-001
-        description: "缺少 capability 证据时参考 Runtime 拒绝派发。"
+        description: "The reference Runtime rejects dispatch when capability evidence is missing."
         mandatory: true
   - id: REQ-002
-    description: "缺少强制证据时不得判定为 SUCCEEDED。"
+    description: "Do not conclude SUCCEEDED when mandatory evidence is missing."
     risk_class: medium
     acceptance_criteria:
       - id: AC-002
-        description: "完成判定要求全部强制证据齐备。"
+        description: "A completion verdict requires all mandatory evidence to be complete."
         mandatory: true
 
 invariants:

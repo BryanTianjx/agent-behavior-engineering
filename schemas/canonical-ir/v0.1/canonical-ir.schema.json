@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://abe.dev/schemas/canonical-ir/v0.1/canonical-ir.schema.json",
   "title": "ABE Canonical IR Package v0.1",
-  "description": "ABE 唯一权威行为语义来源的结构约束（ABE-ENG-001 §7.1）。本 Schema 只做结构校验；跨对象语义规则由 abe-validator 承担。",
+  "description": "Structural constraints for ABE's sole authoritative source of behavioral semantics (ABE-ENG-001 §7.1). This schema performs structural validation only; cross-object semantic rules are handled by abe-validator.",
   "type": "object",
   "required": [
     "package_id",
@@ -359,7 +359,7 @@
           },
           "producer_kind": {
             "type": "string",
-            "description": "期望的证据生产者类别。符合性判定要求 `producer_kind` 与信封相等；缺失时该证据要求按「不可满足」处理（fail-closed），即任何信封都无法填充它。",
+            "description": "Expected evidence producer kind. Conformance requires `producer_kind` to equal the envelope's; when absent, the evidence requirement is treated as \"unsatisfiable\" (fail-closed), meaning no envelope can fill it.",
             "enum": [
               "agent",
               "runtime",
@@ -402,7 +402,7 @@
     },
     "extensions": {
       "type": "object",
-      "description": "命名空间隔离的非核心扩展；不得用于绕过必需字段或验证规则。",
+      "description": "Namespaced non-core extensions; must not be used to bypass required fields or validation rules.",
       "additionalProperties": true
     }
   }
