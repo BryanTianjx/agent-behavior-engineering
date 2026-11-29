@@ -558,11 +558,13 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
 
 ### 已知限制
 
-- 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
-  `crates/abe-formal-tla/src/runner.rs` 与 `crates/abe-formal-alloy/src/runner.rs`
-  的 `tool_version` 仍是占位值 `"pinned"`；工具不可用时 `abe verify` 返回
-  `UNKNOWN`，不当作通过（`abe-formal-tla` / `abe-formal-alloy` 的 verifier
-  都把 `ToolUnavailable` 映射为 `VerificationOutcome::Unknown`）。
+- 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**
+  （TLC 1.7.4 / sha1 `bee4a54f…`；Alloy 6.2.0 / 上游未公布摘要 ⇒ 显式 `null` + 失败关闭），
+  版本由 `tools/*/tool.lock.json` 经 `include_str!` 内嵌提供，代码中不再有 `"pinned"` 字面量。
+  但**本机从未真实执行过**这两个外部工具（无 java / 无 jar），因此
+  `abe verify` 仍返回 `UNKNOWN`，不得据此声称形式化验证已通过
+  （`abe-formal-tla` / `abe-formal-alloy` 的 verifier 都把 `ToolUnavailable`
+  映射为 `VerificationOutcome::Unknown`）。
 - 跨模型规则引擎已落地 ABE-ARCH-001 §9 的全部 10 条规则
   （CV-001…CV-010，`crates/abe-validator/src/cross_model.rs`）。但
   CV-005 / CV-006 / CV-007 / CV-008 所需的 Petri / DMN / TLA+ / UPPAAL 视图
@@ -587,10 +589,6 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
   工具输入输出与参与者身份同样不在 `RuntimeEvent` 契约内，视图已在
   `known_semantic_losses` 中逐条声明，不得据此声称已展示完整恢复过程。
 
-- 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本并纳入可复现安装流程；
-  在此之前 `abe verify` 返回 `UNKNOWN`。
-- 跨模型验证规则引擎（CV-001…CV-010）尚未实现；当前仅有单模型语义校验。
-- 参考 Runtime 尚未实现，PoC 的「Runtime 拒绝非法动作」仍由契约比对替代。
 - 证据要求的生产者绑定只校验**声明的身份**（`producer_kind` / `producer` /
   `source_ref`），不做签名与身份认证：伪造自报名的信封仍可能满足要求，
   需 ABE-ADR-008 的签名 / 校验机制补足。
