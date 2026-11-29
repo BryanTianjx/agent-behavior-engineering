@@ -1,0 +1,39 @@
+# Research Agent 示例需求集（PoC 场景 B，ABE-IMPL-001 §3）
+#
+# 与 canonical-ir.json 中的 requirements / evidence_requirements 一一对应：
+# 这里的 id 就是 IR 的 requirement_id，验收条件 id 就是 acceptance_criteria.criterion_id。
+requirements:
+  - id: REQ-R1
+    description: "研究任务必须先分解为可独立检索的子问题，未分解不得开始检索。"
+    risk_class: medium
+    acceptance_criteria:
+      - id: AC-R1
+        description: "每条检索请求都能追溯到某个子问题。"
+        mandatory: true
+  - id: REQ-R2
+    description: "结论必须可回溯到两个独立来源；来源冲突必须显式处理，不得静默择一。"
+    risk_class: high
+    acceptance_criteria:
+      - id: AC-R2
+        description: "两个来源的检索结果均留有证据后才允许发布结论。"
+        mandatory: true
+      - id: AC-R3
+        description: "存在冲突时，发布前必须有人工作出显式判定。"
+        mandatory: true
+  - id: REQ-R3
+    description: "分支检索结果未知时不得假定成功，结论必须标记为未核实。"
+    risk_class: high
+    acceptance_criteria:
+      - id: AC-R4
+        description: "结果未知的分支不计入交叉核实，也不得触发自动重试。"
+        mandatory: true
+
+invariants:
+  - id: I1
+    description: "decompose_task precedes any dispatch_search_* action."
+  - id: I2
+    description: "REPORTED requires evidence from both retrieval branches (EV-SOURCES-PRIMARY + EV-SOURCES-SECONDARY) or explicit unverified marking."
+  - id: I3
+    description: "A detected conflict must pass through CONFLICT_REVIEW before publish_report."
+  - id: I4
+    description: "A retrieval branch that ends in UNKNOWN_OUTCOME is never retried automatically; it is excluded from corroboration."

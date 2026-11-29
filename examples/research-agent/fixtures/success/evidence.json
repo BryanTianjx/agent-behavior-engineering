@@ -1,0 +1,58 @@
+[
+  {
+    "evidence_id": "ev-primary-1",
+    "evidence_type": "tool_result",
+    "producer": "source-index",
+    "producer_kind": "tool",
+    "execution_id": "exec-r1",
+    "tool_call_id": "tc-r-primary",
+    "behavior_element_refs": [
+      "action:dispatch_search_primary"
+    ],
+    "observed_at": "2026-11-29T10:00:02Z",
+    "correlation_id": "q-1",
+    "source_ref": "tool://source-index/query/q-1",
+    "integrity_digest": "4db6483a285ccd8c83ca35c10aeeb6eefb8026291cb11eb316f5c630f2500ea8",
+    "trust_level": "self_reported",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/primary-query-result.json"
+  },
+  {
+    "evidence_id": "ev-secondary-1",
+    "evidence_type": "tool_result",
+    "producer": "archive",
+    "producer_kind": "tool",
+    "execution_id": "exec-r1",
+    "tool_call_id": "tc-r-secondary",
+    "behavior_element_refs": [
+      "action:dispatch_search_secondary"
+    ],
+    "observed_at": "2026-11-29T10:00:04Z",
+    "correlation_id": "q-1",
+    "source_ref": "archive://sources/secondary/q-1",
+    "integrity_digest": "ada2b68d296caa51642abfd2b1b5efd17d000f63b19054b589528a6b61b6aa07",
+    "trust_level": "self_reported",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/secondary-query-result.json"
+  },
+  {
+    "evidence_id": "ev-aggregate-1",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-r1",
+    "behavior_element_refs": [
+      "action:aggregate_findings"
+    ],
+    "observed_at": "2026-11-29T10:00:07Z",
+    "correlation_id": "exec-r1",
+    "source_ref": "runtime://exec-r1/aggregate",
+    "integrity_digest": "1b94f31ad532239b9520876267bb889f6e5fae5aa68c5d818502874c7d2b3140",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/aggregate-observation.json"
+  }
+]

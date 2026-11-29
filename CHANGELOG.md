@@ -481,6 +481,33 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
   `[dependencies]`（状态节点需要 `StateKind`，与 `abe-model` 的既有依赖方向一致）；
   不引入新 crate。
 
+### 本轮新增（E6 场景 B / C 示例落地）
+
+- **`examples/research-agent`（PoC 场景 B）**：`canonical-ir.json` 建模「分解研究任务 →
+  并行检索两条独立来源 → 汇总 → 冲突处理」：`DECOMPOSING` 同时分叉到
+  `SEARCHING_PRIMARY` / `SEARCHING_SECONDARY`，两条分支汇合到 `AGGREGATING`；
+  检测到冲突时进入等待态 `CONFLICT_REVIEW`，由人工决议后才允许 `PUBLISHING`。
+  分支超时策略明确写为「记录 `UNKNOWN_OUTCOME` 继续，不自动重试」。附带
+  `requirements/requirements.yaml` 与三类轨迹 fixture（`success` / `conflict` /
+  `unknown-outcome`），证据要求绑定 `producer_kind` + `source`（主索引 / 独立存档）。
+- **`examples/durable-toolcall`（PoC 场景 C）**：`canonical-ir.json` 建模外部调用、
+  进程崩溃、恢复后识别 `UNKNOWN_OUTCOME` 并对账。`invoke_external_system` 的
+  `retry_class` 为 `unknown_outcome`，超时策略写明「never retry automatically」；
+  重新派发只允许从 `RECONCILING` 触发且必须复用同一幂等键（`idempotent_only`）；
+  对账不可得时升级到 `MANUAL_REVIEW`。不变量 P4 同时写进 `constraints`（`CON-D1`）
+  与 `requirements/requirements.yaml`。附带 `success` / `unknown-outcome` 两类轨迹 fixture。
+- **新增验收测试** `crates/abe-cli/tests/example_packs.rs`（9 个用例）：
+  - 两个示例的 IR 走与 `abe validate` 相同的 schema + 语义路径，必须 0 诊断；
+  - scenario B 的并行分叉 / 汇合 / 冲突等待态与交互场景断言；
+  - scenario C 的 `retry_class = unknown_outcome`、超时策略「never retry」、
+    重新派发仅限 `RECONCILING`、分类被编译进 Runtime Contract 的
+    `retry_and_timeout_policies`，以及 P4 不变量存在；
+  - 四个正向 / 未决轨迹用 IR 编译出的契约 + 目录载荷仓库做符合性检查：
+    `success` / `conflict` → `CONFORMANT`，`unknown-outcome` → `PARTIAL`
+    （缺 `EV-EXTERNAL-RESULT` / `EV-SOURCES-SECONDARY` 的 `ABE-CONF-010`），
+    且轨迹里没有第二次外部调用（P4 在轨迹层面也成立）；
+  - 每个 fixture 均带 `payloads/`，`assurance_note` 不得出现 `NOT re-verified`。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：
@@ -497,9 +524,9 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
 - 跨模型规则的结论是「映射与覆盖」判定，不构成形式化验证结论；
   `crates/abe-validator/src/cross_model.rs` 明确本层不调用外部形式化工具，
   形式化性质仍需 Verifier 产出（工具不可用时为 `UNKNOWN`）。
-- `research-agent` 与 `durable-toolcall` 示例尚未落地：
-  `examples/research-agent/`、`examples/durable-toolcall/` 下只有 `README.md`
-  与「状态：未实现」说明，可运行样例仅有 `examples/tool-agent/`。
+- `research-agent` 与 `durable-toolcall` 示例已落地（见上节），但仍是**样例资产**：
+  没有 HTN/PDDL 规划器（`tasks.subtask_refs` 只是声明），也不经过参考 Runtime
+  真实执行——轨迹 fixture 是手写的合法轨迹，用于符合性检查，不是 Runtime 产物。
 - `integrations/*/` 只有接入**契约与样例**，没有采集器/适配器：`codex` / `hermes` /
   `claude` / `generic` 的 `enforced_features` 为空，符合性结论不会因此判任何 Runtime 符合；
   真正接入需后续阶段，并提供「违规动作被拒绝」的可复跑证据。
@@ -522,4 +549,4 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
 - `fixtures/{invalid,warnings,cross-model}` 下的 IR 样例尚未声明
   `evidence_requirements[].producer_kind`；这些样例不参与符合性证据匹配，
   若被 `abe conformance` 使用，其证据要求按「不可满足」处理（fail-closed）。
-- `research-agent` 与 `durable-toolcall` 示例尚未落地。
+

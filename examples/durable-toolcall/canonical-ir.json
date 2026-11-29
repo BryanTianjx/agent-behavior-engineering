@@ -1,0 +1,784 @@
+{
+  "package_id": "pkg:durable-toolcall",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:durable-toolcall",
+  "agent_definition": {
+    "agent_id": "agent:durable-toolcall",
+    "display_name": "Durable External Call Agent",
+    "kind": "high_assurance",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-04",
+    "description": "调用外部系统后进程可能崩溃；恢复时必须识别 UNKNOWN_OUTCOME 并先对账，禁止自动重试。"
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-D1",
+      "description": "每次外部调用必须携带稳定的幂等键，崩溃恢复后可据此对账。",
+      "risk_class": "high",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-D1",
+          "description": "同一事务的重复调用复用同一幂等键。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-D1"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-D2",
+      "description": "结果未知（UNKNOWN_OUTCOME）时不得自动重试；必须先对账确认。",
+      "risk_class": "high",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-D2",
+          "description": "恢复流程进入对账，而不是再次派发外部调用。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-D2"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-D3",
+      "description": "只有外部系统确认或对账确认已提交后才允许判定 SUCCEEDED。",
+      "risk_class": "high",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-D3",
+          "description": "缺少外部确认证据时不得判定完成。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-D3"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-D4",
+      "description": "对账不可得时进入人工处理，不得默认为成功或失败。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-D4",
+          "description": "人工决议必须留下可核验的审批证据。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-D4"
+          ]
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "actor_id": "sre",
+      "display_name": "SRE On-call",
+      "kind": "human"
+    },
+    {
+      "actor_id": "agent",
+      "display_name": "Durable ToolCall Agent",
+      "kind": "agent",
+      "agent_ref": "agent:durable-toolcall"
+    },
+    {
+      "actor_id": "billing_gateway",
+      "display_name": "Billing Gateway (external system)",
+      "kind": "external_system"
+    }
+  ],
+  "goals": [
+    {
+      "goal_id": "GOAL-D1",
+      "description": "在进程崩溃后仍能对账外部调用的真实结果，绝不重复扣款。",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-GD1",
+          "description": "先对账、后提交；结果未知期间不产生第二次外部调用。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-D2",
+            "REQ-D3"
+          ]
+        }
+      ],
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2",
+        "REQ-D3",
+        "REQ-D4"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "TASK-D1",
+      "description": "准备、执行并持久化一次外部调用。",
+      "goal_ref": "GOAL-D1",
+      "subtask_refs": [
+        "TASK-D1A",
+        "TASK-D1B"
+      ]
+    },
+    {
+      "task_id": "TASK-D1A",
+      "description": "携带幂等键调用外部系统。",
+      "goal_ref": "GOAL-D1",
+      "subtask_refs": []
+    },
+    {
+      "task_id": "TASK-D1B",
+      "description": "崩溃恢复后按幂等键对账，必要时升级人工处理。",
+      "goal_ref": "GOAL-D1",
+      "subtask_refs": []
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "prepare_call",
+      "actor_ref": "agent",
+      "name": "prepare_call",
+      "preconditions": [
+        "transaction intent recorded"
+      ],
+      "effects": [
+        "idempotency key issued"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-D1"
+      ]
+    },
+    {
+      "action_id": "invoke_external_system",
+      "actor_ref": "agent",
+      "name": "invoke_external_system",
+      "preconditions": [
+        "idempotency key recorded",
+        "no unresolved UNKNOWN_OUTCOME for this key"
+      ],
+      "effects": [
+        "external call dispatched",
+        "outcome may stay unknown if the process crashes"
+      ],
+      "capability_requirements": [
+        "external.write"
+      ],
+      "risk_class": "high",
+      "timeout_policy": {
+        "timeout_ms": 30000,
+        "on_timeout": "record UNKNOWN_OUTCOME and enter reconciliation — never retry automatically"
+      },
+      "retry_class": "unknown_outcome",
+      "evidence_requirements": [
+        "EV-DISPATCH"
+      ],
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2"
+      ]
+    },
+    {
+      "action_id": "mark_unknown_outcome",
+      "actor_ref": "agent",
+      "name": "mark_unknown_outcome",
+      "preconditions": [
+        "a dispatched external call has no recorded result"
+      ],
+      "effects": [
+        "transaction marked UNKNOWN_OUTCOME",
+        "automatic retry suppressed"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "never",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-D2"
+      ]
+    },
+    {
+      "action_id": "reconcile_external_call",
+      "actor_ref": "agent",
+      "name": "reconcile_external_call",
+      "preconditions": [
+        "transaction marked UNKNOWN_OUTCOME",
+        "idempotency key available"
+      ],
+      "effects": [
+        "external outcome queried by idempotency key",
+        "reconciliation verdict recorded"
+      ],
+      "capability_requirements": [
+        "external.reconcile"
+      ],
+      "risk_class": "high",
+      "timeout_policy": {
+        "timeout_ms": 15000,
+        "on_timeout": "escalate to manual reconciliation"
+      },
+      "retry_class": "safe",
+      "evidence_requirements": [
+        "EV-RECONCILIATION"
+      ],
+      "requirement_refs": [
+        "REQ-D2",
+        "REQ-D3"
+      ]
+    },
+    {
+      "action_id": "redispatch_with_idempotency_key",
+      "actor_ref": "agent",
+      "name": "redispatch_with_idempotency_key",
+      "preconditions": [
+        "reconciliation confirmed the transaction was NOT committed",
+        "the same idempotency key is reused"
+      ],
+      "effects": [
+        "external call dispatched again under the original idempotency key"
+      ],
+      "capability_requirements": [
+        "external.write"
+      ],
+      "risk_class": "high",
+      "timeout_policy": {
+        "timeout_ms": 30000,
+        "on_timeout": "record UNKNOWN_OUTCOME and return to reconciliation"
+      },
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-DISPATCH",
+        "EV-RECONCILIATION"
+      ],
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2"
+      ]
+    },
+    {
+      "action_id": "persist_result",
+      "actor_ref": "agent",
+      "name": "persist_result",
+      "preconditions": [
+        "external outcome known"
+      ],
+      "effects": [
+        "result recorded before completion"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-EXTERNAL-RESULT"
+      ],
+      "requirement_refs": [
+        "REQ-D3"
+      ]
+    },
+    {
+      "action_id": "escalate_to_human",
+      "actor_ref": "agent",
+      "name": "escalate_to_human",
+      "preconditions": [
+        "reconciliation could not determine the outcome"
+      ],
+      "effects": [
+        "on-call engineer notified",
+        "transaction parked for manual decision"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-HUMAN-DECISION"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "action_id": "resolve_manually",
+      "actor_ref": "sre",
+      "name": "resolve_manually",
+      "preconditions": [
+        "manual decision recorded by the on-call engineer"
+      ],
+      "effects": [
+        "transaction outcome decided by a human"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-HUMAN-DECISION"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "action_id": "compensate_external_call",
+      "actor_ref": "agent",
+      "name": "compensate_external_call",
+      "preconditions": [
+        "reconciliation confirmed the transaction was committed",
+        "human decided to compensate"
+      ],
+      "effects": [
+        "compensating transaction issued",
+        "original transaction marked compensated"
+      ],
+      "capability_requirements": [
+        "external.reconcile"
+      ],
+      "risk_class": "high",
+      "timeout_policy": {
+        "timeout_ms": 15000,
+        "on_timeout": "leave the transaction in MANUAL_REVIEW"
+      },
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-RECONCILIATION",
+        "EV-HUMAN-DECISION"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "state_id": "CREATED",
+      "name": "CREATED",
+      "kind": "initial",
+      "requirement_refs": [
+        "REQ-D1"
+      ]
+    },
+    {
+      "state_id": "PREPARED",
+      "name": "PREPARED",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-D1"
+      ]
+    },
+    {
+      "state_id": "CALLING_EXTERNAL",
+      "name": "CALLING_EXTERNAL",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2"
+      ]
+    },
+    {
+      "state_id": "WAITING_RESULT",
+      "name": "WAITING_RESULT",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-D2"
+      ]
+    },
+    {
+      "state_id": "RECORDED",
+      "name": "RECORDED",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-D3"
+      ]
+    },
+    {
+      "state_id": "RECONCILING",
+      "name": "RECONCILING",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-D2",
+        "REQ-D4"
+      ]
+    },
+    {
+      "state_id": "MANUAL_REVIEW",
+      "name": "MANUAL_REVIEW",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "state_id": "SUCCEEDED",
+      "name": "SUCCEEDED",
+      "kind": "terminal_success",
+      "requirement_refs": [
+        "REQ-D3"
+      ]
+    },
+    {
+      "state_id": "COMPENSATED",
+      "name": "COMPENSATED",
+      "kind": "terminal_cancelled",
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "state_id": "ABORTED",
+      "name": "ABORTED",
+      "kind": "terminal_failure",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-D1",
+      "source_state": "CREATED",
+      "target_state": "PREPARED",
+      "trigger": {
+        "event": "prepare_call"
+      },
+      "action_refs": [
+        "action:prepare_call"
+      ],
+      "requirement_refs": [
+        "REQ-D1"
+      ]
+    },
+    {
+      "transition_id": "TR-D2",
+      "source_state": "PREPARED",
+      "target_state": "CALLING_EXTERNAL",
+      "trigger": {
+        "event": "invoke_external_system"
+      },
+      "action_refs": [
+        "action:invoke_external_system"
+      ],
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2"
+      ]
+    },
+    {
+      "transition_id": "TR-D3",
+      "source_state": "CALLING_EXTERNAL",
+      "target_state": "WAITING_RESULT",
+      "trigger": {
+        "event": "awaiting_result"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-D1"
+      ]
+    },
+    {
+      "transition_id": "TR-D4",
+      "source_state": "WAITING_RESULT",
+      "target_state": "RECORDED",
+      "trigger": {
+        "message": "message:MSG-D2"
+      },
+      "action_refs": [
+        "action:persist_result"
+      ],
+      "requirement_refs": [
+        "REQ-D3"
+      ]
+    },
+    {
+      "transition_id": "TR-D5",
+      "source_state": "RECORDED",
+      "target_state": "SUCCEEDED",
+      "trigger": {
+        "event": "acceptance_met"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-D3"
+      ]
+    },
+    {
+      "transition_id": "TR-D6",
+      "source_state": "WAITING_RESULT",
+      "target_state": "RECONCILING",
+      "trigger": {
+        "event": "process_restart_detected"
+      },
+      "action_refs": [
+        "action:mark_unknown_outcome"
+      ],
+      "requirement_refs": [
+        "REQ-D2"
+      ]
+    },
+    {
+      "transition_id": "TR-D7",
+      "source_state": "RECONCILING",
+      "target_state": "RECORDED",
+      "trigger": {
+        "message": "message:MSG-D4"
+      },
+      "action_refs": [
+        "action:reconcile_external_call"
+      ],
+      "requirement_refs": [
+        "REQ-D2",
+        "REQ-D3"
+      ]
+    },
+    {
+      "transition_id": "TR-D8",
+      "source_state": "RECONCILING",
+      "target_state": "CALLING_EXTERNAL",
+      "trigger": {
+        "event": "reconciliation_requires_redispatch"
+      },
+      "action_refs": [
+        "action:redispatch_with_idempotency_key"
+      ],
+      "requirement_refs": [
+        "REQ-D1",
+        "REQ-D2"
+      ]
+    },
+    {
+      "transition_id": "TR-D9",
+      "source_state": "RECONCILING",
+      "target_state": "MANUAL_REVIEW",
+      "trigger": {
+        "event": "reconciliation_unresolved"
+      },
+      "action_refs": [
+        "action:escalate_to_human"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "transition_id": "TR-D10",
+      "source_state": "MANUAL_REVIEW",
+      "target_state": "RECORDED",
+      "trigger": {
+        "message": "message:MSG-D5"
+      },
+      "action_refs": [
+        "action:resolve_manually"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "transition_id": "TR-D11",
+      "source_state": "MANUAL_REVIEW",
+      "target_state": "COMPENSATED",
+      "trigger": {
+        "event": "human_decision_compensate"
+      },
+      "action_refs": [
+        "action:compensate_external_call"
+      ],
+      "requirement_refs": [
+        "REQ-D4"
+      ]
+    },
+    {
+      "transition_id": "TR-D12",
+      "source_state": "CALLING_EXTERNAL",
+      "target_state": "ABORTED",
+      "trigger": {
+        "event": "fatal_error"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ],
+  "interactions": [
+    {
+      "interaction_id": "INT-D1",
+      "name": "external call, crash and reconciliation",
+      "message_refs": [
+        "MSG-D1",
+        "MSG-D2",
+        "MSG-D3",
+        "MSG-D4"
+      ],
+      "state_ref": "RECONCILING"
+    },
+    {
+      "interaction_id": "INT-D2",
+      "name": "manual decision",
+      "message_refs": [
+        "MSG-D5"
+      ],
+      "state_ref": "MANUAL_REVIEW"
+    }
+  ],
+  "workflows": [
+    {
+      "workflow_id": "WF-D1",
+      "name": "durable external call with reconciliation",
+      "action_refs": [
+        "prepare_call",
+        "invoke_external_system",
+        "mark_unknown_outcome",
+        "reconcile_external_call",
+        "redispatch_with_idempotency_key",
+        "persist_result",
+        "escalate_to_human",
+        "resolve_manually",
+        "compensate_external_call"
+      ],
+      "transition_refs": [
+        "TR-D1",
+        "TR-D2",
+        "TR-D3",
+        "TR-D4",
+        "TR-D5",
+        "TR-D6",
+        "TR-D7",
+        "TR-D8",
+        "TR-D9",
+        "TR-D10",
+        "TR-D11",
+        "TR-D12"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_id": "CON-D1",
+      "description": "P4：UNKNOWN_OUTCOME 不得被自动重试，必须先对账或由人工决议。",
+      "constraint_type": "invariant",
+      "expression": "UNKNOWN_OUTCOME implies no automatic redispatch; reconciliation or human decision is required first",
+      "evidence_requirement_refs": [
+        "EV-RECONCILIATION",
+        "EV-HUMAN-DECISION"
+      ]
+    },
+    {
+      "constraint_id": "CON-D2",
+      "description": "SUCCEEDED 蕴含外部系统确认或对账确认已提交。",
+      "constraint_type": "invariant",
+      "expression": "SUCCEEDED implies EV-EXTERNAL-RESULT is present",
+      "evidence_requirement_refs": [
+        "EV-EXTERNAL-RESULT"
+      ]
+    },
+    {
+      "constraint_id": "CON-D3",
+      "description": "禁止在未完成对账前重复调用外部系统。",
+      "constraint_type": "prohibition",
+      "expression": "invoke_external_system must not be dispatched twice without an intervening reconciliation",
+      "evidence_requirement_refs": [
+        "EV-RECONCILIATION"
+      ]
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-DISPATCH",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "producer_kind": "runtime",
+      "correlation_key": "execution_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": false
+    },
+    {
+      "evidence_requirement_id": "EV-EXTERNAL-RESULT",
+      "evidence_type": "external_confirmation",
+      "source": "billing-gateway",
+      "producer_kind": "external_system",
+      "correlation_key": "idempotency_key",
+      "integrity_requirement": "sha256",
+      "trust_level": "externally_confirmed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-RECONCILIATION",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "producer_kind": "runtime",
+      "correlation_key": "idempotency_key",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": false
+    },
+    {
+      "evidence_requirement_id": "EV-HUMAN-DECISION",
+      "evidence_type": "human_approval",
+      "source": "sre-oncall",
+      "producer_kind": "human",
+      "correlation_key": "idempotency_key",
+      "integrity_requirement": "sha256",
+      "trust_level": "human_authorized",
+      "required_for_completion": false
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "RES-D1",
+      "kind": "service",
+      "locator": "https://billing-gateway.internal/v1/charges",
+      "read_only": false
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "MSG-D1",
+      "sender_ref": "agent",
+      "receiver_ref": "billing_gateway",
+      "direction": "send",
+      "name": "CHARGE_REQUEST",
+      "payload_ref": null,
+      "state_ref": "CALLING_EXTERNAL"
+    },
+    {
+      "message_id": "MSG-D2",
+      "sender_ref": "billing_gateway",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "CHARGE_RESPONSE",
+      "payload_ref": null,
+      "state_ref": "WAITING_RESULT"
+    },
+    {
+      "message_id": "MSG-D3",
+      "sender_ref": "agent",
+      "receiver_ref": "billing_gateway",
+      "direction": "send",
+      "name": "RECONCILIATION_QUERY",
+      "payload_ref": null,
+      "state_ref": "RECONCILING"
+    },
+    {
+      "message_id": "MSG-D4",
+      "sender_ref": "billing_gateway",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "RECONCILIATION_RESPONSE",
+      "payload_ref": null,
+      "state_ref": "RECONCILING"
+    },
+    {
+      "message_id": "MSG-D5",
+      "sender_ref": "sre",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "MANUAL_DECISION",
+      "payload_ref": null,
+      "state_ref": "MANUAL_REVIEW"
+    }
+  ],
+  "trace_links": [],
+  "extensions": {}
+}

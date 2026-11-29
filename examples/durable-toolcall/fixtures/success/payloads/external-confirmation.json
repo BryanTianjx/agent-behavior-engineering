@@ -1,0 +1,6 @@
+{
+  "idempotency_key": "idem-1",
+  "status": "committed",
+  "transaction_id": "tx-1",
+  "confirmed_at": "2026-11-29T10:00:04Z"
+}

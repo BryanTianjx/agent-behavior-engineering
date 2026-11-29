@@ -1,0 +1,39 @@
+[
+  {
+    "evidence_id": "ev-primary-3",
+    "evidence_type": "tool_result",
+    "producer": "source-index",
+    "producer_kind": "tool",
+    "execution_id": "exec-r3",
+    "tool_call_id": "tc-r3-primary",
+    "behavior_element_refs": [
+      "action:dispatch_search_primary"
+    ],
+    "observed_at": "2026-11-29T10:00:02Z",
+    "correlation_id": "q-1",
+    "source_ref": "tool://source-index/query/q-1",
+    "integrity_digest": "4db6483a285ccd8c83ca35c10aeeb6eefb8026291cb11eb316f5c630f2500ea8",
+    "trust_level": "self_reported",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/primary-query-result.json"
+  },
+  {
+    "evidence_id": "ev-aggregate-3",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-r3",
+    "behavior_element_refs": [
+      "action:aggregate_findings"
+    ],
+    "observed_at": "2026-11-29T10:00:31Z",
+    "correlation_id": "exec-r3",
+    "source_ref": "runtime://exec-r3/aggregate",
+    "integrity_digest": "18834822818e7baac3d53ab33c8e4210a11d9b7398b5a9be0fccbec688bcfdfd",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/aggregate-observation.json"
+  }
+]

@@ -1,0 +1,40 @@
+[
+  {
+    "evidence_id": "ev-dispatch-1",
+    "evidence_type": "runtime_observation",
+    "producer": "reference-runtime",
+    "producer_kind": "runtime",
+    "execution_id": "exec-d1",
+    "tool_call_id": "tc-ext-1",
+    "behavior_element_refs": [
+      "action:invoke_external_system"
+    ],
+    "observed_at": "2026-11-29T10:00:02Z",
+    "correlation_id": "exec-d1",
+    "source_ref": "runtime://exec-d1/dispatch",
+    "integrity_digest": "1605d43882896dcd0874fb0f7477f6565b01a45220d3fddcdb70f194ca0793de",
+    "trust_level": "runtime_observed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/dispatch-record.json"
+  },
+  {
+    "evidence_id": "ev-external-1",
+    "evidence_type": "external_confirmation",
+    "producer": "billing-gateway",
+    "producer_kind": "external_system",
+    "execution_id": "exec-d1",
+    "tool_call_id": "tc-ext-1",
+    "behavior_element_refs": [
+      "action:invoke_external_system"
+    ],
+    "observed_at": "2026-11-29T10:00:04Z",
+    "correlation_id": "idem-1",
+    "source_ref": "external://billing-gateway/charges/tx-1",
+    "integrity_digest": "f2765518a504f43f5bcffb6923d67deda06c35c46c5cfb981bf53e86ba86fe17",
+    "trust_level": "externally_confirmed",
+    "verification_status": "verified",
+    "payload_media_type": "application/json",
+    "payload_ref": "payloads/external-confirmation.json"
+  }
+]

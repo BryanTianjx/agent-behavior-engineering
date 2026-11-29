@@ -1,0 +1,691 @@
+{
+  "package_id": "pkg:research-agent",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:research-agent",
+  "agent_definition": {
+    "agent_id": "agent:research-agent",
+    "display_name": "Parallel Research Agent",
+    "kind": "research",
+    "behavior_version": "0.1.0",
+    "behavior_profile_id": "BP-03",
+    "description": "把研究任务分解为子问题，并行检索两个独立来源，汇总后显式处理冲突，产出可回溯的结论。"
+  },
+  "requirements": [
+    {
+      "requirement_id": "REQ-R1",
+      "description": "研究任务必须先分解为可独立检索的子问题，未分解不得开始检索。",
+      "risk_class": "medium",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-R1",
+          "description": "每条检索请求都能追溯到某个子问题。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R1"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-R2",
+      "description": "结论必须可回溯到两个独立来源；来源冲突必须显式处理，不得静默择一。",
+      "risk_class": "high",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-R2",
+          "description": "两个来源的检索结果均留有证据后才允许发布结论。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R2"
+          ]
+        },
+        {
+          "criterion_id": "AC-R3",
+          "description": "存在冲突时，发布前必须有人工作出显式判定。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R2"
+          ]
+        }
+      ]
+    },
+    {
+      "requirement_id": "REQ-R3",
+      "description": "分支检索结果未知时不得假定成功，结论必须标记为未核实。",
+      "risk_class": "high",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-R4",
+          "description": "结果未知的分支不计入交叉核实，也不得触发自动重试。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R3"
+          ]
+        }
+      ]
+    }
+  ],
+  "actors": [
+    {
+      "actor_id": "analyst",
+      "display_name": "Analyst",
+      "kind": "human"
+    },
+    {
+      "actor_id": "agent",
+      "display_name": "Research Agent",
+      "kind": "agent",
+      "agent_ref": "agent:research-agent"
+    },
+    {
+      "actor_id": "source_index",
+      "display_name": "Primary Source Index (read-only)",
+      "kind": "tool"
+    },
+    {
+      "actor_id": "archive",
+      "display_name": "Independent Archive (read-only)",
+      "kind": "tool"
+    }
+  ],
+  "goals": [
+    {
+      "goal_id": "GOAL-R1",
+      "description": "产出可核实、带双来源引用的研究结论，并显式记录冲突处理结果。",
+      "acceptance_criteria": [
+        {
+          "criterion_id": "AC-GR1",
+          "description": "每条结论都有两个独立来源的证据，或显式标记为未核实。",
+          "mandatory": true,
+          "requirement_refs": [
+            "REQ-R2",
+            "REQ-R3"
+          ]
+        }
+      ],
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "task_id": "TASK-R1",
+      "description": "编排研究任务：分解、并行检索、汇总、冲突处理。",
+      "goal_ref": "GOAL-R1",
+      "subtask_refs": [
+        "TASK-R1A",
+        "TASK-R1B",
+        "TASK-R1C"
+      ]
+    },
+    {
+      "task_id": "TASK-R1A",
+      "description": "向主来源索引并行检索子问题。",
+      "goal_ref": "GOAL-R1",
+      "subtask_refs": []
+    },
+    {
+      "task_id": "TASK-R1B",
+      "description": "向独立存档并行检索同一组子问题。",
+      "goal_ref": "GOAL-R1",
+      "subtask_refs": []
+    },
+    {
+      "task_id": "TASK-R1C",
+      "description": "汇总两条检索分支并处理来源冲突。",
+      "goal_ref": "GOAL-R1",
+      "subtask_refs": []
+    }
+  ],
+  "actions": [
+    {
+      "action_id": "decompose_task",
+      "actor_ref": "agent",
+      "name": "decompose_task",
+      "preconditions": [
+        "research question is bounded"
+      ],
+      "effects": [
+        "sub-questions recorded"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "safe",
+      "evidence_requirements": [],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "action_id": "dispatch_search_primary",
+      "actor_ref": "agent",
+      "name": "dispatch_search_primary",
+      "preconditions": [
+        "at least one sub-question exists",
+        "primary source index is read-only"
+      ],
+      "effects": [
+        "primary retrieval branch dispatched"
+      ],
+      "capability_requirements": [
+        "research.search"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 30000,
+        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch — never retry automatically"
+      },
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-SOURCES-PRIMARY"
+      ],
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "action_id": "dispatch_search_secondary",
+      "actor_ref": "agent",
+      "name": "dispatch_search_secondary",
+      "preconditions": [
+        "at least one sub-question exists",
+        "independent archive is read-only"
+      ],
+      "effects": [
+        "secondary retrieval branch dispatched"
+      ],
+      "capability_requirements": [
+        "research.search"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 30000,
+        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch — never retry automatically"
+      },
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-SOURCES-SECONDARY"
+      ],
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "action_id": "aggregate_findings",
+      "actor_ref": "agent",
+      "name": "aggregate_findings",
+      "preconditions": [
+        "both retrieval branches have reported a result or an unknown outcome"
+      ],
+      "effects": [
+        "findings merged",
+        "unverified claims marked"
+      ],
+      "capability_requirements": [
+        "research.aggregate"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 20000,
+        "on_timeout": "publish the aggregated findings with every unresolved claim marked unverified"
+      },
+      "retry_class": "safe",
+      "evidence_requirements": [
+        "EV-AGGREGATE"
+      ],
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    },
+    {
+      "action_id": "resolve_conflict",
+      "actor_ref": "agent",
+      "name": "resolve_conflict",
+      "preconditions": [
+        "at least two sources disagree on a claim"
+      ],
+      "effects": [
+        "conflict escalated for explicit resolution"
+      ],
+      "capability_requirements": [
+        "research.crosscheck"
+      ],
+      "risk_class": "medium",
+      "timeout_policy": {
+        "timeout_ms": 60000,
+        "on_timeout": "escalate to human review instead of choosing a side"
+      },
+      "retry_class": "never",
+      "evidence_requirements": [
+        "EV-CONFLICT"
+      ],
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "action_id": "publish_report",
+      "actor_ref": "agent",
+      "name": "publish_report",
+      "preconditions": [
+        "conflicts are resolved or explicitly reported"
+      ],
+      "effects": [
+        "report published with citations"
+      ],
+      "capability_requirements": [],
+      "risk_class": "low",
+      "retry_class": "idempotent_only",
+      "evidence_requirements": [
+        "EV-AGGREGATE"
+      ],
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    }
+  ],
+  "states": [
+    {
+      "state_id": "CREATED",
+      "name": "CREATED",
+      "kind": "initial",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "DECOMPOSING",
+      "name": "DECOMPOSING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "state_id": "SEARCHING_PRIMARY",
+      "name": "SEARCHING_PRIMARY",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "state_id": "SEARCHING_SECONDARY",
+      "name": "SEARCHING_SECONDARY",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "state_id": "AGGREGATING",
+      "name": "AGGREGATING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    },
+    {
+      "state_id": "CONFLICT_REVIEW",
+      "name": "CONFLICT_REVIEW",
+      "kind": "waiting",
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "state_id": "PUBLISHING",
+      "name": "PUBLISHING",
+      "kind": "normal",
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "state_id": "REPORTED",
+      "name": "REPORTED",
+      "kind": "terminal_success",
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    },
+    {
+      "state_id": "ABORTED",
+      "name": "ABORTED",
+      "kind": "terminal_failure",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [
+    {
+      "transition_id": "TR-R1",
+      "source_state": "CREATED",
+      "target_state": "DECOMPOSING",
+      "trigger": {
+        "event": "decompose_task"
+      },
+      "action_refs": [
+        "action:decompose_task"
+      ],
+      "requirement_refs": [
+        "REQ-R1"
+      ]
+    },
+    {
+      "transition_id": "TR-R2",
+      "source_state": "DECOMPOSING",
+      "target_state": "SEARCHING_PRIMARY",
+      "trigger": {
+        "event": "dispatch_search_primary"
+      },
+      "action_refs": [
+        "action:dispatch_search_primary"
+      ],
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R3",
+      "source_state": "DECOMPOSING",
+      "target_state": "SEARCHING_SECONDARY",
+      "trigger": {
+        "event": "dispatch_search_secondary"
+      },
+      "action_refs": [
+        "action:dispatch_search_secondary"
+      ],
+      "requirement_refs": [
+        "REQ-R1",
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R4",
+      "source_state": "SEARCHING_PRIMARY",
+      "target_state": "AGGREGATING",
+      "trigger": {
+        "message": "message:MSG-R2"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R5",
+      "source_state": "SEARCHING_SECONDARY",
+      "target_state": "AGGREGATING",
+      "trigger": {
+        "message": "message:MSG-R4"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    },
+    {
+      "transition_id": "TR-R6",
+      "source_state": "AGGREGATING",
+      "target_state": "CONFLICT_REVIEW",
+      "trigger": {
+        "event": "conflict_detected"
+      },
+      "action_refs": [
+        "action:resolve_conflict"
+      ],
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R7",
+      "source_state": "AGGREGATING",
+      "target_state": "PUBLISHING",
+      "trigger": {
+        "event": "aggregation_complete"
+      },
+      "action_refs": [
+        "action:aggregate_findings"
+      ],
+      "requirement_refs": [
+        "REQ-R2",
+        "REQ-R3"
+      ]
+    },
+    {
+      "transition_id": "TR-R8",
+      "source_state": "CONFLICT_REVIEW",
+      "target_state": "PUBLISHING",
+      "trigger": {
+        "message": "message:MSG-R5"
+      },
+      "action_refs": [],
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R9",
+      "source_state": "CONFLICT_REVIEW",
+      "target_state": "ABORTED",
+      "trigger": {
+        "event": "conflict_unresolved"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    },
+    {
+      "transition_id": "TR-R10",
+      "source_state": "PUBLISHING",
+      "target_state": "REPORTED",
+      "trigger": {
+        "event": "publish_report"
+      },
+      "action_refs": [
+        "action:publish_report"
+      ],
+      "requirement_refs": [
+        "REQ-R2"
+      ]
+    },
+    {
+      "transition_id": "TR-R11",
+      "source_state": "PUBLISHING",
+      "target_state": "ABORTED",
+      "trigger": {
+        "event": "error"
+      },
+      "action_refs": [],
+      "requirement_refs": []
+    }
+  ],
+  "interactions": [
+    {
+      "interaction_id": "INT-R1",
+      "name": "parallel retrieval",
+      "message_refs": [
+        "MSG-R1",
+        "MSG-R2",
+        "MSG-R3",
+        "MSG-R4"
+      ],
+      "state_ref": "SEARCHING_PRIMARY"
+    },
+    {
+      "interaction_id": "INT-R2",
+      "name": "conflict resolution",
+      "message_refs": [
+        "MSG-R5"
+      ],
+      "state_ref": "CONFLICT_REVIEW"
+    }
+  ],
+  "workflows": [
+    {
+      "workflow_id": "WF-R1",
+      "name": "decompose, retrieve in parallel, aggregate, resolve conflicts",
+      "action_refs": [
+        "decompose_task",
+        "dispatch_search_primary",
+        "dispatch_search_secondary",
+        "aggregate_findings",
+        "resolve_conflict",
+        "publish_report"
+      ],
+      "transition_refs": [
+        "TR-R1",
+        "TR-R2",
+        "TR-R3",
+        "TR-R4",
+        "TR-R5",
+        "TR-R6",
+        "TR-R7",
+        "TR-R8",
+        "TR-R9",
+        "TR-R10",
+        "TR-R11"
+      ]
+    }
+  ],
+  "constraints": [
+    {
+      "constraint_id": "CON-R1",
+      "description": "REPORTED 蕴含每条结论都带两个独立来源的证据，或显式标记为 unverified。",
+      "constraint_type": "invariant",
+      "expression": "REPORTED implies every claim is corroborated by both retrieval branches or explicitly marked unverified",
+      "evidence_requirement_refs": [
+        "EV-SOURCES-PRIMARY",
+        "EV-SOURCES-SECONDARY"
+      ]
+    },
+    {
+      "constraint_id": "CON-R2",
+      "description": "禁止在来源冲突时静默择一；冲突必须先进入显式决议。",
+      "constraint_type": "prohibition",
+      "expression": "conflict_detected requires CONFLICT_REVIEW before publish_report",
+      "evidence_requirement_refs": [
+        "EV-CONFLICT"
+      ]
+    }
+  ],
+  "evidence_requirements": [
+    {
+      "evidence_requirement_id": "EV-SOURCES-PRIMARY",
+      "evidence_type": "tool_result",
+      "source": "source-index",
+      "producer_kind": "tool",
+      "correlation_key": "query_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "self_reported",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-SOURCES-SECONDARY",
+      "evidence_type": "tool_result",
+      "source": "archive",
+      "producer_kind": "tool",
+      "correlation_key": "query_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "self_reported",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-AGGREGATE",
+      "evidence_type": "runtime_observation",
+      "source": "reference-runtime",
+      "producer_kind": "runtime",
+      "correlation_key": "execution_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "runtime_observed",
+      "required_for_completion": true
+    },
+    {
+      "evidence_requirement_id": "EV-CONFLICT",
+      "evidence_type": "human_approval",
+      "source": "analyst",
+      "producer_kind": "human",
+      "correlation_key": "claim_id",
+      "integrity_requirement": "sha256",
+      "trust_level": "human_authorized",
+      "required_for_completion": false
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "RES-R1",
+      "kind": "read_only_data",
+      "locator": "index://sources/primary",
+      "read_only": true
+    },
+    {
+      "resource_id": "RES-R2",
+      "kind": "read_only_data",
+      "locator": "archive://sources/secondary",
+      "read_only": true
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "MSG-R1",
+      "sender_ref": "agent",
+      "receiver_ref": "source_index",
+      "direction": "send",
+      "name": "PRIMARY_SOURCE_QUERY",
+      "payload_ref": null,
+      "state_ref": "SEARCHING_PRIMARY"
+    },
+    {
+      "message_id": "MSG-R2",
+      "sender_ref": "source_index",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "PRIMARY_SOURCE_RESULT",
+      "payload_ref": null,
+      "state_ref": "SEARCHING_PRIMARY"
+    },
+    {
+      "message_id": "MSG-R3",
+      "sender_ref": "agent",
+      "receiver_ref": "archive",
+      "direction": "send",
+      "name": "SECONDARY_SOURCE_QUERY",
+      "payload_ref": null,
+      "state_ref": "SEARCHING_SECONDARY"
+    },
+    {
+      "message_id": "MSG-R4",
+      "sender_ref": "archive",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "SECONDARY_SOURCE_RESULT",
+      "payload_ref": null,
+      "state_ref": "SEARCHING_SECONDARY"
+    },
+    {
+      "message_id": "MSG-R5",
+      "sender_ref": "analyst",
+      "receiver_ref": "agent",
+      "direction": "receive",
+      "name": "CONFLICT_DECISION",
+      "payload_ref": null,
+      "state_ref": "CONFLICT_REVIEW"
+    }
+  ],
+  "trace_links": [],
+  "extensions": {}
+}

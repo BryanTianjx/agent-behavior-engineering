@@ -1,0 +1,7 @@
+{
+  "execution_id": "exec-d1",
+  "idempotency_key": "idem-1",
+  "verdict": "unavailable",
+  "reason": "gateway timed out during reconciliation; no automatic retry attempted",
+  "attempted_at": "2026-11-29T10:05:01Z"
+}
