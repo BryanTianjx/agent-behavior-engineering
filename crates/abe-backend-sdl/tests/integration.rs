@@ -375,3 +375,114 @@ fn boundary_parse_ignores_comments_and_blank_lines() {
 
     assert!(document.ast.is_empty());
 }
+
+/// QA-R2-002：`split_suffix_items` 只认**未转义**的 `"` 作为引号边界。
+///
+/// `escape_quoted` 把守卫文本里的 `"` 转义成 `\"`；若切分器把这些被转义的引号也
+/// 计入，守卫文本里含奇数个 `"` 时 `in_quote` 收敛到 `true`，整段效果后缀不再被
+/// 顶层逗号切分，`strip_guard` / `strip_action` 双双失配 → `guard=None`、
+/// `action_refs=[]`，只留一条 `unknown SDL effect` 警告（AST 静默丢语义）。
+#[test]
+fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
+    let backend = SdlBackend::new();
+    // (用例名, 效果后缀片段, 期望还原的守卫文本) —— 引号数从 0 到 3，外加反斜杠。
+    let cases = [
+        (
+            "quoted-guard",
+            r#"guard("status == \"ready\"")"#,
+            r#"status == "ready""#,
+        ),
+        (
+            "plain-guard",
+            r#"guard("status == ready")"#,
+            "status == ready",
+        ),
+        ("one-quote", r#"guard("say \"hi")"#, r#"say "hi"#),
+        ("three-quotes", r#"guard("a \"b\" c \"d")"#, r#"a "b" c "d"#),
+        ("backslash", r#"guard("a \\ b")"#, r#"a \ b"#),
+    ];
+
+    for (name, effect, expected_guard) in cases {
+        let text = format!(
+            "STATESPACE\n  state CREATED INITIAL\n  state RUNNING NORMAL\n  \
+             transition TR-001 CREATED -> RUNNING : go [{effect}, action(do_work)]\n\
+             END_STATESPACE;"
+        );
+        let document = backend
+            .parse(&artifact(&text), &ParseOptions::default())
+            .expect("parse");
+
+        assert_eq!(document.ast.transitions.len(), 1, "{name}: 转换必须被解析");
+        let transition = &document.ast.transitions[0];
+        assert_eq!(
+            transition.guard.as_deref(),
+            Some(expected_guard),
+            "{name}: 守卫文本必须逐字还原（SDL: {text}）"
+        );
+        assert_eq!(
+            transition
+                .action_refs
+                .iter()
+                .map(|a| a.as_str())
+                .collect::<Vec<_>>(),
+            vec!["do_work"],
+            "{name}: action_refs 不得丢失（SDL: {text}）"
+        );
+        assert_eq!(transition.trigger, "go", "{name}: 效果后缀不得混入 trigger");
+        assert!(
+            document.diagnostics.is_empty(),
+            "{name}: 合法效果后缀不应产生诊断：{:?}",
+            document.diagnostics
+        );
+    }
+}
+
+/// `escape_quoted`（generator.rs）与 `unescape_quoted`（parser.rs）对 `\` 与 `"`
+/// 的组合必须对称：generate → parse 后守卫文本逐字恢复，动作引用不丢。
+#[test]
+fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
+    let backend = SdlBackend::new();
+    let guard_texts = [
+        r#"status == "ready""#,
+        r#"say "hi"#,
+        r#"a "b" c "d"#,
+        r"a \ b",
+        r"trailing \",
+        r#"mix \\ \" both"#,
+    ];
+
+    for guard_text in guard_texts {
+        let mut ir = ir_with_states();
+        ir.transitions[0].guard = Some(TransitionGuard::new(guard_text));
+
+        let generated = backend
+            .generate(&ir, &BackendOptions::default())
+            .expect("generate");
+        let document = backend
+            .parse(&generated.artifact, &ParseOptions::default())
+            .expect("parse generated sdl");
+
+        let transition = &document.ast.transitions[0];
+        assert_eq!(
+            transition.guard.as_deref(),
+            Some(guard_text),
+            "守卫文本往返必须逐字等价（生成物：{}）",
+            generated.artifact.content
+        );
+        assert_eq!(
+            transition
+                .action_refs
+                .iter()
+                .map(|a| a.as_str())
+                .collect::<Vec<_>>(),
+            vec!["do_work"],
+            "动作引用往返不得丢失（生成物：{}）",
+            generated.artifact.content
+        );
+        assert!(
+            document.diagnostics.is_empty(),
+            "生成物必须可无诊断地解析：{:?}",
+            document.diagnostics
+        );
+    }
+}
