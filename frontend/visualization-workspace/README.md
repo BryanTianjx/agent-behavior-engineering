@@ -41,6 +41,26 @@ npm run data           # 由 Canonical IR 生成只读 bundle（需要 abe 二�
 npm run dev            # http://localhost:5173
 ```
 
+> **WSL 环境要求：`node` 与 `npm` 必须来自同一套工具链。**
+> 若 `command -v node npm` 显示 `npm` 指向 Windows 版（`/mnt/c/Program Files/nodejs/npm`），
+> 则 `npm run` 会经由 `cmd.exe` 执行脚本，表现为「'tsc' 不是内部或外部命令」（其实依赖已装好），
+> 且 `ABE_BIN=/home/...` 这类 WSL 路径对脚本不可见。先把与 node 同目录的 npm 前置到 PATH 再装：
+>
+> ```bash
+> export PATH="$(dirname "$(command -v node)"):$PATH"
+> rm -rf node_modules && npm ci --no-audit --no-fund
+> ```
+>
+> 验收信号：`ls node_modules/.bin | grep -c '\.cmd$'` 应为 `0`（POSIX shim）。
+
+abe 二进制不在默认 `target/debug/` 时，用 `ABE_BIN` 指定：
+
+```bash
+ABE_BIN=/path/to/abe npm run data
+```
+
+一条命令跑齐四项门禁（typecheck + vitest + 只读断言 + 构建）：`npm run verify`。
+
 `npm run data` 调用的就是 Rust 侧的只读子命令：
 
 ```bash
