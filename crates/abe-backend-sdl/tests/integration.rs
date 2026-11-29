@@ -451,7 +451,7 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
 
     assert!(
         failures.is_empty(),
-        "{} 组边界输入中有 {} 组未通过：\n{}",
+        "{} 组边界输入共 {} 处断言失败：\n{}",
         cases.len(),
         failures.len(),
         failures.join("\n")
