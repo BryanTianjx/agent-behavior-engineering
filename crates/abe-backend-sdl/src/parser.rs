@@ -295,14 +295,28 @@ fn state_kind_from_token(token: &str) -> Option<StateKind> {
 }
 
 /// 按顶层逗号切分效果后缀（忽略引号与括号内的逗号）。
+///
+/// 只有**未转义**的 `"` 才是引号边界：`generator::escape_quoted` 会把守卫文本里的
+/// `"` 写成 `\"`、`\` 写成 `\\`，把这些转义引号也计入会让引号状态收敛到错误值，
+/// 于是含奇数个 `"` 的守卫会吞掉整段后缀（`guard` / `action_refs` 静默丢语义）。
 fn split_suffix_items(suffix: &str) -> Vec<String> {
     let mut items = Vec::new();
     let mut current = String::new();
     let mut depth = 0usize;
     let mut in_quote = false;
+    let mut escaped = false;
 
     for ch in suffix.chars() {
+        if escaped {
+            escaped = false;
+            current.push(ch);
+            continue;
+        }
         match ch {
+            '\\' => {
+                escaped = true;
+                current.push(ch);
+            }
             '"' => {
                 in_quote = !in_quote;
                 current.push(ch);
