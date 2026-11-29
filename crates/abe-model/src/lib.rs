@@ -1,17 +1,18 @@
-//! `abe-model` — 内部模型 AST、产物抽象、插件接口契约与可视化层契约。
+//! `abe-model` - internal model AST, artifact abstractions, plugin interface contract, and visualization layer contract.
 //!
-//! 分层（ABE-ENG-001 §3）：
-//! - `ModelBackend` 产出**原生格式**的权威模型（MSC / SDL / BPMN …）；
-//! - `VisualizationBackend` 产出**派生视图**（Mermaid 等轻量级可视化）。
+//! Layering (ABE-ENG-001 §3):
+//! - `ModelBackend` produces the **native-format** authoritative model (MSC / SDL / BPMN ...);
+//! - `VisualizationBackend` produces **derived views** (lightweight visualizations such as Mermaid).
 //!
-//! 可视化产物恒为 `Projection` 映射，**不得**取代原生格式成为事实来源。
-//! 约束（ABE-ENG-001 §5）：**不**暴露第三方工具的私有 AST。
+//! Visualization artifacts are always `Projection` mappings and **must not** replace the native format as the source of truth.
+//! Constraint (ABE-ENG-001 §5): **do not** expose third-party tool private ASTs.
 
 #![forbid(unsafe_code)]
 
 pub mod artifact;
 pub mod ast;
 pub mod backend;
+pub mod process;
 pub mod verifier;
 pub mod visualization;
 
