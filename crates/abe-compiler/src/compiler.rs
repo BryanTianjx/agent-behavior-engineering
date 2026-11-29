@@ -296,3 +296,478 @@ impl Compiler {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use abe_domain::StateKind;
+    use abe_transform::MappingType;
+
+    /// 基线 IR：覆盖六种 `StateKind`、带守卫 / 不带守卫的转换、带 capability 与超时的
+    /// 动作、禁止类与不变量类约束、以及「未绑定生产者」的证据要求。
+    const BASE_IR_JSON: &str = r#"{
+        "package_id": "pkg-demo",
+        "schema_version": "0.1.0",
+        "behavior_version": "1.2.0",
+        "project_id": "demo-project",
+        "agent_definition": {
+            "agent_id": "agent-demo",
+            "display_name": "Demo Agent",
+            "kind": "simple_tool",
+            "behavior_version": "1.2.0"
+        },
+        "actors": [
+            {"actor_id": "actor-agent", "display_name": "Agent", "kind": "agent"}
+        ],
+        "states": [
+            {"state_id": "IDLE", "name": "Idle", "kind": "initial"},
+            {"state_id": "WORKING", "name": "Working", "kind": "normal"},
+            {"state_id": "WAITING", "name": "Waiting", "kind": "waiting"},
+            {"state_id": "DONE", "name": "Done", "kind": "terminal_success"},
+            {"state_id": "FAILED", "name": "Failed", "kind": "terminal_failure"},
+            {"state_id": "CANCELLED", "name": "Cancelled", "kind": "terminal_cancelled"}
+        ],
+        "actions": [
+            {
+                "action_id": "read",
+                "actor_ref": "actor-agent",
+                "name": "Read tool",
+                "risk_class": "low",
+                "retry_class": "idempotent_only",
+                "capability_requirements": ["tool.read"],
+                "timeout_policy": {"timeout_ms": 5000}
+            },
+            {
+                "action_id": "write",
+                "actor_ref": "actor-agent",
+                "name": "Write repository",
+                "risk_class": "high",
+                "retry_class": "never"
+            }
+        ],
+        "transitions": [
+            {
+                "transition_id": "T1",
+                "source_state": "IDLE",
+                "target_state": "WORKING",
+                "trigger": {"event": "START"},
+                "action_refs": ["action:read"]
+            },
+            {
+                "transition_id": "T2",
+                "source_state": "WORKING",
+                "target_state": "DONE",
+                "trigger": "unconditional",
+                "guard": "result.ok == true"
+            },
+            {
+                "transition_id": "T3",
+                "source_state": "WAITING",
+                "target_state": "WORKING",
+                "trigger": "timeout",
+                "action_refs": ["action:read"]
+            }
+        ],
+        "constraints": [
+            {
+                "constraint_id": "C1",
+                "description": "Never write to the repository",
+                "constraint_type": "prohibition",
+                "expression": "not write"
+            },
+            {
+                "constraint_id": "C2",
+                "description": "Tool results must come with evidence",
+                "constraint_type": "invariant",
+                "expression": "evidence_present"
+            }
+        ],
+        "evidence_requirements": [
+            {
+                "evidence_requirement_id": "E1",
+                "evidence_type": "tool_result",
+                "source": "tool://read-only",
+                "producer_kind": "tool",
+                "correlation_key": "call-1",
+                "integrity_requirement": "sha256",
+                "trust_level": "external_confirmed",
+                "required_for_completion": true
+            },
+            {
+                "evidence_requirement_id": "E2",
+                "evidence_type": "runtime_observation",
+                "source": "runtime://reference",
+                "correlation_key": "run-1",
+                "integrity_requirement": "sha256",
+                "trust_level": "runtime_observed",
+                "required_for_completion": false
+            }
+        ]
+    }"#;
+
+    fn base_ir() -> CanonicalIrPackage {
+        CanonicalIrPackage::from_json(BASE_IR_JSON).expect("baseline IR fixture must parse")
+    }
+
+    fn reference_compatibility() -> RuntimeCompatibility {
+        RuntimeCompatibility {
+            runtime_id: "reference-runtime".to_string(),
+            min_contract_version: Version::new(0, 1, 0),
+            max_contract_version: Version::new(0, 1, 0),
+            enforced_features: vec![
+                "state_machine".to_string(),
+                "action_authorization".to_string(),
+                "capability_check".to_string(),
+            ],
+            declared_unenforced_features: Vec::new(),
+        }
+    }
+
+    fn compiler() -> Compiler {
+        Compiler::new(
+            CompilationGate::default(),
+            "0.1.0",
+            Version::new(0, 1, 0),
+            reference_compatibility(),
+        )
+    }
+
+    fn approved_contract(ir: &CanonicalIrPackage) -> (RuntimeContract, CompilationResult) {
+        let result = compiler().compile(ir, Some(true), &[]);
+        assert_eq!(
+            result.gate_decision,
+            GateDecision::Allow,
+            "baseline IR must pass the gate: {:?}",
+            result.gate_reasons
+        );
+        let contract = result
+            .contract
+            .clone()
+            .expect("an approved compilation must yield a contract");
+        (contract, result)
+    }
+
+    #[test]
+    fn contract_binds_source_ir_digest() {
+        let ir = base_ir();
+        let (contract, result) = approved_contract(&ir);
+
+        assert_eq!(contract.source_ir_id, ir.package_id);
+        assert_eq!(contract.source_ir_digest, ir.digest());
+        assert_eq!(result.manifest.source_ir_digest, ir.digest());
+
+        // 摘要绑定必须是**内容**绑定：只改行为版本也要换摘要。
+        let mut changed = ir.clone();
+        changed.behavior_version = Version::new(1, 3, 0);
+        let (changed_contract, _) = approved_contract(&changed);
+        assert_ne!(
+            changed_contract.source_ir_digest, contract.source_ir_digest,
+            "IR 内容变化后 Contract 的 source_ir_digest 必须随之变化"
+        );
+        assert_eq!(changed_contract.source_ir_digest, changed.digest());
+    }
+
+    #[test]
+    fn contract_and_manifest_identity_derive_from_project() {
+        let ir = base_ir();
+        let (contract, result) = approved_contract(&ir);
+
+        assert_eq!(contract.contract_id.as_str(), "contract:demo-project");
+        assert_eq!(contract.contract_version, Version::new(0, 1, 0));
+        assert_eq!(
+            contract.mapping_manifest_ref,
+            "generated/manifests/demo-project.json"
+        );
+        let manifest = &result.manifest;
+        assert_eq!(manifest.manifest_id.as_str(), "manifest:demo-project");
+        assert_eq!(manifest.records.len(), 1);
+        let record = &manifest.records[0];
+        assert_eq!(record.source_model_id, "pkg-demo");
+        assert_eq!(record.source_version, "1.2.0");
+        assert_eq!(record.target_model_id, "contract:demo-project");
+        assert_eq!(record.rule_set_version, "0.1.0");
+        assert!(record.toolchain_version.starts_with("abe-compiler/"));
+        assert_eq!(record.verification_status, "compiled");
+    }
+
+    #[test]
+    fn states_project_initial_and_terminal_flags() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+
+        let projected: Vec<(&str, bool, bool)> = contract
+            .allowed_states
+            .iter()
+            .map(|s| (s.state_id.as_str(), s.initial, s.terminal))
+            .collect();
+        assert_eq!(
+            projected,
+            vec![
+                ("IDLE", true, false),
+                ("WORKING", false, false),
+                ("WAITING", false, false),
+                ("DONE", false, true),
+                ("FAILED", false, true),
+                ("CANCELLED", false, true),
+            ],
+            "六种 StateKind 到 (initial, terminal) 的投影必须与 abe-domain 语义一致"
+        );
+        // 每个 Contract 状态都带可定位的 IR 引用。
+        assert_eq!(contract.allowed_states[0].ir_element_ref, "state:IDLE");
+        assert_eq!(contract.allowed_states[5].ir_element_ref, "state:CANCELLED");
+        // IR 侧的种类集合与投影结果的一致性（防止把 waiting 当成终态）。
+        let terminal_kinds: Vec<StateKind> = ir
+            .states
+            .iter()
+            .filter(|s| s.kind.is_terminal())
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(terminal_kinds.len(), 3);
+    }
+
+    #[test]
+    fn guarded_transition_records_semantic_loss_for_that_transition_only() {
+        let ir = base_ir();
+        let (contract, result) = approved_contract(&ir);
+        let record = &result.manifest.records[0];
+
+        assert_eq!(record.mapping_type, MappingType::Projection);
+        assert!(
+            record.mapping_type.may_lose_semantics(),
+            "IR → Contract 是投影，必须声明可能损失语义"
+        );
+        assert_eq!(record.semantic_loss.len(), 1);
+        let loss = &record.semantic_loss[0];
+        assert_eq!(
+            loss.affected_elements,
+            vec!["transition:T2".to_string()],
+            "只有带守卫的转换受影响"
+        );
+        assert!(loss.risk.is_some(), "语义损失必须给出风险说明");
+        assert!(result.manifest.has_semantic_loss());
+
+        // 守卫作为不透明表达式透传，ABE 不解释它。
+        let guarded = contract
+            .allowed_transitions
+            .iter()
+            .find(|t| t.transition_id.as_str() == "T2")
+            .expect("T2 must be compiled");
+        assert_eq!(guarded.guard.as_deref(), Some("result.ok == true"));
+        let unguarded = contract
+            .allowed_transitions
+            .iter()
+            .find(|t| t.transition_id.as_str() == "T1")
+            .expect("T1 must be compiled");
+        assert!(unguarded.guard.is_none());
+        assert_eq!(unguarded.trigger, "START");
+        assert_eq!(unguarded.ir_element_ref, "transition:T1");
+    }
+
+    #[test]
+    fn unguarded_ir_declares_semantic_loss_without_affected_elements() {
+        let mut ir = base_ir();
+        for transition in &mut ir.transitions {
+            transition.guard = None;
+        }
+        let (_, result) = approved_contract(&ir);
+        let loss = &result.manifest.records[0].semantic_loss[0];
+
+        assert!(
+            loss.affected_elements.is_empty(),
+            "没有守卫时受影响元素应为空，但语义损失声明本身仍然存在"
+        );
+        assert!(loss.risk.is_some());
+    }
+
+    #[test]
+    fn action_constraints_bind_actions_to_their_source_states() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+
+        let read = contract
+            .action_constraints
+            .iter()
+            .find(|c| c.action_id.as_str() == "read")
+            .expect("read action constraint");
+        assert_eq!(
+            read.allowed_in_states
+                .iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>(),
+            vec!["IDLE", "WAITING"],
+            "动作只能在其触发转换的源状态出现"
+        );
+        assert!(read.requires_capability);
+        assert_eq!(read.ir_element_ref, "action:read");
+
+        let write = contract
+            .action_constraints
+            .iter()
+            .find(|c| c.action_id.as_str() == "write")
+            .expect("write action constraint");
+        assert!(write.allowed_in_states.is_empty());
+        assert!(
+            !write.requires_capability,
+            "未声明 capability 的动作不得被标记为需要 capability"
+        );
+    }
+
+    #[test]
+    fn capabilities_retry_and_timeout_project_from_actions() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+
+        assert_eq!(contract.capability_requirements.len(), 1);
+        let capability = &contract.capability_requirements[0];
+        assert_eq!(capability.action_id.as_str(), "read");
+        assert_eq!(capability.capability, "tool.read");
+        assert!(capability.scope.is_none(), "IR 未声明作用域时不得凭空生成");
+
+        let read_policy = contract
+            .retry_and_timeout_policies
+            .iter()
+            .find(|p| p.action_id.as_str() == "read")
+            .expect("read retry policy");
+        assert_eq!(read_policy.retry_class, "idempotent_only");
+        assert_eq!(read_policy.timeout_ms, Some(5000));
+
+        let write_policy = contract
+            .retry_and_timeout_policies
+            .iter()
+            .find(|p| p.action_id.as_str() == "write")
+            .expect("write retry policy");
+        assert_eq!(write_policy.retry_class, "never");
+        assert!(write_policy.timeout_ms.is_none());
+    }
+
+    #[test]
+    fn prohibition_constraints_become_prohibited_behaviors() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+
+        assert_eq!(
+            contract.prohibited_behaviors.len(),
+            1,
+            "只有 constraint_type = prohibition 的约束才是禁止行为"
+        );
+        let prohibition = &contract.prohibited_behaviors[0];
+        assert_eq!(prohibition.prohibition_id.as_str(), "C1");
+        assert_eq!(
+            prohibition.description,
+            "Never write to the repository".to_string()
+        );
+        assert_eq!(
+            prohibition.ir_element_ref.as_deref(),
+            Some("constraint:C1"),
+            "禁止行为必须可追溯到 IR 约束"
+        );
+    }
+
+    #[test]
+    fn evidence_bindings_preserve_missing_producer_kind() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+
+        assert_eq!(contract.evidence_requirements.len(), 2);
+        let bound = &contract.evidence_requirements[0];
+        assert_eq!(bound.evidence_requirement_id.as_str(), "E1");
+        assert_eq!(bound.producer_kind.as_deref(), Some("tool"));
+        assert!(bound.required_for_completion);
+
+        let unbound = &contract.evidence_requirements[1];
+        assert!(
+            unbound.producer_kind.is_none(),
+            "IR 未绑定生产者时 Contract 不得补默认值（不可满足才是 fail-closed）"
+        );
+        assert!(!unbound.required_for_completion);
+    }
+
+    #[test]
+    fn missing_behavior_profile_defaults_to_bp01() {
+        let ir = base_ir();
+        let (contract, _) = approved_contract(&ir);
+        assert_eq!(contract.behavior_profile_id, "BP-01");
+
+        let mut with_profile = ir;
+        with_profile.agent_definition.behavior_profile_id = Some("BP-09".to_string());
+        let (explicit, _) = approved_contract(&with_profile);
+        assert_eq!(explicit.behavior_profile_id, "BP-09");
+    }
+
+    #[test]
+    fn missing_validation_withholds_contract() {
+        let ir = base_ir();
+        let result = compiler().compile(&ir, None, &[]);
+
+        assert_eq!(result.gate_decision, GateDecision::Deny);
+        assert!(
+            result.contract.is_none(),
+            "门禁拒绝时不得产出可发布 Contract"
+        );
+        assert!(!result.released());
+        assert!(
+            result
+                .gate_reasons
+                .iter()
+                .any(|r| r.contains("fail-closed")),
+            "缺验证报告的拒绝理由必须可定位：{:?}",
+            result.gate_reasons
+        );
+    }
+
+    #[test]
+    fn blocking_validation_diagnostic_withholds_contract_even_when_passed() {
+        let ir = base_ir();
+        let validation = vec![Diagnostic::error(
+            DiagnosticCode::new(DiagnosticCategory::Semantic, 1),
+            "terminal state DONE has an outgoing transition",
+        )
+        .build()];
+
+        let result = compiler().compile(&ir, Some(true), &validation);
+        assert_eq!(
+            result.gate_decision,
+            GateDecision::Deny,
+            "验证阶段存在 error 级诊断时，即使 validation_passed = true 也必须拒绝"
+        );
+        assert!(result.contract.is_none());
+        assert_eq!(
+            result.gate_reasons,
+            vec!["1 blocking diagnostic(s) present".to_string()]
+        );
+        assert!(
+            result.diagnostics.is_empty(),
+            "编译自身的追溯性诊断应为空：阻断来自验证阶段诊断"
+        );
+        assert_eq!(result.manifest.records.len(), 1, "拒绝时仍保留映射清单");
+    }
+
+    #[test]
+    fn failed_validation_withholds_contract() {
+        let ir = base_ir();
+        let result = compiler().compile(&ir, Some(false), &[]);
+        assert_eq!(result.gate_decision, GateDecision::Deny);
+        assert!(result.contract.is_none());
+        assert_eq!(
+            result.gate_reasons,
+            vec!["validation did not pass".to_string()]
+        );
+    }
+
+    #[test]
+    fn incomplete_ir_json_is_rejected() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(BASE_IR_JSON).expect("fixture json");
+        value
+            .as_object_mut()
+            .expect("fixture is an object")
+            .remove("agent_definition");
+        let raw = serde_json::to_string(&value).expect("re-serialize");
+        let error = CanonicalIrPackage::from_json(&raw)
+            .expect_err("缺少 agent_definition 的 IR 必须解析失败");
+        assert!(
+            error.to_string().contains("agent_definition"),
+            "解析错误必须指出缺失字段：{error}"
+        );
+    }
+}
