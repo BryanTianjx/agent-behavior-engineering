@@ -27,5 +27,15 @@ abe schema compatibility-report \
 真实 Schema 的真实基线取自 git 引用（例如 `--baseline-ref origin/main`），
 不依赖任何本地临时副本。
 
+## 报告样本（判据 1 的自证物）
+
+`expected-report.json` / `expected-report.md` 是上面那条命令产出的**逐字节样本**，
+不是手写文件。三份清单都非空（新增 1 / 删除 1 / 变更 2），并判定为破坏性变更，
+因此它同时是「工具能产出结构化报告」与「破坏性变更会被识别」的证据。
+
+`cargo test -p abe-cli --test schema_compatibility_cli` 中的
+`fixture_report_matches_committed_golden_sample` 会重新生成并与样本逐字节比对：
+样本过期（Schema / 夹具 / 报告格式变动后未重新生成）即失败。
+
 约束：夹具只能描述**假想**演进，任何真实 Schema 变更都必须按
 《版本兼容与迁移策略》（ABE-POL-VER-001）§3.2 处理并与真实报告一起提交。

@@ -296,3 +296,29 @@ fn baseline_can_be_resolved_from_git_ref() {
         stderr(&output)
     );
 }
+
+/// 提交在夹具目录里的报告样本必须与工具的真实输出逐字节一致。
+///
+/// 这条断言把「报告里三类清单都非空」这一判据固化成仓库内容：
+/// 判定依据是**工具跑出来的字节**，不是某个人手写的 Markdown。
+#[test]
+fn fixture_report_matches_committed_golden_sample() {
+    let dir = work_dir("golden");
+    let (json, markdown) = generate_fixture_report(&dir);
+
+    for (generated, committed) in [
+        (&json, "fixtures/schema-compatibility/expected-report.json"),
+        (
+            &markdown,
+            "fixtures/schema-compatibility/expected-report.md",
+        ),
+    ] {
+        let expected = std::fs::read_to_string(repo_root().join(committed))
+            .unwrap_or_else(|e| panic!("cannot read `{committed}`: {e}"));
+        let actual = std::fs::read_to_string(generated).expect("generated report readable");
+        assert_eq!(
+            actual, expected,
+            "`{committed}` 与工具输出不一致：改动 Schema / 夹具或报告格式后须重新生成并提交（见 fixtures/schema-compatibility/README.md）"
+        );
+    }
+}

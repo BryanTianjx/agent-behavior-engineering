@@ -1,7 +1,7 @@
 # Canonical IR Schema 兼容性报告
 
 > 本文件由 `abe schema compatibility-report` 生成，请勿手工编辑。
-> 重新生成：`abe schema compatibility-report --baseline-ref <ref> --current schemas/canonical-ir/v0.1/canonical-ir.schema.json --json-out docs/specifications/ir-schema-compatibility-report.json --markdown-out docs/specifications/ir-schema-compatibility-report.md`
+> 重新生成：`abe schema compatibility-report --baseline-ref <ref> --current <schema> --json-out <report.json> --markdown-out <report.md>`
 
 | 项 | 基线 | 当前 |
 | --- | --- | --- |
