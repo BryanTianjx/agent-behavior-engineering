@@ -57,9 +57,66 @@ pub enum ConformanceStatus {
     Inconclusive,
 }
 
+impl ConformanceStatus {
+    /// 规范四态名称（与序列化名称一致）。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ConformanceStatus::Conforming => "CONFORMANT",
+            ConformanceStatus::NonConforming => "NON_CONFORMANT",
+            ConformanceStatus::Partial => "PARTIAL",
+            ConformanceStatus::Inconclusive => "INCONCLUSIVE",
+        }
+    }
+
+    /// 全部四态（固定顺序）。
+    pub fn all() -> [ConformanceStatus; 4] {
+        [
+            ConformanceStatus::Conforming,
+            ConformanceStatus::NonConforming,
+            ConformanceStatus::Partial,
+            ConformanceStatus::Inconclusive,
+        ]
+    }
+}
+
+/// 违规类别。
+///
+/// 判定结论（四态）由 [`ConformanceEngine`] 独立给出；本字段只给**结构化分类**，
+/// 让下游视图（安全视图、行为分析）不必解析 `description` 文本 —— 文本会随措辞
+/// 变化，分类不应随之漂移。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ViolationKind {
+    /// 实际执行的转换不被契约允许。
+    UnauthorizedTransition,
+    /// 实际派发的动作不在契约允许列表中。
+    UnauthorizedAction,
+    /// 状态转换事件缺源 / 目标状态，无法判定合法性。
+    MalformedTransitionEvent,
+    /// 证据声明的信任等级越过策略上界。
+    TrustEscalation,
+    /// 证据载荷与声明的 `integrity_digest` 不符（或载荷不可得）。
+    PayloadIntegrity,
+}
+
+impl ViolationKind {
+    /// 机器可读名称。
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ViolationKind::UnauthorizedTransition => "unauthorized_transition",
+            ViolationKind::UnauthorizedAction => "unauthorized_action",
+            ViolationKind::MalformedTransitionEvent => "malformed_transition_event",
+            ViolationKind::TrustEscalation => "trust_escalation",
+            ViolationKind::PayloadIntegrity => "payload_integrity",
+        }
+    }
+}
+
 /// 违规记录。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Violation {
+    /// 违规类别。
+    pub kind: ViolationKind,
     /// 违规描述。
     pub description: String,
     /// 关联事件。
@@ -197,6 +254,7 @@ impl ConformanceEngine {
                 (Some(s), Some(t)) => (s.as_str(), t.as_str()),
                 _ => {
                     violations.push(Violation {
+                        kind: ViolationKind::MalformedTransitionEvent,
                         description: "state transition event is missing source or target state"
                             .to_string(),
                         event_id: Some(event.event_id.as_str().to_string()),
@@ -207,6 +265,7 @@ impl ConformanceEngine {
             };
             if !contract.is_transition_allowed(source, target) {
                 violations.push(Violation {
+                    kind: ViolationKind::UnauthorizedTransition,
                     description: format!(
                         "transition `{source}` -> `{target}` is not allowed by the contract"
                     ),
@@ -231,6 +290,7 @@ impl ConformanceEngine {
                     .any(|a| a.action_id == *action_id);
                 if !allowed {
                     violations.push(Violation {
+                        kind: ViolationKind::UnauthorizedAction,
                         description: format!(
                             "action `{}` is not present in the contract's allowed actions",
                             action_id
@@ -397,6 +457,7 @@ impl ConformanceEngine {
                     envelope.verification_status,
                 );
                 violations.push(Violation {
+                    kind: ViolationKind::TrustEscalation,
                     description: format!(
                         "evidence `{}` declares trust_level `{}` which exceeds the policy value `{}` \
                          for {:?} / {:?} — the trust level is self-asserted",
@@ -441,6 +502,7 @@ impl ConformanceEngine {
                     Some(payload) => {
                         if !envelope.verify_integrity(&payload) {
                             violations.push(Violation {
+                                kind: ViolationKind::PayloadIntegrity,
                                 description: format!(
                                     "evidence `{}` payload does not match its declared \
                                      integrity_digest (payload_ref `{}`)",

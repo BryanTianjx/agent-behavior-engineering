@@ -47,6 +47,7 @@ fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
         Command::Compile(args) => run_compile(args),
         Command::Conformance(args) => run_conformance(args),
         Command::Trace(args) => run_trace(args),
+        Command::Assurance(args) => run_assurance(args),
         Command::Report(args) => run_report(args),
     }
 }
@@ -904,6 +905,251 @@ fn conformance_status_name(status: abe_conformance::ConformanceStatus) -> String
         Ok(serde_json::Value::String(name)) => name,
         _ => format!("{status:?}"),
     }
+}
+
+/// `abe assurance`：行为符合性与可信保证分析视图（ABE-VIS-001 Phase 4）。
+///
+/// 五类分析结果、覆盖率、授权决策、保证证据与回归偏差一次给出。
+/// 符合性结论复用既有 `ConformanceEngine`；`Uncovered` 只出现在覆盖度里。
+fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process::ExitCode, String> {
+    let ir = load_ir(&args.ir)?;
+    let contract_raw = std::fs::read_to_string(&args.contract)
+        .map_err(|e| format!("cannot read {}: {e}", args.contract))?;
+    let contract: RuntimeContract = serde_json::from_str(&contract_raw)
+        .map_err(|e| format!("invalid runtime contract json: {e}"))?;
+
+    let evidence: Vec<abe_evidence::EvidenceEnvelope> = match args.evidence.as_deref() {
+        Some(path) => {
+            let raw =
+                std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+            serde_json::from_str(&raw).map_err(|e| format!("invalid evidence json: {e}"))?
+        }
+        None => Vec::new(),
+    };
+
+    let formal_reports: Vec<abe_model::VerificationReport> =
+        match args.verification_report.as_deref() {
+            Some(path) => {
+                let raw = std::fs::read_to_string(path)
+                    .map_err(|e| format!("cannot read {path}: {e}"))?;
+                serde_json::from_str(&raw)
+                    .map_err(|e| format!("invalid verification report json: {e}"))?
+            }
+            None => Vec::new(),
+        };
+
+    let mut collector = abe_conformance::RuntimeEventCollector::new();
+    let mut events = read_runtime_events(&args.events)?;
+    collector.collect(&mut events);
+
+    let payloads = match args.payload_root.as_deref() {
+        Some(root) => {
+            if !Path::new(root).is_dir() {
+                return Err(format!("payload root `{root}` is not a directory"));
+            }
+            Some(DirectoryPayloadRepository::new(root))
+        }
+        None => None,
+    };
+    let timelines = match &payloads {
+        Some(payloads) => abe_conformance::reconstruct_with_engine_and_payloads(
+            &ConformanceEngine::new(),
+            &contract,
+            collector.collected(),
+            &evidence,
+            payloads,
+        ),
+        None => abe_conformance::reconstruct_execution_timelines(
+            &contract,
+            collector.collected(),
+            &evidence,
+        ),
+    };
+    if timelines.is_empty() {
+        return Err("no runtime events to analyse".to_string());
+    }
+
+    // 基线执行（可选）：只用于回归对比，不参与本身的结论。
+    let baseline = match args.baseline_events.as_deref() {
+        Some(path) => {
+            let mut baseline_collector = abe_conformance::RuntimeEventCollector::new();
+            let mut baseline_events = read_runtime_events(path)?;
+            baseline_collector.collect(&mut baseline_events);
+            abe_conformance::reconstruct_execution_timelines(
+                &contract,
+                baseline_collector.collected(),
+                &evidence,
+            )
+            .into_iter()
+            .next()
+        }
+        None => None,
+    };
+
+    let mut executions = Vec::new();
+    for timeline in &timelines {
+        let analysis = abe_conformance::analyze(&ir, timeline);
+        let security = abe_conformance::security_view(&contract, timeline);
+        let assurance = abe_conformance::assurance_view(abe_conformance::AssuranceInputs {
+            contract: &contract,
+            timeline,
+            evidence: &evidence,
+            formal_reports: &formal_reports,
+            payloads_supplied: payloads.is_some(),
+        });
+        let regression = baseline
+            .as_ref()
+            .map(|baseline| abe_conformance::compare_executions(&ir, baseline, timeline));
+        // `outcome_counts` 由视图方法计算（不存第二份），序列化时补进同一份 JSON。
+        let mut analysis_value = serde_json::to_value(&analysis)
+            .map_err(|e| format!("cannot serialise behaviour analysis: {e}"))?;
+        if let Some(object) = analysis_value.as_object_mut() {
+            object.insert(
+                "outcome_counts".to_string(),
+                serde_json::to_value(analysis.outcome_counts())
+                    .map_err(|e| format!("cannot serialise outcome counts: {e}"))?,
+            );
+        }
+        executions.push(serde_json::json!({
+            "execution_id": timeline.execution_id,
+            "analysis": analysis_value,
+            "security": security,
+            "assurance": assurance,
+            "regression": regression,
+        }));
+    }
+
+    if args.json || args.out.is_some() {
+        let value = serde_json::json!({
+            "rule_set": {
+                "analysis": abe_conformance::ANALYSIS_RULE_SET_VERSION,
+                "security": abe_conformance::SECURITY_VIEW_RULE_SET_VERSION,
+                "assurance": abe_conformance::ASSURANCE_VIEW_RULE_SET_VERSION,
+            },
+            "design_model": {
+                "package_id": ir.package_id.as_str(),
+                "digest": ir.digest().as_str(),
+            },
+            "executions": executions,
+        });
+        let text = serde_json::to_string_pretty(&value)
+            .map_err(|e| format!("cannot serialise assurance output: {e}"))?;
+        emit(args.out.as_deref(), &text)?;
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+
+    println!(
+        "design model {} @ {} (canonical IR is the judge; views are derived)",
+        ir.package_id.as_str(),
+        ir.digest().as_str()
+    );
+    for execution in &executions {
+        let analysis = &execution["analysis"];
+        let outcome_counts = &analysis["outcome_counts"];
+        println!(
+            "execution {}: conformance {}",
+            execution["execution_id"].as_str().unwrap_or("?"),
+            execution["analysis"]["conformance_status"]
+                .as_str()
+                .unwrap_or("?")
+        );
+        println!(
+            "  outcomes: conformant {}, uncovered {}, unexpected {}, violated {}, inconclusive {}",
+            outcome_counts["conformant"],
+            outcome_counts["uncovered"],
+            outcome_counts["unexpected"],
+            outcome_counts["violated"],
+            outcome_counts["inconclusive"],
+        );
+        for metric in analysis["coverage"]["metrics"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
+            let percent = metric["percent_basis_points"]
+                .as_u64()
+                .map(|basis_points| format!("{:.2}%", basis_points as f64 / 100.0))
+                .unwrap_or_else(|| "undefined".to_string());
+            println!(
+                "  coverage {}: {}/{} ({}), {} gap(s)",
+                metric["metric"].as_str().unwrap_or("?"),
+                metric["covered"],
+                metric["model_element_total"],
+                percent,
+                metric["uncovered"].as_array().map_or(0, Vec::len),
+            );
+        }
+        let security = &execution["security"];
+        println!(
+            "  security: {} decision(s) ({} allowed, {} denied), {} violation(s)",
+            security["decisions"].as_array().map_or(0, Vec::len),
+            security["decisions"]
+                .as_array()
+                .map(|decisions| decisions
+                    .iter()
+                    .filter(|decision| decision["verdict"] == "allowed")
+                    .count())
+                .unwrap_or(0),
+            security["decisions"]
+                .as_array()
+                .map(|decisions| decisions
+                    .iter()
+                    .filter(|decision| decision["verdict"] == "denied")
+                    .count())
+                .unwrap_or(0),
+            security["violations"].as_array().map_or(0, Vec::len),
+        );
+        let assurance = &execution["assurance"];
+        println!(
+            "  assurance: {} ({} formal check(s), {} evidence item(s), {} requirement(s) unmet)",
+            assurance["conclusion"].as_str().unwrap_or("?"),
+            assurance["formal_checks"].as_array().map_or(0, Vec::len),
+            assurance["evidence"].as_array().map_or(0, Vec::len),
+            assurance["requirements"]
+                .as_array()
+                .map(|requirements| {
+                    requirements
+                        .iter()
+                        .filter(|requirement| {
+                            !requirement["satisfied"].as_bool().unwrap_or(false)
+                        })
+                        .count()
+                })
+                .unwrap_or(0),
+        );
+        for gap in assurance["evidence_gaps"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
+            println!("    evidence gap: {}", gap.as_str().unwrap_or("?"));
+        }
+        if let Some(regression) = execution["regression"].as_object() {
+            println!(
+                "  regression vs {}: {} ({} lost, {} new violation(s), {} newly covered)",
+                regression["baseline_execution_id"].as_str().unwrap_or("?"),
+                regression["verdict"].as_str().unwrap_or("?"),
+                regression["lost_coverage"].as_array().map_or(0, Vec::len),
+                regression["new_violations"].as_array().map_or(0, Vec::len),
+                regression["newly_covered"].as_array().map_or(0, Vec::len),
+            );
+        }
+        for loss in analysis["design_to_runtime"]["known_semantic_losses"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
+            println!("    semantic loss: {}", loss.as_str().unwrap_or("?"));
+        }
+    }
+
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// 读取 Runtime 事件 JSON 数组。
+fn read_runtime_events(path: &str) -> Result<Vec<abe_conformance::RuntimeEvent>, String> {
+    let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
+    serde_json::from_str(&raw).map_err(|e| format!("invalid runtime events json: {e}"))
 }
 
 fn run_report(args: abe_cli::commands::ReportArgs) -> Result<std::process::ExitCode, String> {

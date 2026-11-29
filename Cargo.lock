@@ -134,6 +134,7 @@ dependencies = [
  "abe-diagnostics",
  "abe-evidence",
  "abe-ir",
+ "abe-model",
  "serde",
  "serde_json",
 ]
