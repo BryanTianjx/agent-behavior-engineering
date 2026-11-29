@@ -385,7 +385,8 @@ fn boundary_parse_ignores_comments_and_blank_lines() {
 #[test]
 fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
     let backend = SdlBackend::new();
-    // (用例名, 效果后缀片段, 期望还原的守卫文本) —— 引号数从 0 到 3，外加反斜杠。
+    // (用例名, 效果后缀片段, 期望还原的守卫文本)。
+    // 转义引号个数：0 / 0 / 1 / 3（奇数，正是缺陷触发条件）/ 反斜杠各一组。
     let cases = [
         (
             "quoted-guard",
@@ -402,6 +403,7 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
         ("backslash", r#"guard("a \\ b")"#, r#"a \ b"#),
     ];
 
+    let mut failures: Vec<String> = Vec::new();
     for (name, effect, expected_guard) in cases {
         let text = format!(
             "STATESPACE\n  state CREATED INITIAL\n  state RUNNING NORMAL\n  \
@@ -412,29 +414,48 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
             .parse(&artifact(&text), &ParseOptions::default())
             .expect("parse");
 
-        assert_eq!(document.ast.transitions.len(), 1, "{name}: 转换必须被解析");
+        if document.ast.transitions.len() != 1 {
+            failures.push(format!("{name}: 转换必须被解析（SDL: {text}）"));
+            continue;
+        }
         let transition = &document.ast.transitions[0];
-        assert_eq!(
-            transition.guard.as_deref(),
-            Some(expected_guard),
-            "{name}: 守卫文本必须逐字还原（SDL: {text}）"
-        );
-        assert_eq!(
-            transition
-                .action_refs
-                .iter()
-                .map(|a| a.as_str())
-                .collect::<Vec<_>>(),
-            vec!["do_work"],
-            "{name}: action_refs 不得丢失（SDL: {text}）"
-        );
-        assert_eq!(transition.trigger, "go", "{name}: 效果后缀不得混入 trigger");
-        assert!(
-            document.diagnostics.is_empty(),
-            "{name}: 合法效果后缀不应产生诊断：{:?}",
-            document.diagnostics
-        );
+        let actions = transition
+            .action_refs
+            .iter()
+            .map(|a| a.as_str())
+            .collect::<Vec<_>>();
+        if transition.guard.as_deref() != Some(expected_guard) {
+            failures.push(format!(
+                "{name}: 守卫文本必须逐字还原，得到 {:?}，期望 {:?}（SDL: {text}）",
+                transition.guard, expected_guard
+            ));
+        }
+        if actions != vec!["do_work"] {
+            failures.push(format!(
+                "{name}: action_refs 不得丢失，得到 {actions:?}（SDL: {text}）"
+            ));
+        }
+        if transition.trigger != "go" {
+            failures.push(format!(
+                "{name}: 效果后缀不得混入 trigger，得到 {:?}（SDL: {text}）",
+                transition.trigger
+            ));
+        }
+        if !document.diagnostics.is_empty() {
+            failures.push(format!(
+                "{name}: 合法效果后缀不应产生诊断：{:?}",
+                document.diagnostics
+            ));
+        }
     }
+
+    assert!(
+        failures.is_empty(),
+        "{} 组边界输入中有 {} 组未通过：\n{}",
+        cases.len(),
+        failures.len(),
+        failures.join("\n")
+    );
 }
 
 /// `escape_quoted`（generator.rs）与 `unescape_quoted`（parser.rs）对 `\` 与 `"`
@@ -445,6 +466,7 @@ fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
     let guard_texts = [
         r#"status == "ready""#,
         r#"say "hi"#,
+        r#"a "b" c "d""#,
         r#"a "b" c "d"#,
         r"a \ b",
         r"trailing \",
