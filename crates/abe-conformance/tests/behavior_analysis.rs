@@ -173,6 +173,9 @@ fn formal_report(outcome: VerificationOutcome, reproducible: bool) -> Verificati
         source_ir_digest: Some(Digest::of_str("canonical-ir")),
         resource_limits: VerificationLimits::default(),
         omitted_semantics: Vec::new(),
+        // TLA+ 投影不编码任何性质体（见 `UNENCODED_MODEL_DISCLOSURE`），
+        // 因此该报告自述「仅为可追溯骨架」，`Verified` 不可能由此产生。
+        properties_encoded: false,
         diagnostics: Vec::new(),
     }
 }
