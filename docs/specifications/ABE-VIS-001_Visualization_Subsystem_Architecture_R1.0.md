@@ -5,7 +5,7 @@
 | 文档编号 / 版本 | ABE-VIS-001 / R1.0 |
 | 状态 | 设计基线 / 供评审与分阶段实施 |
 | 上位依据 | ABE-ARCH-001《总体架构设计与最终方案》R1.0；ABE-ENG-001《独立项目总体架构、技术选型与工程实施规范》R1.0；ABE-IMPL-001《实施路线图、工程分解与验收方案》R1.0 |
-| 关联决策 | [ABE-ADR-011](adr/ABE-ADR-011-native-formats-and-derived-visualization.md) |
+| 关联决策 | [ABE-ADR-011](../adr/ABE-ADR-011-native-formats-and-derived-visualization.md) |
 | 适用对象 | ABE 独立仓库开发团队、可视化子系统实现者、集成方 |
 | 子系统定位 | ABE 的**派生视图子系统**：消费模型工件、运行事件与验证证据，**不**控制 Agent Runtime 的执行行为 |
 | 核心原则 | 一个统一行为模型、多个建模后端、多个可视化视图、一套统一追溯体系 |

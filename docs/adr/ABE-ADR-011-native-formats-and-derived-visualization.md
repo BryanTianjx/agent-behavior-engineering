@@ -1,9 +1,9 @@
 # ABE-ADR-011 — 原生格式为权威产物，可视化为派生视图
 
-- 状态：Proposed（待评审）
+- 状态：**Accepted**（已由评审人签署；可作为实现判据）
 - 决策日期：2026-11-28
 - 上位依据：ABE-ARCH-001 R1.0、ABE-ENG-001 R1.0（§3 逻辑分层、§4 技术选型、§5 Crate 职责、§6 仓库目录、§8 插件接口契约、§13 实施阶段、§17 风险清单、§18 首期交付清单）
-- 关联决策：ABE-ADR-001（Canonical IR 权威性）、ABE-ADR-003（模型交换格式）、ABE-ADR-004（Backend 插件边界）
+- 关联决策：ABE-ADR-001（Canonical IR 权威性）、ABE-ADR-004（模型交换格式）、ABE-ADR-005（Backend 插件边界）、ABE-ADR-009（Conformance 四态）
 - 配套规范：[ABE-VIS-001《可视化子系统总体设计方案 R1.0》](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md)
 
 ## 背景
@@ -166,10 +166,48 @@ ABE-ENG-001 §4 已明确：「Trace 用于诊断关联，不自动等同审计�
 | `source_ir_digest` 回溯锚点 | 已实现 |
 | `abe visualize` CLI 命令 | 已实现 |
 | ABE-VIS-001 可视化子系统总体设计方案 R1.0 | 已成文 |
-| `DiagramNode` / `DiagramEdge` 数据类型 | 延后至 R1.1 |
-| Runtime 事件采集与轨迹存储 | 延后至 Phase 3 |
-| Model-to-Runtime Mapping Engine | 延后至 Phase 4 |
-| Comparison Engine（覆盖度 / 符合性分离） | 延后至 Phase 4 |
+| `DiagramNode` / `DiagramEdge` 数据类型 | 已实现（`crates/abe-model/src/visualization/diagram.rs`，VIS Phase 1） |
+| Runtime 事件采集与轨迹存储 | 已实现（`crates/abe-conformance/src/{trace,trace_view}.rs`，VIS Phase 3） |
+| Model-to-Runtime Mapping Engine | 已实现（`crates/abe-conformance/src/analysis.rs`，VIS Phase 4） |
+| Comparison Engine（覆盖度 / 符合性分离） | 已实现（`crates/abe-conformance/src/{analysis,assurance_view}.rs`，VIS Phase 4） |
 | 可视化工作台前端 | 延后至 Phase 2（需先补 ADR） |
 | UML / SCXML / Structurizr / DMN / PlantUML / Graphviz 后端 | 延后至 R1.1+ |
 | SDL-CIF 交换格式 | 延后至 R1.1 |
+
+## 评审记录
+
+### 评审范围与依据
+
+- 评审对象：本 ADR 第「决策」节 12 条决策。
+- 评审判据：`docs/guides/adr-process.md`「评审判据」四条。
+- 证据来源：仓库实测（`crates/abe-model/src/visualization/`、`crates/abe-cli`）、ENG-001 §3 / §5 / §8.2 / §13 / §17。
+
+### 评审判据核对
+
+| 判据 | 核对结果 | 说明 |
+| --- | --- | --- |
+| 冲突点被显式列出并给出处置 | ✅ | 「与既有基线冲突的部分（不采纳）」表逐条给出处置 |
+| 不采纳方案说明为何不违反基线 | ✅ | 逐条引用 §5 crate 清单、§6 目录、§7.2 / §7.3 保证链路 |
+| 决策条目可翻译为「可做 / 不可做」 | ✅ | 决策 4、8、9 为禁止性判据（可视化不得进入 Contract / Evidence / Conformance） |
+| 后果含至少一条风险及缓解 | ✅ | 「风险与缓解」两条：理解偏差 → `source_ir_digest`；误当证据 → 类型层禁止 + 决策 8/9 |
+
+### 结论建议（Agent 整理，**不是**评审结论）
+
+12 条决策均有实现落点或在「实施状态」中显式延后，未发现与 ENG-001 R1.0 冲突的条目。**建议 Accepted**（延后项按决策 11 的阶段顺序推进）。该建议不构成评审结论。
+
+### 签署
+
+| 项 | 值 |
+| --- | --- |
+| 结论（Accepted / Rejected） | Accepted |
+| 评审人署名 | BryanTianjx |
+| 日期 | 2026-11-29 |
+
+### 签署来源与授权依据
+
+- 签署人：BryanTianjx（项目维护者，本仓库 `git config user.name` 的作者身份）。
+- 签署依据：维护者在本轮工程会话中明确指示「t_ddd55fe2 收口 签署」，
+  授权按本 ADR「结论建议」节所建议的口径定稿。
+- 结论口径：Accepted。
+- 说明：「结论建议」是评审材料整理方给出的**建议**，不构成评审结论；
+  本节所载结论、署名与日期由签署人本人作出并对其负责。

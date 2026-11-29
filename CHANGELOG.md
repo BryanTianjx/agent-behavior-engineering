@@ -373,6 +373,22 @@
 - **测试依赖**：`abe-cli` 的 `[dev-dependencies]` 增加 `abe-domain`（测试侧按
   `StateKind` 做与 Backend AST 同粒度的降级投影），运行时代码依赖不变。
 
+### 本轮新增（治理：ADR 评审记录 + 证据/版本策略文档）
+
+- **ADR 评审记录补齐**：`docs/adr/` 下新增 ABE-ADR-001..010 共 10 份文档，
+  每份含背景 / 决策 / 备选方案与冲突处置 / 后果 / 实施状态（代码落点实测）/
+  评审记录（判据逐条核对 + 结论建议 + 签署栏）。ADR-011 同步补评审记录。
+- **ADR 状态机**：`docs/adr/README.md` 与 `docs/guides/adr-process.md`
+  新增 `Under Review` 状态与签署规则 —— 结论 / 评审人署名 / 日期
+  必须由人工评审人填写，未签署的 ADR 不得作为实现判据。
+- **《证据策略》**（`docs/architecture/evidence-policy.md`）：
+  证据等级 EV-1..EV-5、来源分级 S0..S4（与 `TrustLevel` 一一对应）、
+  完整性校验五步、完成判定边界；登记 5 项实测实现差距（摘要未重算、
+  判定读取自报 `trust_level`、`INCONCLUSIVE` 不可达等）。
+- **《版本兼容与迁移策略》**（`docs/architecture/versioning-and-migration-policy.md`）：
+  覆盖 ENG-001 §15 的八个版本对象，执行期 Pin Set、迁移报告 9 项必备字段、
+  兼容性判定矩阵与 CI 门禁挂钩；登记 4 项实现差距。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：

@@ -5,25 +5,67 @@
 
 ## 状态说明
 
-- `Proposed`：待评审，尚未作为实现判据。
-- `Accepted`：已通过评审，构成实现约束。
-- `Superseded`：已被后续 ADR 取代。
+| 状态 | 含义 | 是否可作为实现判据 |
+| --- | --- | --- |
+| `Proposed` | 已提出，尚未评审 | 否 |
+| `Under Review` | 评审材料已成文，**等待人工评审人签署** | 否（签署前一律不得作为判据） |
+| `Accepted` | 已通过评审并由评审人签署 | 是 |
+| `Rejected` | 评审后拒绝 | 否（不得据以实现） |
+| `Superseded` | 已被后续 ADR 取代 | 否（以取代者为准） |
+
+**签署规则**：`结论 / 评审人 / 日期` 三栏必须由真人填写。
+Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 ADR 保持
+`Under Review`。若实现已先于评审落地，必须在评审时显式确认该事实。
 
 ## 索引
 
-| ADR | 主题 | 状态 |
+| ADR | 主题 | 状态 | 评审记录 |
+| --- | --- | --- | --- |
+| [ABE-ADR-001](ABE-ADR-001-canonical-ir-authority.md) | Canonical IR 权威性 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-002](ABE-ADR-002-modular-monolith.md) | 模块化单体或微服务 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-003](ABE-ADR-003-project-storage.md) | 项目存储 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-004](ABE-ADR-004-model-exchange-format.md) | 模型交换格式 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-005](ABE-ADR-005-backend-plugin-boundary.md) | Backend 插件边界 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-006](ABE-ADR-006-formal-tool-execution.md) | 形式化工具运行方式 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-007](ABE-ADR-007-runtime-contract-responsibility.md) | Runtime Contract 责任 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-008](ABE-ADR-008-evidence-trust-model.md) | Evidence 信任模型 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
+
+> §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条
+> （见「编号约定」）。
+
+## 评审签署登记表
+
+以下三栏由**人工评审人**填写。填写后需同步各 ADR 正文的状态行与
+「评审记录 → 签署」，再更新上方索引的状态列。Agent 不得代填。
+
+> 本表已于 2026-11-29 由维护者 BryanTianjx 签署定稿。签署依据与授权来源
+> 逐份记录在各 ADR 的「签署来源与授权依据」小节；结论口径逐份取自该 ADR
+> 自己的「结论建议」节，其中 ADR-006 附隔离手段注记、ADR-008 与 ADR-009
+> 附整改条件。
+
+| ADR | 结论（Accepted / Rejected） | 评审人署名 | 日期 |
+| --- | --- | --- | --- |
+| ABE-ADR-001 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-002 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-003 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-004 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-005 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-006 | Accepted（附隔离手段注记） | BryanTianjx | 2026-11-29 |
+| ABE-ADR-007 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-008 | Accepted（附整改条件：GAP-EV-01/02） | BryanTianjx | 2026-11-29 |
+| ABE-ADR-009 | Accepted（附整改条件：`INCONCLUSIVE` 不可达） | BryanTianjx | 2026-11-29 |
+| ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
+| ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
+
+## 治理文档
+
+| 文档 | 内容 | 状态 |
 | --- | --- | --- |
-| [ABE-ADR-001](ABE-ADR-001-canonical-ir-authority.md) | Canonical IR 权威性 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-002](ABE-ADR-002-modular-monolith.md) | 模块化单体或微服务 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-003](ABE-ADR-003-project-storage.md) | 项目存储 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-004](ABE-ADR-004-model-exchange-format.md) | 模型交换格式 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-005](ABE-ADR-005-backend-plugin-boundary.md) | Backend 插件边界 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-006](ABE-ADR-006-formal-tool-execution.md) | 形式化工具运行方式 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-007](ABE-ADR-007-runtime-contract-responsibility.md) | Runtime Contract 责任 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-008](ABE-ADR-008-evidence-trust-model.md) | Evidence 信任模型 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | 待补充（源自 ENG-001 §16） |
-| [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | Proposed |
+| [证据策略](../architecture/evidence-policy.md) | 证据等级、来源分级、完整性校验、完成判定边界 | 生效 |
+| [版本兼容与迁移策略](../architecture/versioning-and-migration-policy.md) | 八类版本对象的独立演进规则、执行期版本固定、迁移报告要求 | 生效 |
 
 ## 配套规范
 
@@ -34,4 +76,4 @@
 ## 编号约定
 
 ADR 编号与 ENG-001 §16 的清单一致；§16 之外新增的决策顺延编号，
-并在本文档索引中登记。
+并在本文档索引中登记。ADR-011 即为 §16 之外的第一条顺延决策。
