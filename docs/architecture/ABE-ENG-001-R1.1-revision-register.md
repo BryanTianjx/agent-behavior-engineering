@@ -376,7 +376,7 @@ sha256sum docs/specifications/ABE-ENG-001_*.pdf    # 期望 f35b7869…8dae
 | --- | --- | --- | --- |
 | C1 | 登记文档存在 | `ls docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 路径回显成功 |
 | C2 | 四处条款逐条覆盖 | `grep -cE '^### 5\.[1-4] §' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | `4` |
-| C3 | 每条含「修订前 / 修订后 / 处置」 | `for p in '^\*\*修订前' '^\*\*修订后（R1\.1' '^\*\*处置方式\*\*'; do grep -cE "$p" docs/architecture/ABE-ENG-001-R1.1-revision-register.md; done` | `4` / `4` / `4` |
+| C3 | 每条含「修订前 / 修订后 / 处置 / 理由」 | `for p in '^\*\*修订前' '^\*\*修订后（R1\.1' '^\*\*处置方式\*\*' '^\*\*理由'; do grep -cE "$p" docs/architecture/ABE-ENG-001-R1.1-revision-register.md; done` | `4` / `4` / `4` / `4` |
 | C4 | 生效边界已声明 | `grep -n 'R1.0 PDF 不改写，只登记' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 命中（§2） |
 | C5 | 触发决策与签署日期 | `grep -n 'ABE-ADR-012' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` 且 `grep -n '2026-11-29' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 均命中 |
 | C6 | 稳定标识（供 VIS-02 引用） | `grep -n 'ABE-ENG-001-R1.1-REG' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 命中（§1.1） |
