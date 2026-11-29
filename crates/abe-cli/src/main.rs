@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_cli::commands::{Cli, Command};
+use abe_cli::commands::{Cli, Command, WorkspaceCommand};
 use abe_cli::output::{render_diagnostics, render_json};
 use clap::Parser;
 
@@ -48,6 +48,7 @@ fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
         Command::Conformance(args) => run_conformance(args),
         Command::Trace(args) => run_trace(args),
         Command::Assurance(args) => run_assurance(args),
+        Command::Workspace(command) => run_workspace(command),
         Command::Report(args) => run_report(args),
     }
 }
@@ -1158,6 +1159,60 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
 fn read_runtime_events(path: &str) -> Result<Vec<abe_conformance::RuntimeEvent>, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     serde_json::from_str(&raw).map_err(|e| format!("invalid runtime events json: {e}"))
+}
+
+fn run_workspace(command: WorkspaceCommand) -> Result<std::process::ExitCode, String> {
+    match command {
+        WorkspaceCommand::Bundle(args) => run_workspace_bundle(args),
+    }
+}
+
+fn run_workspace_bundle(
+    args: abe_cli::commands::WorkspaceBundleArgs,
+) -> Result<std::process::ExitCode, String> {
+    let request = abe_cli::BundleRequest {
+        models: args.model.iter().map(PathBuf::from).collect(),
+        trace: args.trace.as_ref().map(PathBuf::from),
+        assurance: args.assurance.as_ref().map(PathBuf::from),
+    };
+    let bundle = request.build()?;
+    let json = abe_cli::workspace::render_bundle(&bundle)?;
+
+    let out = PathBuf::from(&args.out);
+    if let Some(parent) = out.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        }
+    }
+    std::fs::write(&out, json.as_bytes())
+        .map_err(|e| format!("cannot write {}: {e}", out.display()))?;
+
+    let views: usize = bundle.models.iter().map(|model| model.views.len()).sum();
+    println!(
+        "workspace bundle {}: {} model(s), {} view(s), {} comparison(s), {} runtime artifact(s)",
+        bundle.bundle_schema_version,
+        bundle.models.len(),
+        views,
+        bundle.comparisons.len(),
+        bundle.runtime_artifacts.len()
+    );
+    for model in &bundle.models {
+        println!(
+            "  {} ({}) ir_digest={} validation={} elements={}",
+            model.label,
+            model.model_id,
+            model.source_ir_digest,
+            model.validation.status,
+            model.ir_element_census.total
+        );
+    }
+    println!(
+        "  wrote {} ({} bytes, read-only, derived from Canonical IR)",
+        out.display(),
+        json.len()
+    );
+    Ok(std::process::ExitCode::SUCCESS)
 }
 
 fn run_report(args: abe_cli::commands::ReportArgs) -> Result<std::process::ExitCode, String> {

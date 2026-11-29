@@ -11,6 +11,8 @@
 
 pub mod commands;
 pub mod output;
+pub mod workspace;
 
 pub use commands::{Cli, Command};
 pub use output::{render_diagnostics, render_json};
+pub use workspace::{BundleRequest, WorkspaceBundle, BUNDLE_SCHEMA_VERSION};

@@ -54,8 +54,18 @@ pub enum Command {
     /// 可信保证证据与行为回归偏差。符合性结论复用 `abe conformance` 的判定，
     /// `Uncovered` 只出现在覆盖度里，不进符合性四态。
     Assurance(AssuranceArgs),
+    /// 只读工作台 bundle（ABE-VIS-02 / ABE-ADR-012 决策 9）。
+    #[command(subcommand)]
+    Workspace(WorkspaceCommand),
     /// 汇总 Assurance 报告。
     Report(ReportArgs),
+}
+
+/// `abe workspace` 子命令。
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceCommand {
+    /// 由 Canonical IR 构建只读工作台 bundle（IR → 只读 bundle → 前端）。
+    Bundle(WorkspaceBundleArgs),
 }
 
 /// `abe init` 参数。
@@ -324,6 +334,23 @@ pub struct AssuranceArgs {
     /// 输出文件；不给出时打印到标准输出。
     #[arg(long)]
     pub out: Option<String>,
+}
+
+/// `abe workspace bundle` 参数。
+#[derive(Debug, Args)]
+pub struct WorkspaceBundleArgs {
+    /// Canonical IR 文件路径（可重复；每个模型一份，构成多模型导航的数据面）。
+    #[arg(long = "model", value_name = "CANONICAL_IR")]
+    pub model: Vec<String>,
+    /// `abe trace --json` 产物路径（原样嵌入，不在前端重算）。
+    #[arg(long)]
+    pub trace: Option<String>,
+    /// `abe assurance --json` 产物路径（原样嵌入，不在前端重算）。
+    #[arg(long)]
+    pub assurance: Option<String>,
+    /// 输出 bundle 路径。
+    #[arg(long, default_value = "generated/workspace/workspace-bundle.json")]
+    pub out: String,
 }
 
 /// `abe report` 参数。
