@@ -50,8 +50,8 @@ export function TraceExplorer({ model }: { model: WorkspaceModel }) {
         <div>
           <h2>追溯关系（跨视图）</h2>
           <p className="muted">
-            {elementCount} 个被覆盖的 IR 元素 · {rows.length} 条「元素 × 视图」记录 ·
-            分母口径：{model.ir_element_census.basis}
+            {elementCount} 个被视图覆盖的 IR 元素 / 模型共 {model.ir_element_census.total} 个
+            （覆盖率分母是 IR 模型元素，不是图形节点） · {rows.length} 条「元素 × 视图」记录
           </p>
         </div>
         <input
