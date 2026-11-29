@@ -1,20 +1,20 @@
-//! 源码定位与关联位置。
+//! Source spans and related locations.
 
 use serde::{Deserialize, Serialize};
 
-/// 文件内定位（1 基）。
+/// A location within a file (1-based).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SourceLocation {
-    /// 产物或文件引用（相对项目根的路径）。
+    /// Artifact or file reference (a path relative to the project root).
     pub artifact: String,
-    /// 行号（1 基）。
+    /// Line number (1-based).
     pub line: u32,
-    /// 列号（1 基）。
+    /// Column number (1-based).
     pub column: u32,
 }
 
 impl SourceLocation {
-    /// 构造定位。
+    /// Construct a span.
     pub fn new(artifact: impl Into<String>, line: u32, column: u32) -> Self {
         Self {
             artifact: artifact.into(),
@@ -24,26 +24,26 @@ impl SourceLocation {
     }
 }
 
-/// 源码区间。
+/// Source range.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SourceSpan {
-    /// 起点。
+    /// Start.
     pub start: SourceLocation,
-    /// 终点（可选）。
+    /// End (optional).
     pub end: Option<SourceLocation>,
 }
 
-/// 关联位置：与主诊断相关的补充定位。
+/// Related location: a supplementary location associated with the primary diagnostic.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RelatedLocation {
-    /// 关联位置。
+    /// Related location.
     pub location: SourceLocation,
-    /// 关联说明。
+    /// Related note.
     pub message: String,
 }
 
 impl RelatedLocation {
-    /// 构造关联位置。
+    /// Construct a related location.
     pub fn new(location: SourceLocation, message: impl Into<String>) -> Self {
         Self {
             location,

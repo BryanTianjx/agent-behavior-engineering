@@ -1,22 +1,22 @@
-//! 架构不变式测试：依赖方向约束。
+//! Architecture invariant tests: dependency direction constraints.
 //!
-//! 依据 ABE-ENG-001 §5.1：
-//! > 模块事件/接口使用稳定 DTO 或 Trait，不允许循环依赖。
-//! > 依赖方向应通过 cargo tree 与架构测试约束。
-//! > Domain/IR 不得依赖 API、Storage、具体 Backend 或第三方 CLI。
+//! Per ABE-ENG-001 §5.1:
+//! > Module events/interfaces use stable DTOs or Traits; circular dependencies are not allowed.
+//! > Dependency direction must be constrained via cargo tree and architecture tests.
+//! > Domain/IR must not depend on API, Storage, a concrete Backend, or third-party CLI.
 //!
-//! 事实来源：`abe_core::architecture`（机器可读的 crate 分层与内部依赖）。
-//! 本测试与依赖视图（`abe_model::visualization` 的 architecture / dependency 视图）
-//! 消费**同一份**事实，因此视图不可能与门禁结论漂移（ABE-VIS-001 §9 Phase 1）。
+//! Source of truth: `abe_core::architecture` (machine-readable crate layering and internal dependencies).
+//! This test and the dependency view (the architecture / dependency views of `abe_model::visualization`)
+//! consume the **same** facts, so the view cannot drift from the gate conclusion (ABE-VIS-001 §9 Phase 1).
 //!
-//! 断言：
-//! 1. 工作区 crate 数量与分层表一一对应；
-//! 2. 领域层（core / domain / diagnostics）不依赖任何高层 crate；
-//! 3. IR / Model / Contract / Evidence 不依赖 API、Storage、Backend、Formal、Analysis；
-//! 4. 不存在向上依赖，也不存在依赖环。
+//! Assertions:
+//! 1. The workspace crate count corresponds one-to-one with the layering table;
+//! 2. The domain layer (core / domain / diagnostics) does not depend on any higher-layer crate;
+//! 3. IR / Model / Contract / Evidence do not depend on API, Storage, Backend, Formal, or Analysis;
+//! 4. There are no upward dependencies and no dependency cycles.
 //!
-//! `every_crate_declares_its_responsibility` 直接读 `Cargo.toml` 的 `description`，
-//! 不涉及依赖事实，故不进入共享事实层。
+//! `every_crate_declares_its_responsibility` reads the `description` from `Cargo.toml` directly,
+//! and does not touch dependency facts, so it does not belong in the shared fact layer.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ fn facts() -> ArchitectureFacts {
     ArchitectureFacts::from_repo_root(&repo_root()).expect("architecture facts are readable")
 }
 
-/// 工作区 crate 名单（来自 `crates/*/Cargo.toml`）。
+/// Workspace crate list (from `crates/*/Cargo.toml`).
 fn all_crates() -> Vec<String> {
     facts()
         .crates()
@@ -48,7 +48,7 @@ fn all_crates() -> Vec<String> {
 fn internal_dependencies(facts: &ArchitectureFacts, crate_name: &str) -> Vec<String> {
     facts
         .crate_facts(crate_name)
-        .unwrap_or_else(|| panic!("crate `{crate_name}` 未出现在架构事实中"))
+        .unwrap_or_else(|| panic!("crate `{crate_name}` does not appear in the architecture facts"))
         .dependencies
         .clone()
 }
@@ -59,14 +59,14 @@ fn workspace_has_all_22_crates() {
     assert_eq!(
         crates.len(),
         WORKSPACE_CRATE_COUNT,
-        "ABE-ENG-001 §5 规定了 {WORKSPACE_CRATE_COUNT} 个 crate，实际：{crates:?}"
+        "ABE-ENG-001 §5 specifies {WORKSPACE_CRATE_COUNT} crates, actual: {crates:?}"
     );
 }
 
 #[test]
 fn every_crate_is_registered_in_the_layer_table() {
-    // 分层表与工作区必须一一对应：新增 crate 未登记分层时事实构造会直接失败，
-    // 依赖方向规则不会静默失效。
+    // The layering table and the workspace must correspond one-to-one: when a new crate has no registered layer, fact construction fails immediately,
+    // so the dependency direction rules cannot fail silently.
     let facts = facts();
     let mut table: Vec<&str> = CRATE_LAYERS.iter().map(|(name, _)| *name).collect();
     let mut workspace: Vec<&str> = facts
@@ -78,7 +78,7 @@ fn every_crate_is_registered_in_the_layer_table() {
     workspace.sort_unstable();
     assert_eq!(
         table, workspace,
-        "分层表与工作区 crate 名单不一致（ABE-ENG-001 §5）"
+        "The layering table is inconsistent with the workspace crate list (ABE-ENG-001 §5)"
     );
 }
 
@@ -89,7 +89,7 @@ fn domain_layer_does_not_depend_on_upper_layers() {
         for dep in internal_dependencies(&facts, name) {
             assert!(
                 !FORBIDDEN_IN_DOMAIN.contains(&dep.as_str()),
-                "{name} 不得依赖 {dep}（ABE-ENG-001 §5.1）"
+                "{name} must not depend on {dep} (ABE-ENG-001 §5.1)"
             );
         }
     }
@@ -102,7 +102,7 @@ fn ir_model_contract_evidence_do_not_depend_on_api_storage_or_backends() {
         for dep in internal_dependencies(&facts, name) {
             assert!(
                 !FORBIDDEN_IN_DOMAIN.contains(&dep.as_str()),
-                "{name} 不得依赖 {dep}（ABE-ENG-001 §5.1：Domain/IR 不得依赖 API、Storage、具体 Backend）"
+                "{name} must not depend on {dep} (ABE-ENG-001 §5.1: Domain/IR must not depend on API, Storage, or a concrete Backend)"
             );
         }
     }
@@ -110,30 +110,33 @@ fn ir_model_contract_evidence_do_not_depend_on_api_storage_or_backends() {
 
 #[test]
 fn dependency_direction_never_points_upward() {
-    // 依赖只能指向**同层或更低层**，绝不指向更高层。
+    // Dependencies may only point to the **same or a lower layer**, never to a higher layer.
     //
-    // 说明：ABE-ENG-001 §5.1 把 `abe-ir / abe-model / abe-contract / abe-evidence`
-    // 列为同一层（L2），因此**同层依赖是合法的**（例如 abe-model → abe-ir）。
+    // Note: ABE-ENG-001 §5.1 places `abe-ir / abe-model / abe-contract / abe-evidence`
+    // in the same layer (L2), so **same-layer dependencies are legal** (for example abe-model -> abe-ir).
     let facts = facts();
     let violations = facts.upward_dependencies();
     assert!(
         violations.is_empty(),
-        "依赖方向违规（不得向上依赖）：{violations:?}"
+        "Dependency direction violation (no upward dependencies allowed): {violations:?}"
     );
 
-    // 反向抽查：确认层号不是恒定值，否则上面的断言会退化为恒真。
+    // Cross-check: confirm the layer numbers are not a constant, otherwise the assertions above would degenerate into tautologies.
     let core = facts.crate_facts("abe-core").expect("abe-core exists");
     let cli = facts.crate_facts("abe-cli").expect("abe-cli exists");
-    assert!(core.layer < cli.layer, "分层表必须保持偏序关系");
+    assert!(
+        core.layer < cli.layer,
+        "The layering table must preserve the partial order"
+    );
     assert!(
         cli.depends_on("abe-model"),
-        "abe-cli 应依赖 abe-model；若事实变了，请同步更新本抽查"
+        "abe-cli should depend on abe-model; if the facts change, please update this cross-check accordingly"
     );
 }
 
 #[test]
 fn no_cyclic_dependencies() {
-    // 拓扑排序：无法排完即存在环
+    // Topological sort: if it cannot be completed, a cycle exists
     let facts = facts();
     let mut graph: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for c in facts.crates() {
@@ -168,28 +171,28 @@ fn no_cyclic_dependencies() {
     assert_eq!(
         visited,
         graph.len(),
-        "检测到循环依赖，未能拓扑排序全部 crate（共 {} 个）",
+        "Circular dependency detected; could not topologically sort all crates ({} total)",
         graph.len()
     );
 }
 
 #[test]
 fn every_crate_declares_its_responsibility() {
-    // 每个 crate 的 Cargo.toml 必须带 description，便于评审时对照 §5 的职责表
+    // Every crate's Cargo.toml must include a description, so reviewers can check it against the §5 responsibility table
     for name in all_crates() {
         let manifest = repo_root().join("crates").join(&name).join("Cargo.toml");
         let raw = std::fs::read_to_string(&manifest).expect("manifest readable");
         assert!(
             raw.contains("description ="),
-            "{name} 的 Cargo.toml 缺少 description（ABE-ENG-001 §5 要求职责可追溯）"
+            "{name}\'s Cargo.toml is missing a description (ABE-ENG-001 §5 requires traceable responsibilities)"
         );
     }
 }
 
 #[test]
 fn crate_facts_expose_canonical_form_for_derived_views() {
-    // 事实层自检：依赖视图消费的正是 canonical_form / digest，
-    // 因此它必须覆盖每个 crate 的分层与全部依赖边。
+    // Fact-layer self-check: the dependency view consumes exactly canonical_form / digest,
+    // so it must cover every crate\'s layering and all dependency edges.
     let facts = facts();
     let canonical = facts.canonical_form();
     for CrateFacts {
@@ -200,12 +203,12 @@ fn crate_facts_expose_canonical_form_for_derived_views() {
     {
         assert!(
             canonical.contains(&format!("{crate_name}\t{layer}\t")),
-            "canonical_form 缺少 {crate_name} 的分层行"
+            "canonical_form is missing the layering row for {crate_name}"
         );
         for dep in dependencies {
             assert!(
                 canonical.contains(dep.as_str()),
-                "依赖 `{dep}` 未出现在事实规范形式中"
+                "Dependency `{dep}` does not appear in the canonical form of the facts"
             );
         }
     }
@@ -217,6 +220,6 @@ fn crate_facts_expose_canonical_form_for_derived_views() {
             .iter()
             .map(|c| c.dependencies.len())
             .sum::<usize>(),
-        "依赖边事实必须与逐 crate 依赖声明一致"
+        "Dependency edge facts must be consistent with the per-crate dependency declarations"
     );
 }

@@ -1,7 +1,7 @@
-//! PoC 验证验收测试（ABE-ENG-001 §12.4）。
+//! PoC verification acceptance tests (ABE-ENG-001 §12.4).
 //!
-//! 覆盖 POC-001 合法 IR 通过 Schema + Semantic；
-//! POC-002 IR 引用不存在的 Actor / State 必须被拒绝并给出元素定位。
+//! Covers POC-001: a valid IR passes Schema + Semantic;
+//! POC-002: an IR reference to a non-existent Actor / State must be rejected with an element location provided.
 
 use abe_core::StableId;
 use abe_diagnostics::DiagnosticCategory;
@@ -16,7 +16,7 @@ fn poc_001_valid_ir_passes_schema_and_semantic() {
     let report = Validator::builtin().validate(&ir);
     assert!(
         report.passed(),
-        "合法 IR 必须通过验证，实际诊断：{:?}",
+        "A valid IR must pass validation, actual diagnostics: {:?}",
         report.diagnostics()
     );
 }
@@ -24,11 +24,11 @@ fn poc_001_valid_ir_passes_schema_and_semantic() {
 #[test]
 fn poc_002_dangling_actor_reference_is_rejected_with_element_location() {
     let mut ir: CanonicalIrPackage = serde_json::from_str(VALID_IR).expect("the shipped IR parses");
-    // 破坏引用完整性：把某个动作的执行者指向不存在的 Actor
+    // Break reference integrity: point an action\'s actor to a non-existent Actor
     ir.actions[0].actor_ref = StableId::new("ghost_actor").expect("valid id syntax");
 
     let report = Validator::builtin().validate(&ir);
-    assert!(!report.passed(), "悬空引用必须被拒绝");
+    assert!(!report.passed(), "A dangling reference must be rejected");
 
     let diagnostic = report
         .diagnostics()
@@ -41,7 +41,7 @@ fn poc_002_dangling_actor_reference_is_rejected_with_element_location() {
             .element_refs
             .iter()
             .any(|r| r == "actor:ghost_actor"),
-        "诊断必须给出元素定位，实际：{:?}",
+        "The diagnostic must provide an element location, actual: {:?}",
         diagnostic.element_refs
     );
 }
@@ -62,7 +62,7 @@ fn poc_002_dangling_state_reference_is_rejected() {
 #[test]
 fn terminal_state_with_outgoing_transition_is_rejected() {
     let mut ir: CanonicalIrPackage = serde_json::from_str(VALID_IR).expect("the shipped IR parses");
-    // SUCCEEDED 是终态，却新增一条出边
+    // SUCCEEDED is a terminal state, yet an outgoing edge is added
     ir.transitions
         .push(abe_ir::transition::BehaviorTransition::new(
             StableId::new("TR-BAD").expect("valid id syntax"),
@@ -72,5 +72,8 @@ fn terminal_state_with_outgoing_transition_is_rejected() {
         ));
 
     let report = Validator::builtin().validate(&ir);
-    assert!(!report.passed(), "终态不得有出边");
+    assert!(
+        !report.passed(),
+        "A terminal state must not have outgoing edges"
+    );
 }

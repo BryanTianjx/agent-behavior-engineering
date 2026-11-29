@@ -1,37 +1,37 @@
-//! 诊断类别与诊断代码。
+//! Diagnostic categories and diagnostic codes.
 
 use std::fmt;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// 诊断类别（ABE-ENG-001 §10）。
+/// Diagnostic category (ABE-ENG-001 §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DiagnosticCategory {
-    /// 解析类：输入无法按声明语法解析。
+    /// Parse: input cannot be parsed according to the declared syntax.
     Parse,
-    /// 结构类：字段、类型、枚举或版本不合法。
+    /// Structure: a field, type, enum, or version is invalid.
     Schema,
-    /// 语义类：引用、状态、动作或约束语义不合法。
+    /// Semantic: reference, state, action, or constraint semantics are invalid.
     Semantic,
-    /// 映射类：Backend 不支持特性或转换存在损失。
+    /// Mapping: the Backend does not support a feature, or a conversion incurs loss.
     Mapping,
-    /// 跨模型类：多个模型视图互相矛盾。
+    /// Cross-model: multiple model views contradict each other.
     CrossModel,
-    /// 形式化类：反例、未知、超时或工具失败。
+    /// Formal: counterexample, unknown, timeout, or tool failure.
     Formal,
-    /// 编译类：无法生成兼容 Runtime Contract。
+    /// Compilation: unable to generate a compatible Runtime Contract.
     Compile,
-    /// 证据类：证据缺失、来源不明、完整性校验失败。
+    /// Evidence: missing evidence, unknown provenance, or integrity check failure.
     Evidence,
-    /// 符合性类：执行轨迹偏离契约或无法判定。
+    /// Conformance: an execution trace deviates from the contract, or a verdict cannot be determined.
     Conformance,
-    /// 集成类：Adapter、外部工具或 API 交互失败。
+    /// Integration: Adapter, external tool, or API interaction failure.
     Integration,
 }
 
 impl DiagnosticCategory {
-    /// 由代码前缀反查类别。
+    /// Look up a category from a code prefix.
     pub fn from_code_prefix(prefix: &str) -> Option<Self> {
         match prefix {
             "ABE-PARSE" => Some(DiagnosticCategory::Parse),
@@ -48,7 +48,7 @@ impl DiagnosticCategory {
         }
     }
 
-    /// 诊断代码前缀。
+    /// Diagnostic code prefix.
     pub fn code_prefix(&self) -> &'static str {
         match self {
             DiagnosticCategory::Parse => "ABE-PARSE",
@@ -64,7 +64,7 @@ impl DiagnosticCategory {
         }
     }
 
-    /// 机器可读名称（Appendix B 示例使用 `cross_model`）。
+    /// Machine-readable name (the Appendix B example uses `cross_model`).
     pub fn as_str(&self) -> &'static str {
         match self {
             DiagnosticCategory::Parse => "parse",
@@ -87,10 +87,10 @@ impl fmt::Display for DiagnosticCategory {
     }
 }
 
-/// 诊断代码，例如 `ABE-CROSS-004`。
+/// Diagnostic code, for example `ABE-CROSS-004`.
 ///
-/// 序列化形式为**字符串** `ABE-CROSS-004`（ABE-ENG-001 附录 B），
-/// 而不是 `{category, number}` 结构。
+/// The serialized form is the **string** `ABE-CROSS-004` (ABE-ENG-001 Appendix B),
+/// not the `{category, number}` structure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DiagnosticCode {
     category: DiagnosticCategory,
@@ -120,17 +120,17 @@ impl<'de> Deserialize<'de> for DiagnosticCode {
 }
 
 impl DiagnosticCode {
-    /// 由类别与序号构造。
+    /// Construct from a category and a number.
     pub fn new(category: DiagnosticCategory, number: u16) -> Self {
         Self { category, number }
     }
 
-    /// 类别。
+    /// Category.
     pub fn category(&self) -> DiagnosticCategory {
         self.category
     }
 
-    /// 序号。
+    /// Number.
     pub fn number(&self) -> u16 {
         self.number
     }

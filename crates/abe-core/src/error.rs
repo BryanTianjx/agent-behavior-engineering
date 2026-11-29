@@ -1,37 +1,37 @@
-//! 基础层错误类型。
+//! Foundation-layer error types.
 
 use thiserror::Error;
 
-/// `abe-core` 通用错误。
+/// General error for `abe-core`.
 ///
-/// 基础层错误只描述“无法完成一次基础抽象操作”，不承载领域诊断；
-/// 领域诊断见 `abe-diagnostics`。
+/// Foundation-layer errors only describe an "unable to complete a foundation abstraction operation" condition; they do not carry domain diagnostics;
+/// for domain diagnostics see `abe-diagnostics`.
 #[derive(Debug, Error)]
 pub enum Error {
-    /// 标识不满足 `StableId` 约束。
+    /// The identifier does not satisfy the `StableId` constraints.
     #[error("invalid stable id `{value}`: {reason}")]
     InvalidId { value: String, reason: &'static str },
 
-    /// 版本字符串无法解析为语义化版本。
+    /// The version string cannot be parsed as a semantic version.
     #[error("invalid version `{value}`: {reason}")]
     InvalidVersion { value: String, reason: String },
 
-    /// 请求的 Schema 版本不受当前实现支持。
+    /// The requested Schema version is not supported by the current implementation.
     #[error("unsupported schema version `{0}`")]
     UnsupportedSchemaVersion(String),
 
-    /// 底层 IO 失败。
+    /// Underlying IO failure.
     #[error("io error: {0}")]
     Io(String),
 
-    /// 序列化 / 反序列化失败。
+    /// Serialization / deserialization failure.
     #[error("serialization error: {0}")]
     Serialization(String),
 
-    /// 其他未归类错误。
+    /// Other unclassified error.
     #[error("{0}")]
     Other(String),
 }
 
-/// 基础层统一返回类型。
+/// Unified return type for the foundation layer.
 pub type Result<T> = std::result::Result<T, Error>;

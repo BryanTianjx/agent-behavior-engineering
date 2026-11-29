@@ -1,25 +1,25 @@
-//! 外部工具版本登记（Tool Lock Manifest）。
+//! External tool version registration (Tool Lock Manifest).
 //!
-//! ABE-ENG-001 §4 / §11 要求每个外部工具**锁定版本**、安装方式可复现、可校验，
-//! 且 Adapter 必须能给出 reproducibility metadata。为了让「登记的版本」成为唯一
-//! 事实来源，各 Adapter 读取仓库内 `tools/<tool>/tool.lock.json`，而不是在代码里
-//! 写字面量（例如 `"pinned"`）冒充版本号。
+//! ABE-ENG-001 §4 / §11 require every external tool to have a **locked version**, a reproducible and verifiable installation method,
+//! and the Adapter must be able to provide reproducibility metadata. To make the "registered version" the sole
+//! source of truth, each Adapter reads `tools/<tool>/tool.lock.json` in the repository instead of
+//! writing a literal (for example `"pinned"`) in code to pose as a version number.
 //!
-//! 本模块只提供**不含 IO 的稳定 DTO 与校验规则**：文件读取由具体 Adapter 负责，
-//! 基础层不承担任何外部工具调用逻辑（ABE-ENG-001 §5：`abe-core` 禁止承担外部
-//! 工具逻辑）。
+//! This module only provides **IO-free stable DTOs and validation rules**: file reading is the concrete Adapter's responsibility,
+//! and the foundation layer takes on no external tool invocation logic (ABE-ENG-001 §5: `abe-core` is forbidden from taking on external
+//! tool logic).
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// 工具登记清单的 Schema 标识。
+/// Schema identifier of the tool registration manifest.
 pub const LOCK_SCHEMA: &str = "abe.toolpin/v1";
 
-/// 视为「未真正锁定」的占位版本值。
+/// Placeholder version values considered "not truly pinned".
 ///
-/// 这些值出现在 `version` 字段中即表示登记未完成；`ToolPin::validate` 会拒绝，
-/// 上层据此返回 `None`（版本未知），**不得**把它当作已锁定版本对外声明。
+/// If these values appear in the `version` field, registration is incomplete; `ToolPin::validate` rejects them,
+/// and the upper layer returns `None` (unknown version) accordingly; they **must not** be declared externally as a pinned version.
 pub const PLACEHOLDER_VERSIONS: &[&str] = &[
     "",
     "pinned",
@@ -31,66 +31,66 @@ pub const PLACEHOLDER_VERSIONS: &[&str] = &[
     "n/a",
 ];
 
-/// 一个外部工具的锁定登记。
+/// A pinned registration of an external tool.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolPin {
-    /// 清单 Schema 标识（必须等于 [`LOCK_SCHEMA`]）。
+    /// Manifest Schema identifier (must equal [`LOCK_SCHEMA`]).
     pub schema: String,
-    /// 工具稳定标识，例如 `tlc` / `alloy`。
+    /// Stable tool identifier, for example `tlc` / `alloy`.
     pub tool_id: String,
-    /// 工具人类可读名称。
+    /// Human-readable tool name.
     pub tool_name: String,
-    /// 期望在 `PATH` 上解析到的启动器名称。
+    /// Launcher name expected to resolve on `PATH`.
     pub launcher: String,
-    /// 锁定版本（**不得**为占位值）。
+    /// Pinned version (**must not** be a placeholder value).
     pub version: String,
-    /// 以 jar 形式启动时交给启动器的主类（如 `tlc2.TLC`）。
+    /// Main class passed to the launcher when starting as a jar (for example `tlc2.TLC`).
     ///
-    /// 只有「启动器是通用运行时（`java`）+ 产物是 jar」的工具需要它；登记在这里
-    /// 而不是写死在代码里，避免 `invocation` 与实现的启动前缀各自漂移。
+    /// Only tools whose "launcher is a general runtime (`java`) + artifact is a jar" need this; registering it here
+    /// instead of hard-coding it avoids letting `invocation` and the implementation's launch prefix drift apart.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_class: Option<String>,
-    /// 发行产物（jar / 二进制包等）。
+    /// Release artifact (jar / binary package, etc.).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<ToolArtifact>,
-    /// 运行前置条件，例如 `java: ">=11"`。
+    /// Runtime prerequisite, for example `java: ">=11"`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub requirements: BTreeMap<String, String>,
-    /// 规范化调用形式说明（供文档与人工复核，不参与执行）。
+    /// Description of the canonical invocation form (for documentation and manual review; not used for execution).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invocation: Option<String>,
 }
 
-/// 外部工具发行产物。
+/// External tool release artifact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolArtifact {
-    /// 产物文件名。
+    /// Artifact filename.
     pub name: String,
-    /// 可复现下载地址。
+    /// Reproducible download URL.
     pub url: String,
-    /// 产物字节数（如上游公布）。
+    /// Artifact size in bytes (if published upstream).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size_bytes: Option<u64>,
-    /// 校验值；上游未公布时可缺省，但此时安装脚本必须失败关闭。
+    /// Checksum; may be omitted when not published upstream, but in that case the install script must fail closed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checksum: Option<ToolChecksum>,
 }
 
-/// 发行产物校验值。
+/// Release artifact checksum.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolChecksum {
-    /// 摘要算法：`sha1` / `sha256` / `sha512`。
+    /// Digest algorithm: `sha1` / `sha256` / `sha512`.
     pub algorithm: String,
-    /// 摘要值；`None` 表示**尚未锁定**（上游未公布或未记录）。
+    /// Digest value; `None` means **not yet pinned** (not published or not recorded upstream).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
-    /// 校验值来源（发布页 URL 或说明）。
+    /// Checksum source (release page URL or note).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
 
 impl ToolChecksum {
-    /// 是否已记录可用校验值。
+    /// Whether a usable checksum has been recorded.
     pub fn is_pinned(&self) -> bool {
         self.value
             .as_deref()
@@ -100,9 +100,9 @@ impl ToolChecksum {
 }
 
 impl ToolPin {
-    /// 校验登记内容是否构成一次**真正的**版本锁定。
+    /// Validate whether the registration content constitutes a **genuine** version pin.
     ///
-    /// 失败原因以字符串返回，便于调用方记录到诊断或测试断言中。
+    /// Failure reasons are returned as strings so callers can record them in diagnostics or test assertions.
     pub fn validate(&self) -> Result<(), String> {
         if self.schema != LOCK_SCHEMA {
             return Err(format!(
@@ -156,7 +156,7 @@ impl ToolPin {
         Ok(())
     }
 
-    /// 产物校验值是否已锁定（未登记产物时视为未锁定）。
+    /// Whether the artifact checksum is pinned (treated as unpinned when no artifact is registered).
     pub fn checksum_pinned(&self) -> bool {
         self.artifact
             .as_ref()

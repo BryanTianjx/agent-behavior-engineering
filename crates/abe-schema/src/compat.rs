@@ -1,18 +1,18 @@
-//! Canonical IR Schema 兼容性比对与报告（ABE-GOV-02；ABE-ENG-001 §14、§15）。
+//! Canonical IR Schema compatibility comparison and reporting (ABE-GOV-02; ABE-ENG-001 §14, §15).
 //!
-//! 本模块把两份 JSON Schema 展开成「字段路径 → 结构约束」表，再做集合差，
-//! 产出**新增 / 删除 / 变更**三类清单，并按 ENG-001 §15 第三条与
-//! 《版本兼容与迁移策略》§3.2 判定破坏性：
+//! This module expands two JSON Schemas into a "field path -> structural constraint" table, then takes the set difference,
+//! producing three lists: **added / removed / changed**, and determines breaking changes per the third clause of ENG-001 §15 and
+//! §3.2 of the Version Compatibility and Migration Policy:
 //!
-//! - 删除 / 重命名字段 ⇒ 破坏；
-//! - 字段类型变化 ⇒ 破坏；
-//! - 收紧约束（新增必填、枚举收窄、`additionalProperties` false、
-//!   pattern / format / 长度上下界收紧）⇒ 破坏；
-//! - 新增**可选**字段、放宽约束、枚举放宽 ⇒ 兼容。
+//! - Deleting / renaming a field => breaking;
+//! - A change in field type => breaking;
+//! - Tightening a constraint (adding a required field, narrowing an enum, `additionalProperties` false,
+//!   tightening pattern / format / length bounds) => breaking;
+//! - Adding an **optional** field, loosening a constraint, or widening an enum => compatible.
 //!
-//! 报告是**确定性**产物：不含时间戳、不含随机量，字段与属性均按路径排序；
-//! 同一对 Schema 两次运行输出逐字节一致。基线必须由调用方给出可复现来源
-//! （git 引用或仓库内文件），不接受随手放置的本地临时副本。
+//! The report is a **deterministic** artifact: no timestamps, no random values, fields and properties sorted by path;
+//! two runs on the same pair of Schemas produce byte-identical output. The baseline must be given by the caller with a reproducible source
+//! (a git reference or a file in the repository); ad-hoc local temporary copies are not accepted.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -21,13 +21,13 @@ use abe_core::{Digest, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// 机器可读报告的格式标识。解析时格式不符一律拒绝。
+/// Format identifier of the machine-readable report. Any format mismatch is rejected on parse.
 pub const REPORT_FORMAT: &str = "abe.ir-schema-compatibility/v1";
 
-/// 参与比对的 JSON Schema 结构关键字。
+/// JSON Schema structural keywords that participate in the comparison.
 ///
-/// `description` / `title` / `examples` 等纯文档字段**不**参与比对：
-/// 它们不改变既有包能否通过结构校验，纳入清单只会淹没真正的结构差异。
+/// Purely documentary fields such as `description` / `title` / `examples` do **not** participate in the comparison:
+/// they do not affect whether an existing package passes structural validation, and including them would only drown out the real structural differences.
 const STRUCTURAL_KEYWORDS: &[&str] = &[
     "type",
     "enum",
@@ -47,110 +47,110 @@ const STRUCTURAL_KEYWORDS: &[&str] = &[
     "additionalProperties",
 ];
 
-/// 单个 Schema 的标识：报告里必须能看出「比的是哪两份 Schema」。
+/// Identifier for a single Schema: the report must make clear which two Schemas were compared.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchemaRef {
-    /// 来源标签（例如 `git:origin/main` 或仓库内路径）。
+    /// Source label (for example `git:origin/main` or a repository-relative path).
     pub label: String,
-    /// `$id`（若声明）。
+    /// `$id` (if declared).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema_id: Option<String>,
-    /// `title`（若声明）。
+    /// `title` (if declared).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// 内容 SHA-256（十六进制小写）。
+    /// Content SHA-256 (lowercase hexadecimal).
     pub digest: String,
-    /// 字节数。
+    /// Byte count.
     pub bytes: usize,
 }
 
-/// 单个字段上的一条属性级差异。
+/// A property-level difference on a single field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttributeDelta {
-    /// 结构关键字名（`required` 表示必填性变化）。
+    /// Structural keyword name (`required` indicates a change in requiredness).
     pub attribute: String,
-    /// 变更前取值；缺失为 `None`。
+    /// Value before the change; `None` if absent.
     pub before: Option<String>,
-    /// 变更后取值；缺失为 `None`。
+    /// Value after the change; `None` if absent.
     pub after: Option<String>,
-    /// 该条差异是否破坏兼容。
+    /// Whether this difference breaks compatibility.
     pub breaking: bool,
-    /// 人可读说明。
+    /// Human-readable description.
     pub summary: String,
 }
 
-/// 一个字段的新增 / 删除 / 变更项。
+/// An added / removed / changed entry for a field.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FieldChange {
-    /// 规范化字段路径，根为 `""`，属性形如
-    /// `/properties/agent_definition/properties/kind`。
+    /// Canonical field path; the root is `""`, and properties have the form
+    /// `/properties/agent_definition/properties/kind`.
     pub path: String,
-    /// 该项是否破坏兼容。
+    /// Whether this entry breaks compatibility.
     pub breaking: bool,
-    /// 人可读摘要。
+    /// Human-readable summary.
     pub summary: String,
-    /// 属性级差异；新增 / 删除项为空。
+    /// Property-level differences; empty for added / removed entries.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deltas: Vec<AttributeDelta>,
 }
 
-/// 兼容性差异报告（机器可读主体）。
+/// Compatibility difference report (machine-readable body).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SchemaDiff {
-    /// 报告格式标识，恒为 [`REPORT_FORMAT`]。
+    /// Report format identifier, always [`REPORT_FORMAT`].
     pub format: String,
-    /// 基线 Schema 标识。
+    /// Baseline Schema identifier.
     pub baseline: SchemaRef,
-    /// 当前 Schema 标识。
+    /// Current Schema identifier.
     pub current: SchemaRef,
-    /// 新增字段清单（按路径排序）。
+    /// List of added fields (sorted by path).
     pub added: Vec<FieldChange>,
-    /// 删除字段清单（按路径排序）。
+    /// List of removed fields (sorted by path).
     pub removed: Vec<FieldChange>,
-    /// 变更字段清单（按路径排序）。
+    /// List of changed fields (sorted by path).
     pub changed: Vec<FieldChange>,
-    /// 是否存在破坏性变更。
+    /// Whether there are breaking changes.
     pub breaking: bool,
-    /// 破坏性变更原因（排序去重）。
+    /// Reasons for breaking changes (sorted and deduplicated).
     pub breaking_reasons: Vec<String>,
 }
 
-/// 报告校验结论。
+/// Report verification verdict.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReportVerification {
-    /// 未通过项；空表示通过。
+    /// Failed items; empty means passed.
     pub problems: Vec<String>,
-    /// 实际差异是否破坏兼容。
+    /// Whether the actual differences break compatibility.
     pub breaking: bool,
-    /// 实际新增字段数。
+    /// Number of actually added fields.
     pub added: usize,
-    /// 实际删除字段数。
+    /// Number of actually removed fields.
     pub removed: usize,
-    /// 实际变更字段数。
+    /// Number of actually changed fields.
     pub changed: usize,
 }
 
 impl ReportVerification {
-    /// 是否通过。
+    /// Whether it passed.
     pub fn passed(&self) -> bool {
         self.problems.is_empty()
     }
 }
 
-/// 字段的比对元数据：必填性 + 结构关键字取值。
+/// Comparison metadata for a field: requiredness + structural keyword values.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct FieldMeta {
-    /// 是否出现在父对象的 `required` 列表里。
+    /// Whether it appears in the parent object's `required` list.
     required: bool,
-    /// 结构关键字 → 规范化取值。
+    /// Structural keyword -> canonical value.
     attributes: BTreeMap<String, String>,
 }
 
 impl SchemaDiff {
-    /// 比对两份 Schema 原文并产出报告。
+    /// Compare two Schema documents and produce a report.
     ///
-    /// `baseline_label` / `current_label` 由调用方给出可复现来源标签
-    /// （例如 `git:<sha>`、仓库相对路径），报告据此自证基线来源。
+    /// `baseline_label` / `current_label` are reproducible source labels given by the caller
+    /// (for example `git:<sha>` or a repository-relative path); the report thereby attests to the baseline source.
     pub fn compute(
         baseline_label: &str,
         baseline_raw: &str,
@@ -173,7 +173,7 @@ impl SchemaDiff {
             .chain(&removed)
             .chain(&changed)
             .filter(|change| change.breaking)
-            .map(|change| format!("{}：{}", display_path(&change.path), change.summary))
+            .map(|change| format!("{}: {}", display_path(&change.path), change.summary))
             .collect();
         breaking_reasons.sort();
         breaking_reasons.dedup();
@@ -190,7 +190,7 @@ impl SchemaDiff {
         })
     }
 
-    /// 解析已提交的机器可读报告。
+    /// Parse a committed machine-readable report.
     pub fn from_json(raw: &str) -> Result<Self> {
         let diff: Self = serde_json::from_str(raw).map_err(|e| {
             Error::Serialization(format!("compatibility report is not valid JSON: {e}"))
@@ -204,7 +204,7 @@ impl SchemaDiff {
         Ok(diff)
     }
 
-    /// 序列化为机器可读报告（带尾随换行，便于逐字节对拍）。
+    /// Serialize into a machine-readable report (with a trailing newline for byte-for-byte comparison).
     pub fn to_json(&self) -> Result<String> {
         let mut text = serde_json::to_string_pretty(self).map_err(|e| {
             Error::Serialization(format!("cannot serialize compatibility report: {e}"))
@@ -213,31 +213,31 @@ impl SchemaDiff {
         Ok(text)
     }
 
-    /// 是否没有任何结构差异。
+    /// Whether there are no structural differences.
     pub fn is_empty(&self) -> bool {
         self.added.is_empty() && self.removed.is_empty() && self.changed.is_empty()
     }
 
-    /// 三类清单的条目总数。
+    /// Total number of entries across the three lists.
     pub fn total(&self) -> usize {
         self.added.len() + self.removed.len() + self.changed.len()
     }
 
-    /// 渲染人可读报告（Markdown）。
+    /// Render a human-readable report (Markdown).
     pub fn markdown(&self) -> String {
         let mut out = String::new();
-        out.push_str("# Canonical IR Schema 兼容性报告\n\n");
+        out.push_str("# Canonical IR Schema Compatibility Report\n\n");
         out.push_str(
-            "> 本文件由 `abe schema compatibility-report` 生成，请勿手工编辑。\n\
-             > 重新生成：`abe schema compatibility-report --baseline-ref <ref> \
+            "> This file is generated by `abe schema compatibility-report`; do not edit it manually.\n\
+             > To regenerate: `abe schema compatibility-report --baseline-ref <ref>` \
              --current <schema> \
              --json-out <report.json> \
              --markdown-out <report.md>`\n\n",
         );
-        out.push_str("| 项 | 基线 | 当前 |\n| --- | --- | --- |\n");
+        out.push_str("| Item | Baseline | Current |\n| --- | --- | --- |\n");
         let _ = writeln!(
             out,
-            "| 来源 | `{}` | `{}` |",
+            "| Source | `{}` | `{}` |",
             self.baseline.label, self.current.label
         );
         let _ = writeln!(
@@ -253,25 +253,25 @@ impl SchemaDiff {
         );
         let _ = writeln!(
             out,
-            "| 字节数 | {} | {} |",
+            "| Bytes | {} | {} |",
             self.baseline.bytes, self.current.bytes
         );
         out.push('\n');
 
         if self.is_empty() {
-            out.push_str("## 结论：无结构差异\n\n两份 Schema 的结构约束逐项一致，无需迁移。\n\n");
+            out.push_str("## Conclusion: No Structural Differences\n\nThe structural constraints of the two Schemas match item by item; no migration is needed.\n\n");
         } else if self.breaking {
             let _ = writeln!(
                 out,
-                "## 结论：破坏性变更（{} 项中 {} 项破坏兼容）\n",
+                "## Conclusion: Breaking Changes ({} items total, {} break compatibility)\n",
                 self.total(),
                 self.breaking_reasons.len()
             );
             out.push_str(
-                "按《版本兼容与迁移策略》（ABE-POL-VER-001）§3.2，破坏性变更必须升 \
-                 `schema_version` 主版本并提供迁移报告；发布门禁会因本报告失败。\n\n",
+                "Per the Version Compatibility and Migration Policy (ABE-POL-VER-001) §3.2, a breaking change must bump the \
+                 `schema_version` major version and provide a migration report; the release gate will fail because of this report.\n\n"
             );
-            out.push_str("破坏性项：\n\n");
+            out.push_str("Breaking items:\n\n");
             for reason in &self.breaking_reasons {
                 let _ = writeln!(out, "- {reason}");
             }
@@ -279,54 +279,54 @@ impl SchemaDiff {
         } else {
             let _ = writeln!(
                 out,
-                "## 结论：兼容变更（共 {} 项，无破坏性项）\n",
+                "## Conclusion: Compatible Changes ({} items total, no breaking items)\n",
                 self.total()
             );
         }
 
-        push_table(&mut out, "新增字段", &self.added);
-        push_table(&mut out, "删除字段", &self.removed);
-        push_table(&mut out, "变更字段", &self.changed);
+        push_table(&mut out, "Added fields", &self.added);
+        push_table(&mut out, "Removed fields", &self.removed);
+        push_table(&mut out, "Changed fields", &self.changed);
         out
     }
 
-    /// 校验「已提交的报告」是否覆盖「本次实际差异」，并在破坏性变更时判定失败。
+    /// Verify whether the "committed report" covers "this run's actual differences", and judge failure when there are breaking changes.
     ///
-    /// `self` 是仓库里的报告，`actual` 是按当前基线重新算出的差异，
-    /// `markdown` 是仓库里的人可读报告（可选，缺失时若确有差异即为问题）。
+    /// `self` is the report in the repository and `actual` is the difference recomputed against the current baseline;
+    /// `markdown` is the human-readable report in the repository (optional; if missing while there are real differences, that is a problem).
     pub fn verify(&self, actual: &SchemaDiff, markdown: Option<&str>) -> ReportVerification {
         let mut problems: Vec<String> = Vec::new();
 
         if actual.breaking {
             problems.push(format!(
-                "破坏性变更必须失败：{}",
+                "Breaking changes must fail: {}",
                 actual.breaking_reasons.join("; ")
             ));
         }
 
         if actual.breaking != self.breaking {
             problems.push(format!(
-                "报告结论（breaking={}）与实际差异（breaking={}）不一致",
+                "Report conclusion (breaking={}) is inconsistent with the actual difference (breaking={})",
                 self.breaking, actual.breaking
             ));
         }
 
         for (section, reported, real) in [
-            ("新增", &self.added, &actual.added),
-            ("删除", &self.removed, &actual.removed),
-            ("变更", &self.changed, &actual.changed),
+            ("added", &self.added, &actual.added),
+            ("removed", &self.removed, &actual.removed),
+            ("changed", &self.changed, &actual.changed),
         ] {
             let reported_paths: BTreeSet<&str> = reported.iter().map(|c| c.path.as_str()).collect();
             let actual_paths: BTreeSet<&str> = real.iter().map(|c| c.path.as_str()).collect();
             for missing in actual_paths.difference(&reported_paths) {
                 problems.push(format!(
-                    "报告未覆盖实际{section}字段 `{}`",
+                    "The report does not cover the actual {section} field `{}`",
                     display_path(missing)
                 ));
             }
             for extra in reported_paths.difference(&actual_paths) {
                 problems.push(format!(
-                    "报告列出了本次不存在的{section}字段 `{}`（报告已过期）",
+                    "The report lists a {section} field `{}` that does not exist this time (report is stale)",
                     display_path(extra)
                 ));
             }
@@ -334,21 +334,24 @@ impl SchemaDiff {
 
         if self.current.digest != actual.current.digest {
             problems.push(format!(
-                "报告的当前 Schema 摘要 `{}` 与本次 Schema `{}` 不一致（报告已过期）",
+                "The report's current Schema digest `{}` is inconsistent with this Schema's `{}` (report is stale)",
                 self.current.digest, actual.current.digest
             ));
         }
 
         if !actual.is_empty() && self.baseline.digest != actual.baseline.digest {
             problems.push(format!(
-                "报告的基线 Schema 摘要 `{}` 与本次基线 `{}` 不一致（请按当前基线重新生成）",
+                "The report's baseline Schema digest `{}` is inconsistent with this baseline `{}` (please regenerate against the current baseline)",
                 self.baseline.digest, actual.baseline.digest
             ));
         }
 
         if !actual.is_empty() {
             match markdown {
-                None => problems.push("存在实际差异但缺少人可读报告（Markdown）".to_string()),
+                None => problems.push(
+                    "There are actual differences but no human-readable report (Markdown)"
+                        .to_string(),
+                ),
                 Some(text) => {
                     for change in actual
                         .added
@@ -358,7 +361,7 @@ impl SchemaDiff {
                     {
                         let needle = display_path(&change.path);
                         if !text.contains(needle) {
-                            problems.push(format!("人可读报告未包含字段路径 `{needle}`"));
+                            problems.push(format!("The human-readable report does not contain the field path `{needle}`"));
                         }
                     }
                 }
@@ -376,18 +379,18 @@ impl SchemaDiff {
 }
 
 fn push_table(out: &mut String, title: &str, items: &[FieldChange]) {
-    let _ = writeln!(out, "## {title}（{}）\n", items.len());
+    let _ = writeln!(out, "## {title} ({})\n", items.len());
     if items.is_empty() {
-        out.push_str("无。\n\n");
+        out.push_str("None.\n\n");
         return;
     }
-    out.push_str("| 字段路径 | 破坏性 | 说明 |\n| --- | --- | --- |\n");
+    out.push_str("| Field Path | Breaking | Description |\n| --- | --- | --- |\n");
     for item in items {
         let _ = writeln!(
             out,
             "| `{}` | {} | {} |",
             display_path(&item.path),
-            if item.breaking { "是" } else { "否" },
+            if item.breaking { "Yes" } else { "No" },
             escape_cell(&item.summary)
         );
     }
@@ -398,7 +401,7 @@ fn escape_cell(text: &str) -> String {
     text.replace('|', "\\|").replace('\n', " ")
 }
 
-/// 报告中的路径展示：根节点用 `$`，其余保持 JSON Pointer 形态。
+/// Path display in reports: the root node uses `$`; all others retain JSON Pointer form.
 fn display_path(path: &str) -> &str {
     if path.is_empty() {
         "$"
@@ -437,7 +440,7 @@ fn flatten_schema(schema: &Value) -> BTreeMap<String, FieldMeta> {
     out
 }
 
-/// 递归展开 Schema：每个对象 / 属性 / `items` / 组合分支都成为一个带路径的条目。
+/// Recursively expand a Schema: every object / property / `items` / composition branch becomes a path-bearing entry.
 fn collect_fields(
     node: &Value,
     pointer: &str,
@@ -568,12 +571,12 @@ fn diff_maps(
         match baseline.get(path) {
             None => added.push(FieldChange {
                 path: path.clone(),
-                // 新增必填字段会让既有合法包立刻失效（ENG-001 §15、策略 §3.2）。
+                // Adding a required field immediately invalidates existing valid packages (ENG-001 §15, policy §3.2).
                 breaking: meta.required,
                 summary: if meta.required {
-                    "新增必填字段（收紧必填约束）".to_string()
+                    "Added required field (tightened requiredness constraint)".to_string()
                 } else {
-                    "新增可选字段".to_string()
+                    "Added optional field".to_string()
                 },
                 deltas: Vec::new(),
             }),
@@ -583,7 +586,7 @@ fn diff_maps(
                     .iter()
                     .map(|delta| delta.summary.clone())
                     .collect::<Vec<_>>()
-                    .join("；");
+                    .join("; ");
                 changed.push(FieldChange {
                     path: path.clone(),
                     breaking: deltas.iter().any(|delta| delta.breaking),
@@ -599,12 +602,12 @@ fn diff_maps(
         if !current.contains_key(path) {
             removed.push(FieldChange {
                 path: path.clone(),
-                // 删除字段必然破坏既有包（策略 §3.2「删除 / 重命名字段」）。
+                // Deleting a field necessarily breaks existing packages (policy §3.2 "Delete / rename a field").
                 breaking: true,
                 summary: if meta.required {
-                    "删除必填字段".to_string()
+                    "Removed required field".to_string()
                 } else {
-                    "删除字段".to_string()
+                    "Removed field".to_string()
                 },
                 deltas: Vec::new(),
             });
@@ -624,9 +627,9 @@ fn attribute_deltas(before: &FieldMeta, after: &FieldMeta) -> Vec<AttributeDelta
             after: Some(after.required.to_string()),
             breaking: after.required,
             summary: if after.required {
-                "收紧必填约束：可选 → 必填".to_string()
+                "Tightened requiredness constraint: optional -> required".to_string()
             } else {
-                "放宽必填约束：必填 → 可选".to_string()
+                "Loosened requiredness constraint: required -> optional".to_string()
             },
         });
     }
@@ -658,11 +661,14 @@ fn attribute_deltas(before: &FieldMeta, after: &FieldMeta) -> Vec<AttributeDelta
 fn classify(attribute: &str, before: Option<&str>, after: Option<&str>) -> (bool, String) {
     let (Some(old), Some(new)) = (before, after) else {
         if after.is_some() {
-            return (true, format!("新增约束 `{attribute}`（收紧）"));
+            return (true, format!("Added constraint `{attribute}` (tightened)"));
         }
-        // 约束从有到无是放宽；但 `type` 消失会让消费方失去类型依据，按破坏处理。
+        // Removing a constraint is a loosening; but if `type` disappears, consumers lose their type basis, so treat it as breaking.
         let breaking = attribute == "type";
-        return (breaking, format!("移除约束 `{attribute}`（放宽）"));
+        return (
+            breaking,
+            format!("Removed constraint `{attribute}` (loosened)"),
+        );
     };
 
     let tightened = match attribute {
@@ -685,7 +691,7 @@ fn classify(attribute: &str, before: Option<&str>, after: Option<&str>) -> (bool
         _ => true,
     };
 
-    (tightened, format!("`{attribute}`：{old} → {new}"))
+    (tightened, format!("`{attribute}`: {old} -> {new}"))
 }
 
 fn enum_removes_values(old: &str, new: &str) -> bool {
@@ -893,11 +899,11 @@ mod tests {
 
         let report = diff(&document(), &current);
         let markdown = report.markdown();
-        assert!(markdown.contains("## 新增字段（1）"), "{markdown}");
-        assert!(markdown.contains("## 删除字段（1）"), "{markdown}");
-        assert!(markdown.contains("## 变更字段（1）"), "{markdown}");
+        assert!(markdown.contains("## Added fields (1)"), "{markdown}");
+        assert!(markdown.contains("## Removed fields (1)"), "{markdown}");
+        assert!(markdown.contains("## Changed fields (1)"), "{markdown}");
         assert!(markdown.contains("/properties/package_id"), "{markdown}");
-        assert!(markdown.contains("破坏性变更"), "{markdown}");
+        assert!(markdown.contains("Breaking Changes"), "{markdown}");
     }
 
     #[test]
@@ -918,26 +924,26 @@ mod tests {
         assert!(verification
             .problems
             .iter()
-            .any(|p| p.contains("报告未覆盖实际新增字段")));
+            .any(|p| p.contains("does not cover the actual added field")));
 
         let mut extra = matching.clone();
         extra.removed.push(FieldChange {
             path: "/properties/ghost".to_string(),
             breaking: true,
-            summary: "删除字段".to_string(),
+            summary: "Removed field".to_string(),
             deltas: Vec::new(),
         });
         let verification = extra.verify(&actual, Some(&markdown));
         assert!(verification
             .problems
             .iter()
-            .any(|p| p.contains("报告已过期")));
+            .any(|p| p.contains("report is stale")));
 
         let verification = matching.verify(&actual, None);
         assert!(verification
             .problems
             .iter()
-            .any(|p| p.contains("缺少人可读报告")));
+            .any(|p| p.contains("no human-readable report")));
     }
 
     #[test]
@@ -957,7 +963,7 @@ mod tests {
         assert!(verification
             .problems
             .iter()
-            .any(|p| p.contains("破坏性变更必须失败")));
+            .any(|p| p.contains("Breaking changes must fail")));
     }
 
     #[test]

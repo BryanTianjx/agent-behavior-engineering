@@ -1,7 +1,7 @@
-//! 引用完整性校验。
+//! Reference integrity validation.
 //!
-//! 对应 PoC 验收项 POC-002：IR 引用不存在的 Actor / State 必须被拒绝，
-//! 并给出元素定位。
+//! Corresponds to PoC acceptance item POC-002: an IR reference to a non-existent Actor / State must be rejected,
+//! with an element location provided.
 
 use std::collections::BTreeMap;
 
@@ -10,14 +10,14 @@ use serde::{Deserialize, Serialize};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 
-/// 引用索引：IR 内所有可被引用的元素。
+/// Reference index: all referenceable elements in the IR.
 #[derive(Clone, Debug, Default)]
 pub struct ReferenceIndex {
     known: BTreeMap<String, Vec<String>>,
 }
 
 impl ReferenceIndex {
-    /// 从 IR 构建索引。
+    /// Build the index from the IR.
     pub fn from_ir(ir: &CanonicalIrPackage) -> Self {
         let mut known: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut push = |kind: &str, id: &str| {
@@ -69,7 +69,7 @@ impl ReferenceIndex {
         Self { known }
     }
 
-    /// 引用目标是否存在。
+    /// Whether a reference target exists.
     pub fn exists(&self, kind: &str, id: &str) -> bool {
         self.known
             .get(kind)
@@ -77,30 +77,30 @@ impl ReferenceIndex {
             .unwrap_or(false)
     }
 
-    /// 已知的元素种类。
+    /// Known element kinds.
     pub fn kinds(&self) -> Vec<&str> {
         self.known.keys().map(String::as_str).collect()
     }
 }
 
-/// 引用完整性报告。
+/// Reference integrity report.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ReferenceIntegrityReport {
-    /// 是否通过。
+    /// Whether it passed.
     pub passed: bool,
-    /// 诊断。
+    /// Diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl ReferenceIntegrityReport {
-    /// 是否通过。
+    /// Whether it passed.
     pub fn passed(&self) -> bool {
         self.passed && !self.diagnostics.iter().any(|d| d.is_blocking())
     }
 }
 
-/// 校验 IR 中所有引用是否可解析。
+/// Validate that all references in the IR are resolvable.
 pub fn check_reference_integrity(ir: &CanonicalIrPackage) -> ReferenceIntegrityReport {
     let index = ReferenceIndex::from_ir(ir);
     let mut diagnostics = Vec::new();

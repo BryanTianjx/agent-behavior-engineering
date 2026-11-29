@@ -1,29 +1,29 @@
-//! 行为状态与转换守卫。
+//! Behavior states and transition guards.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 状态种类。
+/// State kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateKind {
-    /// 初始态。
+    /// Initial state.
     Initial,
-    /// 正常中间态。
+    /// Normal intermediate state.
     Normal,
-    /// 等待态（如等待工具结果）。
+    /// Waiting state (e.g. waiting for a tool result).
     Waiting,
-    /// 终态（成功）。
+    /// Terminal state (success).
     TerminalSuccess,
-    /// 终态（失败）。
+    /// Terminal state (failure).
     TerminalFailure,
-    /// 终态（取消）。
+    /// Terminal state (cancelled).
     TerminalCancelled,
 }
 
 impl StateKind {
-    /// 是否为终态。
+    /// Whether it is a terminal state.
     pub fn is_terminal(&self) -> bool {
         matches!(
             self,
@@ -32,35 +32,35 @@ impl StateKind {
     }
 }
 
-/// 行为状态。
+/// Behavior state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorState {
-    /// 状态标识。
+    /// State identifier.
     pub state_id: StableId,
-    /// 状态名称。
+    /// State name.
     pub name: String,
-    /// 状态种类。
+    /// State kind.
     pub kind: StateKind,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<StableId>,
 }
 
-/// 状态转换守卫表达式。
+/// State transition guard expression.
 ///
-/// R1.0 只承载受控表达式子集的**文本形式**；求值由 Validator / Backend 承担，
-/// 不在本 crate 内引入表达式引擎。
+/// R1.0 carries only the **text form** of a controlled expression subset; evaluation is the responsibility of the Validator / Backend,
+/// and no expression engine is introduced in this crate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct TransitionGuard(pub String);
 
 impl TransitionGuard {
-    /// 构造守卫。
+    /// Construct a guard.
     pub fn new(expression: impl Into<String>) -> Self {
         Self(expression.into())
     }
 
-    /// 表达式文本。
+    /// Expression text.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -70,8 +70,8 @@ impl TransitionGuard {
 mod tests {
     use super::*;
 
-    /// 六种 `StateKind`：终态判定是 SDL / BPMN / MSC 三个后端与编译器共用的语义，
-    /// 这里把它逐值钉住（穷举，新增变体会导致本测试无法编译）。
+    /// The six `StateKind` variants: terminal-state determination is a semantic shared by the SDL / BPMN / MSC backends and the compiler,
+    /// and it is pinned value by value here (exhaustive, so adding a variant breaks this test at compile time).
     const ALL_KINDS: [StateKind; 6] = [
         StateKind::Initial,
         StateKind::Normal,
@@ -95,24 +95,24 @@ mod tests {
                 StateKind::TerminalFailure,
                 StateKind::TerminalCancelled
             ],
-            "Initial / Normal / Waiting 都不是终态"
+            "Initial / Normal / Waiting are not terminal states"
         );
         assert!(!StateKind::Initial.is_terminal());
         assert!(!StateKind::Normal.is_terminal());
         assert!(
             !StateKind::Waiting.is_terminal(),
-            "等待态仍可继续转换，不得被当作终态"
+            "A waiting state can still transition and must not be treated as terminal"
         );
     }
 
     #[test]
     fn boolean_projection_collapses_the_three_terminal_kinds() {
-        // 降级投影：只有 (initial, terminal) 两个布尔位的目标模型（Runtime Contract、
-        // BPMN 的单一 end 语义）无法区分三种终态 —— 这是已知的语义损失，
-        // 三个终态必须投影到同一个 (false, true)。
+        // Downgrade projection: target models with only the two boolean bits (initial, terminal) (Runtime Contract,
+        // and BPMN's single-end semantics) cannot distinguish the three terminal states -- this is a known semantic loss,
+        // and all three terminal states must project to the same (false, true).
         //
-        // 投影口径由消费者（abe-compiler / abe-cli 往返测试）使用：
-        // initial = matches!(kind, StateKind::Initial)，terminal = kind.is_terminal()。
+        // The projection convention is used by consumers (abe-compiler / abe-cli round-trip tests):
+        // initial = matches!(kind, StateKind::Initial), terminal = kind.is_terminal().
         fn project(kind: StateKind) -> (bool, bool) {
             (matches!(kind, StateKind::Initial), kind.is_terminal())
         }
@@ -124,14 +124,14 @@ mod tests {
         assert_eq!(project(StateKind::TerminalFailure), (false, true));
         assert_eq!(project(StateKind::TerminalCancelled), (false, true));
 
-        // 语义损失是**真实**的：六值塌缩成三种投影结果。
+        // The semantic loss is **real**: six values collapse into three projection results.
         let mut projected: Vec<(bool, bool)> = ALL_KINDS.iter().copied().map(project).collect();
         projected.sort_unstable();
         projected.dedup();
         assert_eq!(
             projected.len(),
             3,
-            "六种状态种类投影后只剩三种 (initial, terminal) 组合 —— 这就是降级损失"
+            "Six state kinds collapse to only three (initial, terminal) combinations after projection -- this is the downgrade loss"
         );
     }
 
@@ -157,9 +157,9 @@ mod tests {
     fn all_kinds_are_pairwise_distinct() {
         for (i, left) in ALL_KINDS.iter().enumerate() {
             for right in &ALL_KINDS[i + 1..] {
-                assert_ne!(left, right, "{left:?} 与 {right:?} 不得相等");
+                assert_ne!(left, right, "{left:?} and {right:?} must not be equal");
             }
-            assert_eq!(*left, *left, "相等必须自反");
+            assert_eq!(*left, *left, "Equality must be reflexive");
         }
     }
 
@@ -177,12 +177,15 @@ mod tests {
         other.kind = StateKind::TerminalFailure;
         assert_ne!(
             base, other,
-            "只有种类不同也算不同状态 —— 往返比较依赖这个语义"
+            "A different kind alone makes a different state -- round-trip comparison relies on this semantic"
         );
 
         let mut renamed = base.clone();
         renamed.name = "Waiting".to_string();
-        assert_ne!(base, renamed, "显示名称参与相等比较（IR 内的字段语义）");
+        assert_ne!(
+            base, renamed,
+            "Display name participates in equality comparison (field semantics within the IR)"
+        );
     }
 
     #[test]
@@ -192,7 +195,7 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&guard).expect("serialize guard"),
             "\"result.ok == true\"",
-            "守卫在 IR JSON 里必须是裸字符串（透明序列化）"
+            "A guard must be a bare string in IR JSON (transparent serialization)"
         );
         let parsed: TransitionGuard =
             serde_json::from_str("\"result.ok == true\"").expect("deserialize guard");

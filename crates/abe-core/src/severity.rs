@@ -1,30 +1,30 @@
-//! 诊断严重级别。
+//! Diagnostic severity levels.
 
 use serde::{Deserialize, Serialize};
 
-/// 诊断严重级别。
+/// Diagnostic severity level.
 ///
-/// 顺序即优先级：数值越大越严重。`Error` 级别阻断门禁（ABE-ENG-001 §10）。
+/// Order equals priority: a larger value is more severe. The `Error` level blocks gates (ABE-ENG-001 §10).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Severity {
-    /// 提示信息。
+    /// Hint information.
     Hint,
-    /// 一般信息。
+    /// General information.
     Info,
-    /// 警告，不阻断但需记录。
+    /// Warning; does not block but must be recorded.
     Warning,
-    /// 错误，阻断当前门禁。
+    /// Error; blocks the current gate.
     Error,
 }
 
 impl Severity {
-    /// 是否阻断门禁。
+    /// Whether it blocks a gate.
     pub fn is_blocking(&self) -> bool {
         matches!(self, Severity::Error)
     }
 
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             Severity::Hint => "hint",

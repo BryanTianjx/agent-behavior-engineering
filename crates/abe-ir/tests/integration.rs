@@ -1,11 +1,11 @@
-//! `abe-ir` 集成测试：Canonical IR 包、元素引用与状态转换的公开接口行为。
+//! `abe-ir` integration tests: public API behavior of Canonical IR packages, element references, and state transitions.
 //!
-//! 覆盖 ABE-ENG-001 §4 要求的三类用例：
-//! - 正向：合法包的序列化 / 反序列化 / 摘要 / 查找 / 引用；
-//! - 负向：非法 JSON 与未知引用前缀必须被拒绝（不得静默通过）；
-//! - 边界：空集合省略、触发器名称、标识与守卫的边界取值。
+//! Covers the three categories of cases required by ABE-ENG-001 §4:
+//! - Positive: serialization / deserialization / digest / lookup / references of a valid package;
+//! - Negative: invalid JSON and unknown reference prefixes must be rejected (no silent pass);
+//! - Boundary: omission of empty collections, trigger names, and boundary values of identifiers and guards.
 //!
-//! 本文件只使用 crate 的公开 API（`abe_ir` + 其依赖 `abe_core` / `abe_domain`）。
+//! This file uses only the crate's public API (`abe_ir` plus its dependencies `abe_core` / `abe_domain`).
 
 use std::collections::BTreeMap;
 
@@ -36,7 +36,7 @@ fn transition(
     BehaviorTransition::new(id(transition_id), id(source), id(target), trigger)
 }
 
-/// 一个覆盖全部集合字段的合法 IR 包。
+/// A valid IR package that covers all collection fields.
 fn sample_package() -> CanonicalIrPackage {
     let mut first = transition(
         "TR-001",
@@ -211,11 +211,14 @@ fn positive_package_round_trips_through_canonical_json() {
     let json = package.to_canonical_json().expect("serialize canonical ir");
     let restored = CanonicalIrPackage::from_json(&json).expect("deserialize canonical ir");
 
-    assert_eq!(package, restored, "序列化 → 反序列化必须等价");
+    assert_eq!(
+        package, restored,
+        "Serialization -> deserialization must be equivalent"
+    );
     assert_eq!(
         package.digest(),
         restored.digest(),
-        "等价内容的摘要必须一致"
+        "Equivalent content must produce identical digests"
     );
     assert_ne!(Digest::of_str("other"), package.digest());
 }
@@ -259,7 +262,10 @@ fn positive_known_element_ids_cover_every_collection() {
         "RES-001",
         "MSG-001",
     ] {
-        assert!(ids.iter().any(|id| id == expected), "缺少元素 `{expected}`");
+        assert!(
+            ids.iter().any(|id| id == expected),
+            "Missing element `{expected}`"
+        );
     }
 }
 
@@ -282,7 +288,10 @@ fn positive_transition_serializes_trigger_guard_and_refs() {
     );
     assert_eq!(value["guard"], serde_json::json!("request is bounded"));
     assert_eq!(value["action_refs"], serde_json::json!(["action:do_work"]));
-    assert!(value.get("invariants").is_none(), "空集合字段必须被省略");
+    assert!(
+        value.get("invariants").is_none(),
+        "Empty collection fields must be omitted"
+    );
 
     let restored: BehaviorTransition =
         serde_json::from_value(value).expect("deserialize transition");
@@ -319,7 +328,7 @@ fn positive_element_ref_round_trips_through_every_kind_prefix() {
 fn negative_unknown_element_ref_prefix_has_no_kind() {
     let reference = ElementRef::parse("mystery:thing");
     assert_eq!(reference.kind(), None);
-    // 无合法前缀时不得丢失原文，也不得把整串当成 id 以外的东西
+    // With no valid prefix, the original text must not be lost, nor must the whole string be treated as anything other than an id
     assert_eq!(reference.as_str(), "mystery:thing");
     assert_eq!(reference.id(), "thing");
 }
@@ -329,7 +338,7 @@ fn negative_malformed_json_is_rejected() {
     assert!(CanonicalIrPackage::from_json("").is_err());
     assert!(CanonicalIrPackage::from_json("{}").is_err());
     assert!(CanonicalIrPackage::from_json("{\"package_id\": 42}").is_err());
-    // 结构截断：只有部分必需字段同样必须失败，不得默认填充
+    // Truncated structure: having only some required fields must also fail; no default filling
     assert!(CanonicalIrPackage::from_json(
         r#"{"package_id":"pkg:x","schema_version":"0.1.0","behavior_version":"0.1.0"}"#
     )
@@ -370,10 +379,10 @@ fn boundary_minimal_package_omits_empty_collections() {
     assert_eq!(
         object.len(),
         expected_keys.len(),
-        "空集合不得被序列化：{json}"
+        "Empty collections must not be serialized: {json}"
     );
     for key in expected_keys {
-        assert!(object.contains_key(key), "缺少必需字段 `{key}`");
+        assert!(object.contains_key(key), "Missing required field `{key}`");
     }
 
     let restored = CanonicalIrPackage::from_json(&json).expect("minimal package deserializes");

@@ -1,36 +1,36 @@
-//! 交互消息。
+//! Interaction messages.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 消息方向。
+/// Message direction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MessageDirection {
-    /// 发出。
+    /// Sent.
     Send,
-    /// 接收。
+    /// Received.
     Receive,
 }
 
-/// 参与者之间的消息（MSC 视图的主要来源）。
+/// Messages between participants (the primary source of the MSC view).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
-    /// 消息标识。
+    /// Message identifier.
     pub message_id: StableId,
-    /// 发送方。
+    /// Sender.
     pub sender_ref: StableId,
-    /// 接收方。
+    /// Receiver.
     pub receiver_ref: StableId,
-    /// 消息方向（相对当前 Actor 视角）。
+    /// Message direction (relative to the current Actor's perspective).
     pub direction: MessageDirection,
-    /// 消息名称。
+    /// Message name.
     pub name: String,
-    /// 消息载荷描述（不承载敏感值）。
+    /// Message payload description (does not carry sensitive values).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload_ref: Option<String>,
-    /// 关联的状态标识。
+    /// Associated state identifier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state_ref: Option<StableId>,
 }

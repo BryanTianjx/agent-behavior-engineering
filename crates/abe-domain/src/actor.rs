@@ -1,44 +1,44 @@
-//! 参与者（Actor）。
+//! Actors.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 参与者种类。
+/// Actor kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ActorKind {
-    /// 外部用户或业务方。
+    /// An external user or business party.
     User,
-    /// Agent 自身。
+    /// The Agent itself.
     Agent,
-    /// 外部工具或服务。
+    /// An external tool or service.
     Tool,
-    /// 外部系统。
+    /// An external system.
     ExternalSystem,
-    /// 人工审批者。
+    /// A human approver.
     Human,
 }
 
-/// 领域参与者。
+/// A domain participant.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Actor {
-    /// 稳定标识。
+    /// Stable identifier.
     pub actor_id: StableId,
-    /// 显示名称（不用于引用）。
+    /// Display name (not used for referencing).
     pub display_name: String,
-    /// 参与者种类。
+    /// Actor kind.
     pub kind: ActorKind,
-    /// 关联的 Agent 定义标识。
+    /// Associated Agent definition identifier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_ref: Option<StableId>,
-    /// 该参与者所需的 capability 声明。
+    /// Capability declarations required by this actor.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capability_requirements: Vec<String>,
 }
 
 impl Actor {
-    /// 构造参与者。
+    /// Construct an actor.
     pub fn new(actor_id: StableId, display_name: impl Into<String>, kind: ActorKind) -> Self {
         Self {
             actor_id,

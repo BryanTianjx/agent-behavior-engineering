@@ -1,34 +1,34 @@
-//! 资源声明。
+//! Resource declarations.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 资源种类。
+/// Resource kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ResourceKind {
-    /// 只读数据源。
+    /// Read-only data source.
     ReadOnlyData,
-    /// 可写数据源。
+    /// Writable data source.
     MutableData,
-    /// 计算资源。
+    /// Compute resource.
     Compute,
-    /// 外部服务。
+    /// External service.
     Service,
-    /// 凭据（只允许引用，不允许内联取值）。
+    /// Credential (reference only; inline values are not allowed).
     Credential,
 }
 
-/// 行为可访问的资源。
+/// Resources accessible to the behavior.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Resource {
-    /// 资源标识。
+    /// Resource identifier.
     pub resource_id: StableId,
-    /// 资源种类。
+    /// Resource kind.
     pub kind: ResourceKind,
-    /// 资源定位（URI 或逻辑名）。
+    /// Resource location (URI or logical name).
     pub locator: String,
-    /// 是否只读。
+    /// Whether it is read-only.
     pub read_only: bool,
 }

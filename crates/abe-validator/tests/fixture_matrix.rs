@@ -1,14 +1,14 @@
-//! 负向 Fixture 矩阵测试。
+//! Negative Fixture matrix tests.
 //!
-//! 依据 ABE-ENG-001 §10：
-//! > 所有验证和转换命令均应支持机器可读 JSON 诊断。
-//! > 错误状态不得通过空报告或默认成功掩盖。
+//! Per ABE-ENG-001 §10:
+//! > All validation and conversion commands must support machine-readable JSON diagnostics.
+//! > Error states must not be masked by an empty report or a default success.
 //!
-//! 每份 `fixtures/invalid/*.json` 必须：
-//! 1. 产生**至少一个** error 级诊断（不得是空报告）；
-//! 2. 包含 `fixtures/expected-diagnostics/` 中声明的全部诊断项。
+//! Every `fixtures/invalid/*.json` must:
+//! 1. Produce **at least one** Error-level diagnostic (it must not be an empty report);
+//! 2. Contain all diagnostic items declared in `fixtures/expected-diagnostics/`.
 //!
-//! 期望项缺失即测试失败 —— 这防止「错误被静默忽略」。
+//! A missing expected item fails the test; this prevents "errors being silently ignored".
 
 use abe_core::Severity;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory};
@@ -24,7 +24,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 期望诊断描述。
+/// Expected diagnostic description.
 #[derive(Debug, serde::Deserialize)]
 struct ExpectedDiagnostic {
     code: String,
@@ -59,7 +59,7 @@ fn warning_fixtures() -> Vec<PathBuf> {
     fixtures_in("warnings")
 }
 
-/// 对原始 JSON 执行 Schema 校验（结构层）。
+/// Perform Schema validation on the raw JSON (structural layer).
 fn schema_diagnostics(raw: &str) -> Vec<Diagnostic> {
     let schema_path = repo_root().join("schemas/canonical-ir/v0.1/canonical-ir.schema.json");
     let schema_raw = std::fs::read_to_string(&schema_path).expect("schema readable");
@@ -78,7 +78,7 @@ fn schema_diagnostics(raw: &str) -> Vec<Diagnostic> {
     validator.validate(&instance).diagnostics
 }
 
-/// 语义校验（仅在结构可反序列化时）。
+/// Semantic validation (only when the structure is deserializable).
 fn semantic_diagnostics(raw: &str) -> Vec<Diagnostic> {
     match CanonicalIrPackage::from_json(raw) {
         Ok(ir) => Validator::builtin().validate(&ir).diagnostics(),
@@ -95,7 +95,7 @@ fn every_invalid_fixture_produces_at_least_one_error() {
     let fixtures = invalid_fixtures();
     assert!(
         !fixtures.is_empty(),
-        "fixtures/invalid 不得为空 —— 必须有负向用例"
+        "fixtures/invalid must not be empty; there must be negative cases"
     );
 
     for path in &fixtures {
@@ -105,7 +105,7 @@ fn every_invalid_fixture_produces_at_least_one_error() {
 
         assert!(
             diagnostics.iter().any(|d| d.severity == Severity::Error),
-            "{} 必须产生至少一个 error 级诊断（不得用空报告掩盖错误）",
+            "{} must produce at least one Error-level diagnostic (errors must not be masked by an empty report)",
             path.display()
         );
     }
@@ -124,7 +124,7 @@ fn every_invalid_fixture_matches_its_expected_diagnostics() {
             .join(&name);
         assert!(
             expected_path.exists(),
-            "{} 缺少期望诊断文件 {}",
+            "{} is missing the expected diagnostic file {}",
             name,
             expected_path.display()
         );
@@ -135,7 +135,7 @@ fn every_invalid_fixture_matches_its_expected_diagnostics() {
         .expect("expectation parses");
         assert!(
             !expected.expected_diagnostics.is_empty(),
-            "{name} 的期望诊断不得为空"
+            "{name}\'s expected diagnostics must not be empty"
         );
 
         let raw = std::fs::read_to_string(&path).expect("fixture readable");
@@ -151,7 +151,7 @@ fn every_invalid_fixture_matches_its_expected_diagnostics() {
             });
             assert!(
                 found,
-                "{}: 未产生期望诊断 {} {}（实际产生：{:?}）",
+                "{}: did not produce expected diagnostic {} {} (actually produced: {:?})",
                 name,
                 want.code,
                 want.severity,
@@ -173,7 +173,7 @@ fn every_warning_fixture_produces_at_least_one_warning() {
     let fixtures = warning_fixtures();
     assert!(
         !fixtures.is_empty(),
-        "fixtures/warnings 不得为空 —— 必须有仅告警的负向用例"
+        "fixtures/warnings must not be empty; there must be a warning-only negative case"
     );
 
     for path in &fixtures {
@@ -183,12 +183,12 @@ fn every_warning_fixture_produces_at_least_one_warning() {
 
         assert!(
             diagnostics.iter().any(|d| d.severity == Severity::Warning),
-            "{} 必须产生至少一个 warning 级诊断",
+            "{} must produce at least one Warning-level diagnostic",
             path.display()
         );
         assert!(
             !diagnostics.iter().any(|d| d.severity == Severity::Error),
-            "{} 只应产生 warning 级诊断（若含 error 应移入 fixtures/invalid/）",
+            "{} should only produce Warning-level diagnostics (if it contains an Error, move it into fixtures/invalid/)",
             path.display()
         );
     }
@@ -196,7 +196,7 @@ fn every_warning_fixture_produces_at_least_one_warning() {
 
 #[test]
 fn warning_fixtures_pass_without_strict_but_fail_with_strict() {
-    // 语义边界：仅告警样例在非 strict 下不得阻断，在 strict 下必须阻断。
+    // Semantic boundary: a warning-only sample must not block in non-strict mode, but must block in strict mode.
     for path in warning_fixtures() {
         let raw = std::fs::read_to_string(&path).expect("fixture readable");
         let mut diagnostics = schema_diagnostics(&raw);
@@ -205,15 +205,23 @@ fn warning_fixtures_pass_without_strict_but_fail_with_strict() {
         let has_error = diagnostics.iter().any(|d| d.severity == Severity::Error);
         let has_warning = diagnostics.iter().any(|d| d.severity == Severity::Warning);
 
-        assert!(!has_error, "{} 不应有 error 级诊断", path.display());
-        assert!(has_warning, "{} 应有 warning 级诊断", path.display());
+        assert!(
+            !has_error,
+            "{} should not have Error-level diagnostics",
+            path.display()
+        );
+        assert!(
+            has_warning,
+            "{} should have Warning-level diagnostics",
+            path.display()
+        );
     }
 }
 
 #[test]
 fn the_shipped_example_is_actually_valid() {
-    // 反向保证：负向 fixture 的基线必须本身合法，
-    // 否则「负向用例通过」可能只是因为基线本来就错。
+    // Converse guarantee: the baseline of a negative fixture must itself be valid,
+    // otherwise "the negative case passes" may simply be because the baseline was already wrong.
     let path = repo_root().join("examples/tool-agent/canonical-ir.json");
     let raw = std::fs::read_to_string(&path).expect("example readable");
 
@@ -226,23 +234,23 @@ fn the_shipped_example_is_actually_valid() {
         .collect();
     assert!(
         errors.is_empty(),
-        "示例 IR 必须无 error 级诊断，实际：{:?}",
+        "The sample IR must have no Error-level diagnostics, actual: {:?}",
         errors
     );
 }
 
 #[test]
 fn every_valid_fixture_passes_schema_and_semantics() {
-    // 正向 fixture 矩阵：`fixtures/valid/` 的每份样例都必须
-    // 1. 能被反序列化为 Canonical IR；
-    // 2. 结构校验（JSON Schema）无 error；
-    // 3. 语义校验（abe-validator）无 error。
+    // Positive fixture matrix: every sample in `fixtures/valid/` must
+    // 1. be deserializable into Canonical IR;
+    // 2. pass structural validation (JSON Schema) with no errors;
+    // 3. pass semantic validation (abe-validator) with no errors.
     //
-    // 数量下限是硬约束：合法样例集被清空时不得「零样例全绿」。
+    // The lower count bound is a hard constraint: an emptied set of valid samples must not yield "all green with zero samples".
     let fixtures = fixtures_in("valid");
     assert!(
         fixtures.len() >= 3,
-        "fixtures/valid 至少需要 3 份合法样例，实际 {} 份",
+        "fixtures/valid needs at least 3 valid samples, actual: {}",
         fixtures.len()
     );
 
@@ -255,10 +263,10 @@ fn every_valid_fixture_passes_schema_and_semantics() {
         let raw = std::fs::read_to_string(path).expect("fixture readable");
 
         let package = CanonicalIrPackage::from_json(&raw)
-            .unwrap_or_else(|e| panic!("{name} 必须可反序列化为 Canonical IR：{e}"));
+            .unwrap_or_else(|e| panic!("{name} must be deserializable into Canonical IR: {e}"));
         assert!(
             !package.states.is_empty(),
-            "{name} 必须声明状态，否则无法表达行为"
+            "{name} must declare states, otherwise behavior cannot be expressed"
         );
 
         let mut diagnostics = schema_diagnostics(&raw);
@@ -271,7 +279,7 @@ fn every_valid_fixture_passes_schema_and_semantics() {
             .collect();
         assert!(
             errors.is_empty(),
-            "{name} 必须通过结构 + 语义校验，实际错误：{errors:?}"
+            "{name} must pass structural + semantic validation, actual errors: {errors:?}"
         );
     }
 }

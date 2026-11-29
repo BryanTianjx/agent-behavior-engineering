@@ -1,23 +1,23 @@
-//! 任务与行为动作。
+//! Tasks and behavior actions.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 风险等级。
+/// Risk level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RiskClass {
-    /// 只读、无副作用。
+    /// Read-only, no side effects.
     Low,
-    /// 有可逆副作用。
+    /// Has reversible side effects.
     Medium,
-    /// 不可逆或高影响副作用。
+    /// Irreversible or high-impact side effects.
     High,
 }
 
 impl RiskClass {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             RiskClass::Low => "low",
@@ -27,22 +27,22 @@ impl RiskClass {
     }
 }
 
-/// 重试分类。
+/// Retry classification.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RetryClass {
-    /// 可安全重试。
+    /// Safe to retry.
     Safe,
-    /// 需要幂等键后才可重试。
+    /// Retryable only with an idempotency key.
     IdempotentOnly,
-    /// 结果未知，禁止自动重试（须对账）。
+    /// Outcome unknown; automatic retries are forbidden (reconciliation is required).
     UnknownOutcome,
-    /// 不可重试。
+    /// Not retryable.
     Never,
 }
 
 impl RetryClass {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             RetryClass::Safe => "safe",
@@ -53,53 +53,53 @@ impl RetryClass {
     }
 }
 
-/// 超时策略。
+/// Timeout policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimeoutPolicy {
-    /// 超时时长（毫秒）。
+    /// Timeout duration (milliseconds).
     pub timeout_ms: u64,
-    /// 超时后的动作描述。
+    /// Action description after a timeout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_timeout: Option<String>,
 }
 
-/// 行为动作：可执行的行为单元。
+/// Behavior action: an executable unit of behavior.
 ///
-/// 字段对应 ABE-ARCH-001 §5.2 `BehaviorAction`。
+/// Fields correspond to ABE-ARCH-001 §5.2 `BehaviorAction`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorAction {
-    /// 动作标识。
+    /// Action identifier.
     pub action_id: StableId,
-    /// 执行者。
+    /// Executor.
     pub actor_ref: StableId,
-    /// 动作名称。
+    /// Action name.
     pub name: String,
-    /// 前置条件（受控表达式文本）。
+    /// Precondition (controlled expression text).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub preconditions: Vec<String>,
-    /// 效果描述。
+    /// Effect description.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<String>,
-    /// 所需 capability。
+    /// Required capability.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capability_requirements: Vec<String>,
-    /// 风险等级。
+    /// Risk level.
     pub risk_class: RiskClass,
-    /// 超时策略。
+    /// Timeout policy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_policy: Option<TimeoutPolicy>,
-    /// 重试分类。
+    /// Retry classification.
     pub retry_class: RetryClass,
-    /// 证据要求标识。
+    /// Evidence requirement identifier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence_requirements: Vec<StableId>,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<StableId>,
 }
 
 impl BehaviorAction {
-    /// 构造行为动作。
+    /// Construct a behavior action.
     pub fn new(
         action_id: StableId,
         actor_ref: StableId,
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn risk_class_orders_from_low_to_high() {
-        // 风险等级带全序：上层按 `>=` 决定是否要求人工审批，顺序写反会静默降低要求。
+        // Risk classes are totally ordered: higher layers use `>=` to decide whether human approval is required; reversing the order would silently lower the requirement.
         assert!(RiskClass::Low < RiskClass::Medium);
         assert!(RiskClass::Medium < RiskClass::High);
         assert!(RiskClass::Low < RiskClass::High);
@@ -144,8 +144,8 @@ mod tests {
 
     #[test]
     fn risk_class_names_match_serialized_names() {
-        // `as_str()` 的取值会写进 Runtime Contract（`risk_class`），必须与 IR JSON 的
-        // serde 名称一致，否则同一动作在两处有不同名字。
+        // The values returned by `as_str()` are written into the Runtime Contract (`risk_class`) and must match the serde
+        // names in IR JSON, otherwise the same action would have different names in the two places.
         let expected = [
             (RiskClass::Low, "low"),
             (RiskClass::Medium, "medium"),
@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(
             action.retry_class,
             RetryClass::Never,
-            "新建动作默认不得自动重试（未知结果必须对账）"
+            "A newly created action must not auto-retry by default (an unknown outcome requires reconciliation)"
         );
         assert!(action.capability_requirements.is_empty());
         assert!(action.timeout_policy.is_none());
@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn timeout_policy_omits_unset_aftermath() {
-        // `on_timeout` 缺省时不得出现在 IR JSON 里（否则缺省语义会被写成显式空值）。
+        // When `on_timeout` is absent it must not appear in IR JSON (otherwise the default semantics would be written as an explicit empty value).
         let policy = TimeoutPolicy {
             timeout_ms: 1500,
             on_timeout: None,

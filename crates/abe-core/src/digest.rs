@@ -1,20 +1,20 @@
-//! 内容摘要。
+//! Content digests.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as Sha2Digest, Sha256};
 
-/// 摘要算法。
+/// Digest algorithm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DigestAlgorithm {
-    /// SHA-256（十六进制小写）。
+    /// SHA-256 (lowercase hexadecimal).
     Sha256,
 }
 
 impl DigestAlgorithm {
-    /// 算法名称。
+    /// Algorithm name.
     pub fn as_str(&self) -> &'static str {
         match self {
             DigestAlgorithm::Sha256 => "sha256",
@@ -22,32 +22,32 @@ impl DigestAlgorithm {
     }
 }
 
-/// 内容摘要（十六进制小写）。
+/// Content digest (lowercase hexadecimal).
 ///
-/// ABE-ENG-001 §12.5 要求生成物记录 IR Digest；本类型是跨 crate 的统一载体。
+/// ABE-ENG-001 §12.5 requires generated artifacts to record an IR Digest; this type is the cross-crate carrier for it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Digest(String);
 
 impl Digest {
-    /// 对字节计算摘要。
+    /// Compute a digest over bytes.
     pub fn of_bytes(data: &[u8]) -> Self {
         let mut hasher = Sha256::new();
         Sha2Digest::update(&mut hasher, data);
         Self(hex::encode(hasher.finalize()))
     }
 
-    /// 对字符串内容计算摘要。
+    /// Compute a digest over string content.
     pub fn of_str(data: &str) -> Self {
         Self::of_bytes(data.as_bytes())
     }
 
-    /// 十六进制字符串。
+    /// Hexadecimal string.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// 摘要算法。
+    /// Digest algorithm.
     pub fn algorithm(&self) -> DigestAlgorithm {
         DigestAlgorithm::Sha256
     }

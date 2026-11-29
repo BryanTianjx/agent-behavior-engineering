@@ -1,33 +1,33 @@
-//! 语义规则集。
+//! Semantic rule set.
 
 use serde::{Deserialize, Serialize};
 
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 
-/// 单条语义规则。
+/// A single semantic rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticRule {
-    /// 规则标识。
+    /// Rule identifier.
     pub rule_id: String,
-    /// 规则描述。
+    /// Rule description.
     pub description: String,
-    /// 规则严重级别。
+    /// Rule severity level.
     pub severity: String,
 }
 
-/// 语义规则集。
+/// Semantic rule set.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticRuleSet {
-    /// 规则集版本。
+    /// Rule set version.
     pub rule_set_version: String,
-    /// 规则。
+    /// Rules.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<SemanticRule>,
 }
 
 impl SemanticRuleSet {
-    /// R1.0 内置规则集。
+    /// R1.0 built-in rule set.
     pub fn builtin_v0_1() -> Self {
         Self {
             rule_set_version: "0.1.0".to_string(),
@@ -66,41 +66,41 @@ impl SemanticRuleSet {
         }
     }
 
-    /// 规则数量。
+    /// Number of rules.
     pub fn len(&self) -> usize {
         self.rules.len()
     }
 
-    /// 是否为空。
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }
 }
 
-/// 语义校验报告。
+/// Semantic validation report.
 #[derive(Clone, Debug, Default)]
 pub struct SemanticValidationReport {
-    /// 诊断。
+    /// Diagnostics.
     pub diagnostics: Vec<Diagnostic>,
-    /// 执行的规则集版本。
+    /// Rule set version executed.
     pub rule_set_version: String,
 }
 
 impl SemanticValidationReport {
-    /// 是否通过（无 error 级诊断）。
+    /// Whether it passed (no Error-level diagnostics).
     pub fn passed(&self) -> bool {
         !self.diagnostics.iter().any(|d| d.is_blocking())
     }
 }
 
-/// 执行语义规则集。
+/// Execute the semantic rule set.
 pub fn apply_semantic_rules(
     ir: &CanonicalIrPackage,
     rule_set: &SemanticRuleSet,
 ) -> SemanticValidationReport {
     let mut diagnostics = Vec::new();
 
-    // SEM-STATE-TERMINAL：终态不得有出边
+    // SEM-STATE-TERMINAL: a terminal state must not have outgoing edges
     for transition in &ir.transitions {
         if let Some(state) = ir.state(transition.source_state.as_str()) {
             if state.kind.is_terminal() {
@@ -121,7 +121,7 @@ pub fn apply_semantic_rules(
         }
     }
 
-    // SEM-TRANSITION-REACHABLE：源状态必须可从初始状态到达
+    // SEM-TRANSITION-REACHABLE: the source state must be reachable from the initial state
     let initial_states: Vec<&str> = ir
         .states
         .iter()
@@ -147,7 +147,7 @@ pub fn apply_semantic_rules(
         }
     }
 
-    // SEM-EVIDENCE-REQUIRED：完成相关动作必须绑定强制证据要求
+    // SEM-EVIDENCE-REQUIRED: completion-related actions must be bound to mandatory evidence requirements
     for action in &ir.actions {
         if action.risk_class == abe_domain::RiskClass::Low {
             continue;
@@ -169,7 +169,7 @@ pub fn apply_semantic_rules(
         }
     }
 
-    // SEM-CAPABILITY-REQUIRED：中高风险动作必须声明 capability
+    // SEM-CAPABILITY-REQUIRED: medium- and high-risk actions must declare a capability
     for action in &ir.actions {
         if matches!(
             action.risk_class,
@@ -192,12 +192,12 @@ pub fn apply_semantic_rules(
         }
     }
 
-    // SEM-ACTION-BOUND-TO-TRANSITION：动作必须绑定到转换
+    // SEM-ACTION-BOUND-TO-TRANSITION: an action must be bound to a transition
     //
-    // 未绑定到任何转换的动作，其「允许发生的状态集合」为空，
-    // Runtime Contract 无法表达「该动作只能在状态 X 发生」，
-    // 于是不变量（如 I2：dispatch_read_tool is legal only in WAITING_TOOL）
-    // 会被静默丢失 —— 这是「转换伪无损」风险的变体，必须在语义层拦下。
+    // An action not bound to any transition has an empty "set of states in which it may occur",
+    // so the Runtime Contract cannot express "this action may only occur in state X",
+    // and invariants (such as I2: dispatch_read_tool is legal only in WAITING_TOOL)
+    // would be silently lost; this is a variant of the "transition pseudo-losslessness" risk and must be caught at the semantic layer.
     for action in &ir.actions {
         let needs_binding = !action.capability_requirements.is_empty()
             || matches!(
@@ -236,7 +236,7 @@ pub fn apply_semantic_rules(
     }
 }
 
-/// 从给定初始状态出发计算可达状态集合。
+/// Compute the set of states reachable from a given initial state.
 pub fn compute_reachable(ir: &CanonicalIrPackage, initial_states: &[&str]) -> Vec<String> {
     let mut reachable: Vec<String> = initial_states.iter().map(|s| s.to_string()).collect();
     let mut changed = true;

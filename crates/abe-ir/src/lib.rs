@@ -1,10 +1,10 @@
-//! `abe-ir` — Canonical Behavior IR。
+//! `abe-ir` — Canonical Behavior IR.
 //!
-//! Canonical IR 是 ABE 的**唯一权威行为语义来源**（ABE-ADR-001）。MSC / SDL / BPMN
-//! 等外部模型只是派生视图或受控细化模型。
+//! Canonical IR is ABE's **single authoritative source of behavioral semantics** (ABE-ADR-001). MSC / SDL / BPMN
+//! and other external models are only derived views or controlled refinement models.
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate 提供 IR 类型、引用、规范化和序列化入口，
-//! **不**执行验证器，也**不**调用外部命令。
+//! Constraint (ABE-ENG-001 §5): this crate provides IR types, references, canonicalization, and serialization entry points;
+//! it does **not** run validators and does **not** invoke external commands.
 
 #![forbid(unsafe_code)]
 

@@ -1,7 +1,7 @@
-//! `abe-schema` — JSON Schema 加载、版本选择与结构校验。
+//! `abe-schema` — JSON Schema loading, version selection, and structural validation.
 //!
-//! Schema 校验与语义校验**分离**（ABE-ENG-001 §4）：本 crate 只负责结构层，
-//! 跨对象语义规则属于 `abe-validator`。
+//! Schema validation and semantic validation are **separated** (ABE-ENG-001 §4): this crate only handles the structural layer,
+//! cross-object semantic rules belong to `abe-validator`.
 
 #![forbid(unsafe_code)]
 

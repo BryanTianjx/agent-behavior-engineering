@@ -1,4 +1,4 @@
-//! Runtime Contract。
+//! Runtime Contract.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,174 +6,174 @@ use abe_core::{Digest, StableId, Version};
 
 use crate::compatibility::RuntimeCompatibility;
 
-/// 契约中允许的状态。
+/// States allowed by the contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractState {
-    /// 状态标识。
+    /// State identifier.
     pub state_id: StableId,
-    /// 是否为初始状态。
+    /// Whether it is an initial state.
     pub initial: bool,
-    /// 是否为终态。
+    /// Whether it is a terminal state.
     pub terminal: bool,
-    /// 追溯到 IR 元素。
+    /// Trace back to an IR element.
     pub ir_element_ref: String,
 }
 
-/// 契约中允许的动作。
+/// Actions allowed by the contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractAction {
-    /// 动作标识。
+    /// Action identifier.
     pub action_id: StableId,
-    /// 执行者。
+    /// Executor.
     pub actor_ref: StableId,
-    /// 风险等级。
+    /// Risk level.
     pub risk_class: String,
-    /// 追溯到 IR 元素。
+    /// Trace back to an IR element.
     pub ir_element_ref: String,
 }
 
-/// 契约中允许的状态转换。
+/// State transitions allowed by the contract.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractTransition {
-    /// 转换标识。
+    /// Transition identifier.
     pub transition_id: StableId,
-    /// 源状态。
+    /// Source state.
     pub source_state: StableId,
-    /// 目标状态。
+    /// Target state.
     pub target_state: StableId,
-    /// 触发器名称。
+    /// Trigger name.
     pub trigger: String,
-    /// 守卫表达式。
+    /// Guard expression.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guard: Option<String>,
-    /// 追溯到 IR 元素。
+    /// Trace back to an IR element.
     pub ir_element_ref: String,
 }
 
-/// 动作约束。
+/// Action constraint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActionConstraint {
-    /// 动作标识。
+    /// Action identifier.
     pub action_id: StableId,
-    /// 允许触发的状态集合。
+    /// Set of states in which triggering is allowed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_in_states: Vec<StableId>,
-    /// 是否需要 capability 证据。
+    /// Whether capability evidence is required.
     pub requires_capability: bool,
-    /// 追溯到 IR 元素。
+    /// Trace back to an IR element.
     pub ir_element_ref: String,
 }
 
-/// Capability 要求。
+/// Capability requirement.
 ///
-/// 注意：这里只声明**需要什么**，不签发、不携带任何凭据。
+/// Note: this declares only **what is required**; it does not issue or carry any credentials.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilityRequirement {
-    /// 动作标识。
+    /// Action identifier.
     pub action_id: StableId,
-    /// 所需 capability 名称。
+    /// Required capability name.
     pub capability: String,
-    /// 所需作用域描述。
+    /// Required scope description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
 }
 
-/// 重试与超时策略。
+/// Retry and timeout policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RetryTimeoutPolicy {
-    /// 动作标识。
+    /// Action identifier.
     pub action_id: StableId,
-    /// 重试分类。
+    /// Retry classification.
     pub retry_class: String,
-    /// 超时毫秒数。
+    /// Timeout in milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
 }
 
-/// 证据绑定要求。
+/// Evidence binding requirement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EvidenceBinding {
-    /// 证据要求标识。
+    /// Evidence requirement identifier.
     pub evidence_requirement_id: StableId,
-    /// 证据类型。
+    /// Evidence type.
     pub evidence_type: String,
-    /// 证据来源。
+    /// Evidence source.
     pub source: String,
-    /// 期望的生产者类别（机器可读名）。
+    /// Expected producer category (machine-readable name).
     ///
-    /// `None` 表示 IR 未绑定生产者 —— 符合性判定按**不可满足**处理。
+    /// `None` means the IR has no bound producer -- conformance is judged as **unsatisfiable**.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub producer_kind: Option<String>,
-    /// 要求信任等级。
+    /// Required trust level.
     pub trust_level: String,
-    /// 是否为完成所必需。
+    /// Whether it is required for completion.
     pub required_for_completion: bool,
 }
 
-/// 禁止行为。
+/// Forbidden behavior.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProhibitedBehavior {
-    /// 禁止项标识。
+    /// Prohibition identifier.
     pub prohibition_id: StableId,
-    /// 禁止行为描述。
+    /// Forbidden behavior description.
     pub description: String,
-    /// 追溯到 IR 元素。
+    /// Trace back to an IR element.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_element_ref: Option<String>,
 }
 
-/// Runtime Contract。
+/// Runtime Contract.
 ///
-/// 结构对应 ABE-ENG-001 §7.2。
+/// The structure corresponds to ABE-ENG-001 §7.2.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeContract {
-    /// 契约标识。
+    /// Contract identifier.
     pub contract_id: StableId,
-    /// 契约版本。
+    /// Contract version.
     pub contract_version: Version,
-    /// 来源 IR 标识。
+    /// Source IR identifier.
     pub source_ir_id: StableId,
-    /// 来源 IR 摘要。
+    /// Source IR digest.
     pub source_ir_digest: Digest,
-    /// 行为画像标识。
+    /// Behavior profile identifier.
     pub behavior_profile_id: String,
-    /// 画像版本。
+    /// Profile version.
     pub profile_version: Version,
-    /// Runtime 兼容性声明。
+    /// Runtime compatibility declaration.
     pub runtime_compatibility: RuntimeCompatibility,
-    /// 允许的状态。
+    /// Allowed states.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_states: Vec<ContractState>,
-    /// 允许的转换。
+    /// Allowed transitions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_transitions: Vec<ContractTransition>,
-    /// 允许的动作。
+    /// Allowed actions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_actions: Vec<ContractAction>,
-    /// 动作约束。
+    /// Action constraint.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_constraints: Vec<ActionConstraint>,
-    /// Capability 要求。
+    /// Capability requirement.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub capability_requirements: Vec<CapabilityRequirement>,
-    /// 重试与超时策略。
+    /// Retry and timeout policy.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub retry_and_timeout_policies: Vec<RetryTimeoutPolicy>,
-    /// 证据要求。
+    /// Evidence requirements.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence_requirements: Vec<EvidenceBinding>,
-    /// 禁止行为。
+    /// Forbidden behavior.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prohibited_behaviors: Vec<ProhibitedBehavior>,
-    /// 映射清单引用。
+    /// Mapping manifest reference.
     pub mapping_manifest_ref: String,
-    /// 验证报告引用。
+    /// Verification report reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub validation_report_refs: Vec<String>,
 }
 
 impl RuntimeContract {
-    /// 契约内容摘要（用于签名 / 完整性校验）。
+    /// Contract content digest (for signing / integrity checks).
     pub fn digest(&self) -> Digest {
         match serde_json::to_vec(self) {
             Ok(bytes) => Digest::of_bytes(&bytes),
@@ -181,35 +181,35 @@ impl RuntimeContract {
         }
     }
 
-    /// 查找状态。
+    /// Look up a state.
     pub fn state(&self, state_id: &str) -> Option<&ContractState> {
         self.allowed_states
             .iter()
             .find(|s| s.state_id.as_str() == state_id)
     }
 
-    /// 判断某状态下某转换是否被允许。
+    /// Determine whether a transition is allowed in a given state.
     pub fn is_transition_allowed(&self, source: &str, target: &str) -> bool {
         self.allowed_transitions
             .iter()
             .any(|t| t.source_state.as_str() == source && t.target_state.as_str() == target)
     }
 
-    /// 查找动作约束。
+    /// Look up an action constraint.
     pub fn action_constraint(&self, action_id: &str) -> Option<&ActionConstraint> {
         self.action_constraints
             .iter()
             .find(|c| c.action_id.as_str() == action_id)
     }
 
-    /// 契约是否为某动作要求 capability。
+    /// Whether the contract requires capability for an action.
     pub fn requires_capability(&self, action_id: &str) -> bool {
         self.capability_requirements
             .iter()
             .any(|c| c.action_id.as_str() == action_id)
     }
 
-    /// 契约是否为某动作要求证据。
+    /// Whether the contract requires evidence for an action.
     pub fn required_evidence_for(&self, action_id: &str) -> Vec<&EvidenceBinding> {
         self.evidence_requirements
             .iter()
@@ -218,15 +218,15 @@ impl RuntimeContract {
             .collect()
     }
 
-    /// 规范化 JSON 表示（确定性）。
+    /// Canonical JSON representation (deterministic).
     pub fn to_canonical_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
 
-    /// 契约中是否包含任何禁止携带的内容。
+    /// Whether the contract contains any forbidden content.
     ///
-    /// ABE-ENG-001 §11：Runtime Contract **不得**包含密钥或 Capability Token。
-    /// 本检查是发布前的最后一道防线（fail-closed）。
+    /// ABE-ENG-001 §11: a Runtime Contract **must not** contain secrets or Capability Tokens.
+    /// This check is the last line of defense before release (fail-closed).
     pub fn contains_forbidden_secrets(&self) -> Vec<String> {
         let mut found = Vec::new();
         let haystack = serde_json::to_string(self)

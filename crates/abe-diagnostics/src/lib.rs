@@ -1,8 +1,8 @@
-//! `abe-diagnostics` — 诊断、源码定位与关联位置。
+//! `abe-diagnostics` — diagnostics, source spans, and related locations.
 //!
-//! 依据 ABE-ENG-001 §10，本 crate 负责诊断的**结构**：代码、严重级别、类别、
-//! 消息、定位、关联元素与修复提示。它**不**判断业务是否可发布——那属于
-//! `abe-validator` 与上层门禁逻辑。
+//! Per ABE-ENG-001 §10, this crate owns the **structure** of diagnostics: code, severity, category,
+//! message, span, related elements, and fix hints. It does **not** decide whether a business is releasable; that belongs to
+//! `abe-validator` and the upper-layer gate logic.
 
 #![forbid(unsafe_code)]
 

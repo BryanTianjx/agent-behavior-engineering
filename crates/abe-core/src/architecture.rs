@@ -1,27 +1,27 @@
-//! 架构事实：crate 分层与内部依赖的**机器可读单一来源**。
+//! Architecture facts: the **machine-readable single source of truth** for crate layering and internal dependencies.
 //!
-//! 为什么落在 `abe-core`：架构门禁测试 `crates/abe-core/tests/architecture.rs` 与
-//! 依赖视图（`abe_model::visualization`，ABE-VIS-001 §9 Phase 1）必须消费**同一份**
-//! 依赖事实，不得各自推导一套。门禁测试位于 `abe-core` 的 `tests/` 下，无法依赖上层
-//! 的 `abe-model`；因此这份事实只能落在最低层、且双方都合法依赖的 `abe-core`。
+//! Why it lives in `abe-core`: the architecture gate test `crates/abe-core/tests/architecture.rs` and
+//! the dependency view (`abe_model::visualization`, ABE-VIS-001 §9 Phase 1) must consume the **same**
+//! dependency facts; they must not each derive their own set. The gate test lives under `abe-core`\'s `tests/` and cannot depend on upper
+//! layers\' `abe-model`; therefore these facts can only live in `abe-core`, the lowest layer that both parties may legitimately depend on.
 //!
-//! 事实来源：只读取 `crates/*/Cargo.toml` 中声明的内部 path 依赖，以及 ABE-ENG-001 §5
-//! 冻结的分层表。本模块不做语义推导，也不改变任何 crate 的编译依赖关系。
+//! Source of truth: only read internal path dependencies declared in `crates/*/Cargo.toml` and the
+//! layering table frozen by ABE-ENG-001 §5. This module performs no semantic inference and does not alter any crate\'s compilation dependency relationships.
 //!
-//! 口径说明：内部依赖的扫描范围与既有架构测试一致——包含 `[dev-dependencies]` 里的
-//! path 依赖（例如 `abe-model` → `abe-domain`），因为门禁同样是按这个口径判定的。
+//! Convention note: the scan scope for internal dependencies matches the existing architecture test, including
+//! path dependencies in `[dev-dependencies]` (for example `abe-model` -> `abe-domain`), because the gate applies the same convention.
 
 use std::path::Path;
 
 use crate::digest::Digest;
 use crate::error::{Error, Result};
 
-/// ABE-ENG-001 §5 冻结的 crate 数量。
+/// The number of crates frozen by ABE-ENG-001 §5.
 pub const WORKSPACE_CRATE_COUNT: usize = 22;
 
-/// crate 分层表（层号越小越底层）。
+/// Crate layering table (a smaller layer number means a lower layer).
 ///
-/// 依赖只允许指向**同层或更低层**（ABE-ENG-001 §5.1）。
+/// Dependencies may only point to the **same or a lower layer** (ABE-ENG-001 §5.1).
 pub const CRATE_LAYERS: &[(&str, u8)] = &[
     ("abe-core", 0),
     ("abe-domain", 1),
@@ -47,8 +47,8 @@ pub const CRATE_LAYERS: &[(&str, u8)] = &[
     ("abe-cli", 7),
 ];
 
-/// 领域层（core / domain / diagnostics）与 IR / Model / Contract / Evidence
-/// 都**不得**依赖的 crate（ABE-ENG-001 §5.1）。
+/// Crates that the domain layer (core / domain / diagnostics) and IR / Model / Contract / Evidence
+/// are all **forbidden** from depending on (ABE-ENG-001 §5.1).
 pub const FORBIDDEN_IN_DOMAIN: &[&str] = &[
     "abe-api",
     "abe-storage",
@@ -63,7 +63,7 @@ pub const FORBIDDEN_IN_DOMAIN: &[&str] = &[
     "abe-project",
 ];
 
-/// 查询 crate 所在层号；不在分层表中的名字返回 `None`。
+/// Query a crate\'s layer number; names not in the layering table return `None`.
 pub fn layer_of(crate_name: &str) -> Option<u8> {
     CRATE_LAYERS
         .iter()
@@ -71,37 +71,37 @@ pub fn layer_of(crate_name: &str) -> Option<u8> {
         .map(|(_, layer)| *layer)
 }
 
-/// 单个 crate 的架构事实：所在层 + 它声明的内部 path 依赖。
+/// Architecture facts for a single crate: its layer + the internal path dependencies it declares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CrateFacts {
-    /// crate 名称（与 `crates/<name>` 目录名一致）。
+    /// Crate name (matching the `crates/<name>` directory name).
     pub crate_name: String,
-    /// 层号（越小越底层）。
+    /// Layer number (smaller means lower).
     pub layer: u8,
-    /// 内部 path 依赖（按名称排序，便于确定性比较）。
+    /// Internal path dependencies (sorted by name for deterministic comparison).
     pub dependencies: Vec<String>,
 }
 
 impl CrateFacts {
-    /// 是否依赖某个 crate。
+    /// Whether it depends on a given crate.
     pub fn depends_on(&self, crate_name: &str) -> bool {
         self.dependencies.iter().any(|d| d == crate_name)
     }
 }
 
-/// 全工作区的架构事实。
+/// Architecture facts for the entire workspace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArchitectureFacts {
     crates: Vec<CrateFacts>,
 }
 
 impl ArchitectureFacts {
-    /// 从仓库根目录（含 `crates/` 目录）读取全部 crate 的分层与内部依赖事实。
+    /// Read the layering and internal dependency facts for all crates from the repository root (which contains the `crates/` directory).
     pub fn from_repo_root(repo_root: &Path) -> Result<Self> {
         Self::from_crates_dir(&repo_root.join("crates"))
     }
 
-    /// 从 `crates/` 目录读取事实。
+    /// Read facts from the `crates/` directory.
     pub fn from_crates_dir(crates_dir: &Path) -> Result<Self> {
         let entries = std::fs::read_dir(crates_dir)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", crates_dir.display())))?;
@@ -135,14 +135,14 @@ impl ArchitectureFacts {
                 .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
             let layer = layer_of(&name).ok_or_else(|| {
                 Error::Other(format!(
-                    "crate `{name}` 未在 abe_core::architecture::CRATE_LAYERS 中登记分层"
+                    "crate `{name}` has no registered layer in abe_core::architecture::CRATE_LAYERS"
                 ))
             })?;
             let mut dependencies = internal_path_dependencies(&raw);
             for dep in &dependencies {
                 if layer_of(dep).is_none() {
                     return Err(Error::Other(format!(
-                        "crate `{name}` 依赖了未登记分层的内部 crate `{dep}`"
+                        "crate `{name}` depends on internal crate `{dep}` which has no registered layer"
                     )));
                 }
             }
@@ -158,19 +158,19 @@ impl ArchitectureFacts {
         Ok(Self { crates })
     }
 
-    /// 全部 crate 事实（按 crate 名排序）。
+    /// All crate facts (sorted by crate name).
     pub fn crates(&self) -> &[CrateFacts] {
         &self.crates
     }
 
-    /// 查询单个 crate 的事实。
+    /// Query the facts for a single crate.
     pub fn crate_facts(&self, crate_name: &str) -> Option<&CrateFacts> {
         self.crates.iter().find(|c| c.crate_name == crate_name)
     }
 
-    /// 规范形式：`crate\tlayer\tdep,dep` 逐行，按 crate 名排序。
+    /// Canonical form: `crate\tlayer\tdep,dep` one per line, sorted by crate name.
     ///
-    /// 用于计算确定性摘要，也是依赖视图与门禁之间的可比对口径。
+    /// Used to compute a deterministic digest and as a comparable convention between the dependency view and the gate.
     pub fn canonical_form(&self) -> String {
         let mut out = String::new();
         for c in &self.crates {
@@ -184,14 +184,14 @@ impl ArchitectureFacts {
         out
     }
 
-    /// 架构事实摘要（派生视图携带，用于回溯核对「视图是否与事实同步」）。
+    /// Architecture facts digest (carried by derived views, used to check retroactively whether the view is in sync with the facts).
     pub fn digest(&self) -> Digest {
         Digest::of_str(&self.canonical_form())
     }
 
-    /// 向上依赖（依赖了更高层 crate）的事实，按 `(from, to)` 返回。
+    /// Upward dependencies (dependencies on higher-layer crates), returned as `(from, to)`.
     ///
-    /// 空表示依赖方向合法（ABE-ENG-001 §5.1）。
+    /// Empty means the dependency direction is legal (ABE-ENG-001 §5.1).
     pub fn upward_dependencies(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for c in &self.crates {
@@ -205,7 +205,7 @@ impl ArchitectureFacts {
         out
     }
 
-    /// 全部内部依赖边 `(from, to)`，按 `from`、`to` 排序。
+    /// All internal dependency edges `(from, to)`, sorted by `from` then `to`.
     pub fn dependency_edges(&self) -> Vec<(String, String)> {
         let mut out = Vec::new();
         for c in &self.crates {
@@ -217,7 +217,7 @@ impl ArchitectureFacts {
         out
     }
 
-    /// 依赖了 `target` 的 crate 列表。
+    /// The list of crates that depend on `target`.
     pub fn dependents_of(&self, target: &str) -> Vec<String> {
         self.crates
             .iter()
@@ -227,10 +227,10 @@ impl ArchitectureFacts {
     }
 }
 
-/// 从 `Cargo.toml` 文本中提取内部（`abe-*`）path 依赖。
+/// Extract internal (`abe-*`) path dependencies from `Cargo.toml` text.
 ///
-/// 与既有架构门禁的判定口径保持一致：逐行扫描 `name = { path = "..." }` 形式，
-/// 只承认指向工作区内 crate 的 path 依赖。
+/// Consistent with the existing architecture gate\'s convention: scan line by line for the form `name = { path = "..." }`,
+/// recognizing only path dependencies that point to crates within the workspace.
 fn internal_path_dependencies(manifest: &str) -> Vec<String> {
     let mut deps = Vec::new();
     for line in manifest.lines() {
@@ -257,7 +257,7 @@ mod tests {
         assert_eq!(
             CRATE_LAYERS.len(),
             WORKSPACE_CRATE_COUNT,
-            "分层表必须覆盖 ABE-ENG-001 §5 冻结的 {WORKSPACE_CRATE_COUNT} 个 crate"
+            "The layering table must cover the {WORKSPACE_CRATE_COUNT} crates frozen by ABE-ENG-001 §5"
         );
     }
 

@@ -1,6 +1,6 @@
-//! Runtime Contract 安全不变式测试。
+//! Runtime Contract safety invariant tests.
 //!
-//! ABE-ENG-001 §11：Contract 不得包含密钥或 Capability Token。
+//! ABE-ENG-001 §11: a Contract must not contain secrets or Capability Tokens.
 
 use abe_contract::RuntimeContract;
 
@@ -28,21 +28,21 @@ fn clean_contract_has_no_forbidden_secrets() {
         serde_json::from_value(minimal_contract_json()).expect("contract parses");
     assert!(
         contract.contains_forbidden_secrets().is_empty(),
-        "正常契约不得包含密钥标记"
+        "A normal contract must not contain secret markers"
     );
 }
 
 #[test]
 fn contract_with_secret_is_detected() {
     let mut json = minimal_contract_json();
-    // 注入到会被序列化保留的字段（`mapping_manifest_ref` 是自由文本引用）
+    // Injected into a field that survives serialization (`mapping_manifest_ref` is a free-form text reference)
     json["mapping_manifest_ref"] =
         serde_json::json!("generated/manifests/-----BEGIN PRIVATE KEY-----.json");
     let contract: RuntimeContract = serde_json::from_value(json).expect("contract parses");
     let found = contract.contains_forbidden_secrets();
     assert!(
         !found.is_empty(),
-        "携带密钥标记的契约必须被检出（fail-closed）"
+        "A contract carrying a secret marker must be detected (fail-closed)"
     );
 }
 
@@ -53,20 +53,20 @@ fn contract_with_bearer_token_is_detected() {
     let contract: RuntimeContract = serde_json::from_value(json).expect("contract parses");
     assert!(
         !contract.contains_forbidden_secrets().is_empty(),
-        "携带 bearer token 的契约必须被检出"
+        "A contract carrying a bearer token must be detected"
     );
 }
 
 #[test]
 fn unknown_fields_are_ignored_not_silently_retained() {
-    // 反序列化时未知字段被丢弃，因此**不会**进入序列化后的契约内容。
-    // 这降低了未知字段夹带密钥的风险，但不是安全边界本身：
-    // 真正的边界是 `contains_forbidden_secrets` 对已知字段的扫描。
+    // Unknown fields are dropped during deserialization, so they **do not** enter the serialized contract content.
+    // This reduces the risk of smuggling secrets in unknown fields, but it is not the security boundary itself:
+    // the real boundary is the `contains_forbidden_secrets` scan over known fields.
     let mut json = minimal_contract_json();
     json["unknown_field"] = serde_json::json!("-----BEGIN PRIVATE KEY-----");
     let contract: RuntimeContract = serde_json::from_value(json).expect("contract parses");
     assert!(
         contract.contains_forbidden_secrets().is_empty(),
-        "未知字段不进入契约内容"
+        "Unknown fields do not enter the contract content"
     );
 }

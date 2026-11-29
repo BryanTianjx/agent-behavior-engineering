@@ -1,9 +1,9 @@
-//! `abe-core` — ABE 稳定基础类型层。
+//! `abe-core` — the ABE stable foundation type layer.
 //!
-//! 本 crate 只提供跨层共享的基础抽象：稳定标识、版本、特性集合、严重级别、
-//! 通用错误与摘要工具。它**不**承载任何业务领域模型，也**不**依赖任何外部工具。
+//! This crate only provides foundation abstractions shared across layers: stable identifiers, versions, feature sets, severity levels,
+//! general errors, and digest utilities. It carries **no** business domain models and depends on **no** external tools.
 //!
-//! 依据 ABE-ENG-001 §5：`abe-core` 禁止承担具体业务领域模型和外部工具逻辑。
+//! Per ABE-ENG-001 §5: `abe-core` is forbidden from taking on concrete business domain models or external tool logic.
 
 #![forbid(unsafe_code)]
 

@@ -1,34 +1,34 @@
-//! 目标与验收条件。
+//! Goals and acceptance conditions.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 验收条件。
+/// Acceptance condition.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AcceptanceCriterion {
-    /// 条件标识。
+    /// Condition identifier.
     pub criterion_id: StableId,
-    /// 条件描述。
+    /// Condition description.
     pub description: String,
-    /// 是否为强制条件。
+    /// Whether it is a mandatory condition.
     pub mandatory: bool,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<StableId>,
 }
 
-/// 目标。
+/// Goal.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Goal {
-    /// 目标标识。
+    /// Goal identifier.
     pub goal_id: StableId,
-    /// 目标描述。
+    /// Goal description.
     pub description: String,
-    /// 验收条件。
+    /// Acceptance condition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acceptance_criteria: Vec<AcceptanceCriterion>,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<StableId>,
 }

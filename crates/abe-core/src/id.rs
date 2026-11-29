@@ -1,4 +1,4 @@
-//! 稳定标识 `StableId`。
+//! Stable identifier `StableId`.
 
 use std::fmt;
 
@@ -6,40 +6,40 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
-/// 标识最大长度上限，防止不可信输入造成资源放大。
+/// Maximum identifier length, to prevent resource amplification from untrusted input.
 pub const MAX_STABLE_ID_LEN: usize = 200;
 
-/// 全局唯一、跨模型可引用的稳定标识。
+/// A globally unique, cross-model referenceable stable identifier.
 ///
-/// 约束（ABE-ARCH-001 §5.1）：
-/// - 非空，长度不超过 [`MAX_STABLE_ID_LEN`]；
-/// - 字符集限定为 ASCII 字母、数字与 `-` `_` `.` `:`；
-/// - 允许 `namespace:local` 形式，命名空间之间以 `:` 分隔。
+/// Constraints (ABE-ARCH-001 §5.1):
+/// - non-empty, with length not exceeding [`MAX_STABLE_ID_LEN`];
+/// - character set limited to ASCII letters, digits, and `-` `_` `.` `:`;
+/// - the `namespace:local` form is allowed, with namespaces separated by `:`.
 ///
-/// 跨模型引用一律基于 `element_id`，不依赖显示名称。
+/// Cross-model references are always based on `element_id` and never rely on display names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct StableId(String);
 
 impl StableId {
-    /// 构造并校验稳定标识。
+    /// Construct and validate a stable identifier.
     pub fn new(raw: impl Into<String>) -> Result<Self> {
         let value = raw.into();
         validate(&value)?;
         Ok(Self(value))
     }
 
-    /// 原始字符串。
+    /// Raw string.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// 命名空间前缀（`namespace:local` 形式中的 `namespace`）。
+    /// Namespace prefix (the `namespace` part of the `namespace:local` form).
     pub fn namespace(&self) -> Option<&str> {
         self.0.split_once(':').map(|(ns, _)| ns)
     }
 
-    /// 去掉命名空间后的本地部分。
+    /// Local part with the namespace removed.
     pub fn local_part(&self) -> &str {
         match self.0.split_once(':') {
             Some((_, local)) => local,

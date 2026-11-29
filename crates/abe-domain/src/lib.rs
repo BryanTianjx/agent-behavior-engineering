@@ -1,10 +1,10 @@
-//! `abe-domain` — ABE 领域模型层。
+//! `abe-domain` — the ABE domain model layer.
 //!
-//! 承载 Agent / Actor / Goal / Task / Action / State / Message / Resource 等领域实体
-//! 以及它们之间的引用关系（ABE-ARCH-001 §5）。
+//! It carries domain entities such as Agent / Actor / Goal / Task / Action / State / Message / Resource
+//! and the reference relationships between them (ABE-ARCH-001 §5).
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate **不**依赖 API、数据库和外部 Parser，
-//! 也**不**依赖任何具体 Backend 或第三方 CLI。
+//! Constraint (ABE-ENG-001 §5): this crate does **not** depend on the API, databases, or external parsers,
+//! nor on any concrete Backend or third-party CLI.
 
 #![forbid(unsafe_code)]
 

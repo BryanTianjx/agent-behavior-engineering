@@ -1,20 +1,20 @@
-//! 结构校验。
+//! Structural validation.
 
 use serde_json::Value;
 
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode, SourceLocation};
 
-/// 结构校验报告。
+/// Structural validation report.
 #[derive(Clone, Debug, Default)]
 pub struct StructuralValidationReport {
-    /// 诊断列表。
+    /// List of diagnostics.
     pub diagnostics: Vec<Diagnostic>,
-    /// 是否通过（无 error 级诊断）。
+    /// Whether it passed (no Error-level diagnostics).
     pub passed: bool,
 }
 
 impl StructuralValidationReport {
-    /// 构造报告。
+    /// Construct a report.
     pub fn new(diagnostics: Vec<Diagnostic>) -> Self {
         let passed = !diagnostics.iter().any(|d| d.is_blocking());
         Self {
@@ -24,17 +24,17 @@ impl StructuralValidationReport {
     }
 }
 
-/// JSON Schema 结构校验器。
+/// JSON Schema structural validator.
 #[derive(Clone, Debug)]
 pub struct SchemaValidator {
-    /// Schema 内容。
+    /// Schema content.
     schema: Value,
-    /// Schema 名称（用于诊断来源）。
+    /// Schema name (used as the diagnostic source).
     schema_name: String,
 }
 
 impl SchemaValidator {
-    /// 构造校验器。
+    /// Construct a validator.
     pub fn new(schema_name: impl Into<String>, schema: Value) -> Self {
         Self {
             schema,
@@ -42,7 +42,7 @@ impl SchemaValidator {
         }
     }
 
-    /// 校验实例。
+    /// Validate an instance.
     pub fn validate(&self, instance: &Value) -> StructuralValidationReport {
         let validator = match jsonschema::validator_for(&self.schema) {
             Ok(v) => v,
@@ -72,7 +72,7 @@ impl SchemaValidator {
         StructuralValidationReport::new(diagnostics)
     }
 
-    /// 校验并返回首个定位（用于 CLI 文本输出）。
+    /// Validate and return the first span (for CLI text output).
     pub fn primary_location(&self) -> Option<SourceLocation> {
         None
     }

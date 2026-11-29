@@ -1,7 +1,7 @@
-//! `abe-validator` — Schema 之后的语义规则、引用完整性与 Profile 规则。
+//! `abe-validator` — semantic rules, reference integrity, and Profile rules after Schema.
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate **不**直接调用外部形式化工具；
-//! 它只做静态语义判定并产出可定位诊断。
+//! Constraint (ABE-ENG-001 §5): this crate does **not** directly invoke external formal tools;
+//! it only performs static semantic decisions and produces locatable diagnostics.
 
 #![forbid(unsafe_code)]
 

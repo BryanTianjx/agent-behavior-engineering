@@ -1,57 +1,57 @@
-//! Runtime 兼容性声明与检查。
+//! Runtime compatibility declarations and checks.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::Version;
 
-/// Runtime 兼容性声明。
+/// Runtime compatibility declaration.
 ///
-/// Runtime 必须声明自己实际强制执行的 Contract Feature；**未实现的约束不得伪装为已执行**
-/// （ABE-ENG-001 §7.2）。本结构因此显式区分“支持”与“实际强制”。
+/// A Runtime must declare which Contract Features it actually enforces; **unimplemented constraints must not masquerade as enforced**
+/// (ABE-ENG-001 §7.2). This structure therefore explicitly distinguishes "supported" from "actually enforced".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeCompatibility {
-    /// 目标 Runtime 标识。
+    /// Target Runtime identifier.
     pub runtime_id: String,
-    /// 支持的契约版本区间下界（含）。
+    /// Lower bound of the supported contract version range (inclusive).
     pub min_contract_version: Version,
-    /// 支持的契约版本区间上界（含）。
+    /// Upper bound of the supported contract version range (inclusive).
     pub max_contract_version: Version,
-    /// Runtime 实际强制执行的契约特性。
+    /// Contract features actually enforced by the Runtime.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub enforced_features: Vec<String>,
-    /// Runtime 声明**不**强制执行的契约特性。
+    /// Contract features the Runtime declares it does **not** enforce.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub declared_unenforced_features: Vec<String>,
 }
 
 impl RuntimeCompatibility {
-    /// 该 Runtime 是否强制执行指定特性。
+    /// Whether the Runtime enforces the given feature.
     pub fn enforces(&self, feature: &str) -> bool {
         self.enforced_features.iter().any(|f| f == feature)
     }
 
-    /// 契约版本是否落在支持区间内。
+    /// Whether a contract version falls within the supported range.
     pub fn accepts_version(&self, contract_version: &Version) -> bool {
         contract_version >= &self.min_contract_version
             && contract_version <= &self.max_contract_version
     }
 }
 
-/// 兼容性检查结果。
+/// Compatibility check result.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompatibilityReport {
-    /// 是否兼容。
+    /// Whether it is compatible.
     pub compatible: bool,
-    /// 阻塞性问题。
+    /// Blocking issues.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocking_issues: Vec<String>,
-    /// 提示性问题。
+    /// Advisory issues.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
 }
 
 impl CompatibilityReport {
-    /// 构造兼容报告。
+    /// Construct a compatibility report.
     pub fn compatible() -> Self {
         Self {
             compatible: true,
@@ -60,7 +60,7 @@ impl CompatibilityReport {
         }
     }
 
-    /// 构造不兼容报告。
+    /// Construct an incompatibility report.
     pub fn incompatible(issues: Vec<String>) -> Self {
         Self {
             compatible: false,

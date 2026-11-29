@@ -1,4 +1,4 @@
-//! 诊断结构与构造器。
+//! Diagnostic structure and builder.
 
 use serde::{Deserialize, Serialize};
 
@@ -7,58 +7,58 @@ use abe_core::Severity;
 use crate::code::{DiagnosticCategory, DiagnosticCode};
 use crate::span::{RelatedLocation, SourceLocation};
 
-/// 结构化诊断（ABE-ENG-001 §10）。
+/// Structured diagnostic (ABE-ENG-001 §10).
 ///
-/// 所有验证与转换命令均应能输出机器可读的 JSON 诊断；错误状态不得通过
-/// 空报告或默认成功掩盖。
+/// All validation and conversion commands must be able to emit machine-readable JSON diagnostics; error states must not be masked
+/// by an empty report or a default success.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Diagnostic {
-    /// 诊断代码，例如 `ABE-SEM-002`。
+    /// Diagnostic code, for example `ABE-SEM-002`.
     pub code: DiagnosticCode,
-    /// 严重级别。
+    /// Severity level.
     pub severity: Severity,
-    /// 诊断类别。
+    /// Diagnostic category.
     pub category: DiagnosticCategory,
-    /// 人类可读消息。
+    /// Human-readable message.
     pub message: String,
-    /// 主定位。
+    /// Primary span.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary_location: Option<SourceLocation>,
-    /// 关联定位。
+    /// Related spans.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_locations: Vec<RelatedLocation>,
-    /// 关联的 IR 元素引用。
+    /// Associated IR element reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub element_refs: Vec<String>,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<String>,
-    /// 修复提示。
+    /// Fix hint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remediation_hint: Option<String>,
-    /// 来源产物引用。
+    /// Source artifact reference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_artifact_ref: Option<String>,
 }
 
 impl Diagnostic {
-    /// 以错误级别创建诊断。
+    /// Create a diagnostic at the Error level.
     pub fn error(code: DiagnosticCode, message: impl Into<String>) -> DiagnosticBuilder {
         DiagnosticBuilder::new(code, Severity::Error, message)
     }
 
-    /// 以警告级别创建诊断。
+    /// Create a diagnostic at the Warning level.
     pub fn warning(code: DiagnosticCode, message: impl Into<String>) -> DiagnosticBuilder {
         DiagnosticBuilder::new(code, Severity::Warning, message)
     }
 
-    /// 是否阻断门禁。
+    /// Whether it blocks a gate.
     pub fn is_blocking(&self) -> bool {
         self.severity.is_blocking()
     }
 }
 
-/// 诊断构造器。
+/// Diagnostic builder.
 pub struct DiagnosticBuilder {
     code: DiagnosticCode,
     severity: Severity,
@@ -72,7 +72,7 @@ pub struct DiagnosticBuilder {
 }
 
 impl DiagnosticBuilder {
-    /// 创建构造器。
+    /// Create a builder.
     pub fn new(code: DiagnosticCode, severity: Severity, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -87,43 +87,43 @@ impl DiagnosticBuilder {
         }
     }
 
-    /// 设置主定位。
+    /// Set the primary span.
     pub fn primary_location(mut self, location: SourceLocation) -> Self {
         self.primary_location = Some(location);
         self
     }
 
-    /// 追加关联定位。
+    /// Append a related span.
     pub fn related_location(mut self, related: RelatedLocation) -> Self {
         self.related_locations.push(related);
         self
     }
 
-    /// 追加 IR 元素引用。
+    /// Append an IR element reference.
     pub fn element_ref(mut self, element_ref: impl Into<String>) -> Self {
         self.element_refs.push(element_ref.into());
         self
     }
 
-    /// 追加需求引用。
+    /// Append a requirement reference.
     pub fn requirement_ref(mut self, requirement_ref: impl Into<String>) -> Self {
         self.requirement_refs.push(requirement_ref.into());
         self
     }
 
-    /// 设置修复提示。
+    /// Set the fix hint.
     pub fn remediation(mut self, hint: impl Into<String>) -> Self {
         self.remediation_hint = Some(hint.into());
         self
     }
 
-    /// 设置来源产物引用。
+    /// Set the source artifact reference.
     pub fn source_artifact(mut self, artifact: impl Into<String>) -> Self {
         self.source_artifact_ref = Some(artifact.into());
         self
     }
 
-    /// 构造完成。
+    /// Finish construction.
     pub fn build(self) -> Diagnostic {
         Diagnostic {
             code: self.code,

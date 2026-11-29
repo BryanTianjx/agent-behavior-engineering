@@ -1,4 +1,4 @@
-//! Canonical IR Package。
+//! Canonical IR Package.
 
 use std::collections::BTreeMap;
 
@@ -15,172 +15,172 @@ use abe_domain::{
 use crate::reference::{ElementRef, ElementRefKind, TraceLink};
 use crate::transition::BehaviorTransition;
 
-/// 需求条目。
+/// Requirement item.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Requirement {
-    /// 需求标识。
+    /// Requirement identifier.
     pub requirement_id: StableId,
-    /// 需求描述。
+    /// Requirement description.
     pub description: String,
-    /// 风险等级。
+    /// Risk level.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk_class: Option<String>,
-    /// 验收条件。
+    /// Acceptance condition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub acceptance_criteria: Vec<AcceptanceCriterion>,
 }
 
-/// 任务。
+/// Task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Task {
-    /// 任务标识。
+    /// Job identifier.
     pub task_id: StableId,
-    /// 任务描述。
+    /// Task description.
     pub description: String,
-    /// 所属目标。
+    /// Owning goal.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_ref: Option<StableId>,
-    /// 子任务。
+    /// Subtasks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub subtask_refs: Vec<StableId>,
 }
 
-/// 交互场景。
+/// Interaction scenario.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InteractionScenario {
-    /// 场景标识。
+    /// Scenario identifier.
     pub interaction_id: StableId,
-    /// 场景名称。
+    /// Scenario name.
     pub name: String,
-    /// 构成场景的消息序列。
+    /// Message sequence composing the scenario.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub message_refs: Vec<StableId>,
-    /// 关联的状态。
+    /// Associated state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state_ref: Option<StableId>,
 }
 
-/// 工作流。
+/// Workflow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Workflow {
-    /// 工作流标识。
+    /// Workflow identifier.
     pub workflow_id: StableId,
-    /// 工作流名称。
+    /// Workflow name.
     pub name: String,
-    /// 包含的动作。
+    /// Contained actions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_refs: Vec<StableId>,
-    /// 包含的转换。
+    /// Contained transitions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transition_refs: Vec<StableId>,
 }
 
-/// 行为约束。
+/// Behavior constraint.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorConstraint {
-    /// 约束标识。
+    /// Constraint identifier.
     pub constraint_id: StableId,
-    /// 约束描述。
+    /// Constraint description.
     pub description: String,
-    /// 约束类型，例如 `invariant` / `policy`。
+    /// Constraint type, e.g. `invariant` / `policy`.
     pub constraint_type: String,
-    /// 约束表达式（受控子集文本）。
+    /// Constraint expression (controlled subset text).
     pub expression: String,
-    /// 关联的证据要求。
+    /// Associated evidence requirement.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence_requirement_refs: Vec<StableId>,
 }
 
-/// 证据要求。
+/// Evidence requirements.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EvidenceRequirement {
-    /// 证据要求标识。
+    /// Evidence requirement identifier.
     pub evidence_requirement_id: StableId,
-    /// 证据类型。
+    /// Evidence type.
     pub evidence_type: String,
-    /// 证据来源。
+    /// Evidence source.
     pub source: String,
-    /// 期望的生产者类别（机器可读名，与 `abe_evidence::ProducerKind` 一致）。
+    /// Expected producer category (machine-readable name, consistent with `abe_evidence::ProducerKind`).
     ///
-    /// 符合性判定用它堵住「别的生产者冒名满足本要求」的面：缺失时该要求
-    /// **不可满足**（无从判断单据是否来自期望的生产者）。
+    /// Conformance judging uses this to close the loophole where a different producer impersonates the expected one: when absent, the requirement
+    /// is **unsatisfiable** (there is no way to tell whether the evidence came from the expected producer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub producer_kind: Option<String>,
-    /// 关联键。
+    /// Association key.
     pub correlation_key: String,
-    /// 完整性要求。
+    /// Integrity requirement.
     pub integrity_requirement: String,
-    /// 要求的信任等级。
+    /// Required trust level.
     pub trust_level: String,
-    /// 是否为完成所必需。
+    /// Whether it is required for completion.
     pub required_for_completion: bool,
 }
 
-/// Canonical IR Package。
+/// Canonical IR Package.
 ///
-/// 结构对应 ABE-ENG-001 §7.1。核心语义字段强类型化；`extensions` 仅用于
-/// 命名空间隔离的非核心扩展，**不得**用于绕过必需字段或验证规则。
+/// The structure corresponds to ABE-ENG-001 §7.1. Core semantic fields are strongly typed; `extensions` is only for
+/// namespace-isolated non-core extensions and **must not** be used to bypass required fields or validation rules.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CanonicalIrPackage {
-    /// 包标识。
+    /// Package identifier.
     pub package_id: StableId,
-    /// IR Schema 版本。
+    /// IR Schema version.
     pub schema_version: Version,
-    /// 行为语义版本。
+    /// Behavioral semantic version.
     pub behavior_version: Version,
-    /// 所属项目标识。
+    /// Owning project identifier.
     pub project_id: StableId,
-    /// Agent 定义。
+    /// Agent definition.
     pub agent_definition: AgentDefinition,
-    /// 需求。
+    /// Requirements.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirements: Vec<Requirement>,
-    /// 参与者。
+    /// Actors.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actors: Vec<Actor>,
-    /// 目标。
+    /// Goal.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub goals: Vec<Goal>,
-    /// 任务。
+    /// Task.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<Task>,
-    /// 行为动作。
+    /// Behavior actions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<BehaviorAction>,
-    /// 行为状态。
+    /// Behavior state.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<BehaviorState>,
-    /// 状态转换。
+    /// State transitions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transitions: Vec<BehaviorTransition>,
-    /// 交互场景。
+    /// Interaction scenario.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub interactions: Vec<InteractionScenario>,
-    /// 工作流。
+    /// Workflow.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workflows: Vec<Workflow>,
-    /// 约束。
+    /// Constraints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraints: Vec<BehaviorConstraint>,
-    /// 证据要求。
+    /// Evidence requirements.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence_requirements: Vec<EvidenceRequirement>,
-    /// 资源。
+    /// Resources.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resources: Vec<Resource>,
-    /// 消息。
+    /// Message.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub messages: Vec<Message>,
-    /// 追溯链接。
+    /// Traceability links.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trace_links: Vec<TraceLink>,
-    /// 命名空间隔离的非核心扩展。
+    /// Namespace-isolated non-core extensions.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub extensions: BTreeMap<String, Value>,
 }
 
 impl CanonicalIrPackage {
-    /// 计算 IR 内容摘要（用于 Contract 溯源与执行期固定）。
+    /// Compute the IR content digest (used for Contract provenance and execution-time pinning).
     pub fn digest(&self) -> Digest {
         match serde_json::to_vec(self) {
             Ok(bytes) => Digest::of_bytes(&bytes),
@@ -188,34 +188,34 @@ impl CanonicalIrPackage {
         }
     }
 
-    /// 查找状态。
+    /// Look up a state.
     pub fn state(&self, state_id: &str) -> Option<&BehaviorState> {
         self.states.iter().find(|s| s.state_id.as_str() == state_id)
     }
 
-    /// 查找动作。
+    /// Look up an action.
     pub fn action(&self, action_id: &str) -> Option<&BehaviorAction> {
         self.actions
             .iter()
             .find(|a| a.action_id.as_str() == action_id)
     }
 
-    /// 查找参与者。
+    /// Look up an actor.
     pub fn actor(&self, actor_id: &str) -> Option<&Actor> {
         self.actors.iter().find(|a| a.actor_id.as_str() == actor_id)
     }
 
-    /// 查找证据要求。
+    /// Look up an evidence requirement.
     pub fn evidence_requirement(&self, id: &str) -> Option<&EvidenceRequirement> {
         self.evidence_requirements
             .iter()
             .find(|e| e.evidence_requirement_id.as_str() == id)
     }
 
-    /// 判定元素引用是否指向本包内的元素（`kind:id` 精确匹配）。
+    /// Determine whether an element reference points to an element in this package (exact `kind:id` match).
     ///
-    /// 这是「图形节点可定位到 Canonical IR 元素」的判据入口：IR 是判据，视图是被告。
-    /// 未知前缀（`ElementRef::kind()` 为 `None`）一律返回 `false`，不做宽松匹配。
+    /// This is the entry point for the criterion "a graphical node can be located to a Canonical IR element": the IR is the criterion, the view is the defendant.
+    /// An unknown prefix (`ElementRef::kind()` is `None`) always returns `false`; no lenient matching is performed.
     pub fn contains_element(&self, element: &ElementRef) -> bool {
         let Some(kind) = element.kind() else {
             return false;
@@ -254,7 +254,7 @@ impl CanonicalIrPackage {
         }
     }
 
-    /// 全部 IR 元素引用（用于引用完整性校验）。
+    /// All IR element references (for reference-integrity validation).
     pub fn known_element_ids(&self) -> Vec<String> {
         let mut ids = Vec::new();
         ids.push(self.agent_definition.agent_id.as_str().to_string());
@@ -300,18 +300,18 @@ impl CanonicalIrPackage {
         ids
     }
 
-    /// 序列化规范化内容（确定性：字段顺序固定，扩展按键排序）。
+    /// Serialize canonical content (deterministic: fixed field order, extensions sorted by key).
     pub fn to_canonical_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
 
-    /// 从 JSON 解析。
+    /// Parse from JSON.
     pub fn from_json(raw: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(raw)
     }
 }
 
-/// 规范化结果。
+/// Canonicalization result.
 pub type NormalizationReport = Vec<Diagnostic>;
 
 #[cfg(test)]
@@ -379,11 +379,11 @@ mod tests {
         let p = sample_package();
         assert!(p.contains_element(&ElementRef::parse("state:WAITING_TOOL")));
         assert!(p.contains_element(&ElementRef::parse("agent:agent:tool-agent")));
-        // 前缀合法但标识不存在
+        // Valid prefix but identifier does not exist
         assert!(!p.contains_element(&ElementRef::parse("state:NOPE")));
-        // 前缀未知：不做宽松匹配
+        // Unknown prefix: no lenient matching
         assert!(!p.contains_element(&ElementRef::parse("mystery:WAITING_TOOL")));
-        // 种类不匹配：状态 ID 不能当作动作引用
+        // Kind mismatch: a state ID cannot be used as an action reference
         assert!(!p.contains_element(&ElementRef::parse("action:WAITING_TOOL")));
     }
 }

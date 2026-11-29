@@ -1,4 +1,4 @@
-//! Schema 加载。
+//! Schema loading.
 
 use std::path::{Path, PathBuf};
 
@@ -6,34 +6,34 @@ use serde_json::Value;
 
 use abe_core::{Error, Result};
 
-/// Schema 来源。
+/// Schema source.
 #[derive(Clone, Debug)]
 pub enum SchemaSource {
-    /// 内嵌 Schema（编译进二进制）。
+    /// Embedded Schema (compiled into the binary).
     Embedded {
-        /// Schema 名称。
+        /// Schema name.
         name: String,
-        /// Schema 内容。
+        /// Schema content.
         content: String,
     },
-    /// 磁盘文件。
+    /// On-disk file.
     File {
-        /// Schema 名称。
+        /// Schema name.
         name: String,
-        /// 文件路径。
+        /// File path.
         path: PathBuf,
     },
 }
 
-/// Schema 加载器。
+/// Schema loader.
 ///
-/// 加载时限制大小、深度、递归与 CPU / 内存（ABE-ENG-001 §11）：
-/// 外部 Schema 视为不可信数据。
+/// On load, limit size, depth, recursion, and CPU / memory (ABE-ENG-001 §11):
+/// External Schemas are treated as untrusted data.
 #[derive(Clone, Debug)]
 pub struct SchemaLoader {
-    /// 允许的最大 Schema 字节数。
+    /// Maximum allowed Schema size in bytes.
     pub max_bytes: usize,
-    /// 允许的最大嵌套深度。
+    /// Maximum allowed nesting depth.
     pub max_depth: usize,
 }
 
@@ -47,12 +47,12 @@ impl Default for SchemaLoader {
 }
 
 impl SchemaLoader {
-    /// 构造加载器。
+    /// Construct a loader.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 加载并解析 Schema。
+    /// Load and parse a Schema.
     pub fn load(&self, source: &SchemaSource) -> Result<Value> {
         let raw = match source {
             SchemaSource::Embedded { content, .. } => content.clone(),
@@ -61,7 +61,7 @@ impl SchemaLoader {
         self.parse(&raw)
     }
 
-    /// 解析 Schema 文本。
+    /// Parse Schema text.
     pub fn parse(&self, raw: &str) -> Result<Value> {
         if raw.len() > self.max_bytes {
             return Err(Error::Other(format!(
@@ -96,7 +96,7 @@ impl SchemaLoader {
     }
 }
 
-/// 计算 JSON 嵌套深度。
+/// Compute the JSON nesting depth.
 pub fn json_depth(value: &Value) -> usize {
     match value {
         Value::Array(items) => 1 + items.iter().map(json_depth).max().unwrap_or(0),

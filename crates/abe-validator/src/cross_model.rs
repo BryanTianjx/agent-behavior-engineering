@@ -1,28 +1,28 @@
-//! 跨模型一致性验证（CV 规则引擎）。
+//! Cross-model consistency verification (CV rule engine).
 //!
-//! 依据 ABE-ARCH-001 §9 的跨模型检查表：
-//! - CV-001 HTN ↔ BPMN：任务分解覆盖流程活动，未映射任务必须显式声明
-//! - CV-002 BPMN ↔ SDL：流程节点触发的状态转换合法，异常分支与终态一致
-//! - CV-003 BPMN ↔ MSC：需要外部交互的流程活动具有对应交互场景
-//! - CV-004 MSC ↔ SDL：消息接收/发送与当前状态及转换守卫一致
-//! - CV-005 SDL ↔ Petri Net：并发状态、同步条件和资源约束不冲突
-//! - CV-006 IR ↔ DMN/Policy：决策结果不违反行为约束和授权需求
-//! - CV-007 IR ↔ TLA+：状态变量、动作和不变量具有可追溯映射
-//! - CV-008 IR ↔ UPPAAL：时间约束映射完整，时钟假设明确
-//! - CV-009 IR ↔ Runtime：Runtime Contract 覆盖必需行为与禁止行为
-//! - CV-010 Runtime ↔ Evidence：事件关联完整，证据满足来源、完整性和可信级别要求
+//! Per the cross-model checklist in ABE-ARCH-001 §9:
+//! - CV-001 HTN <-> BPMN: task decomposition covers process activities; unmapped tasks must be explicitly declared
+//! - CV-002 BPMN <-> SDL: state transitions triggered by process nodes are legal; exception branches agree with terminal states
+//! - CV-003 BPMN <-> MSC: process activities requiring external interaction have corresponding interaction scenarios
+//! - CV-004 MSC <-> SDL: message receive/send agrees with the current state and transition guards
+//! - CV-005 SDL <-> Petri Net: concurrent states, synchronization conditions, and resource constraints do not conflict
+//! - CV-006 IR <-> DMN/Policy: decision results do not violate behavior constraints or authorization requirements
+//! - CV-007 IR <-> TLA+: state variables, actions, and invariants have traceable mappings
+//! - CV-008 IR <-> UPPAAL: timing constraints are fully mapped, clock assumptions are explicit
+//! - CV-009 IR <-> Runtime: the Runtime Contract covers required and prohibited behaviors
+//! - CV-010 Runtime <-> Evidence: event links are complete, and evidence meets provenance, integrity, and trust-level requirements
 //!
-//! **关键设计**：Canonical IR 是**连接键**（join key）。
-//! 各模型视图都是 IR 的派生投影，跨模型检查回答的是
-//! 「这个派生视图是否忠实反映了 IR，以及视图之间是否自洽」。
-//! IR 永远是判据，视图是被告。
+//! **Key design**: Canonical IR is the **join key**.
+//! Each model view is a derived projection of the IR; cross-model checks answer
+//! "whether this derived view faithfully reflects the IR and whether the views are mutually consistent".
+//! The IR is always the criterion; the views are the defendant.
 //!
-//! **本模块的规则只判定映射与覆盖，不判定形式化性质是否成立**。
-//! 例如 CV-007 检查「TLA+ 模块是否可追溯到 IR 的状态 / 动作 / 不变量」，
-//! 不检查 TLC 是否验证通过；外部工具不可用时结论由 Verifier 层给出
-//! `UNKNOWN`，不得映射为通过。
+//! **The rules in this module only judge mapping and coverage, not whether formal properties hold.**
+//! For example, CV-007 checks "whether the TLA+ module is traceable to the IR's states / actions / invariants",
+//! not whether TLC verification passed; when external tools are unavailable, the verdict is given by the Verifier layer as
+//! `UNKNOWN` and must not be mapped to a pass.
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate **不**直接调用外部形式化工具。
+//! Constraint (ABE-ENG-001 §5): this crate does **not** directly invoke external formal tools.
 
 use abe_contract::RuntimeContract;
 use abe_diagnostics::{Diagnostic, DiagnosticBuilder, DiagnosticCategory, DiagnosticCode};
@@ -34,52 +34,52 @@ use abe_ir::{BehaviorTransition, CanonicalIrPackage, TransitionTrigger};
 use abe_model::ModelAst;
 use serde::{Deserialize, Serialize};
 
-/// 运行事件的最小投影。
+/// Minimal projection of a runtime event.
 ///
-/// 定义在本 crate 内是为了避免 `abe-validator`（L3）反向依赖
-/// `abe-conformance`（L5）；由上层适配。
+/// Defined within this crate to avoid `abe-validator` (L3) depending backwards on
+/// `abe-conformance` (L5); adapted by an upper layer.
 #[derive(Clone, Debug)]
 pub struct EventRef<'a> {
-    /// 事件标识。
+    /// Event identifier.
     pub event_id: &'a str,
-    /// 所属执行。
+    /// Owning execution.
     pub execution_id: &'a str,
-    /// 关联的 IR 元素引用。
+    /// Associated IR element reference.
     pub behavior_element_refs: &'a [String],
 }
 
-/// 跨模型检查输入。
+/// Cross-model check input.
 ///
-/// 视图字段为 `None` 表示该视图未被投影；对应规则**不产生诊断**
-/// （而不是默认通过 —— 缺视图时该规则的结论是「未评估」）。
+/// A view field of `None` means that view was not projected; the corresponding rule **produces no diagnostic**
+/// (rather than defaulting to a pass; when a view is missing, the rule's conclusion is "not evaluated").
 #[derive(Clone, Copy, Debug)]
 pub struct CrossModelInput<'a> {
-    /// Canonical IR（判据来源）。
+    /// Canonical IR (source of the criterion).
     pub ir: &'a CanonicalIrPackage,
-    /// MSC 视图。
+    /// MSC view.
     pub msc: Option<&'a ModelAst>,
-    /// SDL 视图。
+    /// SDL view.
     pub sdl: Option<&'a ModelAst>,
-    /// BPMN 视图。
+    /// BPMN view.
     pub bpmn: Option<&'a ModelAst>,
-    /// Runtime Contract。
+    /// Runtime Contract.
     pub contract: Option<&'a RuntimeContract>,
-    /// 证据。
+    /// Evidence.
     pub evidence: &'a [EvidenceEnvelope],
-    /// 运行事件。
+    /// Runtime events.
     pub events: &'a [EventRef<'a>],
-    /// Petri 网视图（CV-005）。
+    /// Petri Net view (CV-005).
     pub petri: Option<&'a PetriView>,
-    /// DMN / Policy 决策视图（CV-006）。
+    /// DMN / Policy decision view (CV-006).
     pub decision: Option<&'a DecisionView>,
-    /// TLA+ 投影视图（CV-007）。
+    /// TLA+ projection view (CV-007).
     pub tla: Option<&'a TlaView>,
-    /// UPPAAL 时间自动机视图（CV-008）。
+    /// UPPAAL timed automaton view (CV-008).
     pub uppaal: Option<&'a UppaalView>,
 }
 
 impl<'a> CrossModelInput<'a> {
-    /// 构造只含 IR 的输入。
+    /// Construct input containing only the IR.
     pub fn new(ir: &'a CanonicalIrPackage) -> Self {
         Self {
             ir,
@@ -97,69 +97,69 @@ impl<'a> CrossModelInput<'a> {
     }
 }
 
-/// 跨模型规则。
+/// Cross-model rule.
 ///
-/// 规则可以分布在不同层级的 crate 中（只要不违反依赖方向），
-/// 由调用方组合成规则集。
+/// Rules may be distributed across crates at different layers (as long as the dependency direction is not violated);
+/// the caller composes them into a rule set.
 pub trait CrossModelRule: Send + Sync {
-    /// 规则编号，例如 `CV-002`。
+    /// Rule number, for example `CV-002`.
     fn rule_id(&self) -> &'static str;
-    /// 规则描述。
+    /// Rule description.
     fn description(&self) -> &'static str;
-    /// 执行检查。
+    /// Execute the check.
     fn check(&self, input: &CrossModelInput<'_>) -> Vec<Diagnostic>;
 }
 
-/// 跨模型检查报告。
+/// Cross-model check report.
 #[derive(Clone, Debug, Default)]
 pub struct CrossModelReport {
-    /// 诊断。
+    /// Diagnostics.
     pub diagnostics: Vec<Diagnostic>,
-    /// 已执行的规则。
+    /// Rules executed.
     pub rules_evaluated: Vec<String>,
 }
 
 impl CrossModelReport {
-    /// 是否通过（无 error 级诊断）。
+    /// Whether it passed (no Error-level diagnostics).
     pub fn passed(&self) -> bool {
         !self.diagnostics.iter().any(|d| d.is_blocking())
     }
 
-    /// 阻断性诊断数量。
+    /// Number of blocking diagnostics.
     pub fn blocking_count(&self) -> usize {
         self.diagnostics.iter().filter(|d| d.is_blocking()).count()
     }
 }
 
-/// 跨模型验证器。
+/// Cross-model verifier.
 #[derive(Default)]
 pub struct CrossModelValidator {
     rules: Vec<Box<dyn CrossModelRule>>,
 }
 
 impl CrossModelValidator {
-    /// 构造验证器。
+    /// Construct a verifier.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 注册规则。
+    /// Register a rule.
     pub fn register(&mut self, rule: Box<dyn CrossModelRule>) -> &mut Self {
         self.rules.push(rule);
         self
     }
 
-    /// 规则数量。
+    /// Number of rules.
     pub fn len(&self) -> usize {
         self.rules.len()
     }
 
-    /// 是否没有规则。
+    /// Whether there are no rules.
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }
 
-    /// 执行全部规则。
+    /// Execute all rules.
     pub fn validate(&self, input: &CrossModelInput<'_>) -> CrossModelReport {
         let mut report = CrossModelReport::default();
         for rule in &self.rules {
@@ -171,119 +171,119 @@ impl CrossModelValidator {
 }
 
 // ------------------------------------------------------------------
-// 派生视图投影（L3 局部镜像）
+// Derived view projections (L3 local mirrors)
 // ------------------------------------------------------------------
 //
-// `abe-validator` 位于 L3，按 `docs/architecture/dependency-direction.md`
-// **不得**依赖 L4 的投影 crate（`abe-analysis-petri` / `abe-formal-tla` 等）。
-// 因此这里定义这些投影产物的最小结构化镜像，由上层在完成投影后填充 ——
-// 与 [`EventRef`] 采用同一策略。镜像只承载「映射与覆盖」信息，
-// 不承载任何「形式化性质已验证」的结论。
+// `abe-validator` is at L3; per `docs/architecture/dependency-direction.md`
+// it **must not** depend on L4 projection crates (`abe-analysis-petri` / `abe-formal-tla`, etc.).
+// Therefore we define minimal structural mirrors of these projection artifacts here, to be filled by upper layers after projection;
+// this uses the same strategy as [`EventRef`]. The mirrors carry only "mapping and coverage" information,
+// and carry no conclusion of the form "formal properties have been verified".
 
-/// Petri 网位置（`abe-analysis-petri` 的 `PetriPlace` 镜像）。
+/// Petri Net place (mirror of `abe-analysis-petri`'s `PetriPlace`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriPlaceView {
-    /// 位置标识。
+    /// Place identifier.
     pub place_id: String,
-    /// 位置名称。
+    /// Place name.
     pub name: String,
-    /// 初始标记数量。
+    /// Initial marking count.
     pub initial_tokens: usize,
-    /// 映射回 IR 的元素引用，例如 `state:WAITING_TOOL`。
+    /// Element reference mapped back to the IR, for example `state:WAITING_TOOL`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_element_ref: Option<String>,
 }
 
-/// Petri 网迁移（`abe-analysis-petri` 的 `PetriTransition` 镜像）。
+/// Petri Net transition (mirror of `abe-analysis-petri`'s `PetriTransition`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriTransitionView {
-    /// 迁移标识。
+    /// Transition identifier.
     pub transition_id: String,
-    /// 迁移名称。
+    /// Transition name.
     pub name: String,
-    /// 消耗弧（输入位置）。
+    /// Consuming arcs (input places).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub consumes: Vec<String>,
-    /// 产生弧（输出位置）。
+    /// Producing arcs (output places).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub produces: Vec<String>,
-    /// 映射回 IR 的元素引用，例如 `transition:TR-004`。
+    /// Element reference mapped back to the IR, for example `transition:TR-004`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ir_element_ref: Option<String>,
 }
 
-/// Petri 网视图。
+/// Petri Net view.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PetriView {
-    /// 位置。
+    /// Places.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<PetriPlaceView>,
-    /// 迁移。
+    /// Transitions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transitions: Vec<PetriTransitionView>,
 }
 
-/// DMN / Policy 决策规则（决策表中的一行）。
+/// DMN / Policy decision rule (a row in a decision table).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecisionRuleView {
-    /// 规则标识。
+    /// Rule identifier.
     pub rule_id: String,
-    /// 决策结果：`allow` 或 `deny`。
+    /// Decision result: `allow` or `deny`.
     pub outcome: String,
-    /// 该规则作用的行为动作（IR `action_id`）。
+    /// The behavior action this rule applies to (IR `action_id`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_ref: Option<String>,
-    /// 规则声明的 capability；授权判定必须与 IR 的 capability 需求一致。
+    /// The capability declared by the rule; the authorization verdict must agree with the IR's capability requirement.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capability: Option<String>,
-    /// 规则显式承认的 IR 约束。
+    /// IR constraints explicitly acknowledged by the rule.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub constraint_refs: Vec<String>,
 }
 
-/// DMN / Policy 决策视图。
+/// DMN / Policy decision view.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecisionView {
-    /// 决策标识。
+    /// Decision identifier.
     pub decision_id: String,
-    /// 决策规则。
+    /// Decision rules.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<DecisionRuleView>,
 }
 
-/// TLA+ 投影视图。
+/// TLA+ projection view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlaView {
-    /// 投影标识。
+    /// Projection identifier.
     pub projection_id: String,
-    /// TLA+ 模块内容。
+    /// TLA+ module content.
     pub module: String,
 }
 
-/// UPPAAL 时间自动机视图中的一个时钟。
+/// A clock in the UPPAAL timed automaton view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimedClockView {
-    /// 时钟标识。
+    /// Clock identifier.
     pub clock_id: String,
-    /// 映射回 IR 的元素引用，例如 `action:dispatch_read_tool`。
+    /// Element reference mapped back to the IR, for example `action:dispatch_read_tool`.
     pub ir_element_ref: String,
-    /// 时间上界（毫秒）。
+    /// Upper time bound (milliseconds).
     pub bound_ms: u64,
-    /// 时钟假设（单调性、粒度、无漂移等）；**不得为空**。
+    /// Clock assumptions (monotonicity, granularity, no drift, etc.); **must not be empty**.
     pub assumption: String,
 }
 
-/// UPPAAL 时间自动机视图。
+/// UPPAAL timed automaton view.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UppaalView {
-    /// 模型标识。
+    /// Model identifier.
     pub model_id: String,
-    /// 时钟与时间约束。
+    /// Clocks and timing constraints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub clocks: Vec<TimedClockView>,
 }
 
-/// 构造指定编号的跨模型诊断构造器。
+/// Construct a cross-model diagnostic builder for a given rule number.
 fn cross_model(rule_number: u16, message: impl Into<String>) -> DiagnosticBuilder {
     Diagnostic::error(
         DiagnosticCode::new(DiagnosticCategory::CrossModel, rule_number),
@@ -291,10 +291,10 @@ fn cross_model(rule_number: u16, message: impl Into<String>) -> DiagnosticBuilde
     )
 }
 
-/// 判断 `kind:id` 形式的元素引用是否存在于 IR 中。
+/// Determine whether an element reference of the form `kind:id` exists in the IR.
 ///
-/// 只判定前缀合法性与标识存在性；种类与标识错配属于引用完整性
-/// （ABE-SEM-001）的职责范围。
+/// Only prefix validity and identifier existence are judged; a kind/identifier mismatch belongs to reference integrity
+/// (ABE-SEM-001).
 fn ir_element_exists(ir: &CanonicalIrPackage, raw: &str) -> bool {
     let Some((prefix, id)) = raw.split_once(':') else {
         return false;
@@ -319,7 +319,7 @@ fn ir_element_exists(ir: &CanonicalIrPackage, raw: &str) -> bool {
     known_prefix && ir.known_element_ids().iter().any(|known| known == id)
 }
 
-/// 解析 TLA+ 模块中形如 `Name == {"a", "b"}` 的字符串集合。
+/// Parse a string set of the form `Name == {"a", "b"}` in a TLA+ module.
 fn tla_set_members(module: &str, name: &str) -> Vec<String> {
     let marker = format!("{name} ==");
     let Some(start) = module.find(&marker) else {
@@ -342,15 +342,15 @@ fn tla_set_members(module: &str, name: &str) -> Vec<String> {
 }
 
 // ------------------------------------------------------------------
-// CV-002 / CV-003 / CV-004 / CV-009 的内建规则
+// Built-in rules for CV-002 / CV-003 / CV-004 / CV-009
 // ------------------------------------------------------------------
 
-/// CV-002 —— BPMN ↔ SDL 一致性。
+/// CV-002 -- BPMN <-> SDL consistency.
 ///
-/// 断言：
-/// 1. SDL 视图中的每条转换都必须能在 IR 中找到对应；
-///    SDL 不得允许 IR 未授权的路径。
-/// 2. BPMN 视图中的每个活动都必须映射到 IR 的某个 Action。
+/// Assertions:
+/// 1. Every transition in the SDL view must have a counterpart in the IR;
+///    The SDL must not allow paths that the IR does not authorize.
+/// 2. Every activity in the BPMN view must map to some Action in the IR.
 pub struct Cv002Rule;
 
 impl CrossModelRule for Cv002Rule {
@@ -421,12 +421,12 @@ impl CrossModelRule for Cv002Rule {
     }
 }
 
-/// CV-003 —— BPMN ↔ MSC 交互完整性。
+/// CV-003 -- BPMN <-> MSC interaction completeness.
 ///
-/// 断言：
-/// 1. 交互场景声明的每条消息都必须出现在 MSC 视图中；
-/// 2. 需要外部交互（声明了 capability 要求）的动作，
-///    必须有由其执行者发出的消息被某个交互场景覆盖。
+/// Assertions:
+/// 1. Every message declared by an interaction scenario must appear in the MSC view;
+/// 2. Actions requiring external interaction (those declaring a capability requirement)
+///    must have a message emitted by their actor covered by some interaction scenario.
 pub struct Cv003Rule;
 
 impl CrossModelRule for Cv003Rule {
@@ -451,7 +451,7 @@ impl CrossModelRule for Cv003Rule {
                         .find(|m| &m.message_id == message_ref);
                     let message = match message {
                         Some(m) => m,
-                        None => continue, // 引用完整性由 ABE-SEM-001 负责
+                        None => continue, // reference integrity is handled by ABE-SEM-001
                     };
                     let present = msc.messages.iter().any(|n| n.node.name == message.name);
                     if !present {
@@ -475,7 +475,7 @@ impl CrossModelRule for Cv003Rule {
             }
         }
 
-        // 需要外部交互的动作必须有被交互场景覆盖的消息
+        // Actions requiring external interaction must have a message covered by an interaction scenario
         let covered_actors = covered_message_actors(input);
         for action in &input.ir.actions {
             if action.capability_requirements.is_empty() {
@@ -505,7 +505,7 @@ impl CrossModelRule for Cv003Rule {
     }
 }
 
-/// 被交互场景覆盖的消息发送方。
+/// Senders of messages covered by an interaction scenario.
 fn covered_message_actors(input: &CrossModelInput<'_>) -> Vec<String> {
     let mut actors = Vec::new();
     for interaction in &input.ir.interactions {
@@ -525,13 +525,13 @@ fn covered_message_actors(input: &CrossModelInput<'_>) -> Vec<String> {
     actors
 }
 
-/// CV-004 —— MSC ↔ SDL 交互与状态一致性。
+/// CV-004 -- MSC <-> SDL interaction and state consistency.
 ///
-/// 断言：IR 中每条**接收方向**的消息（响应）所声明的状态，
-/// 必须在 SDL 视图中存在一条从该状态出发、由该消息触发的转换。
+/// Assertion: the state declared by every **incoming-direction** message (response) in the IR
+/// must have a transition in the SDL view that starts from that state and is triggered by that message.
 ///
-/// 诊断消息与 ABE-ENG-001 附录 B 的示例一致：
-/// `MSC response is not enabled by the current SDL state`。
+/// The diagnostic message matches the example in ABE-ENG-001 Appendix B:
+/// `MSC response is not enabled by the current SDL state`.
 pub struct Cv004Rule;
 
 impl CrossModelRule for Cv004Rule {
@@ -583,7 +583,7 @@ impl CrossModelRule for Cv004Rule {
     }
 }
 
-/// SDL 视图中的转换是否由该消息触发。
+/// Whether a transition in the SDL view is triggered by that message.
 fn sdl_trigger_matches(transition: &abe_model::TransitionNode, message: &Message) -> bool {
     let trigger = transition.trigger.trim();
     trigger == message.name
@@ -592,10 +592,10 @@ fn sdl_trigger_matches(transition: &abe_model::TransitionNode, message: &Message
         || trigger.contains(message.message_id.as_str())
 }
 
-/// CV-009 —— IR ↔ Runtime 契约覆盖。
+/// CV-009 -- IR <-> Runtime contract coverage.
 ///
-/// 断言：Runtime Contract 必须覆盖 IR 的全部状态与转换，
-/// 并且 IR 中标记为 `prohibition` 的约束必须出现在契约的禁止行为中。
+/// Assertion: the Runtime Contract must cover all states and transitions of the IR,
+/// and constraints marked `prohibition` in the IR must appear in the contract's prohibited behaviors.
 pub struct Cv009Rule;
 
 impl CrossModelRule for Cv009Rule {
@@ -682,23 +682,23 @@ impl CrossModelRule for Cv009Rule {
 }
 
 // ------------------------------------------------------------------
-// CV-001 / CV-005 / CV-006 / CV-007 / CV-008 / CV-010 的内建规则
+// Built-in rules for CV-001 / CV-005 / CV-006 / CV-007 / CV-008 / CV-010
 // ------------------------------------------------------------------
 
-/// IR 扩展键：显式声明未映射的 BPMN 活动。
+/// IR extension key: explicitly declare unmapped BPMN activities.
 ///
-/// 值必须是字符串数组，元素可以是 BPMN 节点标识或节点名称。
-/// 该扩展只承载「声明」，不改变 Canonical IR 的语义（ABE-ADR-001）。
+/// The value must be an array of strings, whose elements may be BPMN node identifiers or node names.
+/// This extension only carries a "declaration" and does not change the semantics of the Canonical IR (ABE-ADR-001).
 pub const UNMAPPED_BPMN_ACTIVITIES_EXTENSION: &str = "abe:unmappedBpmnActivities";
 
-/// CV-001 —— HTN ↔ BPMN 任务分解覆盖。
+/// CV-001 -- HTN <-> BPMN task decomposition coverage.
 ///
-/// 断言：
-/// 1. BPMN 活动的 `abe:irElementRef` 必须解析到 Canonical IR；
-/// 2. 映射到 Action / Transition / Workflow 的活动必须被任务分解覆盖：
-///    存在 `link_type = decomposes_to`、源元素为 `task:*` 的追溯链接指向它；
-/// 3. 未映射（无 `irElementRef`）的活动必须在 IR 扩展
-///    [`UNMAPPED_BPMN_ACTIVITIES_EXTENSION`] 中显式声明，不得隐式忽略。
+/// Assertions:
+/// 1. A BPMN activity's `abe:irElementRef` must resolve to the Canonical IR;
+/// 2. Activities mapped to Action / Transition / Workflow must be covered by task decomposition:
+///    there must be a traceability link with `link_type = decomposes_to` and a source element of `task:*` pointing to it;
+/// 3. Unmapped activities (without `irElementRef`) must be explicitly declared in the IR extension
+///    [`UNMAPPED_BPMN_ACTIVITIES_EXTENSION`] and must not be implicitly ignored.
 pub struct Cv001Rule;
 
 impl CrossModelRule for Cv001Rule {
@@ -793,10 +793,10 @@ impl CrossModelRule for Cv001Rule {
     }
 }
 
-/// 把 BPMN 活动的映射引用规范化为 `kind:id` 形式。
+/// Normalize a BPMN activity's mapping reference into `kind:id` form.
 ///
-/// BPMN backend 的 `abe:irElementRef` 只写裸标识（`id` 属性），
-/// 因此裸标识按 IR 中的 Action / Task 解析；带前缀的引用按原样校验。
+/// The BPMN backend's `abe:irElementRef` writes only a bare identifier (the `id` attribute),
+/// so bare identifiers are resolved as Action / Task in the IR; prefixed references are validated as-is.
 fn normalize_element_ref(ir: &CanonicalIrPackage, raw: &str) -> Option<String> {
     if raw.contains(':') {
         return ir_element_exists(ir, raw).then(|| raw.to_string());
@@ -810,7 +810,7 @@ fn normalize_element_ref(ir: &CanonicalIrPackage, raw: &str) -> Option<String> {
     None
 }
 
-/// 全部被任务分解覆盖的元素引用（`decomposes_to` 追溯链接的目标）。
+/// All element references covered by task decomposition (targets of `decomposes_to` traceability links).
 fn decomposition_covered_elements(ir: &CanonicalIrPackage) -> Vec<String> {
     let mut covered = Vec::new();
     for link in &ir.trace_links {
@@ -834,7 +834,7 @@ fn decomposition_covered_elements(ir: &CanonicalIrPackage) -> Vec<String> {
     covered
 }
 
-/// 活动是否被任务分解覆盖（任务自身即覆盖自身）。
+/// Whether an activity is covered by task decomposition (a task covers itself).
 fn decomposition_covers(covered: &[String], element_ref: &str) -> bool {
     if element_ref.starts_with("task:") {
         return true;
@@ -842,7 +842,7 @@ fn decomposition_covers(covered: &[String], element_ref: &str) -> bool {
     covered.iter().any(|entry| entry == element_ref)
 }
 
-/// 读取 IR 扩展中显式声明的未映射活动。
+/// Read unmapped activities explicitly declared in the IR extension.
 fn declared_unmapped_activities(ir: &CanonicalIrPackage) -> Vec<String> {
     ir.extensions
         .get(UNMAPPED_BPMN_ACTIVITIES_EXTENSION)
@@ -856,14 +856,14 @@ fn declared_unmapped_activities(ir: &CanonicalIrPackage) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// CV-005 —— SDL ↔ Petri Net 并发、同步与资源一致性。
+/// CV-005 -- SDL <-> Petri Net concurrency, synchronization, and resource consistency.
 ///
-/// 断言：
-/// 1. **并发状态**：每个 IR 状态必须有对应位置（`ir_element_ref = state:<id>`）；
-/// 2. **同步条件**：迁移的每条弧必须指向存在的位所；迁移若声明
-///    `ir_element_ref = transition:<id>`，则必须消耗该 IR 转换源状态的位置、
-///    产出其目标状态的位置；声明了多个输入位置的同步迁移必须携带 IR 映射；
-/// 3. **资源约束**：非只读资源必须有容量为 1 的互斥位置，否则并发写入冲突。
+/// Assertions:
+/// 1. **Concurrent states**: every IR state must have a corresponding place (`ir_element_ref = state:<id>`);
+/// 2. **Synchronization conditions**: every arc of a transition must point to an existing place; if a transition declares
+///    `ir_element_ref = transition:<id>`, it must consume the place of that IR transition's source state and
+///    produce the place of its target state; a synchronization transition with multiple input places must carry an IR mapping;
+/// 3. **Resource constraints**: non-read-only resources must have a mutual-exclusion place with capacity 1, otherwise concurrent writes conflict.
 pub struct Cv005Rule;
 
 impl CrossModelRule for Cv005Rule {
@@ -883,7 +883,7 @@ impl CrossModelRule for Cv005Rule {
 
         let mut out = Vec::new();
 
-        // 1. 并发状态覆盖
+        // 1. Concurrent state coverage
         for state in &input.ir.states {
             let expected = format!("state:{}", state.state_id);
             if !net
@@ -906,7 +906,7 @@ impl CrossModelRule for Cv005Rule {
                 continue;
             }
 
-            // 初始标记必须与状态种类一致：只有初始状态可以持有初始令牌
+            // Initial markings must agree with state kinds: only initial states may hold initial tokens
             let place = match net
                 .places
                 .iter()
@@ -947,7 +947,7 @@ impl CrossModelRule for Cv005Rule {
             }
         }
 
-        // 2. 同步条件与弧完整性
+        // 2. Synchronization conditions and arc integrity
         for transition in &net.transitions {
             let transition_ref = format!("transition:{}", transition.transition_id);
             for place_id in transition.consumes.iter().chain(transition.produces.iter()) {
@@ -1043,7 +1043,7 @@ impl CrossModelRule for Cv005Rule {
             }
         }
 
-        // 3. 资源约束：非只读资源必须有容量为 1 的互斥位置
+        // 3. Resource constraints: non-read-only resources must have a mutual-exclusion place with capacity 1
         for resource in input.ir.resources.iter().filter(|r| !r.read_only) {
             let expected = format!("resource:{}", resource.resource_id);
             match net
@@ -1084,7 +1084,7 @@ impl CrossModelRule for Cv005Rule {
     }
 }
 
-/// 查找映射到指定 IR 元素引用的位置标识。
+/// Find the place identifier mapped to a given IR element reference.
 fn place_id_for_element(net: &PetriView, element_ref: &str) -> Option<String> {
     net.places
         .iter()
@@ -1092,14 +1092,14 @@ fn place_id_for_element(net: &PetriView, element_ref: &str) -> Option<String> {
         .map(|place| place.place_id.clone())
 }
 
-/// CV-006 —— IR ↔ DMN / Policy 决策一致性。
+/// CV-006 -- IR <-> DMN / Policy decision consistency.
 ///
-/// 断言：
-/// 1. 决策规则引用的动作必须存在于 IR，结果必须是 `allow` / `deny`；
-/// 2. 允许（`allow`）某个动作时，规则必须声明该动作的全部 capability 需求，
-///    否则授权范围被静默扩大；
-/// 3. 允许某个动作时，规则必须显式承认约束该动作的 `prohibition`
-///    （决策结果不得违反行为约束）。
+/// Assertions:
+/// 1. The action referenced by a decision rule must exist in the IR, and the result must be `allow` / `deny`;
+/// 2. When allowing (`allow`) an action, the rule must declare all of that action's capability requirements,
+///    otherwise the authorization scope is silently widened;
+/// 3. When allowing an action, the rule must explicitly acknowledge any `prohibition` that constrains that action
+///    (the decision result must not violate behavior constraints).
 pub struct Cv006Rule;
 
 impl CrossModelRule for Cv006Rule {
@@ -1216,23 +1216,23 @@ impl CrossModelRule for Cv006Rule {
     }
 }
 
-/// 受控表达式文本是否提及指定标识（按标识边界匹配）。
+/// Whether a controlled expression text mentions a given identifier (matched on identifier boundaries).
 fn expression_mentions(expression: &str, identifier: &str) -> bool {
     expression
         .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == '-'))
         .any(|token| token == identifier)
 }
 
-/// CV-007 —— IR ↔ TLA+ 可追溯映射。
+/// CV-007 -- IR <-> TLA+ traceability mapping.
 ///
-/// 断言：
-/// 1. 模块必须记录来源 IR 摘要，且与当前 IR 一致（视图与判据同步）；
-/// 2. 模块必须保留 `Init` / `Next` 骨架；
-/// 3. 每个 IR 状态必须出现在 `States` 集合中，每个 IR 转换必须出现在
-///    `Actions` 集合中，每条转换不变量必须能在模块中追溯。
+/// Assertions:
+/// 1. The module must record the source IR digest and agree with the current IR (view and criterion in sync);
+/// 2. The module must retain the `Init` / `Next` skeleton;
+/// 3. Every IR state must appear in the `States` set, every IR transition must appear in
+///    the `Actions` set, and each transition invariant must be traceable in the module.
 ///
-/// 本规则**不**判定 TLC 验证结论；工具不可用时以 `UNKNOWN` 表现，
-/// 不得由本规则映射为通过。
+/// This rule does **not** judge the TLC verification verdict; when the tool is unavailable it is represented as `UNKNOWN`,
+/// and must not be mapped to a pass by this rule.
 pub struct Cv007Rule;
 
 impl CrossModelRule for Cv007Rule {
@@ -1346,13 +1346,13 @@ impl CrossModelRule for Cv007Rule {
     }
 }
 
-/// CV-008 —— IR ↔ UPPAAL 时间约束映射。
+/// CV-008 -- IR <-> UPPAAL timing-constraint mapping.
 ///
-/// 断言：
-/// 1. 每个声明了超时策略的动作必须有映射到该动作的时钟，且上界一致；
-/// 2. 每个时间触发（`TransitionTrigger::Timeout`）的转换必须有映射到该转换的时钟；
-/// 3. 时钟假设必须显式声明（解释时钟粒度、单调性与漂移）；
-/// 4. 时钟引用的 IR 元素必须存在，同一元素不得重复映射。
+/// Assertions:
+/// 1. Every action declaring a timeout policy must have a clock mapped to it, with matching upper bounds;
+/// 2. Every time-triggered (`TransitionTrigger::Timeout`) transition must have a clock mapped to it;
+/// 3. Clock assumptions must be explicitly declared (explaining clock granularity, monotonicity, and drift);
+/// 4. IR elements referenced by clocks must exist, and the same element must not be mapped more than once.
 pub struct Cv008Rule;
 
 impl CrossModelRule for Cv008Rule {
@@ -1495,15 +1495,15 @@ impl CrossModelRule for Cv008Rule {
     }
 }
 
-/// CV-010 —— Runtime ↔ Evidence 事件关联与证据质量。
+/// CV-010 -- Runtime <-> Evidence event linkage and evidence quality.
 ///
-/// 断言：
-/// 1. 每个 `required_for_completion` 的证据要求都必须有**可接受**的证据封装：
-///    类型匹配、来源可追溯、完整性满足、信任级别不低于要求、验证状态为
-///    `Verified`，且与运行事件关联完整；
-/// 2. 运行事件引用的 IR 元素必须存在（悬空关联即断链）。
+/// Assertions:
+/// 1. Every `required_for_completion` evidence requirement must have an **acceptable** evidence envelope:
+///    matching type, traceable provenance, satisfied integrity, a trust level no lower than required, verification status of
+///    `Verified`, and complete linkage to runtime events;
+/// 2. IR elements referenced by runtime events must exist (a dangling link is a broken link).
 ///
-/// 缺失证据 **不会**产生「通过」：必需证据不满足必然产生 error 级诊断。
+/// Missing evidence does **not** produce a "pass": unmet mandatory evidence necessarily produces an Error-level diagnostic.
 pub struct Cv010Rule;
 
 impl CrossModelRule for Cv010Rule {
@@ -1644,7 +1644,7 @@ impl CrossModelRule for Cv010Rule {
     }
 }
 
-/// 证据封装不可接受的原因；`None` 表示满足要求。
+/// Reason why an evidence envelope is unacceptable; `None` means the requirement is satisfied.
 fn evidence_rejection(
     envelope: &EvidenceEnvelope,
     required_trust: TrustLevel,
@@ -1677,7 +1677,7 @@ fn evidence_rejection(
     if envelope.verification_status != VerificationStatus::Verified {
         return Some("the envelope is not verified");
     }
-    // 信任等级由策略判定，不得由封装自行声明（ABE-ENG-001 §11）
+    // Trust level is determined by policy and must not be self-declared by the envelope (ABE-ENG-001 §11)
     let effective_trust = TrustPolicy::evaluate(
         envelope.producer_kind,
         envelope.evidence_type,
@@ -1692,7 +1692,7 @@ fn evidence_rejection(
     None
 }
 
-/// 生产者类别是否与证据类型相容（Agent 自述只能充当自述类证据）。
+/// Whether the producer category is compatible with the evidence type (an Agent's self-report can only serve as self-reported evidence).
 fn producer_is_acceptable(evidence_type: EvidenceType, producer: ProducerKind) -> bool {
     match evidence_type {
         EvidenceType::AgentSelfReport => true,
@@ -1716,7 +1716,7 @@ fn producer_is_acceptable(evidence_type: EvidenceType, producer: ProducerKind) -
     }
 }
 
-/// 完整性摘要是否满足要求的完整性策略。
+/// Whether the integrity digest satisfies the required integrity policy.
 fn integrity_satisfied(integrity_requirement: &str, digest: &str) -> bool {
     match integrity_requirement {
         "sha256" => digest.len() == 64 && digest.chars().all(|ch| ch.is_ascii_hexdigit()),
@@ -1724,7 +1724,7 @@ fn integrity_satisfied(integrity_requirement: &str, digest: &str) -> bool {
     }
 }
 
-/// 判断 IR 转换是否由指定消息触发。
+/// Determine whether an IR transition is triggered by a given message.
 pub fn ir_transition_triggers_message(transition: &BehaviorTransition, message: &Message) -> bool {
     match &transition.trigger {
         TransitionTrigger::Message(reference) => {
@@ -1791,7 +1791,7 @@ mod tests {
     #[test]
     fn cv_004_reports_unenabled_response() {
         let ir = ir_with_message();
-        let sdl = abe_model::ModelAst::default(); // 空 SDL：没有转换
+        let sdl = abe_model::ModelAst::default(); // empty SDL: no transitions
         let input = CrossModelInput {
             ir: &ir,
             msc: None,

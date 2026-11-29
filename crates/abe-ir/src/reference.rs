@@ -1,45 +1,45 @@
-//! IR 元素引用与追溯链接。
+//! IR element references and traceability links.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// 引用目标的元素种类。
+/// Kind of the referenced element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ElementRefKind {
-    /// Agent 定义。
+    /// Agent definition.
     Agent,
-    /// 需求。
+    /// Requirements.
     Requirement,
-    /// 参与者。
+    /// Actors.
     Actor,
-    /// 目标。
+    /// Goal.
     Goal,
-    /// 任务。
+    /// Task.
     Task,
-    /// 行为动作。
+    /// Behavior actions.
     Action,
-    /// 行为状态。
+    /// Behavior state.
     State,
-    /// 状态转换。
+    /// State transitions.
     Transition,
-    /// 交互场景。
+    /// Interaction scenario.
     Interaction,
-    /// 工作流。
+    /// Workflow.
     Workflow,
-    /// 约束。
+    /// Constraints.
     Constraint,
-    /// 证据要求。
+    /// Evidence requirements.
     EvidenceRequirement,
-    /// 消息（MSC / 时序视图的最小可定位单元）。
+    /// Message (the smallest locatable unit in MSC / sequence views).
     Message,
-    /// 资源。
+    /// Resources.
     Resource,
 }
 
 impl ElementRefKind {
-    /// 引用前缀。
+    /// Reference prefix.
     pub fn prefix(&self) -> &'static str {
         match self {
             ElementRefKind::Agent => "agent",
@@ -60,9 +60,9 @@ impl ElementRefKind {
     }
 }
 
-/// IR 元素引用：`kind:identifier`。
+/// IR element reference: `kind:identifier`.
 ///
-/// 跨模型引用一律基于此类引用，不依赖显示名称（ABE-ARCH-001 §5.1）。
+/// All cross-model references are based on such references, never on display names (ABE-ARCH-001 §5.1).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ElementRef {
@@ -70,24 +70,24 @@ pub struct ElementRef {
 }
 
 impl ElementRef {
-    /// 构造元素引用并校验前缀合法性。
+    /// Construct an element reference and validate the prefix.
     pub fn new(kind: ElementRefKind, id: &StableId) -> Self {
         Self {
             raw: format!("{}:{}", kind.prefix(), id.as_str()),
         }
     }
 
-    /// 由原始字符串构造。
+    /// Construct from a raw string.
     pub fn parse(raw: impl Into<String>) -> Self {
         Self { raw: raw.into() }
     }
 
-    /// 原始文本。
+    /// Raw text.
     pub fn as_str(&self) -> &str {
         &self.raw
     }
 
-    /// 引用的元素种类（无合法前缀时返回 `None`）。
+    /// Referenced element kind (returns `None` when there is no valid prefix).
     pub fn kind(&self) -> Option<ElementRefKind> {
         let (prefix, _) = self.raw.split_once(':')?;
         match prefix {
@@ -109,7 +109,7 @@ impl ElementRef {
         }
     }
 
-    /// 引用的元素标识。
+    /// Referenced element identifier.
     pub fn id(&self) -> &str {
         match self.raw.split_once(':') {
             Some((_, local)) => local,
@@ -124,14 +124,14 @@ impl std::fmt::Display for ElementRef {
     }
 }
 
-/// 追溯链接：把 IR 元素连到需求或外部来源。
+/// Traceability link: connect an IR element to a requirement or external source.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TraceLink {
-    /// 源元素引用。
+    /// Source element reference.
     pub source: ElementRef,
-    /// 目标元素引用。
+    /// Target element reference.
     pub target: ElementRef,
-    /// 链接类型，例如 `satisfies` / `derived_from` / `verifies`。
+    /// Link type, e.g. `satisfies` / `derived_from` / `verifies`.
     pub link_type: String,
 }
 
@@ -158,8 +158,8 @@ mod tests {
 
     #[test]
     fn message_and_resource_references_are_addressable() {
-        // 消息与资源是 IR 的一等元素（`messages` / `resources`），
-        // 视图需要能把图形节点定位到它们。
+        // Messages and resources are first-class IR elements (`messages` / `resources`);
+        // views must be able to locate graphical nodes to them.
         let message = ElementRef::parse("message:MSG-001");
         assert_eq!(message.kind(), Some(ElementRefKind::Message));
         assert_eq!(message.id(), "MSG-001");

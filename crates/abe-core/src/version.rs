@@ -1,4 +1,4 @@
-//! 语义化版本包装。
+//! Semantic version wrapper.
 
 use std::fmt;
 
@@ -7,22 +7,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
-/// 语义化版本。
+/// Semantic version.
 ///
-/// ABE-ENG-001 §15 要求 IR Schema、Behavior、Profile、Backend、Rule Set、
-/// Contract、Evidence 等版本对象各自独立演进，因此这里只提供通用版本载体，
-/// 不在基础层绑定任何一种版本对象的语义。
+/// ABE-ENG-001 §15 requires IR Schema, Behavior, Profile, Backend, Rule Set,
+/// Contract, Evidence, and other version objects to evolve independently, so this only provides a generic version carrier and
+/// does not bind the semantics of any one version object at the foundation layer.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Version(SemVer);
 
 impl Version {
-    /// 由三段式版本号构造。
+    /// Construct from a three-part version number.
     pub fn new(major: u64, minor: u64, patch: u64) -> Self {
         Self(SemVer::new(major, minor, patch))
     }
 
-    /// 解析版本字符串。
+    /// Parse a version string.
     pub fn parse(raw: &str) -> Result<Self> {
         SemVer::parse(raw)
             .map(Self)
@@ -32,27 +32,27 @@ impl Version {
             })
     }
 
-    /// 底层语义化版本。
+    /// Underlying semantic version.
     pub fn as_semver(&self) -> &SemVer {
         &self.0
     }
 
-    /// 主版本号。
+    /// Major version number.
     pub fn major(&self) -> u64 {
         self.0.major
     }
 
-    /// 次版本号。
+    /// Minor version number.
     pub fn minor(&self) -> u64 {
         self.0.minor
     }
 
-    /// 修订号。
+    /// Patch version number.
     pub fn patch(&self) -> u64 {
         self.0.patch
     }
 
-    /// 主版本是否一致（破坏性兼容判定的基础，见 ABE-ENG-001 §15）。
+    /// Whether the major versions match (the basis for breaking-compatibility decisions; see ABE-ENG-001 §15).
     pub fn same_major(&self, other: &Self) -> bool {
         self.0.major == other.0.major
     }

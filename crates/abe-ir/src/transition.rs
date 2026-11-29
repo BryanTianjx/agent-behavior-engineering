@@ -1,4 +1,4 @@
-//! 行为状态转换。
+//! Behavior state transitions.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,22 +8,22 @@ use abe_domain::TransitionGuard;
 
 use crate::reference::ElementRef;
 
-/// 转换触发器。
+/// Transition trigger.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransitionTrigger {
-    /// 显式触发事件。
+    /// Explicit trigger event.
     Event(String),
-    /// 时间触发。
+    /// Time trigger.
     Timeout,
-    /// 消息到达。
+    /// Message arrival.
     Message(ElementRef),
-    /// 无条件（守卫通过即转换）。
+    /// Unconditional (transition occurs when the guard passes).
     Unconditional,
 }
 
 impl TransitionTrigger {
-    /// 触发器名称（用于跨模型比较）。
+    /// Trigger name (used for cross-model comparison).
     pub fn name(&self) -> &str {
         match self {
             TransitionTrigger::Event(name) => name,
@@ -34,36 +34,36 @@ impl TransitionTrigger {
     }
 }
 
-/// 行为状态转换。
+/// Behavior state transition.
 ///
-/// 字段对应 ABE-ARCH-001 §5.2 `BehaviorTransition`：
-/// `transition_id, source_state, target_state, trigger, guard, action_refs[], invariants[], requirement_refs[]`。
+/// Fields correspond to ABE-ARCH-001 §5.2 `BehaviorTransition`:
+/// `transition_id, source_state, target_state, trigger, guard, action_refs[], invariants[], requirement_refs[]`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorTransition {
-    /// 转换标识。
+    /// Transition identifier.
     pub transition_id: StableId,
-    /// 源状态。
+    /// Source state.
     pub source_state: StableId,
-    /// 目标状态。
+    /// Target state.
     pub target_state: StableId,
-    /// 触发器。
+    /// Trigger.
     pub trigger: TransitionTrigger,
-    /// 守卫。
+    /// Guard.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guard: Option<TransitionGuard>,
-    /// 触发时执行的动作引用。
+    /// Reference to the action executed on trigger.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_refs: Vec<ElementRef>,
-    /// 该转换维持的不变量。
+    /// Invariant maintained by this transition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariants: Vec<String>,
-    /// 关联的需求引用。
+    /// Associated requirement reference.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub requirement_refs: Vec<StableId>,
 }
 
 impl BehaviorTransition {
-    /// 构造状态转换。
+    /// Construct a state transition.
     pub fn new(
         transition_id: StableId,
         source_state: StableId,
