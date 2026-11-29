@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 
 use abe_formal_tla::{
-    declared_module_name, module_name, project_to_tla, TlaVerifier, TlcLaunch, TlcRunner,
+    declared_module_name, module_name, project_to_tla, TlaVerifier, TlcLaunch, TlcOutcome,
+    TlcRunner,
 };
 use abe_ir::CanonicalIrPackage;
 use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
@@ -215,16 +216,24 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         "launcher + jar on disk must report the tool as available"
     );
 
-    let verifier = TlaVerifier::new(runner);
-    let artifact = verifier
-        .project(&example_ir(), &[property("P-default", "invariant")])
-        .expect("projection");
-    let reports = verifier
-        .verify(&artifact, &VerificationLimits::default())
-        .expect("verify with the fake launcher");
-    assert_eq!(reports.len(), 1);
-    // 假工具输出的是「未发现错误」，所以这里只断言调用形式与映射，不宣称真实验证。
-    assert_eq!(reports[0].outcome, VerificationOutcome::Verified);
+    // 只断言 **runner 层**：工具输出「没有错误」→ `TlcOutcome::Verified`。
+    // 上层 verifier 是否把这条结论提升为 `VerificationReport::Verified`，
+    // 取决于 E3 的「性质体是否真被编码」守卫（兄弟卡 t_187ab382）；那不是
+    // 本卡的 argv 契约，跨卡断言会让两张卡必须同时落地才能变绿。
+    let properties = vec![property("P-default", "invariant")];
+    let projection = project_to_tla(&example_ir(), &properties);
+    let materialized = runner
+        .materialize(&projection.projection_id, &projection.module, &properties)
+        .expect("materialize writes the module and its cfg");
+    let (outcome, output) = runner
+        .run(&materialized.module, &materialized.config, 30)
+        .expect("run with the fake launcher");
+    // 假工具说的「没有错误」只用于证明参数表被真正 spawn；不宣称真实验证。
+    assert_eq!(outcome, TlcOutcome::Verified, "got: {output}");
+    assert!(
+        output.contains("No error has been found"),
+        "the tool output must be captured verbatim, got: {output}"
+    );
 
     let seen: Vec<String> = std::fs::read_to_string(&argv_file)
         .expect("the fake launcher must record its argv")
