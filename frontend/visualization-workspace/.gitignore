@@ -1,9 +1,9 @@
-# 依赖与构建产物不入库（ABE-ADR-012 决策 5）
+# Dependencies and build artifacts are not committed (ABE-ADR-012 Decision 5)
 node_modules/
 dist/
 
-# 只读 bundle 是派生数据（由 `npm run data` 从 Canonical IR 生成），
-# 不是事实来源，因此不入库；缺失时 UI 显式报「未找到 bundle」而不静默降级。
+# The read-only bundle is derived data (generated from Canonical IR by `npm run data`),
+# not a source of truth, so it is not committed; when missing, the UI explicitly reports "bundle not found" rather than silently downgrading.
 public/workspace-bundle.json
 
 *.local

@@ -25,10 +25,10 @@ interface TraceNodeData {
 }
 
 /**
- * 自定义节点：标签 + 节点类型 + IR 元素引用（追溯锚点）。
+ * Custom node: label + node type + IR element reference (traceability anchor).
  *
- * 必须显式渲染 `Handle`：没有连接点的自定义节点会让 React Flow 丢弃所有边，
- * 表现为「节点在、边全没了」—— 关系浏览会因此静默失真。
+ * The `Handle` must be rendered explicitly: a custom node with no connection point makes React Flow drop all edges,
+ * manifesting as "nodes present but all edges gone" — relation browsing thus silently distorts.
  */
 function TraceNode(props: NodeProps) {
   const data = props.data as unknown as TraceNodeData;
@@ -43,7 +43,7 @@ function TraceNode(props: NodeProps) {
       <div className="trace-node__label">{data.label}</div>
       <div className="trace-node__type">{data.nodeType}</div>
       {data.elementRef ? (
-        <div className="trace-node__ref" title="IR 元素引用">
+        <div className="trace-node__ref" title="IR element reference">
           {data.elementRef}
         </div>
       ) : null}
@@ -69,7 +69,7 @@ interface GraphViewProps {
   onSelectNode: (nodeId: string | null) => void;
 }
 
-/** 节点关系浏览：视图切换 + React Flow 画布 + ELK 布局 + 投影覆盖率口径。 */
+/** Node relation browsing: view switching + React Flow canvas + ELK layout + projection coverage criterion. */
 export function GraphView({
   views,
   selectedView,
@@ -94,7 +94,7 @@ export function GraphView({
         if (alive) setPositions(result);
       })
       .catch((error: unknown) => {
-        if (alive) setLayoutError(`布局失败：${(error as Error).message}`);
+        if (alive) setLayoutError(`Layout failed: ${(error as Error).message}`);
       });
     return () => {
       alive = false;
@@ -116,8 +116,8 @@ export function GraphView({
             elementRef: node.ir_element_ref,
             direction,
           },
-          // 选择态交给 React Flow 自己维护：若在这里按 `selectedNodeId` 重建节点对象，
-          // 每次点选都会触发重新测量，边会短暂消失（可见闪烁）。
+          // Selection state is left to React Flow to manage: rebuilding node objects here by `selectedNodeId`
+          // would re-trigger measurement on every click and make edges briefly disappear (visible flicker).
           sourcePosition: direction === 'RIGHT' ? Position.Right : Position.Bottom,
           targetPosition: direction === 'RIGHT' ? Position.Left : Position.Top,
           style: { width: NODE_WIDTH, height: NODE_HEIGHT },
@@ -143,7 +143,7 @@ export function GraphView({
   );
 
   if (!view) {
-    return <p className="empty">该模型没有可渲染的派生视图。</p>;
+    return <p className="empty">This model has no renderable derived views.</p>;
   }
 
   const coverage = view.projection_coverage;
@@ -151,7 +151,7 @@ export function GraphView({
 
   return (
     <div className="graph-view">
-      <div className="view-switcher" role="tablist" aria-label="视图切换">
+      <div className="view-switcher" role="tablist" aria-label="View switching">
         {views.map((candidate) => (
           <button
             key={candidate.view}
@@ -174,13 +174,13 @@ export function GraphView({
           is_derived_view = {String(view.artifact.is_derived_view)}
         </span>
         <span className="muted">
-          内容摘要 <code>{view.artifact.content_digest.slice(0, 12)}…</code>
+          Content digest <code>{view.artifact.content_digest.slice(0, 12)}…</code>
         </span>
         <span
           className="badge badge--coverage"
-          title={`分母口径：${coverage.denominator_basis}\n分子口径：${coverage.counting_scope}`}
+          title={`Denominator basis: ${coverage.denominator_basis}\nNumerator scope: ${coverage.counting_scope}`}
         >
-          投影覆盖 {coverage.covered_ir_elements}/{coverage.model_element_total} IR 元素
+          Projection coverage {coverage.covered_ir_elements}/{coverage.model_element_total} IR elements
           {percent === null ? '' : ` · ${percent}%`}
         </span>
       </div>
@@ -204,7 +204,7 @@ export function GraphView({
       </div>
 
       <details className="losses">
-        <summary>已知语义损失（{view.artifact.known_semantic_losses.length}）</summary>
+        <summary>Known semantic losses ({view.artifact.known_semantic_losses.length})</summary>
         <ul>
           {view.artifact.known_semantic_losses.map((loss) => (
             <li key={loss}>{loss}</li>

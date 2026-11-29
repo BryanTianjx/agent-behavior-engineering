@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# 按 `tool.lock.json` 可复现地安装一个外部工具产物（ABE-ENG-001 §4、§11）。
+# Reproducibly install an external tool artifact per `tool.lock.json` (ABE-ENG-001 §4, §11).
 #
-# 用法：tools/scripts/install-tool.sh <tool-dir-name>
-#   例：tools/scripts/install-tool.sh tla
+# Usage: tools/scripts/install-tool.sh <tool-dir-name>
+#   e.g. tools/scripts/install-tool.sh tla
 #
-# 安装位置：tools/<tool>/artifacts/<artifact-name>（不入版本控制，见 .gitignore）
+# Install location: tools/<tool>/artifacts/<artifact-name> (not committed; see .gitignore)
 #
-# 退出码：
-#   0  已下载并通过校验
-#   2  缺少下载工具（curl/wget）或网络不可用
-#   3  产物校验值尚未锁定（下载后只打印摘要，不视为已安装）
-#   4  校验失败（下载内容与登记值不一致）
-#   5  登记清单缺失 / 不可解析
+# Exit codes:
+#   0  downloaded and verified
+#   2  no download tool (curl/wget) or network unavailable
+#   3  artifact checksum not yet pinned (only prints a digest after download; not treated as installed)
+#   4  verification failed (downloaded content does not match the registered value)
+#   5  manifest missing / unparseable
 #
-# 设计原则：**没有校验值就不算安装成功**。ABE 不得把「装了个未知文件」
-# 当作「锁定了版本的工具」。
+# Design principle: **no checksum means not installed**. ABE must not treat "installed an unknown file"
+# as "a tool with a pinned version".
 
 set -euo pipefail
 

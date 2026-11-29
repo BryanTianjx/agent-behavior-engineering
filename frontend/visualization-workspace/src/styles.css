@@ -1,8 +1,8 @@
 /**
- * 只读工作台样式。
+ * Read-only workbench styles.
  *
- * 视觉只服务于「读」：不做编辑态、不做拖拽持久化（节点位置不落盘，
- * 也不会回灌任何产物）。深色主题以适配代码审阅场景。
+ * The visuals serve "reading" only: no edit mode, no drag persistence (node positions are not persisted,
+ * nor is any artifact written back). The dark theme suits code-review scenarios.
  */
 
 :root {
@@ -152,7 +152,7 @@ h4 {
   max-width: 720px;
 }
 
-/* ---------- 只读横幅 ---------- */
+/* ---------- Read-only banner ---------- */
 
 .readonly-banner {
   padding: 6px 18px;
@@ -185,7 +185,7 @@ h4 {
   color: var(--muted);
 }
 
-/* ---------- 徽标 ---------- */
+/* ---------- Badges ---------- */
 
 .badge {
   display: inline-flex;
@@ -230,7 +230,7 @@ h4 {
   padding: 4px 16px;
 }
 
-/* ---------- 侧栏 ---------- */
+/* ---------- Sidebar ---------- */
 
 .sidebar {
   width: 286px;
@@ -331,7 +331,7 @@ h4 {
   border-bottom-color: var(--accent);
 }
 
-/* ---------- 图视图 ---------- */
+/* ---------- Graph view ---------- */
 
 .graph-layout {
   display: flex;
@@ -403,8 +403,8 @@ h4 {
   display: none;
 }
 
-/* React Flow 默认是浅色控件；工作台为深色，需显式覆盖，
-   否则 MiniMap / Controls 会显示为刺眼的白色方块。 */
+/* React Flow defaults to light controls; the workbench is dark, so this must be overridden explicitly,
+   otherwise MiniMap / Controls would show as glaring white squares. */
 .react-flow__controls {
   box-shadow: 0 0 0 1px var(--border);
   border-radius: 6px;
@@ -537,7 +537,7 @@ h4 {
   padding-left: 18px;
 }
 
-/* ---------- 追溯面板 ---------- */
+/* ---------- Trace panel ---------- */
 
 .trace-panel {
   width: 320px;
@@ -596,7 +596,7 @@ h4 {
   word-break: break-all;
 }
 
-/* ---------- 版本比较 ---------- */
+/* ---------- Version comparison ---------- */
 
 .comparison__head {
   display: flex;
@@ -639,7 +639,7 @@ h4 {
   color: var(--muted);
 }
 
-/* ---------- 表格 ---------- */
+/* ---------- Tables ---------- */
 
 .table {
   width: 100%;
@@ -690,7 +690,7 @@ h4 {
   border: 1px solid var(--border);
 }
 
-/* ---------- 追溯浏览器 / 诊断 ---------- */
+/* ---------- Trace explorer / diagnostics ---------- */
 
 .trace-explorer__head,
 .diagnostics__head {
@@ -744,7 +744,7 @@ h4 {
   word-break: break-word;
 }
 
-/* 长摘要 / 长 node_id 不应撑出横向滚动条 */
+/* Long digests / long node_id should not force a horizontal scrollbar */
 .comparison,
 .diagnostics,
 .trace-explorer {

@@ -11,7 +11,7 @@ function shortDigest(digest: string): string {
   return digest.length > 12 ? `${digest.slice(0, 12)}…` : digest;
 }
 
-/** 多模型导航。 */
+/** Multi-model navigation. */
 export function ModelSidebar({
   models,
   selectedIndex,
@@ -19,8 +19,8 @@ export function ModelSidebar({
   comparisonCount,
 }: ModelSidebarProps) {
   return (
-    <aside className="sidebar" aria-label="多模型导航">
-      <h2 className="sidebar__title">模型（{models.length}）</h2>
+    <aside className="sidebar" aria-label="Multi-model navigation">
+      <h2 className="sidebar__title">Models ({models.length})</h2>
       <ul className="model-list">
         {models.map((model, index) => {
           const active = index === selectedIndex;
@@ -42,11 +42,11 @@ export function ModelSidebar({
                     {model.validation.status}
                   </span>
                   <span className="muted">
-                    {model.ir_element_census.total} IR 元素 · {model.views.length} 视图
+                    {model.ir_element_census.total} IR elements · {model.views.length} views
                   </span>
                 </span>
                 <span className="model-card__digest" title={model.source_ir_digest}>
-                  IR 摘要 {shortDigest(model.source_ir_digest)}
+                  IR digest {shortDigest(model.source_ir_digest)}
                 </span>
               </button>
             </li>
@@ -54,8 +54,8 @@ export function ModelSidebar({
         })}
       </ul>
       <div className="sidebar__foot muted">
-        <p>版本比较对：{comparisonCount}</p>
-        <p>视图由 Rust 侧 `abe visualize` 派生；工作台只渲染。</p>
+        <p>Version comparison pairs: {comparisonCount}</p>
+        <p>Views are derived by `abe visualize` on the Rust side; the workbench only renders.</p>
       </div>
     </aside>
   );

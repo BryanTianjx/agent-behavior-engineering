@@ -17,7 +17,7 @@ function DiffList({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="diff-list">
       <h4>
-        {title}（{items.length}）
+        {title} ({items.length})
       </h4>
       <ul className="plain-list">
         {items.map((item) => (
@@ -31,10 +31,10 @@ function DiffList({ title, items }: { title: string; items: string[] }) {
 }
 
 /**
- * 模型版本比较。
+ * Model version comparison.
  *
- * 所有差异（摘要是否变化、元素普查增量、逐视图节点 / 边 / 标签变化）
- * 都由 Rust 侧在 bundle 里算好，这里**只渲染**（ADR-012 决策 7）。
+ * All differences (whether the digest changed, element census deltas, per-view node / edge / label changes)
+ * are computed on the Rust side in the bundle; this view **only renders** (ADR-012 Decision 7).
  */
 export function ComparisonView({ models, comparisons }: ComparisonViewProps) {
   const [index, setIndex] = useState(0);
@@ -48,7 +48,7 @@ export function ComparisonView({ models, comparisons }: ComparisonViewProps) {
   }, [models]);
 
   if (!comparison) {
-    return <p className="empty">bundle 中没有可用的比较对（需要至少两个模型）。</p>;
+    return <p className="empty">No comparison pairs available in the bundle (at least two models are required).</p>;
   }
 
   const hasViewDiff = comparison.views.some(
@@ -80,44 +80,44 @@ export function ComparisonView({ models, comparisons }: ComparisonViewProps) {
         <span
           className={`badge ${comparison.same_package ? 'badge--version' : 'badge--coverage'}`}
         >
-          {comparison.same_package ? '同包版本比较' : '跨模型比较'}
+          {comparison.same_package ? 'Same-package version comparison' : 'Cross-model comparison'}
         </span>
         <strong>
           {labelOf(models, comparison.left_model_id, comparison.left_behavior_version)} →{' '}
           {labelOf(models, comparison.right_model_id, comparison.right_behavior_version)}
         </strong>
         <span className={`badge ${comparison.ir_digest_changed ? 'badge--fail' : 'badge--ok'}`}>
-          IR 摘要{comparison.ir_digest_changed ? '已变化' : '未变化'}
+          IR digest{comparison.ir_digest_changed ? ' changed' : ' unchanged'}
         </span>
       </div>
 
       <div className="comparison__digests">
         <div>
-          <span className="muted">左 IR 摘要</span>
+          <span className="muted">Left IR digest</span>
           <code title={comparison.left_ir_digest}>{comparison.left_ir_digest.slice(0, 16)}…</code>
         </div>
         <div>
-          <span className="muted">右 IR 摘要</span>
+          <span className="muted">Right IR digest</span>
           <code title={comparison.right_ir_digest}>{comparison.right_ir_digest.slice(0, 16)}…</code>
         </div>
         <div className="muted">
-          两侧 IR 元素总数：
+          Total IR elements on both sides:
           {modelOf.get(`${comparison.left_model_id}@${comparison.left_behavior_version}`)?.ir_element_census.total ?? '—'}
           {' → '}
           {modelOf.get(`${comparison.right_model_id}@${comparison.right_behavior_version}`)?.ir_element_census.total ?? '—'}
         </div>
       </div>
 
-      <h3>IR 模型元素普查差异</h3>
+      <h3>IR model element census differences</h3>
       {comparison.census.length === 0 ? (
-        <p className="muted">各元素类数量一致（差异以视图级变化为准）。</p>
+        <p className="muted">Element-class counts are identical (differences are determined at the view level).</p>
       ) : (
         <table className="table table--compact">
           <thead>
             <tr>
-              <th>元素类</th>
-              <th>左</th>
-              <th>右</th>
+              <th>Element class</th>
+              <th>Left</th>
+              <th>Right</th>
               <th>Δ</th>
             </tr>
           </thead>
@@ -136,9 +136,9 @@ export function ComparisonView({ models, comparisons }: ComparisonViewProps) {
         </table>
       )}
 
-      <h3>逐视图差异</h3>
+      <h3>Per-view differences</h3>
       {!hasViewDiff ? (
-        <p className="muted">右侧与左侧的派生视图完全一致（无新增 / 删除 / 改标签）。</p>
+        <p className="muted">The right-side derived views are identical to the left (no additions / deletions / relabels).</p>
       ) : (
         <div className="diff-grid">
           {comparison.views.map((view) => {
@@ -152,25 +152,25 @@ export function ComparisonView({ models, comparisons }: ComparisonViewProps) {
               <article key={view.view} className={`diff-card${empty ? ' diff-card--empty' : ''}`}>
                 <h4>
                   {view.view}
-                  {empty ? <span className="muted"> · 无变化</span> : null}
+                  {empty ? <span className="muted"> · no change</span> : null}
                 </h4>
-                <DiffList title="新增节点" items={view.nodes_added} />
-                <DiffList title="删除节点" items={view.nodes_removed} />
+                <DiffList title="Added nodes" items={view.nodes_added} />
+                <DiffList title="Removed nodes" items={view.nodes_removed} />
                 {view.nodes_relabeled.length > 0 ? (
                   <div className="diff-list">
-                    <h4>改标签（{view.nodes_relabeled.length}）</h4>
+                    <h4>Relabeled ({view.nodes_relabeled.length})</h4>
                     <ul className="plain-list">
                       {view.nodes_relabeled.map((change) => (
                         <li key={change.node_id}>
-                          <code>{change.node_id}</code>：{change.left_label} →{' '}
+                          <code>{change.node_id}</code>: {change.left_label} →{' '}
                           <strong>{change.right_label}</strong>
                         </li>
                       ))}
                     </ul>
                   </div>
                 ) : null}
-                <DiffList title="新增边" items={view.edges_added} />
-                <DiffList title="删除边" items={view.edges_removed} />
+                <DiffList title="Added edges" items={view.edges_added} />
+                <DiffList title="Removed edges" items={view.edges_removed} />
               </article>
             );
           })}

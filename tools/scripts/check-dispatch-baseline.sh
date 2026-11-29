@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# ABE-GOV-03 派发前基线门禁（只读）。
+# ABE-GOV-03 pre-dispatch baseline gate (read-only).
 #
-# 检查项（依据 docs/guides/worktree-dispatch-discipline.md §2）：
-#   1. git status --porcelain -uall 输出 0 行（主树干净）
-#   2. .worktrees/ 被 .gitignore 放行（git check-ignore -v 命中规则）
-#   3. git add -A --dry-run 不包含 .worktrees/ 条目（worktree 不入库）
+# Checks (per docs/guides/worktree-dispatch-discipline.md §2):
+#   1. git status --porcelain -uall outputs 0 lines (clean main tree)
+#   2. .worktrees/ is allowed by .gitignore (git check-ignore -v matches a rule)
+#   3. git add -A --dry-run does not include .worktrees/ entries (worktrees are not committed)
 #
-# 通过：退出码 0，并打印基线分支 / HEAD。
-# 不通过：退出码 1，逐条列出失败项。
+# Pass: exit code 0, and prints the baseline branch / HEAD.
+# Fail: exit code 1, listing each failed check.
 #
-# 本脚本只读：不执行 add / commit / merge / push / worktree 变更。
+# This script is read-only: it does not run add / commit / merge / push / worktree changes.
 
 set -u
 
 repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
-    echo "FAIL: 当前目录不在 git 工作区内" >&2
+    echo "FAIL: current directory is not inside a git work tree" >&2
     exit 2
 }
 cd "$repo_root" || exit 2
@@ -22,32 +22,32 @@ cd "$repo_root" || exit 2
 fail=0
 echo "repo: $repo_root"
 
-# 1. 主树干净
+# 1. Main tree clean
 dirty=$(git status --porcelain -uall)
 if [ -n "$dirty" ]; then
-    echo "FAIL: 主树不干净，git status --porcelain -uall 非空："
+    echo "FAIL: main tree is not clean; git status --porcelain -uall is non-empty:"
     printf '%s\n' "$dirty" | sed 's/^/  /'
     fail=1
 else
-    echo "PASS: git status --porcelain -uall 输出 0 行"
+    echo "PASS: git status --porcelain -uall outputs 0 lines"
 fi
 
-# 2. .worktrees/ 被 .gitignore 放行
+# 2. .worktrees/ allowed by .gitignore
 ignore_rule=$(git check-ignore -v .worktrees/ 2>/dev/null)
 if [ -n "$ignore_rule" ]; then
-    echo "PASS: .worktrees/ 已放行 -> $ignore_rule"
+    echo "PASS: .worktrees/ is allowed -> $ignore_rule"
 else
-    echo "FAIL: .worktrees/ 未被 .gitignore 放行（worktree 会被当成未跟踪目录）"
+    echo "FAIL: .worktrees/ is not allowed by .gitignore (worktrees would be treated as untracked directories)"
     fail=1
 fi
 
-# 3. git add -A 不卷入 worktree
+# 3. git add -A does not pull in worktrees
 add_dry_run=$(git add -A --dry-run 2>/dev/null)
 leak=$(printf '%s\n' "$add_dry_run" | grep -c '\.worktrees/')
 if [ "$leak" -eq 0 ]; then
-    echo "PASS: git add -A --dry-run 不含 .worktrees/ 条目（0 条）"
+    echo "PASS: git add -A --dry-run has no .worktrees/ entries (0)"
 else
-    echo "FAIL: git add -A --dry-run 含 $leak 条 .worktrees/ 条目（worktree 不入库被破坏）"
+    echo "FAIL: git add -A --dry-run contains $leak .worktrees/ entries (committing worktrees is broken)"
     printf '%s\n' "$add_dry_run" | grep '\.worktrees/' | sed 's/^/  /'
     fail=1
 fi

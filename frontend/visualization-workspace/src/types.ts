@@ -1,11 +1,11 @@
 /**
- * 只读工作台 bundle 的类型（ABE-ADR-012 决策 9，契约 `abe-workspace-bundle/v0.1`）。
+ * Types for the read-only workbench bundle (ABE-ADR-012 Decision 9, contract `abe-workspace-bundle/v0.1`).
  *
- * 这些类型**只描述读取侧**：前端没有任何 `CanonicalIrPackage` 的写入模型，
- * 也不持有 IR Schema 的写入路径（决策 3）。所有字段来自 Rust 侧产物。
+ * These types **describe only the read side**: the frontend has no `CanonicalIrPackage` write model,
+ * nor does it hold an IR Schema write path (Decision 3). All fields come from Rust-side artifacts.
  */
 
-/** 只读契约的机器可读复述（ADR-011 决策 1 / VIS-001 §3.2 / ADR-012 决策 3）。 */
+/** Machine-readable restatement of the read-only contract (ADR-011 Decision 1 / VIS-001 §3.2 / ADR-012 Decision 3). */
 export interface ReadOnlyContract {
   authoritative_source: string;
   bundle_role: string;
@@ -13,13 +13,13 @@ export interface ReadOnlyContract {
   statements: string[];
 }
 
-/** 生成器身份。 */
+/** Generator identity. */
 export interface BundleGenerator {
   name: string;
   version: string;
 }
 
-/** 图形节点（逐个携带追溯锚点：`node_id` ⇄ `ir_element_ref`）。 */
+/** Graph node (each carries the traceability anchor: `node_id` ⇄ `ir_element_ref`). */
 export interface DiagramNode {
   node_id: string;
   node_type: string;
@@ -28,7 +28,7 @@ export interface DiagramNode {
   attributes?: Record<string, string>;
 }
 
-/** 图形关系。 */
+/** Graph relation. */
 export interface DiagramEdge {
   edge_id: string;
   source: string;
@@ -38,7 +38,7 @@ export interface DiagramEdge {
   ir_element_ref?: string | null;
 }
 
-/** 派生视图工件（字段不裁剪，含 `known_semantic_losses`）。 */
+/** Derived view artifact (fields not trimmed, including `known_semantic_losses`). */
 export interface DiagramArtifact {
   diagram_id: string;
   view: string;
@@ -54,13 +54,13 @@ export interface DiagramArtifact {
   known_semantic_losses: string[];
 }
 
-/** 双向追溯索引。 */
+/** Bidirectional traceability index. */
 export interface DiagramTraceIndex {
   node_to_element: Record<string, string>;
   element_to_nodes: Record<string, string[]>;
 }
 
-/** 视图投影覆盖率（分母为 IR 模型元素，不是图形节点数）。 */
+/** View projection coverage (denominator is IR model elements, not graph node count). */
 export interface ProjectionCoverage {
   covered_ir_elements: number;
   model_element_total: number;
@@ -69,7 +69,7 @@ export interface ProjectionCoverage {
   counting_scope: string;
 }
 
-/** IR 模型元素普查。 */
+/** IR model element census. */
 export interface IrElementCensus {
   requirements: number;
   actors: number;
@@ -89,7 +89,7 @@ export interface IrElementCensus {
   basis: string;
 }
 
-/** 结构化诊断（Rust 侧原样透传）。 */
+/** Structured diagnostic (passed through verbatim from the Rust side). */
 export interface Diagnostic {
   code: string;
   severity: string;
@@ -100,7 +100,7 @@ export interface Diagnostic {
   remediation_hint?: string | null;
 }
 
-/** Rust 侧验证结果（前端只渲染）。 */
+/** Rust-side validation result (the frontend only renders it). */
 export interface ModelValidation {
   status: string;
   blocking_count: number;
@@ -109,7 +109,7 @@ export interface ModelValidation {
   diagnostics: Diagnostic[];
 }
 
-/** 单个模型（多模型导航的数据面）。 */
+/** A single model (the data surface for multi-model navigation). */
 export interface WorkspaceModel {
   model_id: string;
   label: string;
@@ -122,7 +122,7 @@ export interface WorkspaceModel {
   validation: ModelValidation;
 }
 
-/** 单个视图。 */
+/** A single view. */
 export interface WorkspaceView {
   view: string;
   artifact: DiagramArtifact;
@@ -130,7 +130,7 @@ export interface WorkspaceView {
   projection_coverage: ProjectionCoverage;
 }
 
-/** 单类元素的普查差异。 */
+/** Census difference for a single element class. */
 export interface CensusDelta {
   element_kind: string;
   left: number;
@@ -138,14 +138,14 @@ export interface CensusDelta {
   delta: number;
 }
 
-/** 节点标签变化。 */
+/** Node label change. */
 export interface NodeLabelChange {
   node_id: string;
   left_label: string;
   right_label: string;
 }
 
-/** 单视图差异（由 Rust 侧计算）。 */
+/** Per-view difference (computed on the Rust side). */
 export interface ViewDiff {
   view: string;
   nodes_added: string[];
@@ -155,7 +155,7 @@ export interface ViewDiff {
   edges_removed: string[];
 }
 
-/** 两个模型的比较结果（由 Rust 侧计算，前端只渲染）。 */
+/** Comparison result of two models (computed on the Rust side; the frontend only renders it). */
 export interface ModelComparison {
   left_model_id: string;
   right_model_id: string;
@@ -169,7 +169,7 @@ export interface ModelComparison {
   views: ViewDiff[];
 }
 
-/** 原样嵌入的 Runtime / Assurance 产物。 */
+/** Runtime / Assurance artifacts embedded verbatim. */
 export interface EmbeddedArtifact {
   kind: string;
   source_path: string;
@@ -177,7 +177,7 @@ export interface EmbeddedArtifact {
   payload: unknown;
 }
 
-/** bundle 根对象。 */
+/** Root object of the bundle. */
 export interface WorkspaceBundle {
   bundle_schema_version: string;
   generator: BundleGenerator;

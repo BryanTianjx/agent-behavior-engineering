@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# 校验一个已登记外部工具是否按 `tool.lock.json` 安装就绪（ABE-ENG-001 §4、§11）。
+# Verify that a registered external tool is installed and ready per `tool.lock.json` (ABE-ENG-001 §4, §11).
 #
-# 用法：tools/scripts/verify-tool.sh <tool-dir-name>
-#   例：tools/scripts/verify-tool.sh tla
+# Usage: tools/scripts/verify-tool.sh <tool-dir-name>
+#   e.g. tools/scripts/verify-tool.sh tla
 #
-# 退出码（fail-closed，不使用单一 0/1 混淆原因）：
-#   0  已按登记版本校验通过
-#   2  启动器不在 PATH 上（或未满足 requirements）
-#   3  产物缺失，或产物校验值尚未锁定（无法证明安装可复现）
-#   4  产物校验值与登记值不一致
-#   5  登记清单缺失 / 不可解析
+# Exit codes (fail-closed; does not conflate reasons into a single 0/1):
+#   0  verified against the registered version
+#   2  launcher not on PATH (or requirements not met)
+#   3  artifact missing, or artifact checksum not yet pinned (reproducible install cannot be proven)
+#   4  artifact checksum does not match the registered value
+#   5  manifest missing / unparseable
 #
-# 本脚本**不**下载、不安装任何东西；安装见 install-tool.sh。
+# This script **does not** download or install anything; see install-tool.sh for installation.
 
 set -euo pipefail
 
@@ -30,7 +30,7 @@ if [[ ! -f "$lock" ]]; then
   exit 5
 fi
 
-# 从登记清单读取字段（无 jq 依赖，使用 python3 标准库）。
+# Read fields from the manifest (no jq dependency; uses the python3 standard library).
 read_field() {
   python3 - "$lock" "$1" <<'PY'
 import json, sys

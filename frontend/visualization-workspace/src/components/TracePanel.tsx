@@ -7,15 +7,15 @@ interface TracePanelProps {
 }
 
 /**
- * 追溯关系展示（单节点视角）。
+ * Traceability relation display (single-node view).
  *
- * 正向：节点 → IR 元素（`node_to_element`）；
- * 反向：IR 元素 → 同视图内其它节点（`element_to_nodes`）。
- * 两个方向都直接读 bundle 里的 `DiagramTraceIndex`，前端不自行推导。
+ * Forward: node → IR element (`node_to_element`);
+ * Reverse: IR element → other nodes in the same view (`element_to_nodes`).
+ * Both directions read the bundle's `DiagramTraceIndex` directly; the frontend does not infer anything.
  */
 export function TracePanel({ view, selectedNodeId, onClear }: TracePanelProps) {
   if (!view) {
-    return <p className="empty">该模型没有派生视图，无追溯索引。</p>;
+    return <p className="empty">This model has no derived views, so there is no traceability index.</p>;
   }
 
   const node = view.artifact.nodes.find((candidate) => candidate.node_id === selectedNodeId);
@@ -23,18 +23,18 @@ export function TracePanel({ view, selectedNodeId, onClear }: TracePanelProps) {
   const sharing = elementRef ? view.trace_index.element_to_nodes[elementRef] ?? [] : [];
 
   return (
-    <section className="trace-panel" aria-label="追溯关系">
+    <section className="trace-panel" aria-label="Traceability relations">
       <header className="trace-panel__head">
-        <h3>追溯</h3>
+        <h3>Traceability</h3>
         {selectedNodeId ? (
           <button type="button" className="link" onClick={onClear}>
-            清除选择
+            Clear selection
           </button>
         ) : null}
       </header>
 
       {!node ? (
-        <p className="muted">在图上点选节点以查看 `node_id` ⇄ `ir_element_ref` 的双向定位。</p>
+        <p className="muted">Click a node on the graph to see the bidirectional mapping between `node_id` ⇄ `ir_element_ref`.</p>
       ) : (
         <div className="trace-panel__body">
           <dl className="kv">
@@ -48,7 +48,7 @@ export function TracePanel({ view, selectedNodeId, onClear }: TracePanelProps) {
             <dd>{node.label}</dd>
             <dt>ir_element_ref</dt>
             <dd>
-              <code>{node.ir_element_ref ?? '—（非 IR 来源）'}</code>
+              <code>{node.ir_element_ref ?? '— (non-IR source)'}</code>
             </dd>
           </dl>
 
@@ -66,9 +66,9 @@ export function TracePanel({ view, selectedNodeId, onClear }: TracePanelProps) {
             </>
           ) : null}
 
-          <h4>同一 IR 元素的其它节点</h4>
+          <h4>Other nodes for the same IR element</h4>
           {sharing.length <= 1 ? (
-            <p className="muted">该元素在本视图中只被当前节点引用。</p>
+            <p className="muted">This element is referenced only by the current node in this view.</p>
           ) : (
             <ul className="plain-list">
               {sharing

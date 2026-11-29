@@ -6,7 +6,7 @@ import './styles.css';
 
 const container = document.getElementById('root');
 if (!container) {
-  throw new Error('#root 不存在，无法挂载工作台');
+  throw new Error('#root does not exist, cannot mount the workbench');
 }
 
 createRoot(container).render(

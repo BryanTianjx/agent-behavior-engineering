@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "ABE Phase 2 交互式模型工作台（只读渲染；ABE-ADR-012）",
+  "description": "ABE Phase 2 interactive model workbench (read-only rendering; ABE-ADR-012)",
   "scripts": {
     "data": "node scripts/build-bundle.mjs",
     "dev": "vite",

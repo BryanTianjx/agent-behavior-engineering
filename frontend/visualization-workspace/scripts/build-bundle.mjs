@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 生成只读工作台 bundle（ABE-ADR-012 决策 3、9）。
+ * Generate the read-only workbench bundle (ABE-ADR-012 Decision 3, 9).
  *
- * 数据流：Canonical IR（Rust）→ `abe workspace bundle` → public/workspace-bundle.json。
- * 本脚本**只调用读接口**：不写回 IR、不生成模型。
+ * Data flow: Canonical IR (Rust) → `abe workspace bundle` → public/workspace-bundle.json.
+ * This script **only calls read interfaces**: it does not write back to the IR or generate models.
  *
- * 用法：
- *   node scripts/build-bundle.mjs            # 使用自动探测到的 abe 二进制
+ * Usage:
+ *   node scripts/build-bundle.mjs            # use the auto-detected abe binary
  *   ABE_BIN=/path/to/abe node scripts/build-bundle.mjs
  */
 
@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const workspaceDir = resolve(here, '..');
 const repoRoot = resolve(workspaceDir, '..', '..');
 
-/** 演示用模型集合：三个既有示例 + 一个同包第二版本（版本比较的输入）。 */
+/** Demo model set: three existing examples plus a second version of one package (input for version comparison). */
 const MODELS = [
   'examples/tool-agent/canonical-ir.json',
   'examples/durable-toolcall/canonical-ir.json',
@@ -38,7 +38,7 @@ function findAbeBinary() {
     if (candidate && existsSync(candidate)) return candidate;
   }
   console.error(
-    '找不到 abe 二进制。请先在仓库根目录执行 `cargo build -p abe-cli`，或用 ABE_BIN 指定路径。',
+    'Cannot find the abe binary. First run `cargo build -p abe-cli` at the repository root, or specify the path with ABE_BIN.',
   );
   process.exit(1);
 }
@@ -51,7 +51,7 @@ const args = ['workspace', 'bundle'];
 for (const model of MODELS) {
   const absolute = join(repoRoot, model);
   if (!existsSync(absolute)) {
-    console.error(`缺少模型文件：${model}`);
+    console.error(`Missing model file: ${model}`);
     process.exit(1);
   }
   args.push('--model', absolute);
@@ -61,7 +61,7 @@ args.push('--out', out);
 console.log(`$ ${abe} ${args.join(' ')}`);
 const result = spawnSync(abe, args, { cwd: repoRoot, stdio: 'inherit' });
 if (result.status !== 0) {
-  console.error('bundle 生成失败；工作台不会伪造数据。');
+  console.error('Bundle generation failed; the workbench does not fabricate data.');
   process.exit(result.status ?? 1);
 }
-console.log(`bundle 已写入 ${out}`);
+console.log(`Bundle written to ${out}`);

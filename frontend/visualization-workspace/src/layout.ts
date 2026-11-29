@@ -1,8 +1,8 @@
 /**
- * 节点关系布局（ELK.js）。
+ * Node relation layout (ELK.js).
  *
- * 布局**只决定像素位置**：不改变 `node_id`、不增删节点、不推导语义
- * （ADR-012 决策 7、8）。坐标系与节点集合完全由 bundle 决定。
+ * The layout **only determines pixel positions**: it does not change `node_id`, add or remove nodes, or derive semantics
+ * (ADR-012 Decision 7, 8). The coordinate system and node set are entirely determined by the bundle.
  */
 
 import ELK from 'elkjs/lib/elk.bundled.js';
@@ -12,11 +12,11 @@ import type { DiagramEdge, DiagramNode } from './types';
 
 const elk = new ELK();
 
-/** 节点盒尺寸（用于布局占位，不影响节点身份）。 */
+/** Node box dimensions (layout placeholders; do not affect node identity). */
 export const NODE_WIDTH = 208;
 export const NODE_HEIGHT = 72;
 
-/** 布局方向：sequence 用横向泳道，状态 / 流程用纵向。 */
+/** Layout direction: sequence uses horizontal lanes; state / process use vertical. */
 export type LayoutDirection = 'RIGHT' | 'DOWN';
 
 export interface PositionedNode {
@@ -25,7 +25,7 @@ export interface PositionedNode {
   y: number;
 }
 
-/** ELK 布局结果（按 `node_id` 索引的坐标）。 */
+/** ELK layout result (coordinates indexed by `node_id`). */
 export async function layoutNodes(
   nodes: DiagramNode[],
   edges: DiagramEdge[],

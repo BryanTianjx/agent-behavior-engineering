@@ -18,10 +18,10 @@ const CENSUS_KEYS = [
 ] as const;
 
 /**
- * 诊断与验证结果展示。
+ * Display of diagnostics and validation results.
  *
- * `status` / `blocking_count` / 诊断条目全部逐字取自 Rust 侧 `Validator` 结果；
- * UI 不重算、不改写、不把 `UNKNOWN` 之类映射为通过（ADR-012 决策 7 / VIS-001 §3.5）。
+ * `status` / `blocking_count` / diagnostic entries are all taken verbatim from the Rust-side `Validator` result;
+ * the UI does not recompute, rewrite, or map `UNKNOWN`-like values to a pass (ADR-012 Decision 7 / VIS-001 §3.5).
  */
 export function DiagnosticsView({ model }: { model: WorkspaceModel }) {
   const validation = model.validation;
@@ -32,10 +32,10 @@ export function DiagnosticsView({ model }: { model: WorkspaceModel }) {
       <div className="diagnostics__head">
         <div>
           <h2>
-            诊断与验证 · <code>{model.label}</code>
+            Diagnostics and validation · <code>{model.label}</code>
           </h2>
           <p className="muted">
-            结果由 Rust 侧 `Validator` + Schema 校验产出；工作台只渲染，不参与判定。
+            The result is produced by the Rust-side `Validator` + Schema validation; the workbench only renders and does not take part in the verdict.
           </p>
         </div>
         <span className={`badge badge--large ${pass ? 'badge--ok' : 'badge--fail'}`}>
@@ -45,39 +45,39 @@ export function DiagnosticsView({ model }: { model: WorkspaceModel }) {
 
       <div className="stat-grid">
         <div className="stat">
-          <span className="stat__label">阻断级诊断</span>
+          <span className="stat__label">Blocking diagnostics</span>
           <span className="stat__value">{validation.blocking_count}</span>
         </div>
         <div className="stat">
-          <span className="stat__label">警告</span>
+          <span className="stat__label">Warnings</span>
           <span className="stat__value">{validation.warning_count}</span>
         </div>
         <div className="stat">
-          <span className="stat__label">Schema 校验</span>
+          <span className="stat__label">Schema validation</span>
           <span className="stat__value stat__value--text">{validation.schema_validation}</span>
         </div>
         <div className="stat">
-          <span className="stat__label">IR Schema 版本</span>
+          <span className="stat__label">IR Schema version</span>
           <span className="stat__value stat__value--text">{model.ir_schema_version}</span>
         </div>
         <div className="stat">
-          <span className="stat__label">行为版本</span>
+          <span className="stat__label">Behavior version</span>
           <span className="stat__value stat__value--text">{model.behavior_version}</span>
         </div>
       </div>
 
       <p className="note">
-        口径：`PASS` 只表示**模型检查**未发现阻断级诊断，不等于运行时正确
-        （ABE-VIS-001 §3.5）。运行时与符合性结论须由 `abe trace` / `abe assurance` /
-        `abe conformance` 产出，本工作台不重算。
+        Criterion: `PASS` only means **model checks** found no blocking diagnostics; it does not mean runtime correctness
+        (ABE-VIS-001 §3.5). Runtime and conformance verdicts must come from `abe trace` / `abe assurance` /
+        `abe conformance`; this workbench does not recompute them.
       </p>
 
-      <h3>IR 模型元素普查（覆盖率分母）</h3>
+      <h3>IR model element census (coverage denominator)</h3>
       <table className="table table--compact">
         <thead>
           <tr>
-            <th>元素类</th>
-            <th>数量</th>
+            <th>Element class</th>
+            <th>Count</th>
           </tr>
         </thead>
         <tbody>
@@ -88,25 +88,25 @@ export function DiagnosticsView({ model }: { model: WorkspaceModel }) {
             </tr>
           ))}
           <tr className="row--total">
-            <td>total（覆盖率分母）</td>
+            <td>total (coverage denominator)</td>
             <td>{model.ir_element_census.total}</td>
           </tr>
         </tbody>
       </table>
       <p className="muted">{model.ir_element_census.basis}</p>
 
-      <h3>结构化诊断</h3>
+      <h3>Structured diagnostics</h3>
       {validation.diagnostics.length === 0 ? (
-        <p className="muted">Rust 侧未报告任何诊断条目。</p>
+        <p className="muted">The Rust side reported no diagnostic entries.</p>
       ) : (
         <table className="table">
           <thead>
             <tr>
-              <th>代码</th>
-              <th>级别</th>
-              <th>类别</th>
-              <th>消息</th>
-              <th>关联元素</th>
+              <th>Code</th>
+              <th>Severity</th>
+              <th>Category</th>
+              <th>Message</th>
+              <th>Related elements</th>
             </tr>
           </thead>
           <tbody>

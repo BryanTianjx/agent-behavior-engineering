@@ -3,13 +3,13 @@ import { useMemo } from 'react';
 import type { WorkspaceBundle } from '../types';
 
 /**
- * 只读约束横幅。
+ * Read-only constraints banner.
  *
- * 三条约束直接取自 bundle 的 `read_only.statements`（Rust 侧生成），
- * UI 不自行改写措辞 —— 契约的权威表述只有一份。
+ * The three constraints come directly from the bundle's `read_only.statements` (generated on the Rust side),
+ * the UI does not rephrase them — the contract has only one authoritative wording.
  *
- * 约束正文默认折叠：它必须**可见**（判据 3 的文档要求），但不该挤占
- * 图、比较、诊断的工作区高度。徽标行始终显示事实来源与写回状态。
+ * The constraint text is collapsed by default: it must be **visible** (the documentation requirement of Criterion 3), but it should not crowd out
+ * the height of the graph, comparison, and diagnostic work area. The badge row always shows the source of truth and write-back status.
  */
 export function ReadOnlyBanner({ bundle }: { bundle: WorkspaceBundle }) {
   const statements = useMemo(
@@ -18,11 +18,11 @@ export function ReadOnlyBanner({ bundle }: { bundle: WorkspaceBundle }) {
   );
 
   return (
-    <section className="readonly-banner" aria-label="只读约束">
+    <section className="readonly-banner" aria-label="Read-only constraints">
       <div className="readonly-banner__head">
-        <span className="badge badge--readonly">只读</span>
+        <span className="badge badge--readonly">Read-only</span>
         <strong>{bundle.read_only.authoritative_source}</strong>
-        <span className="muted">是唯一事实来源</span>
+        <span className="muted">is the only source of truth</span>
         <span className="sep">·</span>
         <span className="muted">{bundle.read_only.bundle_role}</span>
         <span className="sep">·</span>
@@ -31,10 +31,10 @@ export function ReadOnlyBanner({ bundle }: { bundle: WorkspaceBundle }) {
           writes_back_to_ir = {String(bundle.read_only.writes_back_to_ir)}
         </span>
         <span className="muted">
-          生成器 {bundle.generator.name} {bundle.generator.version}
+          Generator {bundle.generator.name} {bundle.generator.version}
         </span>
         <details className="readonly-banner__details">
-          <summary>约束原文（{statements.length}）</summary>
+          <summary>Constraint text ({statements.length})</summary>
           <ul className="readonly-banner__list">
             {statements.map((statement) => (
               <li key={statement}>{statement}</li>

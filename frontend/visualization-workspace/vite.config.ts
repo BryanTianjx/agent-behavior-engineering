@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// 工作台是纯静态只读站点：`base: './'` 让 `dist/` 可以挂在任意前缀下分发
-// （release 附件解压后直接打开即可），不依赖运行时 CDN（ADR-012 决策 5）。
+// The workbench is a pure static read-only site: `base: './'` lets `dist/` be served under any prefix
+// (release attachments can be opened directly after extraction), with no runtime CDN dependency (ADR-012 Decision 5).
 export default defineConfig({
   plugins: [react()],
   base: './',
@@ -19,7 +19,7 @@ export default defineConfig({
     sourcemap: false,
   },
   test: {
-    // bundle 校验是纯函数测试，不需要 DOM
+    // bundle validation is a pure-function test, no DOM needed
     environment: 'node',
     include: ['src/**/*.test.ts'],
   },

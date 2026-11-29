@@ -11,10 +11,10 @@ import { TracePanel } from './components/TracePanel';
 import type { WorkspaceBundle } from './types';
 
 /**
- * bundle 位置：构建产物旁的静态文件。
+ * Bundle location: a static file next to the build artifacts.
  *
- * 唯一的数据获取方式是 **GET 一个静态 JSON**（ADR-012 决策 3）：
- * 工作台不调用任何后端写接口，也不保存前端侧模型状态。
+ * The only data-fetch method is **GET of a static JSON** (ADR-012 Decision 3):
+ * The workbench does not call any backend write interface, nor does it keep frontend-side model state.
  */
 const BUNDLE_URL = `${import.meta.env.BASE_URL}workspace-bundle.json`;
 
@@ -26,10 +26,10 @@ type LoadState =
 type Tab = 'graph' | 'compare' | 'trace' | 'diagnostics';
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'graph', label: '节点关系' },
-  { id: 'compare', label: '版本比较' },
-  { id: 'trace', label: '追溯关系' },
-  { id: 'diagnostics', label: '诊断与验证' },
+  { id: 'graph', label: 'Node relations' },
+  { id: 'compare', label: 'Version comparison' },
+  { id: 'trace', label: 'Traceability relations' },
+  { id: 'diagnostics', label: 'Diagnostics and validation' },
 ];
 
 export default function App() {
@@ -44,7 +44,7 @@ export default function App() {
     fetch(BUNDLE_URL, { headers: { Accept: 'application/json' } })
       .then(async (response) => {
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}：无法读取 ${BUNDLE_URL}`);
+          throw new Error(`HTTP ${response.status}: unable to read ${BUNDLE_URL}`);
         }
         return response.text();
       })
@@ -56,11 +56,11 @@ export default function App() {
         if (!alive) return;
         const hint =
           error instanceof BundleRejected
-            ? `bundle 被拒绝：${error.reason}`
+            ? `Bundle rejected: ${error.reason}`
             : (error as Error).message;
         setState({
           status: 'error',
-          message: `${hint}\n\n请先生成只读 bundle：在 frontend/visualization-workspace 执行 \`npm run data\`（需要仓库根目录已 cargo build -p abe-cli）。`,
+          message: `${hint}\n\nFirst generate the read-only bundle: run \`npm run data\` in frontend/visualization-workspace (requires \`cargo build -p abe-cli\` at the repository root).`,
         });
       });
     return () => {
@@ -77,7 +77,7 @@ export default function App() {
     [views, selectedView],
   );
 
-  // 切换模型时回到该模型的第一个视图，并清除节点选择
+  // On model switch, return to the model's first view and clear the node selection
   useEffect(() => {
     setSelectedView(views[0]?.view ?? null);
     setSelectedNodeId(null);
@@ -86,7 +86,7 @@ export default function App() {
   if (state.status === 'loading') {
     return (
       <div className="app app--center">
-        <p>正在加载只读 bundle…</p>
+        <p>Loading read-only bundle…</p>
       </div>
     );
   }
@@ -95,11 +95,11 @@ export default function App() {
     return (
       <div className="app app--center">
         <div className="load-error">
-          <h1>工作台无法启动</h1>
+          <h1>The workbench cannot start</h1>
           <p className="error">{state.message}</p>
           <p className="muted">
-            工作台不会在缺少 bundle 时伪造模型状态（ABE-ADR-012 决策 9：无版本 / 无契约的
-            bundle 必须拒绝加载）。
+             The workbench does not fabricate model state when the bundle is missing (ABE-ADR-012 Decision 9: a bundle with no version / no contract
+            bundle must be rejected from loading).
           </p>
         </div>
       </div>
@@ -112,17 +112,17 @@ export default function App() {
     <div className="app">
       <header className="app__header">
         <div>
-          <h1>ABE 模型工作台</h1>
-          <p className="muted">Phase 2 · 只读渲染 · React Flow + ELK.js</p>
+          <h1>ABE Model Workbench</h1>
+          <p className="muted">Phase 2 · read-only rendering · React Flow + ELK.js</p>
         </div>
         <div className="app__header-right muted">
           <span>
-            模型 {readyBundle.models.length} · 视图{' '}
-            {readyBundle.models.reduce((sum, item) => sum + item.views.length, 0)} · 比较对{' '}
+            Models {readyBundle.models.length} · Views{' '}
+            {readyBundle.models.reduce((sum, item) => sum + item.views.length, 0)} · Comparisons{' '}
             {readyBundle.comparisons.length}
           </span>
           {readyBundle.runtime_artifacts && readyBundle.runtime_artifacts.length > 0 ? (
-            <span>运行时产物 {readyBundle.runtime_artifacts.length}</span>
+            <span>Runtime artifacts {readyBundle.runtime_artifacts.length}</span>
           ) : null}
         </div>
       </header>
@@ -138,7 +138,7 @@ export default function App() {
         />
 
         <main className="app__main">
-          <nav className="tabs" role="tablist" aria-label="工作台功能">
+          <nav className="tabs" role="tablist" aria-label="Workbench functions">
             {TABS.map((entry) => (
               <button
                 key={entry.id}
@@ -154,7 +154,7 @@ export default function App() {
           </nav>
 
           {!model ? (
-            <p className="empty">bundle 中没有模型。</p>
+            <p className="empty">No models in the bundle.</p>
           ) : (
             <>
               {tab === 'graph' ? (
@@ -189,11 +189,11 @@ export default function App() {
           {model ? (
             <footer className="app__footer">
               <span>
-                导航模型 <strong>{model.label}</strong> · <code>{model.model_id}</code> ·{' '}
-                v{model.behavior_version} · 来源 <code>{model.source_path}</code>
+                Navigating model <strong>{model.label}</strong> · <code>{model.model_id}</code> ·{' '}
+                v{model.behavior_version} · source <code>{model.source_path}</code>
               </span>
               <span className="muted" title={model.source_ir_digest}>
-                来源 IR 摘要 <code>{model.source_ir_digest}</code>
+                Source IR digest <code>{model.source_ir_digest}</code>
               </span>
             </footer>
           ) : null}

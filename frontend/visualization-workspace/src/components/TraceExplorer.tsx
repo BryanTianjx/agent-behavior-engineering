@@ -9,11 +9,11 @@ interface Row {
 }
 
 /**
- * 追溯关系浏览器（跨视图）。
+ * Traceability relation browser (cross-view).
  *
- * 把每个视图的 `element_to_nodes` 排成可搜索的行：给定 IR 元素，
- * 能看到它在哪些派生视图里被哪些节点引用 —— 这是「追溯关系展示」的
- * 反向视角，直接来自 bundle，不做任何推断。
+ * Arranges each view's `element_to_nodes` into searchable rows: given an IR element,
+ * you can see in which derived views it is referenced by which nodes — this is the reverse view of "traceability relation display",
+ * coming directly from the bundle with no inference.
  */
 export function TraceExplorer({ model }: { model: WorkspaceModel }) {
   const [query, setQuery] = useState('');
@@ -48,31 +48,31 @@ export function TraceExplorer({ model }: { model: WorkspaceModel }) {
     <section className="trace-explorer">
       <div className="trace-explorer__head">
         <div>
-          <h2>追溯关系（跨视图）</h2>
+          <h2>Traceability relations (cross-view)</h2>
           <p className="muted">
-            {elementCount} 个被视图覆盖的 IR 元素 / 模型共 {model.ir_element_census.total} 个
-            （覆盖率分母是 IR 模型元素，不是图形节点） · {rows.length} 条「元素 × 视图」记录
+            {elementCount} IR elements covered by views / {model.ir_element_census.total} in the model
+            (the coverage denominator is IR model elements, not graph nodes) · {rows.length} "element × view" records
           </p>
         </div>
         <input
           className="search"
           type="search"
-          placeholder="搜索 IR 元素 / 视图 / node_id"
+          placeholder="Search IR element / view / node_id"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          aria-label="搜索追溯关系"
+          aria-label="Search traceability relations"
         />
       </div>
 
       {filtered.length === 0 ? (
-        <p className="empty">没有匹配的追溯记录。</p>
+        <p className="empty">No matching traceability records.</p>
       ) : (
         <table className="table">
           <thead>
             <tr>
-              <th>IR 元素</th>
-              <th>视图</th>
-              <th>引用该元素的 node_id</th>
+              <th>IR element</th>
+              <th>View</th>
+              <th>node_id referencing the element</th>
             </tr>
           </thead>
           <tbody>

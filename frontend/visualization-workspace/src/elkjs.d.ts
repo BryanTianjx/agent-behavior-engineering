@@ -1,9 +1,9 @@
 /**
- * `elkjs` 的最小类型声明。
+ * Minimal type declaration for `elkjs`.
  *
- * elkjs 的类型入口分散在 `lib/elk-api.d.ts`，与 Vite 的 bundler 解析配合时
- * 容易出现 `any` 泄漏；工作台只用 `layout()` 一个方法，因此在这里给出窄声明，
- * 保持 `strict` 下无隐式 `any`。
+ * elkjs's type entry points are scattered across `lib/elk-api.d.ts`, and when combined with Vite's bundler resolution
+ * `any` can leak easily; the workbench only uses the `layout()` method, so a narrow declaration is provided here,
+ * keeping `strict` free of implicit `any`.
  */
 declare module 'elkjs/lib/elk.bundled.js' {
   export interface ElkLayoutOptions {
