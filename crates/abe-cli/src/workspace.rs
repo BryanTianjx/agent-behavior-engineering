@@ -439,11 +439,11 @@ fn projection_coverage(artifact: &DiagramArtifact, census: &IrElementCensus) -> 
     ProjectionCoverage {
         covered_ir_elements: covered.len(),
         model_element_total: census.total,
-        percent_basis_points: if census.total == 0 {
-            None
-        } else {
-            u32::try_from(covered.len().saturating_mul(10_000) / census.total).ok()
-        },
+        percent_basis_points: covered
+            .len()
+            .saturating_mul(10_000)
+            .checked_div(census.total)
+            .and_then(|value| u32::try_from(value).ok()),
         denominator_basis: DENOMINATOR_BASIS.to_string(),
         counting_scope: COUNTING_SCOPE.to_string(),
     }

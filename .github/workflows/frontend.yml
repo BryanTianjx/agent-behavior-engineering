@@ -2,6 +2,12 @@ name: Frontend
 
 # 前端门禁（ABE-ADR-012 决策 5）：独立 job、按 `paths: frontend/**` 过滤，
 # 与 Rust 的 CI job 并行。它**不替代、不放宽** Rust 门禁 —— Rust 门禁仍是合入必要条件。
+#
+# 与 ABE-ENG-001 R1.1 修订登记（`ABE-ENG-001-R1.1-REG` §5.3）的一处落地差异：
+# 登记写的是「ci.yml 中与 quality 并列的 job」，这里落在独立 workflow 文件。
+# 原因：GitHub Actions 的路径过滤只能声明在 workflow 触发层，无法按 job 生效；
+# 独立文件是本机可复现的等价机制。实质判据（独立、`frontend/**` 过滤、
+# Rust 门禁不被替代或放宽）全部满足。
 
 on:
   push:
@@ -16,8 +22,9 @@ on:
       - '.github/workflows/frontend.yml'
 
 jobs:
-  visualization-workspace:
-    name: Workspace Typecheck / Tests / Read-only Assertion / Build
+  # 名称与 ABE-ENG-001 R1.1 修订登记（ABE-ENG-001-R1.1-REG §5.3）登记的 `frontend-quality` 一致。
+  frontend-quality:
+    name: Frontend quality (typecheck / tests / read-only assertion / build)
     runs-on: ubuntu-latest
     defaults:
       run:
