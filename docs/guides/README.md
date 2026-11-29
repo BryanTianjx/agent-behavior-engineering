@@ -14,3 +14,4 @@
 | [dependency-direction.md](../architecture/dependency-direction.md) | 依赖方向约束与架构测试 |
 | [evidence-policy.md](../architecture/evidence-policy.md) | 证据等级、来源分级、完整性校验、完成判定边界 |
 | [versioning-and-migration-policy.md](../architecture/versioning-and-migration-policy.md) | 八类版本对象的演进规则与迁移报告要求 |
+| [ABE-ENG-001-R1.1-revision-register.md](../architecture/ABE-ENG-001-R1.1-revision-register.md) | ABE-ENG-001 R1.1 修订登记（`ABE-ENG-001-R1.1-REG`）：§5 / §6 / §14 / §18 修订前后对照与生效边界 |
