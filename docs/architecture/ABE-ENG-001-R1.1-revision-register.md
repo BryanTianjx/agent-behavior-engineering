@@ -143,6 +143,23 @@ $ stat -c '%s' docs/specifications/ABE-ENG-001_Independent_Project_Architecture_
 
 本卡全程 `git status` 不含 `docs/specifications/`（见 §9 验证清单），上表 sha256 与字节数在登记前后一致。
 
+### 4.5 质量门禁实测（纯文档变更，2026-11-29）
+
+本卡只改文档，未触碰任何 Rust 源码；门禁用于证明「无回归」，实测如下（`CARGO_TARGET_DIR=/mnt/o/ABE/.targets/t_gov03_r11`）：
+
+```text
+$ cargo fmt --all --check                                  -> exit 0
+$ cargo clippy --workspace --all-targets -- -D warnings     -> exit 0（无 warning）
+$ cargo test --workspace --locked                           -> exit 0；81 个测试目标，495 passed / 0 failed
+```
+
+`495` 与基线 495 相等（文档卡不新增测试），满足「不少于基线」的判据。
+
+> 执行说明：首次全量测试曾在 `abe-conformance` 单元测试二进制上以 exit 127 失败
+> （`ld.so: elf_machine_rela_relative: Assertion ... failed`），原因为本卡上一个 attempt
+> 被强制中断（exit 130）时遗留的半写二进制，非代码或本次改动的缺陷；
+> `cargo clean -p abe-conformance` 后重跑即 26 passed，全量重跑 495 passed / 0 failed。
+
 ## 5. 修订项逐条登记
 
 每条按「修订前（R1.0 原文）→ 修订后（R1.1 拟并入文本）→ 处置方式 → 理由 → 可复跑判据 → 对应 ADR 条款」记录。
@@ -365,7 +382,7 @@ sha256sum docs/specifications/ABE-ENG-001_*.pdf    # 期望 f35b7869…8dae
 | C6 | 稳定标识（供 VIS-02 引用） | `grep -n 'ABE-ENG-001-R1.1-REG' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 命中（§1.1） |
 | C7 | 索引已登记 | `grep -n 'ABE-ENG-001-R1.1' docs/adr/README.md docs/guides/README.md` | 两个文件均命中 |
 | C8 | R1.0 PDF 未被改写 | `sha256sum docs/specifications/ABE-ENG-001_*.pdf` | `f35b7869…8dae`（与 §4.4 一致） |
-| C9 | 质量门禁全绿 | `cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`；`cargo test --workspace --locked` | 退出码 0；测试用例数 ≥ 495 |
+| C9 | 质量门禁全绿 | `cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`；`cargo test --workspace --locked` | 退出码 0；测试用例数 ≥ 495（本卡实测见 §4.5：495 passed / 0 failed） |
 
 ## 8. 明确不做（out of scope）
 
@@ -393,6 +410,7 @@ sha256sum docs/specifications/ABE-ENG-001_*.pdf    # 期望 f35b7869…8dae
 | 日期 | 版本 | 变更 | 执行者 |
 | --- | --- | --- | --- |
 | 2026-11-29 | 1.0 | 首次登记：四处条款（§5 / §6 / §14 / §18）逐条对照、完成判据、与 ADR-012 §6.5 对应关系；索引登记到 `docs/adr/README.md` 与 `docs/guides/README.md` | knowledge-engineer（ABE-GOV-03，`t_a6417b9c`） |
+| 2026-11-29 | 1.1 | 补录质量门禁实测证据（新增 §4.5；C9 指向实测结果）；正文修订项、生效边界与完成判据口径未变 | knowledge-engineer（ABE-GOV-03，`t_a6417b9c`） |
 
 ## 附录 A — 与既有治理文档的关系
 
