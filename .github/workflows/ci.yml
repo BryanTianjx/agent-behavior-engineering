@@ -11,20 +11,22 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
-  # 每次变更：fmt、clippy、build、test、依赖审计（ABE-ENG-001 §14）
+  # On every change: fmt, clippy, build, test, dependency audit (ABE-ENG-001 §14)
   quality:
     name: Format / Lint / Build / Test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@master
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.98.1
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
 
       - name: Check formatting
         run: cargo fmt --all --check
@@ -43,18 +45,20 @@ jobs:
           cargo install cargo-audit --locked
           cargo audit
 
-  # Schema fixture：验证 Schema 与示例资产一致（ABE-ENG-001 §14）
+  # Schema fixture: verify the Schema matches the example assets (ABE-ENG-001 §14)
   schema-fixtures:
     name: Schema Fixtures
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.98.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
 
       - name: Validate the shipped example against the Canonical IR schema
         run: |
@@ -74,28 +78,30 @@ jobs:
             diff -r "/tmp/abe-ci-check/$backend" "examples/tool-agent/generated/$backend"
           done
 
-  # 变更门禁：IR Schema 变更必须产出兼容性报告，破坏性变更必须失败（ABE-GOV-02）
+  # Change gate: IR Schema changes must produce a compatibility report, and breaking changes must fail (ABE-GOV-02)
   #
-  # 与旧实现的区别（旧实现两个硬伤）：
-  # 1. 旧实现只检查 `docs/specifications/ir-schema-compatibility-report.md` 是否存在；
-  # 2. 旧实现只在 PR 标题含 `[schema]` 时运行，带破坏性变更但不写标题即可绕过。
+  # Differences from the old implementation (two major flaws in the old implementation):
+  # 1. The old implementation only checked whether `docs/specifications/ir-schema-compatibility-report.md` existed;
+  # 2. The old implementation only ran when the PR title contained `[schema]`, so breaking changes could bypass it by omitting the title.
   #
-  # 现在：无条件执行；基线取 base 提交里的同一份 Schema（git 引用，可复现，
-  # 不依赖本地临时副本）；用工具重新算出**实际差异**，再解析已提交报告并逐项比对。
-  # 破坏性变更（删除字段 / 改类型 / 收紧约束）必然让门禁失败。
+  # Now: run unconditionally; the baseline takes the same Schema from the base commit (a git reference, reproducible,
+  # not relying on local temporary copies); recompute the **actual differences** with the tool, then parse the committed report and compare item by item.
+  # Breaking changes (removing fields / changing types / tightening constraints) necessarily fail the gate.
   ir-schema-compatibility:
     name: IR Schema Compatibility
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.98.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
 
       - name: Build
         run: cargo build --workspace --locked
@@ -111,7 +117,7 @@ jobs:
           fi
           case "$baseline_ref" in
             ""|0000000000000000000000000000000000000000)
-              echo "::error::无法确定 IR Schema 基线提交（baseline_ref='$baseline_ref'）：门禁 fail-closed"
+              echo "::error::Cannot determine the IR Schema baseline commit (baseline_ref='$baseline_ref'): gate fail-closed"
               exit 1
               ;;
           esac
@@ -133,7 +139,7 @@ jobs:
 
       - name: Upload computed compatibility report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ir-schema-compatibility
           path: |
@@ -141,28 +147,30 @@ jobs:
             ${{ runner.temp }}/ir-schema-compat.actual.md
           if-no-files-found: warn
 
-  # 发布：生成 SBOM、二进制摘要与变更日志（ABE-ENG-001 §14）
+  # Release: generate SBOM, binary digests, and a changelog (ABE-ENG-001 §14)
   release-artifacts:
     name: Release Artifacts
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.98.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a
 
       - name: Build release binaries
         run: cargo build --workspace --release --locked
 
-      # cargo-cyclonedx 没有 `--workspace` 参数（实测：`error: unexpected argument
-      # '--workspace' found`，退出码 2）；它默认就按 workspace 逐包产出 SBOM，
-      # 产物落在**包目录**（`crates/<pkg>/<pkg>.cdx.json`），默认格式是 XML。
-      # 旧配置 `cargo cyclonedx --workspace` + 上传 `target/*.cdx.json`
-      # 既跑不通，上传路径也永远匹配不到任何产物（ABE-GOV-02 实测）。
+      # cargo-cyclonedx has no `--workspace` argument (tested: `error: unexpected argument
+      # '--workspace' found`, exit code 2); by default it produces an SBOM per package across the workspace,
+      # artifacts land in the **package directory** (`crates/<pkg>/<pkg>.cdx.json`), and the default format is XML.
+      # The old configuration `cargo cyclonedx --workspace` + uploading `target/*.cdx.json`
+      # neither worked, and the upload path never matched any artifact (tested under ABE-GOV-02).
       - name: Generate SBOM
         shell: bash
         run: |
@@ -174,11 +182,11 @@ jobs:
           mkdir -p dist
           mapfile -t sboms < <(find crates -mindepth 2 -maxdepth 2 -type f -name '*.cdx.json' | sort)
           if [ "${#sboms[@]}" -eq 0 ]; then
-            echo "::error::cargo cyclonedx 未产出任何 *.cdx.json（SBOM 产物路径与预期不符）"
+            echo "::error::cargo cyclonedx produced no *.cdx.json (SBOM artifact paths do not match expectations)"
             exit 1
           fi
           if [ "${#sboms[@]}" -ne "$expected" ]; then
-            echo "::error::SBOM 数量 ${#sboms[@]} 与 workspace 包数 $expected 不一致"
+            echo "::error::SBOM count ${#sboms[@]} does not match the workspace package count $expected"
             exit 1
           fi
           for file in "${sboms[@]}"; do
@@ -192,11 +200,11 @@ jobs:
 
           files = sorted(pathlib.Path("dist").glob("*.cdx.json"))
           if not files:
-              sys.exit("::error::dist/ 下没有 *.cdx.json")
+              sys.exit("::error::no *.cdx.json under dist/")
           for path in files:
               doc = json.loads(path.read_text(encoding="utf-8"))
               if doc.get("bomFormat") != "CycloneDX":
-                  sys.exit(f"::error::{path} 不是 CycloneDX SBOM")
+                  sys.exit(f"::error::{path} is not a CycloneDX SBOM")
               if doc.get("specVersion") != "1.5":
                   sys.exit(f"::error::{path} specVersion={doc.get('specVersion')} != 1.5")
           print(f"validated {len(files)} CycloneDX 1.5 SBOMs in dist/")
@@ -219,12 +227,12 @@ jobs:
           test -s dist/abe.sha256
           sbom_count=$(find dist -maxdepth 1 -type f -name '*.cdx.json' | wc -l)
           if [ "$sbom_count" -lt 1 ]; then
-            echo "::error::dist/ 下没有 SBOM（*.cdx.json），发布产物不完整"
+            echo "::error::no SBOM (*.cdx.json) under dist/, release artifacts are incomplete"
             exit 1
           fi
           ls -l dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: abe-release-artifacts
           path: |

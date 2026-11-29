@@ -260,7 +260,7 @@
   "prohibited_behaviors": [
     {
       "prohibition_id": "CON-001",
-      "description": "禁止在 WAITING_TOOL 之外派发只读工具调用。",
+      "description": "Do not dispatch read-only tool calls outside WAITING_TOOL.",
       "ir_element_ref": "constraint:CON-001"
     }
   ],

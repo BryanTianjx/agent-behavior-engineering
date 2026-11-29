@@ -28,6 +28,7 @@ dependencies = [
  "abe-evidence",
  "abe-ir",
  "abe-project",
+ "abe-storage",
  "abe-validator",
  "axum",
  "http-body-util",

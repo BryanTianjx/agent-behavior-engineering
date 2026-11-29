@@ -45,7 +45,9 @@ TLA+ / TLC 与 Alloy Analyzer 是外部可执行工具，且不属于 ABE 可信
 | Alloy 受限子进程运行器 | 已实现 | `crates/abe-formal-alloy/src/runner.rs`（`AlloyRunner`） |
 | 工具不可用 → 全部性质 `Unknown` + 错误诊断 | 已实现 | `crates/abe-formal-tla/src/verifier.rs`（`is_available()` 分支） |
 | 只有 `Verified` 算通过 | 已实现 | `crates/abe-model/src/verifier.rs`（`VerificationOutcome::is_verified`） |
-| 版本锁定与超时 / 内存限制 | 已实现 | `VerifierDescriptor.external_tool_version` / `VerificationLimits` |
+| 版本锁定 | 已实现 | `VerifierDescriptor.external_tool_version` / `tools/*/tool.lock.json` |
+| 墙钟超时（ABE 子进程监督） | 已实现 | `abe-model::process::supervise`：并发排空 stdout/stderr + `process_group(0)` 进程组终止 |
+| JVM 堆上限 `-Xmx<heap>M`（ABE-010） | 已实现（**仅堆**） | `tools/{tla,alloy}/tool.lock.json` 的 `invocation` + runner `command_argv`；生效值来自 `VerificationLimits.memory_limit_mb`，与报告同源。`-Xmx` 约束 JVM 堆，**不是**进程 RSS 硬上限（元空间/直接缓冲区/线程栈不在内）；硬上限需 cgroup v2，GitHub Actions runner 无此权限 |
 | 假设与模型边界回显 | 已实现 | `VerificationReport.assumptions` / `model_boundary` |
 | 网络隔离的实际强制 | **部分**：由运行环境负责，仓库内无独立沙箱证明 | `crates/abe-formal-*/src/runner.rs` |
 
