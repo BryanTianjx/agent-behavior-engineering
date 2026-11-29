@@ -600,6 +600,30 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
   `docs/reports/backend-semantic-losses.md` 用 `ABE_UPDATE_REPORT=1` 重新生成。
   BPMN 生成物字节不变（`bpmn.golden` 无 diff）。
 
+### 本轮新增（ABE-GOV-02：IR Schema 兼容性报告机制与发布门禁）
+
+旧 `ir-schema-compatibility` job 只做「报告文件是否存在」检查，且只在 PR 标题含
+`[schema]` 时运行；旧 `release-artifacts` 的 `cargo cyclonedx --workspace` 与上传
+`target/*.cdx.json` 既不成立也匹配不到产物。本轮把这三点改成实质校验：
+
+- **兼容性比对引擎**：`abe-schema::compat` 把两份 JSON Schema 展开成
+  「字段路径 → 结构约束」表再做集合差，产出新增 / 删除 / 变更三类清单与破坏性判定
+  （删除字段、改类型、收紧必填 / 枚举 / pattern / 长度上下界 ⇒ 破坏）。
+- **CLI**：`abe schema compatibility-report`（基线可用 `--baseline-ref <git-ref>`
+  取可复现来源，或 `--baseline <path>`；产出 JSON + Markdown）与
+  `abe schema check-compatibility-report`（门禁：破坏性变更必失败；报告漏项 /
+  过期项 / 结论不一致 / Markdown 缺字段一律失败）。
+- **报告**：`docs/specifications/ir-schema-compatibility-report.{json,md}` 由工具生成
+  （当前 main 与分支 Schema 无结构差异，故三类清单为空，门禁通过）。
+- **CI**：`ir-schema-compatibility` 去掉 PR 标题条件、`fetch-depth: 0` 取 base 提交，
+  用工具重算实际差异后解析已提交报告逐项比对；`release-artifacts` 改为
+  `cargo cyclonedx --manifest-path crates/abe-cli/Cargo.toml --format json`
+  （该子命令没有 `--workspace` 参数，产物写在包目录），把 SBOM 收口到 `dist/`
+  并断言存在，`sha256sum -c` 现场校验二进制摘要，上传路径与产物路径一致。
+- **自测夹具**：`fixtures/schema-compatibility/next/canonical-ir.schema.json`
+  （假想 v0.2，同时含新增 / 删除 / 兼容变更 / 破坏性变更）让三类清单都有真实内容；
+  确定性由「同一对 Schema 两次运行逐字节一致」的单元 + CLI 测试钉住。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**
