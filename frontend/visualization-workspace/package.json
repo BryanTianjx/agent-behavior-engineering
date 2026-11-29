@@ -1,0 +1,32 @@
+{
+  "name": "abe-visualization-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "ABE Phase 2 交互式模型工作台（只读渲染；ABE-ADR-012）",
+  "scripts": {
+    "data": "node scripts/build-bundle.mjs",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check:read-only": "node scripts/check-read-only.mjs",
+    "verify": "npm run typecheck && npm run test && npm run check:read-only && vite build"
+  },
+  "dependencies": {
+    "@xyflow/react": "^12.9.0",
+    "elkjs": "^0.11.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/node": "^22.18.0",
+    "@vitejs/plugin-react": "^5.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^7.2.4",
+    "vitest": "^3.2.4"
+  }
+}
