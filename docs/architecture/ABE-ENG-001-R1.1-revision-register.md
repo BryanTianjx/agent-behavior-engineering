@@ -114,7 +114,7 @@
 | §5 crate 清单封闭为 22 个 | `ls crates \| wc -l` | `22` |
 | 机器可读常量同为 22 | `grep -n 'WORKSPACE_CRATE_COUNT' crates/abe-core/src/architecture.rs` | `20:pub const WORKSPACE_CRATE_COUNT: usize = 22;` |
 | 无前端目录 | `ls -d frontend web ui apps` | `none exist` |
-| CI 为 cargo-only（4 个 job，无前端 job、无 `paths` 过滤） | `grep -nE '^  [a-z-]+:\|paths:' .github/workflows/ci.yml` | `quality:` / `schema-fixtures:` / `ir-schema-compatibility:` / `release-artifacts:`；无 `paths:` |
+| CI 为 cargo-only（4 个 job，无前端 job、无 `paths` 过滤） | `grep -nE '^  [a-z-]+:\|paths:' .github/workflows/ci.yml` | `4: push:`（触发块，非 job）/ `15: quality:` / `47: schema-fixtures:` / `78: ir-schema-compatibility:` / `105: release-artifacts:`；**无任何 `paths:` 行** |
 | 仓库无 Node 工具链 | `ls package.json` | `no package.json` |
 | ADR 索引 12 条链接 | `grep -cE '^\| \[ABE-ADR-[0-9]{3}\]\(' docs/adr/README.md` | `12` |
 
@@ -323,8 +323,10 @@ R1.0 §18 的交付清单**不含任何 UI / 工作台条目**，GUI 只出现�
 **可复跑判据**
 
 ```bash
-grep -n '| 前端 |' <本登记 §5.4 修订后表>        # 本登记内可核对；R1.1 并入后改为 grep 规范正文
-grep -n 'GUI | 后续' docs/specifications/ABE-ENG-001_*.pdf   # R1.0 基线仍在（PDF 未改写）
+# 登记文本内可核对（R1.1 正文并入后，改为对规范正文执行同样的 grep）
+grep -n '^> | 前端 | 前端工作台（Phase 2）' docs/architecture/ABE-ENG-001-R1.1-revision-register.md
+# R1.0 基线未改写（PDF 仍可作历史基线）
+sha256sum docs/specifications/ABE-ENG-001_*.pdf    # 期望 f35b7869…8dae
 ```
 
 **对应 ADR 条款**：ADR-012 §2.1 冲突点 6、§2.5、§3 决策 10（「§18 增『前端工作台（Phase 2）』一行」）、
@@ -350,17 +352,17 @@ grep -n 'GUI | 后续' docs/specifications/ABE-ENG-001_*.pdf   # R1.0 基线仍�
 
 ## 7. 完成判据（本卡完成即视为 R1.1 修订登记完成）
 
-**判据声明：本节全部条目可复跑且输出符合预期时，即视为「ABE-ENG-001 R1.1 修订登记完成」；
-该状态等价于「ABE-VIS-02 的登记时序前置已解除」，**不等价于**「R1.1 已发布」（见 §2 第 3 条口径表）。**
+**判据声明**：本节全部条目可复跑且输出符合预期时，即视为「ABE-ENG-001 R1.1 修订登记完成」。
+该状态等价于「ABE-VIS-02 的登记时序前置已解除」，但**不等价于**「R1.1 已发布」（见 §2 第 3 条口径表）。
 
 | # | 判据 | 复跑命令 | 期望输出 |
 | --- | --- | --- | --- |
 | C1 | 登记文档存在 | `ls docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 路径回显成功 |
 | C2 | 四处条款逐条覆盖 | `grep -cE '^### 5\.[1-4] §' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | `4` |
-| C3 | 每条含「修订前 / 修订后 / 处置」 | `grep -cE '^\*\*修订前' …` / `'^\*\*修订后'` / `'^\*\*处置方式\*\*'` | 各 `4` |
+| C3 | 每条含「修订前 / 修订后 / 处置」 | `for p in '^\*\*修订前' '^\*\*修订后（R1\.1' '^\*\*处置方式\*\*'; do grep -cE "$p" docs/architecture/ABE-ENG-001-R1.1-revision-register.md; done` | `4` / `4` / `4` |
 | C4 | 生效边界已声明 | `grep -n 'R1.0 PDF 不改写，只登记' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 命中（§2） |
-| C5 | 触发决策与签署日期 | `grep -n 'ABE-ADR-012' …` 且 `grep -n '2026-11-29' …` | 均命中 |
-| C6 | 稳定标识（供 VIS-02 引用） | `grep -n 'ABE-ENG-001-R1.1-REG' …` | 命中（§1.1） |
+| C5 | 触发决策与签署日期 | `grep -n 'ABE-ADR-012' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` 且 `grep -n '2026-11-29' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 均命中 |
+| C6 | 稳定标识（供 VIS-02 引用） | `grep -n 'ABE-ENG-001-R1.1-REG' docs/architecture/ABE-ENG-001-R1.1-revision-register.md` | 命中（§1.1） |
 | C7 | 索引已登记 | `grep -n 'ABE-ENG-001-R1.1' docs/adr/README.md docs/guides/README.md` | 两个文件均命中 |
 | C8 | R1.0 PDF 未被改写 | `sha256sum docs/specifications/ABE-ENG-001_*.pdf` | `f35b7869…8dae`（与 §4.4 一致） |
 | C9 | 质量门禁全绿 | `cargo fmt --all --check`；`cargo clippy --workspace --all-targets -- -D warnings`；`cargo test --workspace --locked` | 退出码 0；测试用例数 ≥ 495 |
