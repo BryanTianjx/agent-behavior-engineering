@@ -15,9 +15,7 @@ use std::path::{Path, PathBuf};
 use abe_core::Digest;
 use abe_diagnostics::Diagnostic;
 use abe_ir::CanonicalIrPackage;
-use abe_model::{
-    DiagramArtifact, DiagramTraceIndex, MermaidBackend, ViewKind,
-};
+use abe_model::{DiagramArtifact, DiagramTraceIndex, MermaidBackend, ViewKind};
 use abe_schema::SchemaValidator;
 use abe_validator::Validator;
 use serde::{Deserialize, Serialize};
@@ -374,16 +372,14 @@ fn build_model(path: &Path) -> Result<WorkspaceModel, String> {
         if !view.is_ir_derived() {
             continue;
         }
-        let artifact = backend
-            .render_diagram(&ir, view)
-            .map_err(|diagnostics| {
-                format!(
-                    "cannot render `{}` for `{}`: {} diagnostic(s)",
-                    view.as_str(),
-                    path.display(),
-                    diagnostics.len()
-                )
-            })?;
+        let artifact = backend.render_diagram(&ir, view).map_err(|diagnostics| {
+            format!(
+                "cannot render `{}` for `{}`: {} diagnostic(s)",
+                view.as_str(),
+                path.display(),
+                diagnostics.len()
+            )
+        })?;
         let trace_index = DiagramTraceIndex::build(&artifact.nodes);
         let projection_coverage = projection_coverage(&artifact, &census(&ir));
         views.push(WorkspaceView {
@@ -495,7 +491,8 @@ fn validate_model(ir: &CanonicalIrPackage, raw: &str) -> ModelValidation {
 
 fn compare_models(left: &WorkspaceModel, right: &WorkspaceModel) -> ModelComparison {
     let mut census = Vec::new();
-    let right_entries: BTreeMap<&str, usize> = right.ir_element_census.entries().into_iter().collect();
+    let right_entries: BTreeMap<&str, usize> =
+        right.ir_element_census.entries().into_iter().collect();
     for (kind, left_count) in left.ir_element_census.entries() {
         let right_count = right_entries.get(kind).copied().unwrap_or(0);
         if left_count != right_count {
@@ -599,8 +596,12 @@ fn edge_key(edge: &abe_model::DiagramEdge) -> String {
 fn embed_artifact(kind: &str, path: &Path) -> Result<EmbeddedArtifact, String> {
     let bytes = std::fs::read(path)
         .map_err(|e| format!("cannot read {kind} artifact `{}`: {e}", path.display()))?;
-    let payload: serde_json::Value = serde_json::from_slice(&bytes)
-        .map_err(|e| format!("{kind} artifact `{}` is not valid JSON: {e}", path.display()))?;
+    let payload: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| {
+        format!(
+            "{kind} artifact `{}` is not valid JSON: {e}",
+            path.display()
+        )
+    })?;
     Ok(EmbeddedArtifact {
         kind: kind.to_string(),
         source_path: path.display().to_string(),

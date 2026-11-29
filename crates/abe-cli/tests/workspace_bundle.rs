@@ -86,11 +86,7 @@ fn visualize_artifact(ir: &str, view: &str) -> Value {
         .lines()
         .position(|line| line.trim_start() == "{")
         .unwrap_or_else(|| panic!("no JSON object in visualize stdout:\n{stdout}"));
-    let json = stdout
-        .lines()
-        .skip(start)
-        .collect::<Vec<_>>()
-        .join("\n");
+    let json = stdout.lines().skip(start).collect::<Vec<_>>().join("\n");
     serde_json::from_str(&json).expect("visualize --json emits a JSON object")
 }
 
@@ -147,7 +143,10 @@ fn bundle_declares_read_only_contract() {
         .map(|s| s.as_str().unwrap_or_default())
         .collect::<Vec<_>>()
         .join("\n");
-    assert!(joined.contains("ABE-ADR-011"), "必须复述 ADR-011 的派生视图约束");
+    assert!(
+        joined.contains("ABE-ADR-011"),
+        "必须复述 ADR-011 的派生视图约束"
+    );
     assert!(joined.contains("ABE-VIS-001"), "必须复述 VIS-001 §3.2");
     assert!(joined.contains("ABE-ADR-012"), "必须复述 ADR-012 决策 3");
 }
@@ -257,7 +256,10 @@ fn bundle_compares_two_versions_of_the_same_package() {
     assert_eq!(comparison["same_package"], true, "同包内的版本比较");
     assert_eq!(comparison["left_behavior_version"], "0.1.0");
     assert_eq!(comparison["right_behavior_version"], "0.2.0");
-    assert_eq!(comparison["ir_digest_changed"], true, "版本变更必须改变 IR 摘要");
+    assert_eq!(
+        comparison["ir_digest_changed"], true,
+        "版本变更必须改变 IR 摘要"
+    );
     assert_ne!(
         comparison["left_ir_digest"], comparison["right_ir_digest"],
         "两侧摘要必须可区分"
