@@ -1,19 +1,19 @@
-//! `abe-api` 集成测试：REST 路由、DTO 与认证边界的端到端行为。
+//! `abe-api` integration tests: end-to-end behavior of REST routes, DTOs, and the authentication boundary.
 //!
-//! 测试通过真实 TCP 连接访问 `router()` 启动的 axum 服务（不引入额外测试依赖），
-//! 因此覆盖「HTTP 请求 → 路由 → handler → 序列化响应」全链路。
+//! The tests reach the axum service started by `router()` over a real TCP connection (no extra test dependencies),
+//! thus covering the whole chain: HTTP request -> route -> handler -> serialized response.
 //!
-//! 覆盖三类用例：
-//! - 正向：健康检查、项目创建幂等、合法 IR 通过验证；
-//! - 负向：非法项目标识、缺失 / 非法 IR、终态出边必须返回 4xx，不得静默成功；
-//! - 边界：未知路由 404、未知任务查询、缺少请求体。
+//! Three categories of cases are covered:
+//! - Positive: health check, project creation idempotence, valid IR passing verification;
+//! - Negative: invalid project identifier, missing / invalid IR, outgoing edges from a terminal state must return 4xx and must not silently succeed;
+//! - Boundary: unknown route 404, unknown job query, missing request body.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use abe_api::dto::{diagnostic_to_dto, parse_project_id, CreateProjectRequest, JobResponse};
+use abe_api::dto::{diagnostic_to_dto, parse_project_id, CreateProjectRequest};
 use abe_api::{router, ApiState};
 use serde_json::{json, Value};
 
@@ -24,7 +24,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 读取合法样例（fixtures/valid 下的合法 IR 包）。
+/// Read a valid sample (a valid IR package under fixtures/valid).
 fn valid_ir() -> Value {
     let path = repo_root().join("fixtures/valid/bounded-tool-agent.json");
     let raw = std::fs::read_to_string(&path).expect("valid fixture readable");
@@ -43,7 +43,19 @@ async fn spawn_server() -> SocketAddr {
     addr
 }
 
-/// 发送一个 HTTP/1.1 请求并返回 (状态码, 响应体)。
+async fn spawn_server_state(state: ApiState) -> SocketAddr {
+    let app = router(state);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind ephemeral port");
+    let addr = listener.local_addr().expect("local addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    addr
+}
+
+/// Send an HTTP/1.1 request and return (status code, response body).
 fn http_call(addr: SocketAddr, method: &str, path: &str, body: Option<&str>) -> (u16, String) {
     let payload = body.unwrap_or("");
     let mut stream = TcpStream::connect(addr).expect("connect to test server");
@@ -107,7 +119,73 @@ async fn positive_create_project_is_idempotent() {
     let first: Value = serde_json::from_str(&first_body).expect("json body");
     let second: Value = serde_json::from_str(&second_body).expect("json body");
     assert_eq!(first["project_id"], json!("project:tool-agent"));
-    assert_eq!(first, second, "重复导入必须返回同一个 project_id");
+    assert_eq!(
+        first, second,
+        "Repeated imports must return the same project_id"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn positive_get_job_returns_real_status_after_create() {
+    let addr = spawn_server().await;
+    let payload = json!({"project_id": "tool-agent", "name": "Tool Agent"}).to_string();
+    let (status, _body) = call(addr, "POST", "/v1/projects", Some(payload)).await;
+    assert_eq!(status, 201);
+
+    // ABE-013: the job registry returns the real status instead of the placeholder `unknown`.
+    let (job_status, job_body) =
+        call(addr, "GET", "/v1/jobs/job:create:project:tool-agent", None).await;
+    assert_eq!(job_status, 200);
+    let job: Value = serde_json::from_str(&job_body).expect("job body is json");
+    assert_eq!(job["job_id"], json!("job:create:project:tool-agent"));
+    assert_eq!(
+        job["status"],
+        json!("succeeded"),
+        "Job creation must actually be recorded as succeeded: {job_body}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn positive_create_project_persists_package_when_store_configured() {
+    let root = std::env::temp_dir().join(format!("abe-api-persist-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let state = ApiState {
+        store: Some(abe_storage::FileStore::new(&root)),
+        ..Default::default()
+    };
+    let addr = spawn_server_state(state).await;
+
+    // ABE-012: when storage is configured, creating a project must actually establish the project package (manifest + IR artifact).
+    let payload = json!({
+        "project_id": "tool-agent",
+        "name": "Tool Agent",
+        "canonical_ir": {"schema_version": "0.1.0", "metadata": {"id": "tool-agent"}},
+    })
+    .to_string();
+    let (status, body) = call(addr, "POST", "/v1/projects", Some(payload)).await;
+    assert_eq!(status, 201, "Creation must succeed: {body}");
+
+    let response: Value = serde_json::from_str(&body).expect("json body");
+    let package_path = response["package_path"]
+        .as_str()
+        .expect("The creation response must include package_path");
+    let package_file = std::path::Path::new(package_path);
+    assert!(
+        package_file.exists(),
+        "The project package must actually be persisted to disk: {package_path}"
+    );
+    assert!(
+        package_path.contains("tool-agent"),
+        "The package path should contain the project id: {package_path}"
+    );
+    // The IR artifact should also be written into the package.
+    let ir_file = root.join("project:tool-agent/models/canonical-ir.json");
+    assert!(
+        ir_file.exists(),
+        "The canonical IR artifact must be written into the package: {}",
+        ir_file.display()
+    );
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -117,7 +195,10 @@ async fn negative_create_project_rejects_illegal_identifier() {
 
     let (status, body) = call(addr, "POST", "/v1/projects", Some(payload)).await;
 
-    assert_eq!(status, 400, "非法标识必须是 400，而不是默认成功");
+    assert_eq!(
+        status, 400,
+        "An invalid identifier must yield 400, not a default success"
+    );
     let value: Value = serde_json::from_str(&body).expect("error body is json");
     assert!(value["error"]
         .as_str()
@@ -138,11 +219,15 @@ async fn positive_validate_accepts_valid_ir() {
     )
     .await;
 
-    assert_eq!(status, 200, "合法 IR 必须返回 200：{body}");
+    assert_eq!(status, 200, "Valid IR must return 200: {body}");
     let value: Value = serde_json::from_str(&body).expect("validation body is json");
     assert_eq!(value["passed"], json!(true));
     assert_eq!(value["job_id"], json!("job:validate:tool-agent"));
-    assert_eq!(value["diagnostics"], Value::Null, "无诊断时字段应被省略");
+    assert_eq!(
+        value["diagnostics"],
+        Value::Null,
+        "The field should be omitted when there are no diagnostics"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -168,7 +253,7 @@ async fn negative_validate_rejects_terminal_state_outgoing_transition() {
     )
     .await;
 
-    assert_eq!(status, 422, "语义错误必须返回 422：{body}");
+    assert_eq!(status, 422, "Semantic errors must return 422: {body}");
     let value: Value = serde_json::from_str(&body).expect("validation body is json");
     assert_eq!(value["passed"], json!(false));
     let diagnostics = value["diagnostics"].as_array().expect("diagnostics array");
@@ -176,7 +261,7 @@ async fn negative_validate_rejects_terminal_state_outgoing_transition() {
         diagnostics
             .iter()
             .any(|d| d["code"] == json!("ABE-SEM-002")),
-        "必须报告终态出边（ABE-SEM-002）：{diagnostics:?}"
+        "An outgoing edge from a terminal state must be reported (ABE-SEM-002): {diagnostics:?}"
     );
 }
 
@@ -191,8 +276,8 @@ async fn negative_validate_requires_canonical_ir_and_well_formed_body() {
         Some("{}".to_string()),
     )
     .await;
-    assert_eq!(status, 400, "缺少 canonical_ir 必须是 400");
-    assert!(body.contains("canonical_ir is required"), "实际：{body}");
+    assert_eq!(status, 400, "Missing canonical_ir must yield 400");
+    assert!(body.contains("canonical_ir is required"), "Actual: {body}");
 
     let payload = json!({"canonical_ir": {"package_id": "pkg:broken"}}).to_string();
     let (status, body) = call(
@@ -202,21 +287,24 @@ async fn negative_validate_requires_canonical_ir_and_well_formed_body() {
         Some(payload),
     )
     .await;
-    assert_eq!(status, 400, "结构不完整的 IR 必须是 400");
-    assert!(body.contains("invalid canonical ir"), "实际：{body}");
+    assert_eq!(status, 400, "Structurally incomplete IR must yield 400");
+    assert!(body.contains("invalid canonical ir"), "Actual: {body}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn boundary_get_job_returns_unknown_instead_of_fabricating_success() {
     let addr = spawn_server().await;
 
+    // The job registry is implemented (ABE-013): a job that was never created no longer returns the placeholder `unknown`,
+    // but explicitly returns 404 -- it neither fabricates success nor describes "not found" as "unknown status".
     let (status, body) = call(addr, "GET", "/v1/jobs/job:1", None).await;
 
-    assert_eq!(status, 200);
-    let response: JobResponse = serde_json::from_str(&body).expect("job response is json");
-    assert_eq!(response.job_id, "job:1");
-    assert_eq!(response.status, "unknown");
-    assert!(response.result_ref.is_none());
+    assert_eq!(status, 404);
+    let response: serde_json::Value = serde_json::from_str(&body).expect("job response is json");
+    assert!(
+        response.get("error").and_then(|v| v.as_str()).is_some(),
+        "404 must carry an error explanation: {body}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -239,8 +327,11 @@ async fn negative_contract_and_conformance_require_payload() {
         Some("{}".to_string()),
     )
     .await;
-    assert_eq!(status, 400, "缺少 canonical_ir 时不得生成契约");
-    assert!(body.contains("canonical_ir is required"), "实际：{body}");
+    assert_eq!(
+        status, 400,
+        "No contract must be generated when canonical_ir is missing"
+    );
+    assert!(body.contains("canonical_ir is required"), "Actual: {body}");
 
     let (status, body) = call(
         addr,
@@ -249,8 +340,11 @@ async fn negative_contract_and_conformance_require_payload() {
         Some("{}".to_string()),
     )
     .await;
-    assert_eq!(status, 400, "缺少 contract 时不得判定符合性");
-    assert!(body.contains("contract is required"), "实际：{body}");
+    assert_eq!(
+        status, 400,
+        "Conformance must not be judged when contract is missing"
+    );
+    assert!(body.contains("contract is required"), "Actual: {body}");
 }
 
 #[test]
@@ -261,7 +355,10 @@ fn positive_dto_round_trip_and_project_id_parsing() {
         canonical_ir: None,
     };
     let json = serde_json::to_string(&request).expect("serialize request");
-    assert!(!json.contains("canonical_ir"), "None 字段必须被省略");
+    assert!(
+        !json.contains("canonical_ir"),
+        "`None` fields must be omitted"
+    );
     let restored: CreateProjectRequest = serde_json::from_str(&json).expect("deserialize request");
     assert_eq!(restored, request);
 

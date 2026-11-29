@@ -1,7 +1,8 @@
-//! REST 路由。
+//! REST routes.
 //!
-//! 初始资源集合见 ABE-ENG-001 §9.2。
+//! The initial resource set is described in ABE-ENG-001 §9.2.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
@@ -13,19 +14,75 @@ use serde_json::json;
 use abe_compiler::{CompilationGate, Compiler};
 use abe_conformance::{ConformanceEngine, InlinePayloadRepository};
 use abe_contract::{RuntimeCompatibility, RuntimeContract};
-use abe_core::Version;
+use abe_core::{StableId, Version};
+use abe_project::{
+    ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ProjectPackage,
+    ToolchainVersions,
+};
+use abe_storage::FileStore;
 use abe_validator::Validator;
 
-use crate::dto::{diagnostic_to_dto, CreateProjectRequest, JobResponse, ValidationJobResponse};
+use crate::dto::{
+    diagnostic_to_dto, CreateProjectRequest, DiagnosticDto, JobResponse, ValidationJobResponse,
+};
 
-/// API 共享状态。
+/// Shared API state.
 #[derive(Clone, Default)]
 pub struct ApiState {
-    /// 已创建的项目标识。
+    /// Identifier of the created project.
     pub projects: Arc<std::sync::Mutex<Vec<String>>>,
+    /// Job registry (audit ABE-013): `get_job` no longer returns a fixed `unknown`.
+    pub jobs: Arc<std::sync::Mutex<HashMap<String, JobResponse>>>,
+    /// Persistent project storage (audit ABE-012). `None` = in-memory only (tests, or no storage root configured).
+    pub store: Option<FileStore>,
 }
 
-/// 构造 API 路由。
+impl ApiState {
+    /// Register a job (initially `running`).
+    fn register_job(&self, job_id: String) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.insert(
+            job_id.clone(),
+            JobResponse {
+                job_id,
+                status: "running".to_string(),
+                result_ref: None,
+                diagnostics: Vec::new(),
+            },
+        );
+    }
+
+    /// Complete a job (`succeeded` / `failed`), recording the result and diagnostics.
+    fn complete_job(
+        &self,
+        job_id: String,
+        status: &str,
+        result_ref: Option<String>,
+        diagnostics: Vec<DiagnosticDto>,
+    ) {
+        let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
+        jobs.insert(
+            job_id.clone(),
+            JobResponse {
+                job_id,
+                status: status.to_string(),
+                result_ref,
+                diagnostics,
+            },
+        );
+    }
+
+    /// Read the job status.
+    fn job(&self, job_id: &str) -> Option<JobResponse> {
+        self.jobs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(job_id)
+            .cloned()
+    }
+}
+
+/// Construct the API router.
 pub fn router(state: ApiState) -> Router {
     Router::new()
         .route("/v1/projects", post(create_project))
@@ -54,11 +111,75 @@ async fn create_project(
             )
         }
     };
+    let job_id = format!("job:create:{project_id}");
+    state.register_job(job_id.clone());
+
+    // ABE-012: when storage is configured, actually create the project package (manifest + optional canonical IR).
+    let mut package = ProjectPackage {
+        manifest: build_manifest(project_id.clone(), &request.name),
+        artifact_graph: Default::default(),
+    };
+    if let Some(store) = &state.store {
+        if let Some(ir) = &request.canonical_ir {
+            let artifact_id = match StableId::new("artifact:canonical-ir") {
+                Ok(id) => id,
+                Err(e) => {
+                    state.complete_job(job_id, "failed", None, Vec::new());
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": format!("invalid artifact id: {e}") })),
+                    );
+                }
+            };
+            let ir_path = package.manifest.artifacts.canonical_ir.clone();
+            if let Err(e) = store.write_artifact(
+                &mut package,
+                artifact_id,
+                "canonical_ir",
+                ir_path,
+                &ir.to_string(),
+                Vec::new(),
+            ) {
+                state.complete_job(job_id, "failed", None, Vec::new());
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("cannot persist canonical ir: {e}") })),
+                );
+            }
+        }
+        let stored = match store.save_package(&package) {
+            Ok(stored) => stored,
+            Err(e) => {
+                state.complete_job(job_id, "failed", None, Vec::new());
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("cannot persist project: {e}") })),
+                );
+            }
+        };
+        let mut projects = state.projects.lock().unwrap_or_else(|e| e.into_inner());
+        if !projects.iter().any(|p| p == project_id.as_str()) {
+            projects.push(project_id.as_str().to_string());
+        }
+        state.complete_job(
+            job_id,
+            "succeeded",
+            Some(stored.package_path.clone()),
+            Vec::new(),
+        );
+        return (
+            StatusCode::CREATED,
+            Json(json!({ "project_id": project_id.as_str(), "package_path": stored.package_path })),
+        );
+    }
+
+    // When storage is not configured (tests / in-memory mode): only register the identifier, matching the old behavior.
     let mut projects = state.projects.lock().unwrap_or_else(|e| e.into_inner());
-    // 幂等：重复导入返回同一个 project_id
+    // Idempotent: repeated imports return the same project_id
     if !projects.iter().any(|p| p == project_id.as_str()) {
         projects.push(project_id.as_str().to_string());
     }
+    state.complete_job(job_id, "succeeded", None, Vec::new());
     (
         StatusCode::CREATED,
         Json(json!({ "project_id": project_id.as_str() })),
@@ -66,33 +187,46 @@ async fn create_project(
 }
 
 async fn validate_project(
-    State(_state): State<ApiState>,
+    State(state): State<ApiState>,
     Path(id): Path<String>,
     body: Option<Json<serde_json::Value>>,
 ) -> (StatusCode, Json<serde_json::Value>) {
+    let job_id = format!("job:validate:{id}");
+    state.register_job(job_id.clone());
     let ir_value = match body.and_then(|Json(v)| v.get("canonical_ir").cloned()) {
         Some(v) => v,
         None => {
+            state.complete_job(job_id, "failed", None, Vec::new());
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "canonical_ir is required" })),
-            )
+            );
         }
     };
     let ir: abe_ir::CanonicalIrPackage = match serde_json::from_value(ir_value) {
         Ok(ir) => ir,
         Err(e) => {
+            state.complete_job(job_id, "failed", None, Vec::new());
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": format!("invalid canonical ir: {e}") })),
-            )
+            );
         }
     };
     let report = Validator::builtin().validate(&ir);
+    let diagnostics: Vec<DiagnosticDto> =
+        report.diagnostics().iter().map(diagnostic_to_dto).collect();
+    let passed = report.passed();
+    state.complete_job(
+        job_id.clone(),
+        if passed { "succeeded" } else { "failed" },
+        Some(format!("validation:{id}")),
+        diagnostics.clone(),
+    );
     let response = ValidationJobResponse {
-        job_id: format!("job:validate:{id}"),
-        passed: report.passed(),
-        diagnostics: report.diagnostics().iter().map(diagnostic_to_dto).collect(),
+        job_id,
+        passed,
+        diagnostics,
     };
     (
         if response.passed {
@@ -105,26 +239,30 @@ async fn validate_project(
 }
 
 async fn create_contract(
-    State(_state): State<ApiState>,
+    State(state): State<ApiState>,
     Path(id): Path<String>,
     body: Option<Json<serde_json::Value>>,
 ) -> (StatusCode, Json<serde_json::Value>) {
+    let job_id = format!("job:contract:{id}");
+    state.register_job(job_id.clone());
     let ir_value = match body.and_then(|Json(v)| v.get("canonical_ir").cloned()) {
         Some(v) => v,
         None => {
+            state.complete_job(job_id, "failed", None, Vec::new());
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "canonical_ir is required" })),
-            )
+            );
         }
     };
     let ir: abe_ir::CanonicalIrPackage = match serde_json::from_value(ir_value) {
         Ok(ir) => ir,
         Err(e) => {
+            state.complete_job(job_id, "failed", None, Vec::new());
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": format!("invalid canonical ir: {e}") })),
-            )
+            );
         }
     };
 
@@ -146,43 +284,102 @@ async fn create_contract(
     let result = compiler.compile(&ir, Some(passed), &validation.diagnostics());
 
     match result.contract {
-        Some(contract) => (
-            StatusCode::CREATED,
-            Json(json!({
-                "project_id": id,
-                "contract": serde_json::to_value(&contract).unwrap_or_else(|_| json!({})),
-                "manifest": serde_json::to_value(&result.manifest).unwrap_or_else(|_| json!({})),
-            })),
-        ),
-        None => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({
-                "error": "compilation gate denied the release",
-                "reasons": result.gate_reasons,
-            })),
-        ),
+        Some(contract) => {
+            state.complete_job(
+                job_id,
+                "succeeded",
+                Some(format!("contract:{id}")),
+                Vec::new(),
+            );
+            (
+                StatusCode::CREATED,
+                Json(json!({
+                    "project_id": id,
+                    "contract": serde_json::to_value(&contract).unwrap_or_else(|_| json!({})),
+                    "manifest": serde_json::to_value(&result.manifest).unwrap_or_else(|_| json!({})),
+                })),
+            )
+        }
+        None => {
+            state.complete_job(job_id, "failed", None, Vec::new());
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Json(json!({
+                    "error": "compilation gate denied the release",
+                    "reasons": result.gate_reasons,
+                })),
+            )
+        }
     }
 }
 
 async fn conformance_check(
-    State(_state): State<ApiState>,
+    State(state): State<ApiState>,
     Json(payload): Json<serde_json::Value>,
 ) -> (StatusCode, Json<serde_json::Value>) {
+    let job_id = format!("job:conformance:{}", next_job_sequence());
+    state.register_job(job_id.clone());
     let (status, body) = conformance_report(&payload);
+    // A job succeeds only when the report produces a definite conformance verdict (one of the four states); everything else (4xx / 5xx)
+    // is recorded as a failure.
+    let job_status = if status.is_success()
+        && body
+            .get("status")
+            .and_then(|v| v.as_str())
+            .map(|s| {
+                matches!(
+                    s,
+                    "CONFORMANT" | "NON_CONFORMANT" | "PARTIAL" | "INCONCLUSIVE"
+                )
+            })
+            .unwrap_or(false)
+    {
+        "succeeded"
+    } else {
+        "failed"
+    };
+    state.complete_job(job_id, job_status, None, Vec::new());
     (status, Json(body))
 }
 
-/// REST 入口不接受客户端指定的文件系统路径（`payload_root`）。
+/// The REST entry point does not accept client-specified filesystem paths (`payload_root`).
 ///
-/// 理由：按请求体给出的路径读服务器文件，等于把「任意文件读取」暴露给 API
-/// 调用方；载荷根目录属于部署侧配置，不能由请求决定。需要完整性闭环的调用方
-/// 改为把载荷随请求内联传入（`payloads`），语义与 CLI 的 `--payload-root` 一致：
-/// 提供载荷 → 重算 `integrity_digest`（`ABE-CONF-016`）；不提供 → 在
-/// `assurance_note` 中显式披露未重算。
+/// Rationale: reading server files from a path supplied in the request body would expose arbitrary file reads to the API
+/// caller; the payload root is a deployment-side configuration and must not be decided by the request. Callers that need an integrity closure
+/// should instead pass payloads inline with the request (`payloads`), with the same semantics as the CLI's `--payload-root`:
+/// payloads provided -> recompute `integrity_digest` (`ABE-CONF-016`); not provided -> explicitly disclose in
+/// `assurance_note` that it was not recomputed.
 const PAYLOAD_ROOT_REJECTED: &str = "payload_root is not accepted over REST: the API does not read \
      server-side paths chosen by the caller (that would expose arbitrary file reads). Send `payloads` \
      instead — an object mapping payload_ref to the payload text, so integrity_digest can be \
      re-verified without filesystem access";
+
+/// Strictly deserialize a single request field (audit ABE-008).
+///
+/// - field missing or `null` -> `Ok(None)` (semantically, "that collection was not submitted");
+/// - field present but with the wrong shape -> `Err(400)`, with an error message naming the field and the parse failure reason.
+///
+/// Do not use `unwrap_or_default()`: silently collapsing invalid input into an empty collection makes "parse failure"
+/// indistinguishable downstream from "there really were no observations".
+fn parse_request_field<T: serde::de::DeserializeOwned>(
+    payload: &serde_json::Value,
+    field: &str,
+) -> Result<Option<T>, (StatusCode, serde_json::Value)> {
+    match payload.get(field) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(value) => serde_json::from_value(value.clone())
+            .map(Some)
+            .map_err(|error| {
+                (
+                    StatusCode::BAD_REQUEST,
+                    json!({
+                        "error": format!("invalid {field}: {error}"),
+                        "field": field,
+                    }),
+                )
+            }),
+    }
+}
 
 fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::Value) {
     if payload.get("payload_root").is_some() {
@@ -210,16 +407,21 @@ fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::V
             )
         }
     };
-    let events: Vec<abe_conformance::RuntimeEvent> = payload
-        .get("events")
-        .cloned()
-        .map(|v| serde_json::from_value(v).unwrap_or_default())
-        .unwrap_or_default();
-    let evidence: Vec<abe_evidence::EvidenceEnvelope> = payload
-        .get("evidence")
-        .cloned()
-        .map(|v| serde_json::from_value(v).unwrap_or_default())
-        .unwrap_or_default();
+    // Input must be strictly deserialized (audit ABE-008): `unwrap_or_default()` would turn
+    // "badly shaped events/evidence" into an empty collection, which would then be treated as "no observations" --
+    // the caller thinks a trace was submitted, but the report judges it as "nothing happened". Parse failures must
+    // be rejected with a 400, naming the offending field.
+    let events: Vec<abe_conformance::RuntimeEvent> = match parse_request_field(payload, "events") {
+        Ok(Some(events)) => events,
+        Ok(None) => Vec::new(),
+        Err(response) => return response,
+    };
+    let evidence: Vec<abe_evidence::EvidenceEnvelope> =
+        match parse_request_field(payload, "evidence") {
+            Ok(Some(evidence)) => evidence,
+            Ok(None) => Vec::new(),
+            Err(response) => return response,
+        };
 
     let payloads = match payload.get("payloads") {
         None | Some(serde_json::Value::Null) => None,
@@ -243,7 +445,7 @@ fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::V
                 }
             }
             if repository.is_empty() {
-                // 空对象等价于「没给载荷」，但会让调用方误以为已经校验过摘要。
+                // An empty object is equivalent to "no payload supplied", but it makes the caller think the digest was already validated.
                 return (
                     StatusCode::BAD_REQUEST,
                     json!({
@@ -272,14 +474,57 @@ fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::V
     )
 }
 
-async fn get_job(Path(job_id): Path<String>) -> Json<serde_json::Value> {
-    let response = JobResponse {
-        job_id,
-        status: "unknown".to_string(),
-        result_ref: None,
-        diagnostics: Vec::new(),
-    };
-    Json(serde_json::to_value(response).unwrap_or_else(|_| json!({})))
+async fn get_job(
+    State(state): State<ApiState>,
+    Path(job_id): Path<String>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    match state.job(&job_id) {
+        Some(job) => (
+            StatusCode::OK,
+            Json(serde_json::to_value(job).unwrap_or_else(|_| json!({}))),
+        ),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "error": format!("job `{job_id}` not found") })),
+        ),
+    }
+}
+
+/// Build the project manifest (audit ABE-012: create the project package when a project is created).
+///
+/// Default fields match the ABE project template; the `canonical_ir` path is relative to the package.
+fn build_manifest(project_id: StableId, name: &str) -> ProjectManifest {
+    ProjectManifest {
+        id: project_id,
+        name: name.to_string(),
+        project_version: Version::new(0, 1, 0),
+        ir_schema_version: Version::new(0, 1, 0),
+        behavior_profile: BehaviorProfileRef {
+            id: "BP-01".to_string(),
+            version: "0.1.0".to_string(),
+        },
+        artifacts: ArtifactPaths {
+            canonical_ir: "models/canonical-ir.json".to_string(),
+            requirements: "requirements/requirements.yaml".to_string(),
+            msc: None,
+            sdl: None,
+            bpmn: None,
+        },
+        toolchain: ToolchainVersions {
+            abe_version: "0.1.0".to_string(),
+            backends: std::collections::BTreeMap::new(),
+        },
+        assurance: AssurancePolicy {
+            required_checks: Vec::new(),
+        },
+    }
+}
+
+/// Monotonic job sequence number: job identifiers never collide under concurrent requests.
+fn next_job_sequence() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    SEQUENCE.fetch_add(1, Ordering::Relaxed)
 }
 
 #[cfg(test)]
@@ -303,7 +548,7 @@ mod tests {
         serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{} parses: {e}", path.display()))
     }
 
-    /// 未提供载荷的请求体（信封层检查）。
+    /// A request body with no payload supplied (envelope-level check).
     fn request() -> serde_json::Value {
         json!({
             "contract": serde_json::from_str::<serde_json::Value>(CONTRACT_JSON)
@@ -321,9 +566,9 @@ mod tests {
             .unwrap_or_else(|e| panic!("{} is readable: {e}", path.display()))
     }
 
-    /// 正向对照用的载荷：取自 `digest-matching-payload/`，即 `evidence.json`
-    /// 声明的 `integrity_digest` 真正覆盖的字节。fixture 变更时用例随之变化，
-    /// 不写字面量，避免测试与 fixture 漂移。
+    /// Payload used as the positive control: taken from `digest-matching-payload/`, i.e. the bytes actually covered by the
+    /// declared `integrity_digest` in `evidence.json`. The case follows fixture changes,
+    /// so no literal is hard-coded, avoiding drift between tests and fixtures.
     fn digest_matching_payload_text(name: &str) -> String {
         let path = repo_root()
             .join("fixtures/conformance/forged-digest/digest-matching-payload/payload")
@@ -344,7 +589,7 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// AC2：`payload_root` 被明确拒绝，并说明替代做法。
+    /// AC2: `payload_root` is explicitly rejected, with the alternative explained.
     #[test]
     fn payload_root_is_rejected_with_a_reason() {
         let mut body = request();
@@ -357,11 +602,67 @@ mod tests {
             .expect("error message is present");
         assert!(
             error.contains("payload_root") && error.contains("payloads"),
-            "错误信息必须说明拒绝原因与替代做法，实际：{error}"
+            "The error message must state the rejection reason and the alternative; actual: {error}"
         );
     }
 
-    /// AC2 + AC3：内联载荷 → 重算摘要，改写过的载荷判违规。
+    /// ABE-008: badly shaped events -> 400, naming the field; must not collapse into an empty collection.
+    #[test]
+    fn malformed_events_are_rejected_with_400() {
+        let mut body = request();
+        // Only event_id remains: missing kind / execution_id / observed_at
+        body["events"] = json!([{ "event_id": "ev-1" }]);
+        let (status, response) = conformance_report(&body);
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            response.get("field").and_then(|value| value.as_str()),
+            Some("events"),
+            "The error must name the field: {response}"
+        );
+        let error = response
+            .get("error")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default();
+        assert!(
+            error.contains("invalid events"),
+            "The error message should contain the field name: {error}"
+        );
+    }
+
+    /// ABE-008: badly shaped evidence -> 400 (a string is not an envelope array).
+    #[test]
+    fn malformed_evidence_is_rejected_with_400() {
+        let mut body = request();
+        body["evidence"] = json!("not-an-array");
+        let (status, response) = conformance_report(&body);
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            response.get("field").and_then(|value| value.as_str()),
+            Some("evidence")
+        );
+    }
+
+    /// ABE-008 + ABE-006: a valid empty collection is still accepted, but the verdict is INCONCLUSIVE.
+    #[test]
+    fn empty_collections_are_accepted_and_inconclusive() {
+        let mut body = request();
+        body["events"] = json!([]);
+        body["evidence"] = json!([]);
+        let (status, response) = conformance_report(&body);
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(
+            response.get("status").and_then(|value| value.as_str()),
+            Some("INCONCLUSIVE"),
+            "An empty event stream must not be judged CONFORMANT: {response}"
+        );
+        assert!(
+            codes(&response).iter().any(|code| code == "ABE-CONF-019"),
+            "ABE-CONF-019 must be reported: {:?}",
+            codes(&response)
+        );
+    }
+
+    /// AC2 + AC3: inline payloads -> recompute the digest; altered payloads are judged non-conformant.
     #[test]
     fn inlined_forged_payload_is_non_conformant() {
         let mut body = request();
@@ -378,19 +679,19 @@ mod tests {
         );
         assert!(
             codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "改写过的载荷必须报 ABE-CONF-016，实际诊断：{:?}",
+            "Altered payloads must report ABE-CONF-016; actual diagnostics: {:?}",
             codes(&response)
         );
     }
 
-    /// AC2：未提供载荷 → 披露摘要未重算，不得凭空判违规。
+    /// AC2: no payload supplied -> disclose that the digest was not recomputed; do not fabricate a violation.
     #[test]
     fn absent_payloads_disclose_unverified_digest() {
         let (status, response) = conformance_report(&request());
         assert_eq!(status, StatusCode::OK);
         assert!(
             !codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "未提供载荷时不该报摘要不符，实际诊断：{:?}",
+            "With no payload supplied, a digest mismatch must not be reported; actual diagnostics: {:?}",
             codes(&response)
         );
         let note = response
@@ -399,25 +700,25 @@ mod tests {
             .expect("assurance_note is present");
         assert!(
             note.contains("NOT re-verified"),
-            "未提供载荷时必须披露摘要未重算，实际：{note}"
+            "When no payload is supplied, must disclose that the digest was not recomputed; actual: {note}"
         );
     }
 
-    /// AC4：反向保证 —— 声明摘要覆盖的字节不得被判伪造。
+    /// AC4: reverse guarantee -- bytes covered by the declared digest must not be judged forged.
     #[test]
     fn digest_matching_payload_is_conformant() {
         let mut body = request();
         body["payloads"] = json!({
             "payload/capability.json": digest_matching_payload_text("capability.json"),
             "payload/acceptance.json": digest_matching_payload_text("acceptance.json"),
-            // `ev-tool-1` 声明的摘要覆盖的正是这份内容
+            // The digest declared by `ev-tool-1` covers exactly this content
             "payload/tool-result.json": digest_matching_payload_text("tool-result.json"),
         });
         let (status, response) = conformance_report(&body);
         assert_eq!(status, StatusCode::OK);
         assert!(
             !codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "载荷与声明摘要一致时不得报伪造，实际诊断：{:?}",
+            "When payloads match the declared digest, forgery must not be reported; actual diagnostics: {:?}",
             codes(&response)
         );
         assert_eq!(
@@ -426,7 +727,7 @@ mod tests {
         );
     }
 
-    /// `payloads` 的形状错误必须显式拒绝，不能静默退化成「未提供载荷」。
+    /// A badly shaped `payloads` must be rejected explicitly; it must not silently degrade into "no payload supplied".
     #[test]
     fn malformed_payloads_are_rejected() {
         for invalid in [
@@ -441,16 +742,16 @@ mod tests {
             assert_eq!(
                 status,
                 StatusCode::BAD_REQUEST,
-                "`payloads = {invalid}` 应被拒绝"
+                "`payloads = {invalid}` should be rejected"
             );
             assert!(
                 response.get("error").is_some(),
-                "拒绝时必须给出错误说明，`payloads = {invalid}`"
+                "The rejection must include an error explanation, `payloads = {invalid}`"
             );
         }
     }
 
-    /// 路由级验证：请求真的走 `/v1/conformance/checks` 这条路由。
+    /// Route-level verification: the request really goes through the `/v1/conformance/checks` route.
     async fn post(body: serde_json::Value) -> (StatusCode, serde_json::Value) {
         use tower::ServiceExt;
 
@@ -475,7 +776,7 @@ mod tests {
         (status, body)
     }
 
-    /// 路由级：伪造载荷 → HTTP 200 + `NON_CONFORMANT` + `ABE-CONF-016`。
+    /// Route-level: forged payload -> HTTP 200 + `NON_CONFORMANT` + `ABE-CONF-016`.
     #[tokio::test]
     async fn http_forged_payload_is_non_conformant() {
         let mut request = request();
@@ -492,12 +793,12 @@ mod tests {
         );
         assert!(
             codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "HTTP 路径也必须报 ABE-CONF-016，实际诊断：{:?}",
+            "The HTTP path must also report ABE-CONF-016; actual diagnostics: {:?}",
             codes(&response)
         );
     }
 
-    /// 路由级：`payload_root` → HTTP 400，且错误说明指向 `payloads`。
+    /// Route-level: `payload_root` -> HTTP 400, with the error explanation pointing to `payloads`.
     #[tokio::test]
     async fn http_payload_root_is_rejected() {
         let mut request = request();
@@ -510,7 +811,7 @@ mod tests {
             .expect("error message is present");
         assert!(
             error.contains("payload_root") && error.contains("payloads"),
-            "错误信息必须说明拒绝原因与替代做法，实际：{error}"
+            "The error message must state the rejection reason and the alternative; actual: {error}"
         );
     }
 }

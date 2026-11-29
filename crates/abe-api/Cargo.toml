@@ -13,6 +13,7 @@ abe-core = { path = "../abe-core", version = "0.1.0" }
 abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
 abe-ir = { path = "../abe-ir", version = "0.1.0" }
 abe-project = { path = "../abe-project", version = "0.1.0" }
+abe-storage = { path = "../abe-storage", version = "0.1.0" }
 abe-contract = { path = "../abe-contract", version = "0.1.0" }
 abe-evidence = { path = "../abe-evidence", version = "0.1.0" }
 abe-validator = { path = "../abe-validator", version = "0.1.0" }
@@ -23,10 +24,11 @@ serde_json = "1.0.154"
 axum = "0.8.9"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 
-# 路由级测试：直接对 `Router` 发请求（不引入额外的 HTTP 服务入口）。
+# Route-level test: send requests directly to `Router` (without introducing an extra HTTP server entry point).
 [dev-dependencies]
 tower = { version = "0.5.3", features = ["util"] }
 http-body-util = "0.1.5"
+abe-storage = { path = "../abe-storage", version = "0.1.0" }
 
 [lints]
 workspace = true
