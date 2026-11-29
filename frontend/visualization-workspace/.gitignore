@@ -1,0 +1,10 @@
+# 依赖与构建产物不入库（ABE-ADR-012 决策 5）
+node_modules/
+dist/
+
+# 只读 bundle 是派生数据（由 `npm run data` 从 Canonical IR 生成），
+# 不是事实来源，因此不入库；缺失时 UI 显式报「未找到 bundle」而不静默降级。
+public/workspace-bundle.json
+
+*.local
+.DS_Store
