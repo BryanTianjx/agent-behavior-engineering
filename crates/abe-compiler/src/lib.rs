@@ -1,9 +1,9 @@
-//! `abe-compiler` — 把通过门禁的 IR 编译为 Runtime Contract。
+//! `abe-compiler` — compile gate-approved IR into a Runtime Contract.
 //!
-//! 约束（ABE-ENG-001 §5、§12.3）：
-//! - **不**执行 ToolCall；
-//! - 只允许从**验证通过**的 IR 生成发布级 Contract；
-//! - Contract 中的每个 Action / Transition 必须能追溯到 IR `element_id`。
+//! Constraints (ABE-ENG-001 §5, §12.3):
+//! - **Do not** execute ToolCalls;
+//! - Only generate release-grade Contracts from **verification-passed** IR;
+//! - Every Action / Transition in the Contract must be traceable to an IR `element_id`.
 
 #![forbid(unsafe_code)]
 

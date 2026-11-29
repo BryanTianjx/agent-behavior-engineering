@@ -1,88 +1,88 @@
-//! 映射清单。
+//! Mapping manifests.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Digest, StableId};
 
-/// 转换映射类型。
+/// Transformation mapping type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MappingType {
-    /// 在声明的语义子集中保持语义等价。
+    /// Preserves semantic equivalence within the declared semantic subset.
     Lossless,
-    /// 将抽象行为细化为更具体行为。
+    /// Refines abstract behavior into more concrete behavior.
     Refinement,
-    /// 从 IR 投影出特定分析视图（省略部分语义维度）。
+    /// Projects a specific analysis view from the IR (omitting some semantic dimensions).
     Projection,
-    /// 近似映射，可能存在语义损失。
+    /// Approximate mapping, which may incur semantic loss.
     Approximation,
 }
 
 impl MappingType {
-    /// 是否可能存在语义损失。
+    /// Whether semantic loss is possible.
     pub fn may_lose_semantics(&self) -> bool {
         matches!(self, MappingType::Projection | MappingType::Approximation)
     }
 }
 
-/// 语义损失记录。
+/// Semantic loss record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticLoss {
-    /// 损失描述。
+    /// Loss description.
     pub description: String,
-    /// 受影响的元素引用。
+    /// Affected element references.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub affected_elements: Vec<String>,
-    /// 风险说明。
+    /// Risk explanation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub risk: Option<String>,
 }
 
-/// 单条转换记录。
+/// A single transformation record.
 ///
-/// 结构对应 ABE-ARCH-001 §8 `TransformationRecord`。
+/// The structure corresponds to ABE-ARCH-001 §8 `TransformationRecord`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MappingRecord {
-    /// 转换标识。
+    /// Transition identifier.
     pub transformation_id: StableId,
-    /// 源模型标识。
+    /// Source model identifier.
     pub source_model_id: String,
-    /// 源模型版本。
+    /// Source model version.
     pub source_version: String,
-    /// 目标模型标识。
+    /// Target model identifier.
     pub target_model_id: String,
-    /// 目标模型版本。
+    /// Target model version.
     pub target_version: String,
-    /// 规则集版本。
+    /// Rule set version.
     pub rule_set_version: String,
-    /// 映射类型。
+    /// Mapping type.
     pub mapping_type: MappingType,
-    /// 假设。
+    /// Assumptions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumptions: Vec<String>,
-    /// 语义损失。
+    /// Semantic loss.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub semantic_loss: Vec<SemanticLoss>,
-    /// 验证状态。
+    /// Verification status.
     pub verification_status: String,
-    /// 工具链版本。
+    /// Toolchain versions.
     pub toolchain_version: String,
 }
 
-/// 映射清单。
+/// Mapping manifest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MappingManifest {
-    /// 清单标识。
+    /// Manifest identifier.
     pub manifest_id: StableId,
-    /// 来源 IR 摘要。
+    /// Source IR digest.
     pub source_ir_digest: Digest,
-    /// 转换记录。
+    /// Transformation records.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<MappingRecord>,
 }
 
 impl MappingManifest {
-    /// 构造清单。
+    /// Construct a manifest.
     pub fn new(manifest_id: StableId, source_ir_digest: Digest) -> Self {
         Self {
             manifest_id,
@@ -91,19 +91,19 @@ impl MappingManifest {
         }
     }
 
-    /// 追加一条转换记录。
+    /// Append a transformation record.
     pub fn push(&mut self, record: MappingRecord) {
         self.records.push(record);
     }
 
-    /// 清单是否声明了任何语义损失。
+    /// Whether the manifest declares any semantic loss.
     pub fn has_semantic_loss(&self) -> bool {
         self.records
             .iter()
             .any(|r| r.mapping_type.may_lose_semantics() || !r.semantic_loss.is_empty())
     }
 
-    /// 全部假设（去重后按序）。
+    /// All assumptions (deduplicated, in order).
     pub fn all_assumptions(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
         for record in &self.records {
@@ -156,7 +156,7 @@ mod tests {
         assert!(!MappingType::Refinement.may_lose_semantics());
         assert!(
             MappingType::Projection.may_lose_semantics(),
-            "投影会省略语义维度，必须被标记为可能损失"
+            "Projection omits semantic dimensions and must be marked as potentially lossy"
         );
         assert!(MappingType::Approximation.may_lose_semantics());
     }
@@ -165,9 +165,12 @@ mod tests {
     fn manifest_declares_loss_from_mapping_type_or_explicit_entries() {
         let digest = Digest::of_str("ir");
         let mut manifest = MappingManifest::new(StableId::new("manifest:m").expect("id"), digest);
-        assert!(!manifest.has_semantic_loss(), "空清单不得声称有语义损失");
+        assert!(
+            !manifest.has_semantic_loss(),
+            "An empty manifest must not claim semantic loss"
+        );
 
-        // 分支一：映射类型本身就是损失类。
+        // Branch one: the mapping type itself is lossy.
         manifest.push(record(
             "transform:a",
             MappingType::Projection,
@@ -176,10 +179,10 @@ mod tests {
         ));
         assert!(
             manifest.has_semantic_loss(),
-            "Projection 映射即使没有显式条目也必须算作语义损失"
+            "A Projection mapping must count as semantic loss even without explicit entries"
         );
 
-        // 分支二：类型无损，但显式记录了损失。
+        // Branch two: the type is lossless but loss is explicitly recorded.
         let mut explicit = MappingManifest::new(
             StableId::new("manifest:b").expect("id"),
             Digest::of_str("ir"),
@@ -192,10 +195,10 @@ mod tests {
         ));
         assert!(
             explicit.has_semantic_loss(),
-            "显式语义损失条目不得因类型无损而被忽略"
+            "Explicit semantic loss entries must not be ignored just because the type is lossless"
         );
 
-        // 反向：无损类型 + 无条目 = 无损失。
+        // Reverse direction: lossless type + no entries = no loss.
         let mut clean = MappingManifest::new(
             StableId::new("manifest:c").expect("id"),
             Digest::of_str("ir"),
@@ -238,7 +241,7 @@ mod tests {
                 "tokens are issued by the runtime",
                 "guards are opaque",
             ],
-            "假设必须去重且保留首次出现顺序（清单输出需可复现）"
+            "Assumptions must be deduplicated while preserving first-occurrence order (manifest output must be reproducible)"
         );
     }
 
@@ -260,7 +263,7 @@ mod tests {
         assert_eq!(
             json["source_ir_digest"],
             Digest::of_str("canonical-ir").as_str(),
-            "摘要必须序列化为裸十六进制字符串"
+            "Digests must be serialized as bare hexadecimal strings"
         );
         assert_eq!(json["records"][0]["mapping_type"], "lossless");
         let parsed: MappingManifest = serde_json::from_value(json).expect("deserialize manifest");

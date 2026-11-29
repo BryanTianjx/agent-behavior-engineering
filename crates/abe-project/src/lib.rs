@@ -1,7 +1,7 @@
-//! `abe-project` — 项目包、manifest、artifact graph 与项目版本。
+//! `abe-project` — project packages, manifests, artifact graphs, and project versions.
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate **不**直接处理底层 SQL；
-//! 它只描述项目包的结构与产物关系。
+//! Constraint (ABE-ENG-001 §5): this crate does **not** handle low-level SQL directly;
+//! it only describes the structure of project packages and artifact relationships.
 
 #![forbid(unsafe_code)]
 

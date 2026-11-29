@@ -1,8 +1,8 @@
-//! `abe-transform` — 转换规则、映射清单与损失 / 假设记录。
+//! `abe-transform` — transformation rules, mapping manifests, and loss / assumption records.
 //!
-//! 所有转换必须声明映射类型（Lossless Mapping / Refinement / Projection /
-//! Approximation）、假设与语义损失（ABE-ARCH-001 §8）。
-//! 约束（ABE-ENG-001 §5）：**不**隐式丢弃语义。
+//! Every transformation must declare its mapping type (Lossless Mapping / Refinement / Projection /
+//! Approximation), assumptions, and semantic loss (ABE-ARCH-001 §8).
+//! Constraint (ABE-ENG-001 §5): **never** discard semantics implicitly.
 
 #![forbid(unsafe_code)]
 

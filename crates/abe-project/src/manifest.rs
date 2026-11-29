@@ -1,98 +1,98 @@
-//! 项目 manifest（对应 ABE-ENG-001 附录 A）。
+//! Project manifest (corresponding to ABE-ENG-001 Appendix A).
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{StableId, Version};
 
-/// 行为画像声明。
+/// Behavior profile declaration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorProfileRef {
-    /// 画像标识。
+    /// Profile identifier.
     pub id: String,
-    /// 画像版本。
+    /// Profile version.
     pub version: String,
 }
 
-/// 产物路径声明。
+/// Artifact path declaration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactPaths {
-    /// Canonical IR 路径。
+    /// Canonical IR path.
     pub canonical_ir: String,
-    /// 需求文件路径。
+    /// Requirements file path.
     pub requirements: String,
-    /// 生成的 MSC 目录。
+    /// Generated MSC directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub msc: Option<String>,
-    /// 生成的 SDL 目录。
+    /// Generated SDL directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sdl: Option<String>,
-    /// 生成的 BPMN 目录。
+    /// Generated BPMN directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bpmn: Option<String>,
 }
 
-/// 工具链版本声明。
+/// Toolchain version declaration.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolchainVersions {
-    /// ABE 版本。
+    /// ABE version.
     pub abe_version: String,
-    /// 各 Backend 的锁定版本。
+    /// Pinned versions of each Backend.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub backends: std::collections::BTreeMap<String, String>,
 }
 
-/// 必需的保证检查项。
+/// Required assurance checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RequiredCheck {
-    /// Schema 校验。
+    /// Schema validation.
     Schema,
-    /// 语义校验。
+    /// Semantic validation.
     Semantic,
-    /// 跨模型校验。
+    /// Cross-model validation.
     CrossModel,
-    /// 形式化验证。
+    /// Formal verification.
     Formal,
-    /// Runtime 符合性。
+    /// Runtime conformance.
     RuntimeConformance,
 }
 
-/// 保证策略。
+/// Assurance policy.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssurancePolicy {
-    /// 必需检查项。
+    /// Required checks.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_checks: Vec<RequiredCheck>,
 }
 
-/// 项目 manifest。
+/// Project manifest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectManifest {
-    /// 项目标识。
+    /// Project identifier.
     pub id: StableId,
-    /// 项目名称。
+    /// Project name.
     pub name: String,
-    /// 项目版本。
+    /// Project version.
     pub project_version: Version,
-    /// IR Schema 版本。
+    /// IR Schema version.
     pub ir_schema_version: Version,
-    /// 行为画像。
+    /// Behavior profile.
     pub behavior_profile: BehaviorProfileRef,
-    /// 产物路径。
+    /// Artifact paths.
     pub artifacts: ArtifactPaths,
-    /// 工具链版本。
+    /// Toolchain versions.
     pub toolchain: ToolchainVersions,
-    /// 保证策略。
+    /// Assurance policy.
     pub assurance: AssurancePolicy,
 }
 
 impl ProjectManifest {
-    /// 序列化为 YAML。
+    /// Serialize to YAML.
     pub fn to_yaml(&self) -> Result<String, serde_yaml_ng::Error> {
         serde_yaml_ng::to_string(self)
     }
 
-    /// 从 YAML 解析。
+    /// Parse from YAML.
     pub fn from_yaml(raw: &str) -> Result<Self, serde_yaml_ng::Error> {
         serde_yaml_ng::from_str(raw)
     }
@@ -139,11 +139,11 @@ mod tests {
         let parsed = ProjectManifest::from_yaml(&yaml).expect("parse manifest from yaml");
         assert_eq!(
             parsed, manifest,
-            "manifest 的 YAML 往返必须无损（产物溯源依赖它）"
+            "YAML round-trip of the manifest must be lossless (artifact provenance depends on it)"
         );
         assert!(
             yaml.contains("required_checks:") && yaml.contains("- cross_model"),
-            "必需检查项必须以机器可读名写入 YAML：\n{yaml}"
+            "Required checks must be written to YAML with machine-readable names:\n{yaml}"
         );
     }
 
@@ -157,10 +157,10 @@ mod tests {
             .join("\n");
 
         let error = ProjectManifest::from_yaml(&broken)
-            .expect_err("缺少 ir_schema_version 的 manifest 必须解析失败");
+            .expect_err("A manifest missing ir_schema_version must fail to parse");
         assert!(
             error.to_string().contains("ir_schema_version"),
-            "解析错误必须指出缺失字段：{error}"
+            "The parse error must name the missing field: {error}"
         );
     }
 
@@ -177,7 +177,7 @@ mod tests {
             assert_eq!(
                 serde_json::to_string(&check).expect("serialize required check"),
                 format!("\"{name}\""),
-                "必需检查项的名称是对外契约（abe.project.yaml 里按名字声明）"
+                "The names of required checks are an external contract (declared by name in abe.project.yaml)"
             );
         }
     }
@@ -187,11 +187,11 @@ mod tests {
         let yaml = manifest().to_yaml().expect("serialize manifest");
         assert!(
             yaml.contains("msc: generated/msc/"),
-            "已声明的后端路径必须写出：\n{yaml}"
+            "Declared backend paths must be written out:\n{yaml}"
         );
         assert!(
             !yaml.contains("sdl:") && !yaml.contains("bpmn:"),
-            "未声明的后端路径不得写成显式 null：\n{yaml}"
+            "Undeclared backend paths must not be written as explicit null:\n{yaml}"
         );
     }
 }

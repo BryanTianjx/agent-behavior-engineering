@@ -1,4 +1,4 @@
-//! 转换规则集。
+//! Transformation rule sets.
 
 use serde::{Deserialize, Serialize};
 
@@ -6,40 +6,40 @@ use abe_core::StableId;
 
 use crate::manifest::{MappingType, SemanticLoss};
 
-/// 单条转换规则。
+/// A single transformation rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransformationRule {
-    /// 规则标识。
+    /// Rule identifier.
     pub rule_id: StableId,
-    /// 规则描述。
+    /// Rule description.
     pub description: String,
-    /// 映射类型。
+    /// Mapping type.
     pub mapping_type: MappingType,
-    /// 规则假设。
+    /// Rule assumptions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumptions: Vec<String>,
-    /// 规则声明的语义损失。
+    /// Semantic loss declared by the rule.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub semantic_loss: Vec<SemanticLoss>,
 }
 
-/// 转换规则集。
+/// Transformation rule set.
 ///
-/// 规则集版本参与执行期固定（ABE-ENG-001 §15）：同一 IR + 同一规则版本
-/// 必须产生可重复的输出。
+/// The rule set version participates in execution-time pinning (ABE-ENG-001 §15): the same IR + the same rule version
+/// must produce reproducible output.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransformationRuleSet {
-    /// 规则集标识。
+    /// Rule set identifier.
     pub rule_set_id: String,
-    /// 规则集版本。
+    /// Rule set version.
     pub rule_set_version: String,
-    /// 规则。
+    /// Rules.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<TransformationRule>,
 }
 
 impl TransformationRuleSet {
-    /// 构造规则集。
+    /// Construct a rule set.
     pub fn new(rule_set_id: impl Into<String>, rule_set_version: impl Into<String>) -> Self {
         Self {
             rule_set_id: rule_set_id.into(),
@@ -48,12 +48,12 @@ impl TransformationRuleSet {
         }
     }
 
-    /// 追加规则。
+    /// Append a rule.
     pub fn push(&mut self, rule: TransformationRule) {
         self.rules.push(rule);
     }
 
-    /// 查找规则。
+    /// Look up a rule.
     pub fn rule(&self, rule_id: &str) -> Option<&TransformationRule> {
         self.rules.iter().find(|r| r.rule_id.as_str() == rule_id)
     }
@@ -84,20 +84,20 @@ mod tests {
         assert_eq!(found.mapping_type, MappingType::Refinement);
         assert!(
             rule_set.rule("map-unknown").is_none(),
-            "未知规则必须返回 None，不得回落到任意一条规则"
+            "An unknown rule must return None and must not fall back to an arbitrary rule"
         );
         assert!(
             rule_set
                 .rule("map-state")
                 .is_some_and(|r| r.mapping_type == MappingType::Projection),
-            "查找必须按规则标识精确命中"
+            "Lookup must match exactly by rule identifier"
         );
     }
 
     #[test]
     fn rule_set_keeps_version_and_rule_order() {
-        // 规则集版本参与执行期固定（ABE-ENG-001 §15）：同一 IR + 同一规则版本
-        // 必须产生可重复输出，因此规则顺序与版本都必须原样保存。
+        // The rule set version participates in execution-time pinning (ABE-ENG-001 §15): the same IR + the same rule version
+        // must produce reproducible output, so both rule order and version must be preserved verbatim.
         let mut rule_set = TransformationRuleSet::new("ir-to-contract", "0.3.0");
         rule_set.push(rule("second", MappingType::Projection));
         rule_set.push(rule("first", MappingType::Lossless));
@@ -111,10 +111,10 @@ mod tests {
                 .map(|r| r.rule_id.as_str())
                 .collect::<Vec<_>>(),
             vec!["second", "first"],
-            "规则顺序必须按插入顺序保持（不得排序或去重）"
+            "Rule order must be preserved as inserted (no sorting or deduplication)"
         );
 
-        // 序列化后仍能原样恢复（规则集版本是产物溯源的一部分）。
+        // Still restored verbatim after serialization (the rule set version is part of artifact provenance).
         let json = serde_json::to_string(&rule_set).expect("serialize rule set");
         let parsed: TransformationRuleSet = serde_json::from_str(&json).expect("deserialize");
         assert_eq!(parsed, rule_set);

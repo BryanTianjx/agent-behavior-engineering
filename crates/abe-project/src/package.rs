@@ -1,4 +1,4 @@
-//! 项目包与产物关系图。
+//! Project packages and artifact relationship graphs.
 
 use std::collections::BTreeMap;
 
@@ -8,43 +8,43 @@ use abe_core::{Digest, StableId};
 
 use crate::manifest::ProjectManifest;
 
-/// 产物图中的一个节点。
+/// A node in the artifact graph.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactNode {
-    /// 产物标识。
+    /// Artifact identifier.
     pub artifact_id: StableId,
-    /// 产物类型。
+    /// Artifact type.
     pub artifact_kind: String,
-    /// 相对路径。
+    /// Relative path.
     pub relative_path: String,
-    /// 内容摘要。
+    /// Content digest.
     pub digest: Digest,
-    /// 来源产物标识。
+    /// Source artifact identifier.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub derived_from: Vec<StableId>,
 }
 
-/// 产物关系图。
+/// Artifact relationship graph.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactGraph {
-    /// 节点。
+    /// Nodes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub nodes: BTreeMap<String, ArtifactNode>,
 }
 
 impl ArtifactGraph {
-    /// 插入节点。
+    /// Insert a node.
     pub fn insert(&mut self, node: ArtifactNode) {
         self.nodes
             .insert(node.artifact_id.as_str().to_string(), node);
     }
 
-    /// 查找节点。
+    /// Look up a node.
     pub fn get(&self, artifact_id: &str) -> Option<&ArtifactNode> {
         self.nodes.get(artifact_id)
     }
 
-    /// 从某产物出发，递归收集全部下游产物。
+    /// Starting from an artifact, recursively collect all downstream artifacts.
     pub fn downstream_of(&self, artifact_id: &str) -> Vec<&ArtifactNode> {
         let mut out: Vec<&ArtifactNode> = Vec::new();
         let mut stack = vec![artifact_id.to_string()];
@@ -61,23 +61,23 @@ impl ArtifactGraph {
         out
     }
 
-    /// 节点数量。
+    /// Number of nodes.
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
-    /// 是否为空。
+    /// Whether it is empty.
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 }
 
-/// 项目包：manifest + 产物图。
+/// Project package: manifest + artifact graph.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectPackage {
-    /// manifest。
+    /// manifest.
     pub manifest: ProjectManifest,
-    /// 产物图。
+    /// Artifact graph.
     #[serde(default)]
     pub artifact_graph: ArtifactGraph,
 }
@@ -112,7 +112,11 @@ mod tests {
         let mut replaced = node("ir", &["parent"]);
         replaced.artifact_kind = "replaced".to_string();
         graph.insert(replaced);
-        assert_eq!(graph.len(), 1, "同一产物标识不得产生两个节点");
+        assert_eq!(
+            graph.len(),
+            1,
+            "The same artifact identifier must not produce two nodes"
+        );
         assert_eq!(
             graph.get("ir").expect("node must exist").artifact_kind,
             "replaced"
@@ -138,19 +142,22 @@ mod tests {
         assert_eq!(
             downstream,
             vec!["contract", "manifest", "report"],
-            "必须递归收集全部下游产物，且不得混入无关节点"
+            "Must recursively collect all downstream artifacts without mixing in unrelated nodes"
         );
 
-        assert!(graph.downstream_of("report").is_empty(), "叶子产物没有下游");
+        assert!(
+            graph.downstream_of("report").is_empty(),
+            "A leaf artifact has no downstream artifacts"
+        );
         assert!(
             graph.downstream_of("missing").is_empty(),
-            "未知产物不得返回全图"
+            "An unknown artifact must not return the whole graph"
         );
     }
 
     #[test]
     fn downstream_of_terminates_on_cycles() {
-        // `derived_from` 来源于外部声明，可能成环；收集必须终止（不得栈溢出/死循环）。
+        // `derived_from` comes from external declarations and may contain cycles; collection must terminate (no stack overflow / infinite loop).
         let mut graph = ArtifactGraph::default();
         graph.insert(node("a", &["b"]));
         graph.insert(node("b", &["a"]));
@@ -162,12 +169,12 @@ mod tests {
             .collect();
         assert!(
             downstream.contains(&"b"),
-            "环中的对方节点必须被收集：{downstream:?}"
+            "The other node in the cycle must be collected: {downstream:?}"
         );
         assert_eq!(
             downstream.iter().filter(|id| **id == "b").count(),
             1,
-            "同一节点不得重复出现：{downstream:?}"
+            "The same node must not appear twice: {downstream:?}"
         );
     }
 }

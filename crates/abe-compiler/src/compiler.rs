@@ -1,4 +1,4 @@
-//! 行为编译器。
+//! Behavior compiler.
 
 use abe_contract::{
     ActionConstraint, CapabilityRequirement, ContractAction, ContractState, ContractTransition,
@@ -11,29 +11,29 @@ use abe_transform::{MappingManifest, MappingRecord, MappingType};
 
 use crate::gate::{CompilationGate, GateDecision};
 
-/// 编译结果。
+/// Compilation result.
 #[derive(Clone, Debug)]
 pub struct CompilationResult {
-    /// 生成的契约（门禁通过时为 `Some`）。
+    /// The generated contract (`Some` when the gate passes).
     pub contract: Option<RuntimeContract>,
-    /// 映射清单。
+    /// Mapping manifest.
     pub manifest: MappingManifest,
-    /// 编译诊断。
+    /// Compilation diagnostics.
     pub diagnostics: Vec<Diagnostic>,
-    /// 门禁判定。
+    /// Gate decision.
     pub gate_decision: GateDecision,
-    /// 门禁理由。
+    /// Gate reasons.
     pub gate_reasons: Vec<String>,
 }
 
 impl CompilationResult {
-    /// 是否成功产出可发布契约。
+    /// Whether a releasable contract was successfully produced.
     pub fn released(&self) -> bool {
         self.gate_decision == GateDecision::Allow && self.contract.is_some()
     }
 }
 
-/// 行为编译器。
+/// Behavior compiler.
 #[derive(Clone, Debug)]
 pub struct Compiler {
     gate: CompilationGate,
@@ -43,7 +43,7 @@ pub struct Compiler {
 }
 
 impl Compiler {
-    /// 构造编译器。
+    /// Construct a compiler.
     pub fn new(
         gate: CompilationGate,
         rule_set_version: impl Into<String>,
@@ -58,9 +58,9 @@ impl Compiler {
         }
     }
 
-    /// 编译 IR 到 Runtime Contract。
+    /// Compile IR into a Runtime Contract.
     ///
-    /// `validation_passed` 为 `None` 表示没有验证报告 —— 门禁会 fail-closed 拒绝发布。
+    /// `validation_passed` being `None` means there is no verification report -- the gate will fail closed and reject release.
     pub fn compile(
         &self,
         ir: &CanonicalIrPackage,
@@ -104,7 +104,7 @@ impl Compiler {
             })
             .collect();
 
-        // 动作约束：动作只能在其 source state 出现
+        // Action constraint: an action may appear only in its source state
         let mut action_constraints = Vec::new();
         for action in &ir.actions {
             let allowed_in_states: Vec<StableId> = ir
@@ -163,7 +163,7 @@ impl Compiler {
             })
             .collect();
 
-        // 禁止行为：来自约束中标记为禁止类型的条目
+        // Forbidden behavior: derived from entries marked with a prohibition type in constraints
         let prohibited_behaviors: Vec<ProhibitedBehavior> = ir
             .constraints
             .iter()
@@ -175,7 +175,7 @@ impl Compiler {
             })
             .collect();
 
-        // 追溯性检查：每个 Action / Transition 必须能追溯到 IR element_id
+        // Traceability check: every Action / Transition must be traceable to an IR element_id
         for state in &allowed_states {
             if ir.state(state.state_id.as_str()).is_none() {
                 diagnostics.push(
@@ -213,7 +213,7 @@ impl Compiler {
             }
         }
 
-        // ABE-ADR-011：可视化产物恒为派生视图，**不得**成为 Contract 的来源
+        // ABE-ADR-011: visualization artifacts are always derived views and **must not** become a source of the Contract
         let contract = RuntimeContract {
             contract_id: StableId::new(format!("contract:{}", ir.project_id.as_str()))
                 .unwrap_or_else(|_| ir.project_id.clone()),
@@ -275,7 +275,7 @@ impl Compiler {
             toolchain_version: format!("abe-compiler/{}", env!("CARGO_PKG_VERSION")),
         });
 
-        // 门禁同时考虑本次编译产生的诊断与验证阶段的诊断
+        // The gate considers both diagnostics produced by this compilation and diagnostics from the verification phase
         let mut gate_diagnostics = diagnostics.clone();
         gate_diagnostics.extend(validation_diagnostics.iter().cloned());
         let (gate_decision, gate_reasons) =
@@ -303,8 +303,8 @@ mod tests {
     use abe_domain::StateKind;
     use abe_transform::MappingType;
 
-    /// 基线 IR：覆盖六种 `StateKind`、带守卫 / 不带守卫的转换、带 capability 与超时的
-    /// 动作、禁止类与不变量类约束、以及「未绑定生产者」的证据要求。
+    /// Baseline IR: covers all six `StateKind` variants, guarded / unguarded transitions, actions with capability and timeout,
+    /// prohibition and invariant constraints, and evidence requirements with an unbound producer.
     const BASE_IR_JSON: &str = r#"{
         "package_id": "pkg-demo",
         "schema_version": "0.1.0",
@@ -456,13 +456,13 @@ mod tests {
         assert_eq!(contract.source_ir_digest, ir.digest());
         assert_eq!(result.manifest.source_ir_digest, ir.digest());
 
-        // 摘要绑定必须是**内容**绑定：只改行为版本也要换摘要。
+        // Digest binding must be bound to **content**: changing only the behavior version must also change the digest.
         let mut changed = ir.clone();
         changed.behavior_version = Version::new(1, 3, 0);
         let (changed_contract, _) = approved_contract(&changed);
         assert_ne!(
             changed_contract.source_ir_digest, contract.source_ir_digest,
-            "IR 内容变化后 Contract 的 source_ir_digest 必须随之变化"
+            "The Contract's source_ir_digest must change when the IR content changes"
         );
         assert_eq!(changed_contract.source_ir_digest, changed.digest());
     }
@@ -510,12 +510,12 @@ mod tests {
                 ("FAILED", false, true),
                 ("CANCELLED", false, true),
             ],
-            "六种 StateKind 到 (initial, terminal) 的投影必须与 abe-domain 语义一致"
+            "The projection of all six StateKind variants to (initial, terminal) must be consistent with abe-domain semantics"
         );
-        // 每个 Contract 状态都带可定位的 IR 引用。
+        // Every Contract state carries a locatable IR reference.
         assert_eq!(contract.allowed_states[0].ir_element_ref, "state:IDLE");
         assert_eq!(contract.allowed_states[5].ir_element_ref, "state:CANCELLED");
-        // IR 侧的种类集合与投影结果的一致性（防止把 waiting 当成终态）。
+        // Consistency between the IR-side kind set and the projection result (so waiting is not treated as a terminal state).
         let terminal_kinds: Vec<StateKind> = ir
             .states
             .iter()
@@ -534,19 +534,22 @@ mod tests {
         assert_eq!(record.mapping_type, MappingType::Projection);
         assert!(
             record.mapping_type.may_lose_semantics(),
-            "IR → Contract 是投影，必须声明可能损失语义"
+            "IR -> Contract is a projection and must declare possible semantic loss"
         );
         assert_eq!(record.semantic_loss.len(), 1);
         let loss = &record.semantic_loss[0];
         assert_eq!(
             loss.affected_elements,
             vec!["transition:T2".to_string()],
-            "只有带守卫的转换受影响"
+            "Only guarded transitions are affected"
         );
-        assert!(loss.risk.is_some(), "语义损失必须给出风险说明");
+        assert!(
+            loss.risk.is_some(),
+            "Semantic loss must include a risk explanation"
+        );
         assert!(result.manifest.has_semantic_loss());
 
-        // 守卫作为不透明表达式透传，ABE 不解释它。
+        // Guards are passed through as opaque expressions; ABE does not interpret them.
         let guarded = contract
             .allowed_transitions
             .iter()
@@ -574,7 +577,7 @@ mod tests {
 
         assert!(
             loss.affected_elements.is_empty(),
-            "没有守卫时受影响元素应为空，但语义损失声明本身仍然存在"
+            "With no guards the affected elements should be empty, but the semantic loss declaration must still exist"
         );
         assert!(loss.risk.is_some());
     }
@@ -595,7 +598,7 @@ mod tests {
                 .map(|s| s.as_str())
                 .collect::<Vec<_>>(),
             vec!["IDLE", "WAITING"],
-            "动作只能在其触发转换的源状态出现"
+            "An action may appear only in the source state of the transition that triggers it"
         );
         assert!(read.requires_capability);
         assert_eq!(read.ir_element_ref, "action:read");
@@ -608,7 +611,7 @@ mod tests {
         assert!(write.allowed_in_states.is_empty());
         assert!(
             !write.requires_capability,
-            "未声明 capability 的动作不得被标记为需要 capability"
+            "An action with no declared capability must not be marked as requiring capability"
         );
     }
 
@@ -621,7 +624,10 @@ mod tests {
         let capability = &contract.capability_requirements[0];
         assert_eq!(capability.action_id.as_str(), "read");
         assert_eq!(capability.capability, "tool.read");
-        assert!(capability.scope.is_none(), "IR 未声明作用域时不得凭空生成");
+        assert!(
+            capability.scope.is_none(),
+            "Scope must not be fabricated when the IR does not declare one"
+        );
 
         let read_policy = contract
             .retry_and_timeout_policies
@@ -648,7 +654,7 @@ mod tests {
         assert_eq!(
             contract.prohibited_behaviors.len(),
             1,
-            "只有 constraint_type = prohibition 的约束才是禁止行为"
+            "Only constraints with constraint_type = prohibition are forbidden behavior"
         );
         let prohibition = &contract.prohibited_behaviors[0];
         assert_eq!(prohibition.prohibition_id.as_str(), "C1");
@@ -659,7 +665,7 @@ mod tests {
         assert_eq!(
             prohibition.ir_element_ref.as_deref(),
             Some("constraint:C1"),
-            "禁止行为必须可追溯到 IR 约束"
+            "Forbidden behavior must be traceable to an IR constraint"
         );
     }
 
@@ -677,7 +683,7 @@ mod tests {
         let unbound = &contract.evidence_requirements[1];
         assert!(
             unbound.producer_kind.is_none(),
-            "IR 未绑定生产者时 Contract 不得补默认值（不可满足才是 fail-closed）"
+            "When the IR has no bound producer, the Contract must not supply a default value (being unsatisfiable is what makes it fail-closed)"
         );
         assert!(!unbound.required_for_completion);
     }
@@ -702,7 +708,7 @@ mod tests {
         assert_eq!(result.gate_decision, GateDecision::Deny);
         assert!(
             result.contract.is_none(),
-            "门禁拒绝时不得产出可发布 Contract"
+            "No releasable Contract must be produced when the gate denies"
         );
         assert!(!result.released());
         assert!(
@@ -710,7 +716,7 @@ mod tests {
                 .gate_reasons
                 .iter()
                 .any(|r| r.contains("fail-closed")),
-            "缺验证报告的拒绝理由必须可定位：{:?}",
+            "The denial reason for a missing verification report must be locatable: {:?}",
             result.gate_reasons
         );
     }
@@ -728,7 +734,7 @@ mod tests {
         assert_eq!(
             result.gate_decision,
             GateDecision::Deny,
-            "验证阶段存在 error 级诊断时，即使 validation_passed = true 也必须拒绝"
+            "When there are error-level diagnostics from verification, release must be denied even if validation_passed = true"
         );
         assert!(result.contract.is_none());
         assert_eq!(
@@ -737,9 +743,13 @@ mod tests {
         );
         assert!(
             result.diagnostics.is_empty(),
-            "编译自身的追溯性诊断应为空：阻断来自验证阶段诊断"
+            "Compilation's own traceability diagnostics should be empty: the block comes from verification-phase diagnostics"
         );
-        assert_eq!(result.manifest.records.len(), 1, "拒绝时仍保留映射清单");
+        assert_eq!(
+            result.manifest.records.len(),
+            1,
+            "Keep the mapping manifest even when denied"
+        );
     }
 
     #[test]
@@ -764,10 +774,10 @@ mod tests {
             .remove("agent_definition");
         let raw = serde_json::to_string(&value).expect("re-serialize");
         let error = CanonicalIrPackage::from_json(&raw)
-            .expect_err("缺少 agent_definition 的 IR 必须解析失败");
+            .expect_err("IR missing agent_definition must fail to parse");
         assert!(
             error.to_string().contains("agent_definition"),
-            "解析错误必须指出缺失字段：{error}"
+            "The parse error must name the missing field: {error}"
         );
     }
 }
