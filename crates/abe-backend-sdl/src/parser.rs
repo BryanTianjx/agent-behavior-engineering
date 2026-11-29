@@ -10,7 +10,14 @@
 //!   IR [`StateKind`] 的六个取值（不再压成两位）；
 //! - `transition [<TRANSITION-ID>] <SOURCE> -> <TARGET> : <TRIGGER> [<effects>];`
 //!   —— `<effects>` 是逗号分隔的 `guard("…")` / `action(<id>)`，与触发事件**分离**；
-//!   没有标识时节点标识退化为 `<SOURCE>-><TARGET>`（生成物恒带标识）。
+//!   没有标识时节点标识退化为 `transition:unnamed`（旧形态的多条转换会共用同一
+//!   节点标识 —— 这是该形态的已知退化；生成物恒带标识，子集 0.2.0，无标识形态
+//!   即 0.1.0 产物）。
+//!
+//! 标识可省略使读取器同时兼容 0.1.0 与 0.2.0 产物；**写出**只用 0.2.0 形态。
+//! 反过来，0.1.0 时代的读取器（`2a15b37` 的 `SdlBackend::parse`）解析 0.2.0 产物会
+//! 返回 `Err` + 8 条 Parse error（`invalid SDL transition identifier`）—— 明确拒绝，
+//! 因此新版输出需要新版读取器（QA-R2-003，探针实测见本卡证据包）。
 
 use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};

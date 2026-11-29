@@ -1,4 +1,16 @@
 //! MSC 子集生成器。
+//!
+//! # 子集语言版本（`MSC_SUBSET_VERSION = 0.2.0`）
+//!
+//! 写出方**恒**产出 0.2.0 形态：每条消息行都带 IR 消息标识
+//! （`message <MSG-ID> <sender> => <receiver> : <NAME>`）。标识记号是必选文法
+//! 元素，因此与 0.1.0 形态（`<sender> => <receiver> : <NAME>`）**不是**读侧可
+//! 互换的：0.1.0 读取器会把关键字 `message` 当作发送方（实测 `sender=message`，
+//! 0 条诊断，静默误读）。所以文法变化必须体现为版本号变化（QA-R2-003）。
+//!
+//! 读取方（`crate::parser`）同时接受 0.1.0 与 0.2.0 两种形态：旧形态退化为
+//! `message:<NAME>` 标识，这是**读侧**的向后兼容，不改变「新版输出需要新版
+//! 读取器」这一事实。
 
 use abe_core::{FeatureSet, StableId};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
@@ -11,7 +23,10 @@ use abe_model::{
 use crate::parser::parse_msc;
 
 /// 本 Backend 冻结支持的 MSC 子集版本。
-pub const MSC_SUBSET_VERSION: &str = "0.1.0";
+///
+/// 0.1.0 → 0.2.0：消息行新增**必选** IR 消息标识记号
+/// （`message <MSG-ID> …`），0.1.0 读取器无法正确解析该形态。
+pub const MSC_SUBSET_VERSION: &str = "0.2.0";
 
 /// MSC Backend。
 #[derive(Clone, Debug, Default)]

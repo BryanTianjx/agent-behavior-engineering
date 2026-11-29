@@ -11,6 +11,7 @@
   1. `semantic_loss_report_declared_losses_match_descriptor`：每个 Backend 的「声明损失」逐条**等于**该 Backend 描述符的 `known_semantic_losses`（顺序、文本都相同）；
   2. `semantic_loss_report_is_current`：本文件与生成器输出**逐字节相同**（禁止手工修改造成两处说法不同）。
 - 报告的「观测缺口」每条都必须以「已声明」标注，且该条损失**逐字**出现在 `known_semantic_losses` 中（`semantic_loss_report_observed_gaps_are_tracked`）：缺口要么被修复，要么被显式声明，不允许「未声明」。
+- 各 Backend 的**子集语言版本**在 §2.1 逐条列出「写出 / 读取器仍接受的旧形态 / 旧版读取器处理新版产物」：写出列必须等于描述符且等于生成物头部（`subset_language_versions_match_report_and_writer`），旧形态必须真的可解析（`subset_language_readers_accept_previous_versions`）。
 - 本报告**不**作出「模型验证通过」的判定。往返等价只覆盖各 Backend 声明的语义子集；未比较的维度在 §3.x.2 显式列出并在 §3.x.3 说明声明状态。
 
 ## 2. 基线事实
@@ -23,13 +24,25 @@
 | 复现生成 | `abe model generate --backend <msc\|sdl\|bpmn> --ir examples/tool-agent/canonical-ir.json --output <dir>` |
 | 网关 | `tools/scripts/abe-gate.sh`（fmt / clippy -D warnings / test / 产物归属审计） |
 
+### 2.1 子集语言版本与读写口径（QA-R2-003）
+
+| Backend | 写出（`supported_language_version`） | 读取器仍接受的旧形态 | 旧版读取器处理新版产物 |
+| --- | --- | --- | --- |
+| `msc` | `0.2.0` | `0.1.0` | 0.1.0 读取器把关键字 `message` 当作发送方（实测 `sender=message`、`receiver=tool`、0 条诊断）→ 静默误读，新版产物必须配新版读取器 |
+| `sdl` | `0.2.0` | `0.1.0` | 0.1.0 时代的 SDL 读取器（`2a15b37:crates/abe-backend-sdl/src/generator.rs:156` 的 `ModelBackend::parse`）对 0.1.0 形态产物 `RESULT ok`（`states=8` / `transitions=8` / 0 条诊断），对 0.2.0 产物返回 `Err` + 8 条 `ABE-PARSE` error（`invalid SDL transition identifier`，13–20 行）→ **明确拒绝**，不是误读、也不是忽略；0.2.0 产物必须配 0.2.0 读取器，该结论为实测而非文法推理（`crates/abe-backend-sdl/src/` 无同名自由函数 `parse_sdl`，但 `SdlBackend::parse` 存在） |
+| `bpmn` | `0.1.0` | `0.1.0` | 产物的**结构**已变（父卡新增 `startEvent` / `intermediateCatchEvent` / `endEvent` 状态节点与 `<abe:irElementRef kind="state">`、`<abe:irTransition>`；`abe` 扩展命名空间未变）：0.1.0 读取器对这些新元素是**忽略**而不是误读（实测 `activities=5`、`states=0`、`transitions=0`、0 条诊断）→ 静默降级（状态机读成空，非误读）；按本表口径 bpmn 仍为 `0.1.0`，代价是旧读取器读不到状态机 |
+
+- 版本号只随**文法**变化而升：写出方新增必选记号、既有读取器会**误读或拒绝**（而不是忽略）时，必须升 `supported_language_version`，否则读取方无法从产物判断自己能否正确解析；读取器只是**忽略**新增元素（读成空但不报错）时按本表口径不升，代价须在该行写明。
+- 「写出」列逐条等于描述符 `supported_language_version`，并由生成物头部 `subset <version>` 复核（`subset_language_versions_match_report_and_writer`）。
+- 「读取器仍接受的旧形态」列不是声称：每个版本都用真实旧形态文档实测解析（`subset_language_readers_accept_previous_versions`）。
+
 ## 3. `msc`
 
 | 字段 | 值 |
 | --- | --- |
 | backend_id | `msc` |
 | backend_version | `0.1.0` |
-| supported_language_version | `0.1.0` |
+| supported_language_version | `0.2.0` |
 | mapping_types | `projection` |
 | capabilities | `generate`、`parse`、`round_trip` |
 | supported_ir_features | `actors`、`interactions`、`messages` |
@@ -74,7 +87,7 @@
 | --- | --- |
 | backend_id | `sdl` |
 | backend_version | `0.1.0` |
-| supported_language_version | `0.1.0` |
+| supported_language_version | `0.2.0` |
 | mapping_types | `projection` |
 | capabilities | `generate`、`parse`、`round_trip` |
 | supported_ir_features | `actions`、`states`、`transitions` |
@@ -136,7 +149,8 @@
 
 <!-- declared-losses:bpmn:start -->
 1. BPMN tasks are not wired by sequence flows: IR workflow action ordering is not represented
-2. compensation and timer events are out of subset scope
+2. IR workflow membership (`workflows[].transition_refs`) is not represented in the BPMN subset
+3. compensation and timer events are out of subset scope
 <!-- declared-losses:bpmn:end -->
 
 ### 5.2 往返保真契约
@@ -154,6 +168,7 @@
 ### 5.3 观测缺口（逐条标注声明状态）
 
 - **已声明（BPMN tasks are not wired by sequence flows: IR workflow action ordering is not represented）**（`workflow action ordering`）：`<task>` 是活动目录，不由顺序流按 IR 工作流排序：`workflows[].action_refs` 的顺序不进入 BPMN 图（状态转换图本身完整）。
+- **已声明（IR workflow membership (`workflows[].transition_refs`) is not represented in the BPMN subset）**（`workflow membership`）：`workflows[]` 的分组成员关系不进入生成物，也不进入 `ModelAst`：生成物里没有工作流标识 / 名称，`transition_refs` 的分组无法从 sequenceFlow 反推（全部转换都被投影，但「哪条转换属于哪个工作流」丢失）。
 - **已声明（compensation and timer events are out of subset scope）**（`compensation / timer events`）：补偿事件与定时事件不在 BPMN 子集范围内。
 
 ## 6. 一致性约束

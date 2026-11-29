@@ -556,6 +556,50 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
     且轨迹里没有第二次外部调用（P4 在轨迹层面也成立）；
   - 每个 fixture 均带 `payloads/`，`assurance_note` 不得出现 `NOT re-verified`。
 
+### 本轮补强（ABE-CV-02-FU 跟进：子集版本号与 BPMN `workflows` 声明一致性）
+
+收口 QA 独立复审 `t_7676d840` 的 QA-R2-003 / QA-R2-004 两处「声明 vs 实测」残留。
+
+- **缺陷 A（QA-R2-003）：子集语言版本随文法升版。** MSC / SDL 的写出形态在同一批
+  改动里新增了**必选**标识记号（MSC `message <MSG-ID> …`、SDL `transition <TR-ID> …`），
+  两个 `supported_language_version` 却仍停在 `0.1.0`。实测：0.1.0 时代的 MSC 读取器
+  解析新版产物会把关键字 `message` 当作发送方（`sender=message`、`receiver=tool`、
+  0 条诊断）—— 静默误读。故 MSC / SDL 的子集版本升到 `0.2.0`：
+  **0.1.0 读取器无法正确解析 0.2.0 产物；0.2.0 读取器仍接受 0.1.0 形态**
+  （读侧兼容、写侧不兼容）。MSC 的误读有实测（`sender=message`）；SDL 的 0.1.0 时代
+  读取器（`2a15b37:crates/abe-backend-sdl/src/generator.rs:156` 的
+  `ModelBackend::parse`）对 0.1.0 形态产物 `RESULT ok`（`states=8` / `transitions=8` /
+  0 条诊断），对 0.2.0 产物返回 `Err` + 8 条 `ABE-PARSE` error
+  （`invalid SDL transition identifier`，13–20 行）—— **明确拒绝**，不是误读、也不是
+  忽略；故 0.2.0 产物必须配 0.2.0 读取器，该结论为实测而非按文法推理。口径逐条写入
+  `docs/reports/backend-semantic-losses.md` §2.1（写出 / 读取器仍接受的旧形态 /
+  旧版读取器处理新版产物），并由
+  `subset_language_versions_match_report_and_writer` 与
+  `subset_language_readers_accept_previous_versions` 钉住（旧形态是否可读是实测，
+  不是声称）。BPMN 的**产物结构**在父卡已变（新增 `startEvent` / `intermediateCatchEvent` /
+  `endEvent` 状态节点与 `<abe:irElementRef kind="state">`、`<abe:irTransition>`；`abe` 扩展
+  命名空间未变）：0.1.0 读取器对这些新元素是**忽略**而不是误读（实测 `activities=5` /
+  `states=0` / `transitions=0` / 0 条诊断）—— 静默降级（状态机读成空），不是误读；
+  按本表口径 bpmn 仍为 `0.1.0`，代价是旧读取器读不到状态机。
+- **缺陷 B（QA-R2-004）：BPMN `workflows` 声明补齐损失。** `supported_ir_features`
+  仍声明 `workflows`（全部 IR 转换都被投影为顺序流），但 `workflows[]` 的分组成员关系
+  （工作流标识 / 名称 / `transition_refs` 分组）在生成物与 `ModelAst` 中都没有承载，
+  而 `known_semantic_losses` 只声明了 action ordering。新增逐字声明
+  「IR workflow membership (`workflows[].transition_refs`) is not represented in the
+  BPMN subset」，并同步进观测缺口 `workflow membership`（报告 §5.3）。
+  BPMN 声明损失由 2 条增至 3 条：这是**既有未声明缺口的显式化**——BPMN 生成物字节不变
+  （`bpmn.golden` 无 diff），实际语义损失没有新增，本卡不改 `backend_version`。口径说明：
+  《版本兼容与迁移策略》（`docs/architecture/versioning-and-migration-policy.md`，main 上由
+  `44fd494` 引入；本分支基点尚无该文件，合并后解析）§3.5 /
+  §6 把「改变语义损失声明」列为 Backend 的 major 变更（需迁移报告），而本仓
+  `backend_version` 直接取自 crate 版本、未与损失声明联动（同文档 GAP-VER-02，处置为
+  「另行开卡」）：该联动缺口保持**显式未闭环**，本卡范围内只对齐「声明 vs 实测」，
+  不擅自改 crate 版本。
+- **基线**：`fixtures/golden/{msc,sdl}.golden` 的 `subset` 头部与
+  `fixtures/golden/manifest.json` 的摘要按 `0.2.0` 重新生成；
+  `docs/reports/backend-semantic-losses.md` 用 `ABE_UPDATE_REPORT=1` 重新生成。
+  BPMN 生成物字节不变（`bpmn.golden` 无 diff）。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**

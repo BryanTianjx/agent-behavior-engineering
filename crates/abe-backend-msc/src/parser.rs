@@ -9,10 +9,13 @@
 //! - `<participant-id> [<display name>]`：参与者声明，进入
 //!   [`ModelAst::participants`]（标识 + 显示名 + 声明顺序都可恢复）；
 //! - `message <MSG-ID> <sender> => <receiver> : <NAME>`：带 IR 消息标识的消息
-//!   （生成物恒用此形态，标识可回溯到 IR `MSG-*`）；
-//! - `<sender> => <receiver> : <NAME>`：不带标识的传统形态，节点标识退化为
-//!   `message:<NAME>`（同名消息合并为同一节点 —— 这是该形态的已知退化，
-//!   生成器不会产出它）。
+//!   （生成物恒用此形态，标识可回溯到 IR `MSG-*`；子集 0.2.0）；
+//! - `<sender> => <receiver> : <NAME>`：不带标识的传统形态（子集 0.1.0），
+//!   节点标识退化为 `message:<NAME>`（同名消息合并为同一节点 —— 这是该形态的
+//!   已知退化，生成器不会产出它）。
+//!
+//! 两种形态都接受：读取器同时兼容 0.1.0 与 0.2.0 产物；**写出**只用 0.2.0
+//! 形态，因此 0.1.0 读取器无法正确解析本 crate 0.2.0 的输出（QA-R2-003）。
 
 use abe_core::StableId;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};

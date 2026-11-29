@@ -214,7 +214,15 @@ fn positive_capability_check_reports_supported_ir() {
 
     let descriptor = backend.descriptor();
     assert_eq!(descriptor.backend_id, "msc");
-    assert_eq!(descriptor.supported_language_version, "0.1.0");
+    assert_eq!(
+        descriptor.supported_language_version,
+        abe_backend_msc::MSC_SUBSET_VERSION,
+        "描述符必须回显子集版本常量"
+    );
+    assert_ne!(
+        descriptor.supported_language_version, "0.1.0",
+        "消息行已带必选标识记号，子集版本不得停在 0.1.0（QA-R2-003）"
+    );
     assert!(descriptor.supports(abe_model::BackendCapability::RoundTrip));
     assert!(descriptor
         .known_semantic_losses
