@@ -1,8 +1,8 @@
-//! TLA+ Verifier 适配。
+//! TLA+ Verifier adapter.
 //!
-//! 报告必须携带可复现证据：工具版本、模型输入摘要、资源配置与假设边界
-//! （ABE-ENG-001 §8.3）。工具不可用时结论固定为 `UNKNOWN`，
-//! **不得**映射为通过。
+//! Reports must carry reproducible evidence: tool version, model input digest, resource configuration, and assumption boundary
+//! (ABE-ENG-001 §8.3). When the tool is unavailable, the outcome is fixed to `UNKNOWN`;
+//! it **must not** be mapped to a pass.
 
 use std::path::PathBuf;
 
@@ -18,44 +18,44 @@ use crate::counterexample;
 use crate::projector::project_to_tla;
 use crate::runner::{TlcOutcome, TlcRunner};
 
-/// 本适配器支持的性质类型。
+/// Property types supported by this adapter.
 pub const TLA_SUPPORTED_PROPERTY_TYPES: &[&str] = &["safety", "liveness", "invariant", "deadlock"];
 
-/// TLA+ Verifier。
+/// TLA+ Verifier.
 #[derive(Clone, Debug, Default)]
 pub struct TlaVerifier {
     runner: TlcRunner,
 }
 
 impl TlaVerifier {
-    /// 构造 Verifier。
+    /// Construct a Verifier.
     pub fn new(runner: TlcRunner) -> Self {
         Self { runner }
     }
 
-    /// 使用默认运行器构造。
+    /// Construct with the default runner.
     pub fn with_default_runner() -> Self {
         Self {
             runner: TlcRunner::default(),
         }
     }
 
-    /// 设置反例归档目录；反例被检出时轨迹会落盘为可读 JSON。
+    /// Set the counterexample archive directory; when a counterexample is detected, the trace is written to disk as readable JSON.
     pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.runner = self.runner.with_archive_dir(dir);
         self
     }
 
-    /// 设置模块落盘目录。
+    /// Set the directory where the module is written.
     pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.runner = self.runner.with_workdir(dir);
         self
     }
 
-    /// 本次验证实际生效的资源限制。
+    /// The resource limits actually in effect for this verification.
     fn effective_limits(&self, limits: &VerificationLimits) -> VerificationLimits {
         VerificationLimits {
-            // 调用方给定的超时优先于 Runner 默认值；为 0 时退回默认值。
+            // A caller-supplied timeout takes precedence over the runner default; when 0, fall back to the default.
             timeout_seconds: if limits.timeout_seconds > 0 {
                 limits.timeout_seconds
             } else {
@@ -67,12 +67,12 @@ impl TlaVerifier {
     }
 }
 
-/// 报告里必须披露的模型边界：投影显式省略的维度逐条列出。
+/// The model boundary that must be disclosed in the report: dimensions explicitly omitted by the projection, listed one by one.
 fn model_boundary(artifact: &FormalArtifact) -> String {
     let mut boundary =
         String::from("guards are projected as opaque expressions and are not evaluated");
     if !artifact.properties_encoded {
-        // 语义完备性缺口必须写在最前面：读者不该读完整段才发现「没检查」。
+        // The semantic-completeness gap must come first: readers should not have to finish the paragraph to discover "not checked".
         boundary = format!("{}; {boundary}", UNENCODED_MODEL_DISCLOSURE);
     }
     if !artifact.omitted_semantics.is_empty() {
@@ -82,7 +82,7 @@ fn model_boundary(artifact: &FormalArtifact) -> String {
     boundary
 }
 
-/// 报告里必须披露的假设。
+/// Assumptions that must be disclosed in the report.
 fn assumptions(artifact: &FormalArtifact) -> Vec<String> {
     let mut assumptions = Vec::new();
     if !artifact.properties_encoded {
@@ -116,8 +116,8 @@ impl FormalVerifier for TlaVerifier {
                 TLA_SUPPORTED_PROPERTY_TYPES.iter().copied(),
             ),
             external_tool: Some(self.runner.binary.clone()),
-            // 版本号来自 `tools/tla/tool.lock.json`（ABE-ENG-001 §4、§11）：
-            // 登记缺失时返回 None（未知），不得回退成字面量。
+            // The version number comes from `tools/tla/tool.lock.json` (ABE-ENG-001 §4, §11):
+            // a missing registration returns None (unknown) and must not fall back to a literal.
             external_tool_version: crate::toolchain::pinned_version().map(str::to_string),
             resource_limits: VerificationLimits {
                 timeout_seconds: self.runner.timeout_seconds,
@@ -172,13 +172,13 @@ impl FormalVerifier for TlaVerifier {
         let mut reports = Vec::new();
         let limits_used = self.effective_limits(limits);
         let boundary = model_boundary(artifact);
-        // 「模型输入摘要」与实际喂给工具的文本绑定，而不是 IR 摘要：
-        // 两者都记录，才能区分「IR 变了」与「投影变了」。
+        // The "model input digest" is bound to the text actually fed to the tool, not the IR digest:
+        // both are recorded, to distinguish "the IR changed" from "the projection changed".
         let input_digest = Digest::of_str(&artifact.content);
         let source_ir_digest = artifact.input_digest.clone();
 
         if !self.runner.is_available() {
-            // 诊断必须随报告一起返回：调用方需要「为什么是 UNKNOWN」的结构化证据。
+            // The diagnostic must be returned with the report: callers need structured evidence of "why UNKNOWN".
             let unavailable = Diagnostic::error(
                 DiagnosticCode::new(DiagnosticCategory::Formal, 2),
                 format!(
@@ -188,7 +188,7 @@ impl FormalVerifier for TlaVerifier {
             )
             .remediation("install the pinned tool version or record the property as UNKNOWN")
             .build();
-            // 报告里仍然要披露「性质体没有被评估」，否则读者只会看到「工具缺失」。
+            // The report must still disclose that "the property body was not evaluated", otherwise readers see only "tool missing".
             let mut unavailable_assumptions = assumptions(artifact);
             unavailable_assumptions.push(
                 "the external model checker was not available; no conclusion is implied"
@@ -213,9 +213,9 @@ impl FormalVerifier for TlaVerifier {
             return Ok(reports);
         }
 
-        // 投影是内存中的文本；TLC 只能检查文件，先落盘（模块 + 与它配套的 `.cfg`）。
-        // `-config` 只接受配置文件：配置按模块里真实定义的算子生成，性质 ID 只作为
-        // 「本次选了哪条性质」的标注，**不**当作文件名（QA-002）。
+        // The projection is in-memory text; TLC can only check files, so write it to disk first (module + its paired `.cfg`).
+        // `-config` accepts only a configuration file: the configuration is generated from operators really defined in the module; the property ID serves only as
+        // an annotation of "which property was selected this time", **not** a file name (QA-002).
         let materialized = match self.runner.materialize(
             &artifact.artifact_id,
             &artifact.content,
@@ -251,9 +251,18 @@ impl FormalVerifier for TlaVerifier {
             }
         };
 
+        // ABE-010: make the actually-executed `-Xmx` share its source with memory_limit_mb in the report.
+        // Callers may override the default via VerificationLimits; clone the runner with the effective value,
+        // to avoid a "report says 1024, actually runs at 2048" lying guarantee.
+        let runner = self.runner.clone().with_memory_limit_mb(
+            limits_used
+                .memory_limit_mb
+                .unwrap_or(self.runner.memory_limit_mb),
+        );
+
         for property in &artifact.properties {
             let mut diagnostics = Vec::new();
-            let (outcome, runner_output) = match self.runner.run(
+            let (outcome, runner_output) = match runner.run(
                 &materialized.module,
                 &materialized.config,
                 limits_used.timeout_seconds,
@@ -275,8 +284,8 @@ impl FormalVerifier for TlaVerifier {
             };
 
             let (mapped, counterexample) = match outcome {
-                // 「模型生成成功」不等于「模型验证通过」：没有任何性质体被
-                // 编码时，工具报告的「没有错误」只是说它检查了一个空规格。
+                // "Model generated successfully" is not "model verified": when no property body is
+                // encoded, a "no error" report from the tool just says it checked an empty specification.
                 TlcOutcome::Verified if !artifact.properties_encoded => {
                     diagnostics.push(
                         Diagnostic::error(
@@ -321,7 +330,7 @@ impl FormalVerifier for TlaVerifier {
                 TlcOutcome::Timeout => (VerificationOutcome::Timeout, None),
                 TlcOutcome::Unknown => (VerificationOutcome::Unknown, None),
                 TlcOutcome::ToolError => (VerificationOutcome::ToolError, None),
-                // 工具不可用绝不等于通过。
+                // An unavailable tool is never a pass.
                 TlcOutcome::ToolUnavailable => (VerificationOutcome::Unknown, None),
             };
 
@@ -345,7 +354,7 @@ impl FormalVerifier for TlaVerifier {
     }
 }
 
-/// 计算投影输入摘要（供 manifest 记录）。
+/// Compute the projection input digest (for the manifest to record).
 pub fn projection_digest(ir: &CanonicalIrPackage) -> Digest {
     ir.digest()
 }

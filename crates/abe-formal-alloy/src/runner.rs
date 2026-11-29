@@ -1,78 +1,80 @@
-//! Alloy Analyzer 子进程调用。
+//! Alloy Analyzer subprocess invocation.
 //!
-//! 调用形式**不**在代码里自成一套：启动器、产物名与参数顺序都来自
-//! `tools/alloy/tool.lock.json`，并由 `tests/argv_contract.rs` 逐 token 钉住
-//! （QA-002：此前代码把模型路径直接放在 `-jar` 之后，java 会把 `.als` 当成 jar
-//! 并报 `Unable to access jarfile`）。
+//! The invocation form is **not** invented in code: launcher, artifact name, and argument order all come from
+//! `tools/alloy/tool.lock.json`, and `tests/argv_contract.rs` pins them token by token
+//! (QA-002: earlier code put the model path directly after `-jar`, so java treated `.als` as a jar
+//! and reported `Unable to access jarfile`).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Error, Result};
 
-/// 未登记产物名时的回退值（**不是**版本声明，仅用于定位文件）。
+/// Fallback value when no artifact name is registered (**not** a version declaration, only used to locate the file).
 const FALLBACK_ARTIFACT_NAME: &str = "org.alloytools.alloy.dist.jar";
 
-/// 启动方式。
+/// Launch mode.
 ///
-/// 生产路径是 [`AlloyLaunch::Pinned`]：`<launcher> -jar <workdir>/<artifact> <model.als>`，
-/// 与 `tools/alloy/tool.lock.json` 的 `invocation` 一一对应。
-/// [`AlloyLaunch::Direct`] 只用于显式给定的可执行文件（测试替身、本地包装脚本），
-/// 没有 `-jar` 前缀，因此**不能**被当作「与清单对齐」的调用。
+/// The production path is [`AlloyLaunch::Pinned`]: `<launcher> -jar <workdir>/<artifact> <model.als>`,
+/// corresponding one-to-one with the `invocation` in `tools/alloy/tool.lock.json`.
+/// [`AlloyLaunch::Direct`] is only for an explicitly given executable (a test double or a local wrapper script);
+/// it has no `-jar` prefix, so it **cannot** count as an invocation "aligned with the manifest".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AlloyLaunch {
-    /// 按登记清单用 `<launcher> -jar <artifact>` 启动。
+    /// Launch via `<launcher> -jar <artifact>` according to the registered manifest.
     #[default]
     Pinned,
-    /// 直接执行给定启动器（只把模型路径交给它）。
+    /// Execute the given launcher directly (passing it only the model path).
     Direct,
 }
 
-/// Alloy 执行结论。
+/// Alloy execution outcome.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum AlloyOutcome {
-    /// 找到实例。
+    /// An instance was found.
     Satisfiable,
-    /// 未找到实例（反例）。
+    /// No instance was found (counterexample).
     Unsatisfiable,
-    /// 结论未知。
+    /// Outcome unknown.
     Unknown,
-    /// 超时。
+    /// Timed out.
     Timeout,
-    /// 工具错误。
+    /// Tool error.
     ToolError,
-    /// 工具不可用。
+    /// Tool unavailable.
     ToolUnavailable,
 }
 
-/// Alloy 运行器。
+/// Alloy runner.
 #[derive(Clone, Debug)]
 pub struct AlloyRunner {
-    /// 启动器可执行文件（`Pinned` 时是登记清单的 `launcher`，即 `java`）。
+    /// Launcher executable (the manifest's `launcher` under `Pinned`, i.e. `java`).
     pub binary: String,
-    /// 启动方式。
+    /// Launch mode.
     pub launch: AlloyLaunch,
-    /// 显式指定的产物 jar；`None` 时按 `<workdir>/<artifact.name>` 定位。
+    /// Explicitly specified artifact jar; when `None`, located at `<workdir>/<artifact.name>`.
     pub jar: Option<PathBuf>,
-    /// 锁定的工具版本。
+    /// Pinned tool version.
     pub tool_version: String,
-    /// 超时秒数。
+    /// Timeout in seconds.
     pub timeout_seconds: u64,
-    /// 模型落盘目录（`None` 时使用系统临时目录下的 `abe-formal-alloy/`）。
+    /// JVM heap limit (MB), corresponding to the registered `-Xmx<heap>M` (audit ABE-010).
+    pub memory_limit_mb: u64,
+    /// Directory where the model is written (`None` uses `abe-formal-alloy/` under the system temp directory).
     pub workdir: Option<PathBuf>,
-    /// 反例归档目录（`None` 时只把反例写进报告，不落盘）。
+    /// Counterexample archive directory (`None` writes the counterexample only into the report, not to disk).
     pub archive_dir: Option<PathBuf>,
 }
 
 impl Default for AlloyRunner {
     fn default() -> Self {
         Self {
-            // 启动器、产物与版本都来自 `tools/alloy/tool.lock.json`（ABE-ENG-001 §4、§11），
-            // 不在代码里写死版本字符串。
+            // Launcher, artifact, and version all come from `tools/alloy/tool.lock.json` (ABE-ENG-001 §4, §11);
+            // no version string is hard-coded in code.
             binary: crate::toolchain::pinned_launcher()
                 .unwrap_or("java")
                 .to_string(),
@@ -82,6 +84,7 @@ impl Default for AlloyRunner {
                 .unwrap_or(crate::toolchain::UNREGISTERED_VERSION)
                 .to_string(),
             timeout_seconds: 60,
+            memory_limit_mb: 2048,
             workdir: None,
             archive_dir: None,
         }
@@ -89,10 +92,10 @@ impl Default for AlloyRunner {
 }
 
 impl AlloyRunner {
-    /// 构造运行器，直接使用给定启动器（[`AlloyLaunch::Direct`]）。
+    /// Construct a runner that uses the given launcher directly ([`AlloyLaunch::Direct`]).
     ///
-    /// 显式给出启动器意味着调用方自己负责启动前缀，因此该路径不参与
-    /// 「argv 与登记清单一致」的契约；需要契约保证时用 `AlloyRunner::default()`。
+    /// Supplying a launcher explicitly means the caller owns the launch prefix, so this path does not participate
+    /// in the "argv aligned with the manifest" contract; use `AlloyRunner::default()` when the contract is required.
     pub fn new(binary: impl Into<String>) -> Self {
         Self {
             binary: binary.into(),
@@ -101,19 +104,19 @@ impl AlloyRunner {
         }
     }
 
-    /// 设置启动方式。
+    /// Set the launch mode.
     pub fn with_launch(mut self, launch: AlloyLaunch) -> Self {
         self.launch = launch;
         self
     }
 
-    /// 显式指定产物 jar（覆盖 `<workdir>/<artifact.name>`）。
+    /// Explicitly specify the artifact jar (overriding `<workdir>/<artifact.name>`).
     pub fn with_jar(mut self, jar: impl Into<PathBuf>) -> Self {
         self.jar = Some(jar.into());
         self
     }
 
-    /// 产物 jar 路径：`with_jar` 优先，否则是登记产物名在本次工作目录下的路径。
+    /// Artifact jar path: `with_jar` takes precedence, otherwise the registered artifact name under this work directory.
     pub fn jar_path(&self) -> PathBuf {
         if let Some(jar) = &self.jar {
             return jar.clone();
@@ -122,34 +125,43 @@ impl AlloyRunner {
         self.resolved_workdir().join(artifact)
     }
 
-    /// 本次生效的工作目录（`workdir` 未设置时用系统临时目录下的固定子目录）。
+    /// The effective work directory for this run (a fixed subdirectory of the system temp directory when `workdir` is unset).
     fn resolved_workdir(&self) -> PathBuf {
         self.workdir
             .clone()
             .unwrap_or_else(|| std::env::temp_dir().join("abe-formal-alloy"))
     }
 
-    /// 设置反例归档目录。
+    /// Set the effective JVM heap limit (MB) for this run, corresponding to the registered `-Xmx<heap>M` (audit ABE-010).
+    /// This means "heap limit enforced", not a hard process RSS cap.
+    pub fn with_memory_limit_mb(mut self, mb: u64) -> Self {
+        self.memory_limit_mb = mb;
+        self
+    }
+
+    /// Set the counterexample archive directory.
     pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.archive_dir = Some(dir.into());
         self
     }
 
-    /// 设置模型落盘目录。
+    /// Set the directory where the model is written.
     pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.workdir = Some(dir.into());
         self
     }
 
-    /// 实际交给启动器的参数表（含程序名，不含任何隐式参数）。
+    /// The argument list actually handed to the launcher (including the program name, with no implicit arguments).
     ///
-    /// 这是与 `tools/alloy/tool.lock.json` 的 `invocation` 对齐的**唯一**构造点：
-    /// `run()` 直接用它拼 `Command`，契约用例也断言它。
+    /// This is the **only** construction point aligned with the `invocation` in `tools/alloy/tool.lock.json`:
+    /// `run()` builds the `Command` directly from it, and the contract test asserts it as well.
     pub fn command_argv(&self, model: &Path) -> Vec<String> {
         let model = model.to_string_lossy().to_string();
         match self.launch {
             AlloyLaunch::Pinned => vec![
                 self.binary.clone(),
+                // ABE-010: `java [options] -jar …`; the heap limit follows the launcher, before `-jar`.
+                format!("-Xmx{}M", self.memory_limit_mb),
                 "-jar".to_string(),
                 self.jar_path().to_string_lossy().to_string(),
                 model,
@@ -158,9 +170,9 @@ impl AlloyRunner {
         }
     }
 
-    /// 把投影模型落盘，返回可执行路径。
+    /// Write the projected model to disk and return an executable path.
     ///
-    /// Analyzer 只能读文件；投影内容是内存中的文本，校验前先落盘。
+    /// The Analyzer can only read files; the projection is in-memory text, so it must be written before verification.
     pub fn materialize(&self, artifact_id: &str, content: &str) -> std::io::Result<PathBuf> {
         let dir = self.resolved_workdir();
         std::fs::create_dir_all(&dir)?;
@@ -184,11 +196,11 @@ impl AlloyRunner {
         Ok(path)
     }
 
-    /// 工具是否可用。
+    /// Whether the tool is available.
     ///
-    /// `Pinned` 模式下「可用」必须同时满足两件事：登记的启动器能跑起来，**且**
-    /// 登记的产物 jar 真的在工作目录里。只探测 `java` 会把「有 JVM、没 jar」
-    /// 说成可用，随后必然得到工具错误——那等于把不可用伪装成可验证。
+    /// Under `Pinned`, "available" requires two things at once: the registered launcher runs, **and**
+    /// the registered artifact jar is actually in the work directory. Probing only `java` would report "JVM present, no jar"
+    /// as available, inevitably leading to a tool error — that would disguise unavailability as verifiability.
     pub fn is_available(&self) -> bool {
         let launcher_ok = launcher_answers(&self.binary, "-version");
         match self.launch {
@@ -204,10 +216,10 @@ impl AlloyRunner {
         }
     }
 
-    /// 运行 Analyzer。
+    /// Run the Analyzer.
     ///
-    /// `timeout_seconds` 由调用方给定：墙钟超时由 ABE 强制执行（ABE-ENG-001 §11），
-    /// 超时返回 `Timeout`，**不得**当作通过。
+    /// `timeout_seconds` is supplied by the caller: the wall-clock timeout is enforced by ABE (ABE-ENG-001 §11);
+    /// a timeout returns `Timeout`, which **must not** be treated as a pass.
     pub fn run(&self, model_path: &Path, timeout_seconds: u64) -> Result<(AlloyOutcome, String)> {
         if !model_path.exists() {
             return Err(Error::Other(format!(
@@ -216,55 +228,35 @@ impl AlloyRunner {
             )));
         }
         let argv = self.command_argv(model_path);
-        let mut child = Command::new(&argv[0])
-            .args(&argv[1..])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| {
-                Error::Other(format!(
-                    "cannot execute alloy analyzer `{}`: {e} (tool unavailable; this is NOT a pass)",
-                    self.binary
-                ))
-            })?;
+        // Subprocess supervision (audit ABE-011): concurrently consume stdout/stderr + terminate the whole process group on timeout.
+        // The old implementation only polled `try_wait()` without reading pipes; once tool output filled the 64 KiB buffer,
+        // both sides blocked and were misread as TIMEOUT — turning "tool error" into "timeout".
+        let supervised = abe_model::process::supervise(
+            &argv,
+            Duration::from_secs(timeout_seconds.max(1)),
+            abe_model::process::DEFAULT_OUTPUT_LIMIT_BYTES,
+        )
+        .map_err(|error| Error::Other(format!("{error} (tool unavailable; this is NOT a pass)")))?;
 
-        let deadline = Instant::now() + Duration::from_secs(timeout_seconds.max(1));
-        let timed_out = loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break false,
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    break true;
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-                Err(error) => {
-                    return Err(Error::Other(format!(
-                        "cannot supervise alloy analyzer `{}`: {error}",
-                        self.binary
-                    )))
-                }
+        if supervised.timed_out {
+            // A timeout is itself a conclusion: the tool may have spawned children still holding the pipes,
+            // so we cannot turn "timeout" into an actual wait just to collect full output.
+            let mut detail = format!("killed after the {timeout_seconds}s wall-clock limit");
+            if supervised.killed_process_group {
+                detail.push_str("; the whole process group was terminated");
+            } else {
+                detail.push_str("; only the direct child process was terminated");
             }
-        };
-
-        if timed_out {
-            // 杀死后**不**读取管道：工具可能派生仍持有管道的子进程，
-            // 阻塞读会让「超时」变成实际等待。超时本身即结论。
-            let _ = child.wait();
-            return Ok((
-                AlloyOutcome::Timeout,
-                format!("killed after the {timeout_seconds}s wall-clock limit"),
-            ));
+            if supervised.truncated {
+                detail.push_str("; the captured output was truncated");
+            }
+            return Ok((AlloyOutcome::Timeout, detail));
         }
 
-        let output = child
-            .wait_with_output()
-            .map_err(|e| Error::Other(format!("cannot read alloy output: {e}")))?;
-        let combined = format!(
-            "{}\n{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
+        let mut combined = supervised.combined();
+        if supervised.truncated {
+            combined.push_str("\n[abe: the captured output was truncated at the configured limit]");
+        }
 
         let outcome = if combined.contains("No counterexample found") {
             AlloyOutcome::Unsatisfiable
@@ -279,7 +271,7 @@ impl AlloyRunner {
     }
 }
 
-/// 启动器是否对探测参数给出成功退出码。
+/// Whether the launcher returns a success exit code for the probe argument.
 fn launcher_answers(binary: &str, probe: &str) -> bool {
     Command::new(binary)
         .arg(probe)
@@ -304,6 +296,7 @@ mod tests {
             runner.command_argv(&model),
             vec![
                 "java".to_string(),
+                format!("-Xmx{}M", runner.memory_limit_mb),
                 "-jar".to_string(),
                 workdir
                     .join("org.alloytools.alloy.dist.jar")
@@ -321,8 +314,8 @@ mod tests {
             .with_jar("/opt/alloy/alloy.jar");
         assert_eq!(runner.jar_path(), PathBuf::from("/opt/alloy/alloy.jar"));
         let argv = runner.command_argv(Path::new("/tmp/m.als"));
-        assert_eq!(argv[2], "/opt/alloy/alloy.jar");
-        assert_eq!(argv[3], "/tmp/m.als");
+        assert_eq!(argv[3], "/opt/alloy/alloy.jar");
+        assert_eq!(argv[4], "/tmp/m.als");
     }
 
     #[test]
@@ -340,8 +333,8 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch dir");
 
         let mut runner = AlloyRunner::default().with_workdir(&dir);
-        // `/bin/true` 对 `-version` 退出 0，用来把「启动器可用」与「产物存在」
-        // 两个条件分开验证。
+        // `/bin/true` exits 0 on `-version`, used to verify the "launcher available" and "artifact present"
+        // conditions separately.
         runner.binary = "/bin/true".to_string();
         assert!(
             !runner.is_available(),

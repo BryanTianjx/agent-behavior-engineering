@@ -1,8 +1,8 @@
-//! Alloy Verifier 适配。
+//! Alloy Verifier adapter.
 //!
-//! 报告必须携带可复现证据：工具版本、模型输入摘要、资源配置与假设边界
-//! （ABE-ENG-001 §8.3）。Analyzer 不可用时结论固定为 `UNKNOWN`，
-//! **不得**映射为通过。
+//! Reports must carry reproducible evidence: tool version, model input digest, resource configuration, and assumption boundary
+//! (ABE-ENG-001 §8.3). When the Analyzer is unavailable, the outcome is fixed to `UNKNOWN`;
+//! it **must not** be mapped to a pass.
 
 use std::path::PathBuf;
 
@@ -18,34 +18,34 @@ use crate::counterexample;
 use crate::projector::project_to_alloy;
 use crate::runner::{AlloyOutcome, AlloyRunner};
 
-/// 本适配器支持的性质类型。
+/// Property types supported by this adapter.
 pub const ALLOY_SUPPORTED_PROPERTY_TYPES: &[&str] = &["structural", "relation", "authorization"];
 
-/// Alloy Verifier。
+/// Alloy Verifier.
 #[derive(Clone, Debug, Default)]
 pub struct AlloyVerifier {
     runner: AlloyRunner,
 }
 
 impl AlloyVerifier {
-    /// 构造 Verifier。
+    /// Construct a Verifier.
     pub fn new(runner: AlloyRunner) -> Self {
         Self { runner }
     }
 
-    /// 设置反例归档目录；实例被检出时轨迹会落盘为可读 JSON。
+    /// Set the counterexample archive directory; when an instance is detected, the trace is written to disk as readable JSON.
     pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.runner = self.runner.with_archive_dir(dir);
         self
     }
 
-    /// 设置模型落盘目录。
+    /// Set the directory where the model is written.
     pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.runner = self.runner.with_workdir(dir);
         self
     }
 
-    /// 本次验证实际生效的资源限制。
+    /// The resource limits actually in effect for this verification.
     fn effective_limits(&self, limits: &VerificationLimits) -> VerificationLimits {
         VerificationLimits {
             timeout_seconds: if limits.timeout_seconds > 0 {
@@ -53,17 +53,17 @@ impl AlloyVerifier {
             } else {
                 self.runner.timeout_seconds
             },
-            memory_limit_mb: limits.memory_limit_mb.or(Some(2048)),
+            memory_limit_mb: limits.memory_limit_mb.or(Some(self.runner.memory_limit_mb)),
             max_states: limits.max_states,
         }
     }
 }
 
-/// 报告里必须披露的模型边界：投影显式省略的维度逐条列出。
+/// The model boundary that must be disclosed in the report: dimensions explicitly omitted by the projection, listed one by one.
 fn model_boundary(artifact: &FormalArtifact) -> String {
     let mut boundary = String::from("the model carries only the projected structural relations");
     if !artifact.properties_encoded {
-        // 语义完备性缺口必须写在最前面：读者不该读完整段才发现「没检查」。
+        // The semantic-completeness gap must come first: readers should not have to finish the paragraph to discover "not checked".
         boundary = format!("{}; {boundary}", UNENCODED_MODEL_DISCLOSURE);
     }
     if !artifact.omitted_semantics.is_empty() {
@@ -73,7 +73,7 @@ fn model_boundary(artifact: &FormalArtifact) -> String {
     boundary
 }
 
-/// 报告里必须披露的假设。
+/// Assumptions that must be disclosed in the report.
 fn assumptions(artifact: &FormalArtifact) -> Vec<String> {
     let mut assumptions = Vec::new();
     if !artifact.properties_encoded {
@@ -102,8 +102,8 @@ impl FormalVerifier for AlloyVerifier {
                 ALLOY_SUPPORTED_PROPERTY_TYPES.iter().copied(),
             ),
             external_tool: Some(self.runner.binary.clone()),
-            // 版本号来自 `tools/alloy/tool.lock.json`（ABE-ENG-001 §4、§11）：
-            // 登记缺失时返回 None（未知），不得回退成字面量。
+            // The version number comes from `tools/alloy/tool.lock.json` (ABE-ENG-001 §4, §11):
+            // a missing registration returns None (unknown) and must not fall back to a literal.
             external_tool_version: crate::toolchain::pinned_version().map(str::to_string),
             resource_limits: VerificationLimits {
                 timeout_seconds: self.runner.timeout_seconds,
@@ -143,14 +143,14 @@ impl FormalVerifier for AlloyVerifier {
         let source_ir_digest = artifact.input_digest.clone();
 
         if !self.runner.is_available() {
-            // 诊断必须随报告一起返回：调用方需要「为什么是 UNKNOWN」的结构化证据。
+            // The diagnostic must be returned with the report: callers need structured evidence of "why UNKNOWN".
             let unavailable = Diagnostic::error(
                 DiagnosticCode::new(DiagnosticCategory::Formal, 3),
                 "the alloy analyzer is not available on this machine; verification cannot be claimed",
             )
             .remediation("install the pinned tool version or record the property as UNKNOWN")
             .build();
-            // 报告里仍然要披露「性质体没有被评估」，否则读者只会看到「工具缺失」。
+            // The report must still disclose that "the property body was not evaluated", otherwise readers see only "tool missing".
             let mut unavailable_assumptions = assumptions(artifact);
             unavailable_assumptions.push(
                 "the external analyzer was not available; no conclusion is implied".to_string(),
@@ -208,10 +208,16 @@ impl FormalVerifier for AlloyVerifier {
             }
         };
 
+        // ABE-010: make the actually-executed `-Xmx` share its source with memory_limit_mb in the report (callers may override the default).
+        let runner = self.runner.clone().with_memory_limit_mb(
+            limits_used
+                .memory_limit_mb
+                .unwrap_or(self.runner.memory_limit_mb),
+        );
+
         for property in &artifact.properties {
             let mut diagnostics = Vec::new();
-            let (outcome, runner_output) = match self
-                .runner
+            let (outcome, runner_output) = match runner
                 .run(&model_path, limits_used.timeout_seconds)
             {
                 Ok((outcome, output)) => (outcome, output),
@@ -231,8 +237,8 @@ impl FormalVerifier for AlloyVerifier {
             };
 
             let (mapped, counterexample) = match outcome {
-                // 「模型生成成功」不等于「模型验证通过」：没有 `assert`/`check`
-                // 时，「未找到反例」只是在说一个空规格没有反例。
+                // "Model generated successfully" is not "model verified": with no `assert`/`check`
+                // present, "no counterexample found" only says an empty specification has no counterexample.
                 AlloyOutcome::Unsatisfiable if !artifact.properties_encoded => {
                     diagnostics.push(
                         Diagnostic::error(
@@ -277,7 +283,7 @@ impl FormalVerifier for AlloyVerifier {
                 AlloyOutcome::Timeout => (VerificationOutcome::Timeout, None),
                 AlloyOutcome::Unknown => (VerificationOutcome::Unknown, None),
                 AlloyOutcome::ToolError => (VerificationOutcome::ToolError, None),
-                // 工具不可用绝不等于通过。
+                // An unavailable tool is never a pass.
                 AlloyOutcome::ToolUnavailable => (VerificationOutcome::Unknown, None),
             };
 

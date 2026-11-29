@@ -1,17 +1,17 @@
-//! Alloy 反例（实例）解析与归档（ABE-ENG-001 §8.3）。
+//! Alloy counterexample (instance) parsing and archiving (ABE-ENG-001 §8.3).
 //!
-//! Alloy 找到实例即「被检查断言不成立」的候选反例。归档只保留
-//! `键 = 值` / `键 -> 元组` 形式的解，丢弃求解器耗时与统计行，
-//! 因此同一输入的两次归档逐字节相同。
+//! An instance found by Alloy is a candidate counterexample meaning the checked assertion does not hold. Archiving keeps only
+//! solutions in `key = value` / `key -> tuple` form, discarding solver timing and statistics lines,
+//! so two archives of the same input are byte-for-byte identical.
 
 use std::path::{Path, PathBuf};
 
 use abe_model::CounterExample;
 
-/// 从 Alloy Analyzer 输出解析实例。
+/// Parse an instance from Alloy Analyzer output.
 ///
-/// 只保留可复现的结构化赋值；`Solver=`、`...ms.`、`vars.`/`clauses` 等
-/// 运行期统计一律丢弃。
+/// Keep only reproducible structured assignments; volatile runtime statistics such as `Solver=`, `...ms.`, `vars.`/`clauses`
+/// are all discarded.
 pub fn parse_output(property_id: &str, tool_version: &str, output: &str) -> CounterExample {
     let mut example = CounterExample::new(
         property_id,
@@ -67,7 +67,7 @@ fn is_volatile(trimmed: &str) -> bool {
         || trimmed.starts_with('#')
 }
 
-/// 反例归档文件名（固定、无路径信息）。
+/// Counterexample archive file name (fixed, no path information).
 pub fn archive_file_name(property_id: &str) -> String {
     let sanitized: String = property_id
         .chars()
@@ -87,7 +87,7 @@ pub fn archive_file_name(property_id: &str) -> String {
     format!("{sanitized}.counterexample.json")
 }
 
-/// 把反例写入目录（JSON，可读）。
+/// Write the counterexample to a directory (JSON, human-readable).
 pub fn write_archive(example: &CounterExample, dir: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join(archive_file_name(&example.property_id));

@@ -1,8 +1,8 @@
-//! argv 契约（QA-002）：`TlcRunner` 实际拼出的 argv 必须与
-//! `tools/tla/tool.lock.json` 的 `invocation` 逐 token 一致。
+//! argv contract (QA-002): the argv actually built by `TlcRunner` must match
+//! the `invocation` in `tools/tla/tool.lock.json` token by token.
 //!
-//! 该用例**不**依赖真实工具是否安装：它只比较内容构造，因此「工具没装」
-//! 不会让契约失效，也不会让契约变成空转。
+//! This test does **not** depend on whether a real tool is installed: it only compares content construction, so "tool not installed"
+//! neither invalidates the contract nor makes it a no-op.
 
 use std::path::{Path, PathBuf};
 
@@ -50,12 +50,19 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
-/// 用清单自己的占位符展开，得到「清单声明的调用形式」。
-fn expand_invocation(invocation: &str, workdir: &Path, config: &Path, module: &Path) -> String {
+/// Expand the manifest's own placeholders to obtain "the invocation form declared by the manifest".
+fn expand_invocation(
+    invocation: &str,
+    workdir: &Path,
+    config: &Path,
+    module: &Path,
+    heap_mb: u64,
+) -> String {
     invocation
         .replace("<workdir>", &workdir.display().to_string())
         .replace("<spec>", &config.display().to_string())
         .replace("<module.tla>", &module.display().to_string())
+        .replace("<heap>", &heap_mb.to_string())
 }
 
 #[test]
@@ -76,27 +83,38 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     let config = workdir.join("tla_pkg_tool_agent.cfg");
     let argv = runner.command_argv(&config, &module);
 
-    let expected = expand_invocation(invocation, &workdir, &config, &module);
+    let expected = expand_invocation(
+        invocation,
+        &workdir,
+        &config,
+        &module,
+        runner.memory_limit_mb,
+    );
     assert_eq!(
         argv.join(" "),
         expected,
         "the argv built by the runner must be exactly the registered invocation"
     );
 
-    // 冒烟断言：清单里的每个 token 都真的在 argv 里，读起来比拼接字符串直观。
+    // Smoke assertion: every token in the manifest really is in the argv; more intuitive to read than a concatenated string.
     let tokens: Vec<&str> = invocation.split_whitespace().collect();
     assert!(!tokens.is_empty());
     assert_eq!(argv[0], manifest["launcher"].as_str().expect("launcher"));
     assert_eq!(
-        argv[3],
+        argv[4],
         manifest["main_class"].as_str().expect("main_class"),
         "the registered main class must be passed to the launcher"
     );
+    assert_eq!(
+        argv[1],
+        format!("-Xmx{}M", runner.memory_limit_mb),
+        "the JVM heap flag must follow the launcher (ABE-010)"
+    );
 }
 
-/// QA-002：`-deadlock` 在 TLC 里的含义是「**不**检查死锁」。它一旦出现在真实
-/// 调用里，ABE 依赖的 `Deadlock reached` 分支就永不可达，死锁规格可能被判为
-/// 「没有错误」。这里同时钉住「清单里没有」与「argv 里没有」。
+/// QA-002: `-deadlock` in TLC means "**do not** check for deadlock". Once it appears in a real
+/// invocation, the `Deadlock reached` branch ABE relies on becomes unreachable, and a deadlock specification may be judged
+/// "no error". Here both "absent from the manifest" and "absent from the argv" are pinned.
 #[test]
 fn neither_the_manifest_nor_the_argv_disables_deadlock_checking() {
     let manifest = lock_manifest();
@@ -107,7 +125,7 @@ fn neither_the_manifest_nor_the_argv_disables_deadlock_checking() {
         !invocation.split_whitespace().any(|token| token == "-deadlock"),
         "`-deadlock` means DO NOT CHECK FOR DEADLOCK; it must not be in the registered invocation: {invocation}"
     );
-    // QA-003：`-timeout` 不在 TLC 1.7.4 的参数表里，墙钟超时由 ABE 强制。
+    // QA-003: `-timeout` is not in TLC 1.7.4's parameter list; the wall-clock timeout is enforced by ABE.
     assert!(
         !invocation.split_whitespace().any(|token| token == "-timeout"),
         "`-timeout` is not a TLC 1.7.4 CLI option; the wall-clock limit is enforced by ABE: {invocation}"
@@ -216,10 +234,10 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         "launcher + jar on disk must report the tool as available"
     );
 
-    // 只断言 **runner 层**：工具输出「没有错误」→ `TlcOutcome::Verified`。
-    // 上层 verifier 是否把这条结论提升为 `VerificationReport::Verified`，
-    // 取决于 E3 的「性质体是否真被编码」守卫（兄弟卡 t_187ab382）；那不是
-    // 本卡的 argv 契约，跨卡断言会让两张卡必须同时落地才能变绿。
+    // Assert only the **runner layer**: tool output "no error" -> `TlcOutcome::Verified`.
+    // Whether the upper-layer verifier promotes this conclusion to `VerificationReport::Verified`
+    // depends on E3's "are property bodies really encoded" guard (sibling card t_187ab382); that is not
+    // this card's argv contract; cross-card assertions would force both cards to land before tests go green.
     let properties = vec![property("P-default", "invariant")];
     let projection = project_to_tla(&example_ir(), &properties);
     let materialized = runner
@@ -228,7 +246,7 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     let (outcome, output) = runner
         .run(&materialized.module, &materialized.config, 30)
         .expect("run with the fake launcher");
-    // 假工具说的「没有错误」只用于证明参数表被真正 spawn；不宣称真实验证。
+    // The fake tool's "no error" only proves the argument list was really spawned; it does not claim real verification.
     assert_eq!(outcome, TlcOutcome::Verified, "got: {output}");
     assert!(
         output.contains("No error has been found"),
@@ -240,27 +258,32 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         .lines()
         .map(str::to_string)
         .collect();
-    assert_eq!(seen[0], "-cp", "the launcher must receive a classpath");
     assert_eq!(
-        seen[1],
+        seen[0],
+        format!("-Xmx{}M", runner.memory_limit_mb),
+        "the JVM heap flag must be the first option after the launcher (ABE-010)"
+    );
+    assert_eq!(seen[1], "-cp", "the launcher must receive a classpath");
+    assert_eq!(
+        seen[2],
         workdir.join("tla2tools.jar").to_string_lossy(),
         "the classpath must be the registered artifact under the workdir"
     );
-    assert_eq!(seen[2], "tlc2.TLC", "the registered main class must follow");
-    assert_eq!(seen[3], "-config");
+    assert_eq!(seen[3], "tlc2.TLC", "the registered main class must follow");
+    assert_eq!(seen[4], "-config");
     assert!(
-        seen[4].ends_with(".cfg"),
+        seen[5].ends_with(".cfg"),
         "`-config` must receive a cfg path, got: {}",
-        seen[4]
+        seen[5]
     );
     assert!(
-        Path::new(&seen[4]).exists(),
+        Path::new(&seen[5]).exists(),
         "the cfg handed to -config must exist on disk, got: {}",
-        seen[4]
+        seen[5]
     );
 
-    // 最强形式：真正 spawn 出去的参数表（去掉程序名）必须逐 token 等于清单
-    // `invocation` 用「本次实际的 cfg / 模块路径」展开的结果。
+    // Strongest form: the actually spawned argument list (minus the program name) must equal, token by token, the manifest
+    // `invocation` expanded with "this run's actual cfg / module paths".
     let manifest = lock_manifest();
     let invocation = manifest["invocation"]
         .as_str()
@@ -269,11 +292,12 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     let expected_tail: Vec<String> = expand_invocation(
         invocation,
         &workdir,
-        Path::new(&seen[4]),
+        Path::new(&seen[5]),
         Path::new(module_arg),
+        runner.memory_limit_mb,
     )
     .split_whitespace()
-    .skip(1) // 程序名由测试用假启动器替代
+    .skip(1) // program name replaced by the test's fake launcher
     .map(str::to_string)
     .collect();
     assert_eq!(
@@ -289,8 +313,8 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
 fn verifier_hands_the_generated_cfg_to_the_runner() {
     use std::os::unix::fs::PermissionsExt;
 
-    // QA-R2-004：`-config` 的接线只能在 verifier 层被钉住。此前唯一的覆盖是
-    // runner 层的 argv 构造，把 verifier 改回「传 property_id」时它照样全绿。
+    // QA-R2-004: the `-config` wiring can only be pinned at the verifier layer. The only previous coverage was
+    // the runner-layer argv construction; reverting the verifier to "pass property_id" still left it green.
     let dir = scratch_dir("verifier-cfg");
     let workdir = dir.join("work");
     std::fs::create_dir_all(&workdir).expect("workdir");
@@ -356,7 +380,7 @@ fn verifier_hands_the_generated_cfg_to_the_runner() {
         "the cfg must pair with the module it configures"
     );
 
-    // 未编码守卫生效：同一个「没有错误」的假输出必须是 `Unknown`，不得是 `Verified`。
+    // The unencoded guard applies: the same "no error" fake output must be `Unknown`, not `Verified`.
     assert!(
         !artifact.properties_encoded,
         "the projection must declare its property bodies unencoded"
@@ -374,9 +398,9 @@ fn verifier_hands_the_generated_cfg_to_the_runner() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// QA-R2-006：输出里出现 `timeout` 字样**不得**被读成 TIMEOUT 结论。
-/// 墙钟超时由 ABE 在杀掉子进程的分支里判定；无法识别的工具输出按 `ToolError`
-/// 处理（同样不是通过，但不会把「工具报错」误报成「超时」）。
+/// QA-R2-006: the word `timeout` appearing in output **must not** be read as a TIMEOUT conclusion.
+/// The wall-clock timeout is decided by ABE in the branch that kills the child; unrecognised tool output is treated as `ToolError`
+/// (also not a pass, but without misreporting "tool error" as "timeout").
 #[cfg(unix)]
 #[test]
 fn output_that_merely_mentions_timeout_is_not_a_timeout_conclusion() {
@@ -418,14 +442,14 @@ fn output_that_merely_mentions_timeout_is_not_a_timeout_conclusion() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// QA-001：TLC/SANY 要求 `.tla` 的文件名 stem 与模块头里的顶层模块名一致，
-/// 否则以 `File name '<stem>' does not match the name '<module>' of the top
-/// level module it contains.` 拒绝解析。该用例**不依赖真实工具**：它只读落盘
-/// 的文本与文件名，因此「工具没装」不会让它变成空转。
+/// QA-001: TLC/SANY require the `.tla` file-name stem to match the top-level module name in the module header,
+/// otherwise rejecting parsing with `File name '<stem>' does not match the name '<module>' of the top
+/// level module it contains.` This test does **not depend on a real tool**: it only reads the on-disk
+/// text and file names, so "tool not installed" does not make it a no-op.
 ///
-/// 模块名不是任意值：它必须等于投影标识经 `module_name()` 归一化后的标识符
-/// （TLA+ 标识符不允许 `-`），这样「投影写什么名字」与「文件叫什么名字」
-/// 不可能各写一份。
+/// The module name is not arbitrary: it must equal the identifier produced by normalizing the projection id with `module_name()`
+/// (TLA+ identifiers disallow `-`), so "what name the projection writes" and "what the file is called"
+/// cannot be written in two different places.
 #[test]
 fn module_file_stem_equals_the_declared_top_level_module() {
     let dir = scratch_dir("module-name");
@@ -472,9 +496,9 @@ fn module_file_stem_equals_the_declared_top_level_module() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// QA-002：`-deadlock` 若出现在真实调用里，TLC 就**不再**检查死锁，ABE 解析
-/// `Deadlock reached` 的分支永不可达。这里用假启动器输出 TLC 的死锁原文，
-/// 断言结论是 `CounterexampleFound`（而不是「没有错误 ⇒ Verified」）。
+/// QA-002: if `-deadlock` appears in a real invocation, TLC **no longer** checks deadlocks, ABE parses
+/// the `Deadlock reached` branch is unreachable. Here a fake launcher outputs TLC's deadlock text,
+/// asserting the outcome is `CounterexampleFound` (rather than "no error => Verified").
 #[cfg(unix)]
 #[test]
 fn a_reported_deadlock_is_a_counterexample_not_a_pass() {
@@ -526,6 +550,55 @@ fn a_reported_deadlock_is_a_counterexample_not_a_pass() {
         !seen.iter().any(|token| token == "-deadlock"),
         "the real call must not disable deadlock checking, got: {seen:?}"
     );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ABE-010: the caller-supplied `memory_limit_mb` must actually enter the tool argv (`-Xmx`),
+/// and match the effective value recorded in the report — no "report says 1024, actually runs at 2048" lying guarantee.
+#[cfg(unix)]
+#[test]
+fn caller_memory_limit_is_enforced_in_the_spawned_argv() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch_dir("heap-enforced");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let argv_file = dir.join("seen-argv.txt");
+    let body = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' \"$@\" > '{}'\ncat <<'TLC_OUT'\nModel checking completed. No error has been found\nTLC_OUT\n",
+        argv_file.display()
+    );
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = TlcRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+
+    let verifier = TlaVerifier::new(runner);
+    let artifact = verifier
+        .project(&example_ir(), &[property("P-default", "invariant")])
+        .expect("projection");
+    let limits = VerificationLimits {
+        memory_limit_mb: Some(1234),
+        ..VerificationLimits::default()
+    };
+    let reports = verifier.verify(&artifact, &limits).expect("verify");
+
+    // The effective value recorded in the report matches the caller-supplied value (no longer the hard-coded 2048).
+    assert_eq!(reports[0].resource_limits.memory_limit_mb, Some(1234));
+
+    // The argv actually spawned must carry `-Xmx1234M`, immediately after the launcher.
+    let seen: Vec<String> = std::fs::read_to_string(&argv_file)
+        .expect("fake launcher must record argv")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(seen[0], "-Xmx1234M", "got: {seen:?}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

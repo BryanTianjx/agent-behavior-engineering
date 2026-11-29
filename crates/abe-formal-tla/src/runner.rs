@@ -1,111 +1,111 @@
-//! TLC 子进程调用。
+//! TLC subprocess invocation.
 //!
-//! 外部工具以**受限子进程**运行（ABE-ENG-001 §11）：
-//! - 固定工具版本；
-//! - 超时上限；
-//! - 内存上限；
-//! - 默认不允许网络访问。
+//! The external tool runs as a **restricted subprocess** (ABE-ENG-001 §11):
+//! - pinned tool version;
+//! - timeout limit;
+//! - memory limit;
+//! - no network access by default.
 //!
-//! 调用形式**不**在代码里自成一套：启动器、主类、产物名与参数顺序都来自
-//! `tools/tla/tool.lock.json`，并由 `tests/argv_contract.rs` 逐 token 钉住
-//! （QA-002：此前代码把性质 ID 当成 `-config` 的文件名，与登记清单不一致，
-//! 工具装好后必然立刻失败）。
+//! The invocation form is **not** invented in code: launcher, main class, artifact name, and argument order all come from
+//! `tools/tla/tool.lock.json`, and `tests/argv_contract.rs` pins them token by token
+//! (QA-002: earlier code treated the property ID as the `-config` file name, inconsistent with the registered manifest,
+//! so the tool failed immediately once it was installed).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Error, Result};
 use abe_model::Property;
 
-/// 未登记产物名时的回退值（**不是**版本声明，仅用于定位文件）。
+/// Fallback value when no artifact name is registered (**not** a version declaration, only used to locate the file).
 const FALLBACK_ARTIFACT_NAME: &str = "tla2tools.jar";
 
-/// 未登记主类时的回退值（清单缺失时工具本来就不可用）。
+/// Fallback value when no main class is registered (with the manifest missing, the tool is unavailable anyway).
 const FALLBACK_MAIN_CLASS: &str = "tlc2.TLC";
 
-/// 投影模块里由转换不变量生成的不变量算子前缀（与 `projector` 一致）。
+/// Prefix for invariant operators generated from transition invariants in the projected module (consistent with `projector`).
 const INVARIANT_PREFIX: &str = "Invariant_";
 
-/// TLC 执行结论。
+/// TLC execution outcome.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum TlcOutcome {
-    /// 性质成立。
+    /// The property holds.
     Verified,
-    /// 发现反例。
+    /// A counterexample was found.
     CounterexampleFound,
-    /// 结论未知。
+    /// Outcome unknown.
     Unknown,
-    /// 超时。
+    /// Timed out.
     Timeout,
-    /// 工具错误。
+    /// Tool error.
     ToolError,
-    /// 工具不可用。
+    /// Tool unavailable.
     ToolUnavailable,
 }
 
 impl TlcOutcome {
-    /// 是否判定为通过。**只有** `Verified` 才是通过。
+    /// Whether it counts as a pass. **Only** `Verified` is a pass.
     pub fn is_verified(&self) -> bool {
         matches!(self, TlcOutcome::Verified)
     }
 }
 
-/// 启动方式。
+/// Launch mode.
 ///
-/// 生产路径是 [`TlcLaunch::Pinned`]：`<launcher> -cp <workdir>/<artifact> <main_class> …`，
-/// 与 `tools/tla/tool.lock.json` 的 `invocation` 一一对应。
-/// [`TlcLaunch::Direct`] 只用于显式指定一个可执行文件（测试替身、本地包装脚本），
-/// 没有 `-cp` 前缀，因此**不能**被当作「与登记清单对齐」的调用。
+/// The production path is [`TlcLaunch::Pinned`]: `<launcher> -cp <workdir>/<artifact> <main_class> …`,
+/// corresponding one-to-one with the `invocation` in `tools/tla/tool.lock.json`.
+/// [`TlcLaunch::Direct`] is only for an explicitly given executable (a test double or a local wrapper script);
+/// it has no `-cp` prefix, so it **cannot** count as an invocation "aligned with the manifest".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TlcLaunch {
-    /// 按登记清单用 `<launcher> -cp <jar> <main_class>` 启动。
+    /// Launch via `<launcher> -cp <jar> <main_class>` according to the registered manifest.
     #[default]
     Pinned,
-    /// 直接执行给定启动器（无 `-cp` 前缀）。
+    /// Execute the given launcher directly (no `-cp` prefix).
     Direct,
 }
 
-/// `materialize` 落盘后的工具输入。
+/// Tool input after `materialize` writes it to disk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MaterializedTla {
-    /// 投影出的 `.tla` 模块。
+    /// The projected `.tla` module.
     pub module: PathBuf,
-    /// 与模块配套的 `.cfg` 配置（`-config` 的实参）。
+    /// The `.cfg` configuration paired with the module (the `-config` argument).
     pub config: PathBuf,
 }
 
-/// TLC 运行器。
+/// TLC runner.
 #[derive(Clone, Debug)]
 pub struct TlcRunner {
-    /// 启动器可执行文件（`Pinned` 时是登记清单的 `launcher`，即 `java`）。
+    /// Launcher executable (the manifest's `launcher` under `Pinned`, i.e. `java`).
     pub binary: String,
-    /// 启动方式。
+    /// Launch mode.
     pub launch: TlcLaunch,
-    /// 显式指定的产物 jar；`None` 时按 `<workdir>/<artifact.name>` 定位。
+    /// Explicitly specified artifact jar; when `None`, located at `<workdir>/<artifact.name>`.
     pub jar: Option<PathBuf>,
-    /// 锁定的工具版本。
+    /// Pinned tool version.
     pub tool_version: String,
-    /// 超时秒数。
+    /// Timeout in seconds.
     pub timeout_seconds: u64,
-    /// 内存上限（MB）。
+    /// Memory limit (MB).
     pub memory_limit_mb: u64,
-    /// 模块落盘目录（`None` 时使用系统临时目录下的 `abe-formal-tla/`）。
+    /// Directory where the module is written (`None` uses `abe-formal-tla/` under the system temp directory).
     ///
-    /// 工具输入必须落盘才可复跑；目录只影响路径，不影响被检查内容。
+    /// Tool input must be on disk to be reproducible; the directory affects only the path, not the content checked.
     pub workdir: Option<PathBuf>,
-    /// 反例归档目录（`None` 时只把反例写进报告，不落盘）。
+    /// Counterexample archive directory (`None` writes the counterexample only into the report, not to disk).
     pub archive_dir: Option<PathBuf>,
 }
 
 impl Default for TlcRunner {
     fn default() -> Self {
         Self {
-            // 启动器、主类与版本都来自 `tools/tla/tool.lock.json`（ABE-ENG-001 §4、§11）：
-            // 不在代码里写死版本字符串，也不假设 PATH 上有一个 `tlc2` 包装脚本。
+            // Launcher, main class, and version all come from `tools/tla/tool.lock.json` (ABE-ENG-001 §4, §11):
+            // no version string is hard-coded in code, nor is a `tlc2` wrapper script on PATH assumed.
             binary: crate::toolchain::pinned_launcher()
                 .unwrap_or("java")
                 .to_string(),
@@ -123,10 +123,10 @@ impl Default for TlcRunner {
 }
 
 impl TlcRunner {
-    /// 构造运行器，直接使用给定启动器（[`TlcLaunch::Direct`]）。
+    /// Construct a runner that uses the given launcher directly ([`TlcLaunch::Direct`]).
     ///
-    /// 显式给出启动器意味着调用方自己负责启动前缀，因此该路径不参与
-    /// 「argv 与登记清单一致」的契约；需要契约保证时用 `TlcRunner::default()`。
+    /// Supplying a launcher explicitly means the caller owns the launch prefix, so this path does not participate
+    /// in the "argv aligned with the manifest" contract; use `TlcRunner::default()` when the contract is required.
     pub fn new(binary: impl Into<String>) -> Self {
         Self {
             binary: binary.into(),
@@ -135,19 +135,19 @@ impl TlcRunner {
         }
     }
 
-    /// 设置启动方式。
+    /// Set the launch mode.
     pub fn with_launch(mut self, launch: TlcLaunch) -> Self {
         self.launch = launch;
         self
     }
 
-    /// 显式指定产物 jar（覆盖 `<workdir>/<artifact.name>`）。
+    /// Explicitly specify the artifact jar (overriding `<workdir>/<artifact.name>`).
     pub fn with_jar(mut self, jar: impl Into<PathBuf>) -> Self {
         self.jar = Some(jar.into());
         self
     }
 
-    /// 产物 jar 路径：`with_jar` 优先，否则是登记产物名在本次工作目录下的路径。
+    /// Artifact jar path: `with_jar` takes precedence, otherwise the registered artifact name under this work directory.
     pub fn jar_path(&self) -> PathBuf {
         if let Some(jar) = &self.jar {
             return jar.clone();
@@ -156,38 +156,47 @@ impl TlcRunner {
         self.resolved_workdir().join(artifact)
     }
 
-    /// 本次生效的工作目录（`workdir` 未设置时用系统临时目录下的固定子目录）。
+    /// The effective work directory for this run (a fixed subdirectory of the system temp directory when `workdir` is unset).
     fn resolved_workdir(&self) -> PathBuf {
         self.workdir
             .clone()
             .unwrap_or_else(|| std::env::temp_dir().join("abe-formal-tla"))
     }
 
-    /// 设置反例归档目录。
+    /// Set the counterexample archive directory.
     pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.archive_dir = Some(dir.into());
         self
     }
 
-    /// 设置模块落盘目录。
+    /// Set the effective JVM heap limit (MB) for this run.
+    ///
+    /// Corresponding to `-Xmx<heap>M` in `tools/tla/tool.lock.json`: this means "heap limit enforced", not
+    /// a "hard process RSS cap" — JVM metaspace/direct buffers/thread stacks are not bound by `-Xmx`.
+    pub fn with_memory_limit_mb(mut self, mb: u64) -> Self {
+        self.memory_limit_mb = mb;
+        self
+    }
+
+    /// Set the work directory (a fixed subdirectory of the system temp directory when `workdir` is unset).
     pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.workdir = Some(dir.into());
         self
     }
 
-    /// 实际交给启动器的参数表（含程序名，不含任何隐式参数）。
+    /// The argument list actually handed to the launcher (including the program name, with no implicit arguments).
     ///
-    /// 这是与 `tools/tla/tool.lock.json` 的 `invocation` 对齐的**唯一**构造点：
-    /// `run()` 直接用它拼 `Command`，契约用例也断言它，因此「测试绿」与
-    /// 「真实调用形式」不可能各说各话。
+    /// This is the **only** construction point aligned with the `invocation` in `tools/tla/tool.lock.json`:
+    /// `run()` builds the `Command` directly from it, and the contract test asserts it, so "tests green" and
+    /// "the real invocation form" cannot tell different stories.
     ///
-    /// 两处刻意**不出现**的参数（QA-002 / QA-003）：
-    /// - `-deadlock`：TLC 的参数说明是「if specified, DO NOT CHECK FOR DEADLOCK」。
-    ///   带上它会让 ABE 解析的 `Deadlock reached` 分支永不可达，并把存在死锁的
-    ///   规格报成「没有错误」。TLC 默认检查死锁，正是这里要的语义。
-    /// - `-timeout`：TLC 1.7.4 的官方参数表里没有这个 CLI 选项。墙钟超时由
-    ///   ABE 的子进程监督强制（见 [`TlcRunner::run`]），结论映射为 `TIMEOUT`；
-    ///   塞进一个未经确认的 token 只会让真实执行的每一次都变成工具错误。
+    /// Two arguments deliberately **absent** (QA-002 / QA-003):
+    /// - `-deadlock`: TLC's parameter description is "if specified, DO NOT CHECK FOR DEADLOCK".
+    ///   Including it makes the `Deadlock reached` branch ABE parses unreachable, and reports a specification with a deadlock
+    ///   as "no error". TLC checks deadlocks by default, which is exactly the semantics wanted here.
+    /// - `-timeout`: TLC 1.7.4's official parameter list has no such CLI option. The wall-clock timeout is enforced by
+    ///   ABE's subprocess supervision (see [`TlcRunner::run`]), with the outcome mapped to `TIMEOUT`;
+    ///   stuffing in an unconfirmed token would only make every real run a tool error.
     pub fn command_argv(&self, config: &Path, module: &Path) -> Vec<String> {
         let mut argv = Vec::new();
         match self.launch {
@@ -196,6 +205,9 @@ impl TlcRunner {
                     .unwrap_or(FALLBACK_MAIN_CLASS)
                     .to_string();
                 argv.push(self.binary.clone());
+                // ABE-010: expand the registered `-Xmx<heap>M` into the effective heap limit. Its position follows the launcher,
+                // before `-cp` -- `java [options] -cp …` is the legal order.
+                argv.push(format!("-Xmx{}M", self.memory_limit_mb));
                 argv.push("-cp".to_string());
                 argv.push(self.jar_path().to_string_lossy().to_string());
                 argv.push(main_class);
@@ -210,17 +222,17 @@ impl TlcRunner {
         argv
     }
 
-    /// 把工具输入落盘（`.tla` 模块 + 与它配套的 `.cfg` 配置）。
+    /// Write the tool input to disk (the `.tla` module + its paired `.cfg` configuration).
     ///
-    /// 投影内容是**内存里的文本**；TLC 只能检查文件，因此校验前先落盘。
-    /// `-config` 只接受配置文件，所以性质 ID 不能直接交给工具：配置按模块里
-    /// 真实定义的算子生成（见 [`tlc_config`]）。
+    /// The projection is **in-memory text**; TLC can only check files, so it must be written before verification.
+    /// `-config` accepts only a configuration file, so the property ID cannot be handed to the tool: the configuration is generated from operators
+    /// really defined in the module (see [`tlc_config`]).
     ///
-    /// 文件名取模块头里的 `MODULE <name>`：TLC/SANY 要求文件 stem 与根模块名
-    /// 一致，不一致的输入会在解析阶段被拒绝（QA-001）。模块头还必须等于
-    /// [`crate::projector::module_name`] 由投影标识算出的名字——两者不一致说明
-    /// 投影与文件名约定已经分叉，此时**失败关闭**，不把一个注定被工具拒绝的
-    /// 输入当成「已就绪」。
+    /// The file name comes from `MODULE <name>` in the module header: TLC/SANY require the file stem to match the root module name;
+    /// a mismatching input is rejected during parsing (QA-001). The module header must also equal
+    /// the name [`crate::projector::module_name`] computes from the projection id — a mismatch means
+    /// the projection and file-name convention have diverged; here we **fail closed** rather than treat a doomed input
+    /// as "ready".
     pub fn materialize(
         &self,
         artifact_id: &str,
@@ -252,11 +264,11 @@ impl TlcRunner {
         Ok(MaterializedTla { module, config })
     }
 
-    /// 运行 TLC（墙钟超时由 ABE 监督，工具侧没有超时参数）。
+    /// Run TLC (the wall-clock timeout is supervised by ABE; the tool has no timeout parameter).
     ///
-    /// 工具不可用时返回 `ToolUnavailable`，**不得**当作通过。
+    /// When the tool is unavailable, return `ToolUnavailable`, **not** a pass.
     ///
-    /// `timeout_seconds` 由调用方给定：执行期必须固定资源限制（ABE-ENG-001 §11）。
+    /// `timeout_seconds` is supplied by the caller: resource limits must be fixed during execution (ABE-ENG-001 §11).
     pub fn run(
         &self,
         module_path: &Path,
@@ -276,57 +288,35 @@ impl TlcRunner {
             )));
         }
         let argv = self.command_argv(config_path, module_path);
-        let mut command = Command::new(&argv[0]);
-        command
-            .args(&argv[1..])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+        // Subprocess supervision (audit ABE-011): concurrently consume stdout/stderr + terminate the whole process group on timeout.
+        // The old implementation only polled `try_wait()` without reading pipes; once tool output filled the 64 KiB buffer,
+        // both sides blocked and were misread as TIMEOUT — turning "tool error" into "timeout".
+        let supervised = abe_model::process::supervise(
+            &argv,
+            Duration::from_secs(timeout_seconds.max(1)),
+            abe_model::process::DEFAULT_OUTPUT_LIMIT_BYTES,
+        )
+        .map_err(|error| Error::Other(format!("{error} (tool unavailable; this is NOT a pass)")))?;
 
-        let mut child = command.spawn().map_err(|e| {
-            Error::Other(format!(
-                "cannot execute tlc `{}`: {e} (tool unavailable; this is NOT a pass)",
-                self.binary
-            ))
-        })?;
-
-        // 墙钟超时由 ABE 负责：工具自身的 `-timeout` 不被信任为唯一防线
-        // （ABE-ENG-001 §11）。超时是 TIMEOUT，绝不等于通过。
-        let deadline = Instant::now() + Duration::from_secs(timeout_seconds.max(1));
-        let timed_out = loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break false,
-                Ok(None) if Instant::now() >= deadline => {
-                    let _ = child.kill();
-                    break true;
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-                Err(error) => {
-                    return Err(Error::Other(format!(
-                        "cannot supervise tlc `{}`: {error}",
-                        self.binary
-                    )))
-                }
+        if supervised.timed_out {
+            // A timeout is itself a conclusion: the tool may have spawned children still holding the pipes,
+            // so we cannot turn "timeout" into an actual wait just to collect full output.
+            let mut detail = format!("killed after the {timeout_seconds}s wall-clock limit");
+            if supervised.killed_process_group {
+                detail.push_str("; the whole process group was terminated");
+            } else {
+                detail.push_str("; only the direct child process was terminated");
             }
-        };
-
-        if timed_out {
-            // 杀死后**不**读取管道：工具可能派生仍持有管道的子进程，
-            // 阻塞读会让「超时」变成实际等待。超时本身即结论。
-            let _ = child.wait();
-            return Ok((
-                TlcOutcome::Timeout,
-                format!("killed after the {timeout_seconds}s wall-clock limit"),
-            ));
+            if supervised.truncated {
+                detail.push_str("; the captured output was truncated");
+            }
+            return Ok((TlcOutcome::Timeout, detail));
         }
 
-        let output = child
-            .wait_with_output()
-            .map_err(|e| Error::Other(format!("cannot read tlc output: {e}")))?;
-
-        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        let combined = format!("{stdout}\n{stderr}");
+        let mut combined = supervised.combined();
+        if supervised.truncated {
+            combined.push_str("\n[abe: the captured output was truncated at the configured limit]");
+        }
 
         let outcome = if combined.contains("Model checking completed. No error has been found") {
             TlcOutcome::Verified
@@ -336,23 +326,23 @@ impl TlcRunner {
         {
             TlcOutcome::CounterexampleFound
         } else {
-            // 不再用裸 `contains("timeout")` 分类：模型里的变量名、注释、错误
-            // 原文都可能出现这个词，把它读成 TIMEOUT 会把「工具报错」说成
-            // 「超时」（结论失真但还是不通过，只是诊断误导）。墙钟超时是 ABE
-            // 自己监督的，在杀掉子进程的分支里直接给出 `Timeout`，不依赖工具
-            // 输出措辞；工具输出里出现无法识别的超时提示时按 `ToolError`
-            // 处理——两者都不是通过，安全方向一致。
+            // No longer classify with a bare `contains("timeout")`: variable names, comments, and error
+            // text in the model can all contain this word; reading it as TIMEOUT would turn "tool error" into
+            // "timeout" (a distorted conclusion that is still not a pass, but misleadingly diagnosed). The wall-clock timeout is supervised
+            // by ABE itself; the branch that kills the child gives `Timeout` directly, without relying on tool
+            // output wording; an unrecognised timeout hint in tool output is treated as `ToolError`
+            // — neither is a pass, so the safety direction is the same.
             TlcOutcome::ToolError
         };
 
         Ok((outcome, combined))
     }
 
-    /// 工具是否可用。
+    /// Whether the tool is available.
     ///
-    /// `Pinned` 模式下「可用」必须同时满足两件事：登记的启动器能跑起来，**且**
-    /// 登记的产物 jar 真的在工作目录里。只探测 `java` 会把「有 JVM、没 jar」
-    /// 说成可用，随后必然得到工具错误——那等于把不可用伪装成可验证。
+    /// Under `Pinned`, "available" requires two things at once: the registered launcher runs, **and**
+    /// the registered artifact jar is actually in the work directory. Probing only `java` would report "JVM present, no jar"
+    /// as available, inevitably leading to a tool error — that would disguise unavailability as verifiability.
     pub fn is_available(&self) -> bool {
         match self.launch {
             TlcLaunch::Pinned => {
@@ -361,16 +351,16 @@ impl TlcRunner {
                     .metadata()
                     .map(|meta| meta.is_file() && meta.len() > 0)
                     .unwrap_or(false);
-                // `java -version` 退出码 0；`-help` 在部分启动器上不是有效参数。
+                // `java -version` exits 0; `-help` is not a valid argument on some launchers.
                 jar_ok && launcher_answers(&self.binary, "-version")
             }
-            // 直接启动器（`tlc2`、包装脚本）沿用 `-help` 探测。
+            // Direct launchers (`tlc2`, wrapper scripts) keep using the `-help` probe.
             TlcLaunch::Direct => launcher_answers(&self.binary, "-help"),
         }
     }
 }
 
-/// 启动器是否对探测参数给出成功退出码。
+/// Whether the launcher returns a success exit code for the probe argument.
 fn launcher_answers(binary: &str, probe: &str) -> bool {
     Command::new(binary)
         .arg(probe)
@@ -382,7 +372,7 @@ fn launcher_answers(binary: &str, probe: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// 模块里定义的算子名（按出现顺序，去重）。
+/// Operator names defined in the module (in order of appearance, deduplicated).
 fn operator_names(module: &str) -> Vec<&str> {
     let mut names: Vec<&str> = Vec::new();
     for line in module.lines() {
@@ -403,13 +393,13 @@ fn operator_names(module: &str) -> Vec<&str> {
     names
 }
 
-/// 由投影模块推导 TLC 配置文件（`.cfg`）。
+/// Derive the TLC configuration file (`.cfg`) from the projected module.
 ///
-/// 硬约束（ABE-ENG-001 §8.3、§11）：
-/// - `-config` 只接受**配置文件**，把性质 ID 当文件名传过去只会得到一个工具错误；
-/// - 配置只引用模块里**真实定义**的算子（`Spec` / `Invariant_*`），不伪造检查点；
-/// - 被投影成逐字文本行的性质（尚未投影为可检查算子，见 E3-02 的 QA-001 后续卡）
-///   在配置里明确声明「未被本配置引用」，不因为它们存在就假装检查过。
+/// Hard constraints (ABE-ENG-001 §8.3, §11):
+/// - `-config` accepts only a **configuration file**; passing a property ID as a file name just yields a tool error;
+/// - the configuration references only operators **really defined** in the module (`Spec` / `Invariant_*`), with no invented checkpoints;
+/// - properties projected as verbatim text lines (not yet projected as checkable operators, see the E3-02 QA-001 follow-up card)
+///   are explicitly declared in the configuration as "not referenced by this configuration", rather than pretending they were checked just because they exist.
 pub fn tlc_config(module: &str, properties: &[Property]) -> String {
     let defined = operator_names(module);
     let mut config = String::new();
@@ -491,7 +481,7 @@ Spec == Init /\\ [][Next]_vars
             !config.contains("INVARIANT P-default"),
             "the property id must not be used as a cfg file or invariant name, got:\n{config}"
         );
-        // 性质体仍是逐字文本：配置必须明确声明它没有被引用，而不是假装检查过。
+        // The property body is still verbatim text: the configuration must explicitly declare it is not referenced, rather than pretending it was checked.
         assert!(config.contains("does not reference them"), "got:\n{config}");
     }
 
@@ -518,9 +508,9 @@ Spec == Init /\\ [][Next]_vars
         assert_eq!(names, vec!["a", "b"]);
     }
 
-    /// 配置里的每个检查点都必须是模块**真实定义**的算子（QA-R2-003）。
-    /// 幻名（例如把性质 ID 当算子名）会让 TLC 在解析阶段失败，或者更糟：
-    /// 让「配置里有条目」被误读成「性质被检查过」。
+    /// Every checkpoint in the configuration must be an operator **really defined** by the module (QA-R2-003).
+    /// Phantom names (e.g. treating a property ID as an operator name) make TLC fail during parsing, or worse:
+    /// make "an entry in the configuration" misread as "the property was checked".
     #[test]
     fn config_references_only_operators_the_module_defines() {
         let module = "\
@@ -564,8 +554,8 @@ Spec == Init /\\ [][Next]_vars
         );
     }
 
-    /// 模块**确实**定义了不变量算子时，配置必须把它列进 `INVARIANT`；
-    /// 同一份 `tlc_config` 在两种模块上给出与真实定义一致的结论。
+    /// When the module **does** define an invariant operator, the configuration must list it in `INVARIANT`;
+    /// the same `tlc_config` gives a conclusion consistent with the real definitions on both kinds of module.
     #[test]
     fn config_checks_every_invariant_operator_the_module_defines() {
         let module = "\
@@ -595,6 +585,7 @@ Next == TRUE
             argv,
             vec![
                 "java".to_string(),
+                format!("-Xmx{}M", runner.memory_limit_mb),
                 "-cp".to_string(),
                 workdir.join("tla2tools.jar").to_string_lossy().to_string(),
                 "tlc2.TLC".to_string(),
@@ -605,8 +596,8 @@ Next == TRUE
                 module.to_string_lossy().to_string(),
             ]
         );
-        // `-deadlock` 在 TLC 里是「不检查死锁」，`-timeout` 不是 TLC 1.7.4 的
-        // CLI 选项：两者都不得出现在真实调用里（QA-002 / QA-003）。
+        // `-deadlock` in TLC means "do not check for deadlock", and `-timeout` is not a TLC 1.7.4
+        // CLI option: neither may appear in a real invocation (QA-002 / QA-003).
         assert!(!argv.contains(&"-deadlock".to_string()));
         assert!(!argv.contains(&"-timeout".to_string()));
     }
@@ -618,7 +609,7 @@ Next == TRUE
             .with_jar("/opt/tla/tla2tools.jar");
         assert_eq!(runner.jar_path(), PathBuf::from("/opt/tla/tla2tools.jar"));
         let argv = runner.command_argv(Path::new("/tmp/x.cfg"), Path::new("/tmp/x.tla"));
-        assert_eq!(argv[2], "/opt/tla/tla2tools.jar");
+        assert_eq!(argv[3], "/opt/tla/tla2tools.jar");
     }
 
     #[test]
@@ -662,8 +653,8 @@ Next == TRUE
         let dir = std::env::temp_dir().join(format!("abe-tla-mismatch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let runner = TlcRunner::default().with_workdir(&dir);
-        // 模块头写回 `ABehavior`（QA-001 修复前的形态）：TLC 会因文件名与模块名
-        // 不一致拒绝解析，因此这里必须失败关闭，而不是把文件落盘。
+        // The module header is reverted to `ABehavior` (the pre-QA-001 form): TLC rejects parsing because the file name and module name
+        // disagree, so this must fail closed rather than write the file to disk.
         let stale = MODULE.replace("tla_pkg_tool_agent", "ABehavior");
         let error = runner
             .materialize("tla:pkg:tool-agent", &stale, &[])
@@ -685,8 +676,8 @@ Next == TRUE
         std::fs::create_dir_all(&dir).expect("scratch dir");
 
         let mut runner = TlcRunner::default().with_workdir(&dir);
-        // `/bin/true` 一定存在且对 `-version` 退出 0，用来把「启动器可用」与
-        // 「产物是否存在」两个条件分开验证。
+        // `/bin/true` always exists and exits 0 on `-version`, used to verify the "launcher available" and
+        // "artifact present" conditions separately.
         runner.binary = "/bin/true".to_string();
         assert!(
             !runner.is_available(),

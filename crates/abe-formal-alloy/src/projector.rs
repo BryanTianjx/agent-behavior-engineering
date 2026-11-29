@@ -1,8 +1,8 @@
-//! Alloy 关系模型投影。
+//! Alloy relational model projection.
 //!
-//! 与 TLA+ 投影同一立场：投影是 IR 的派生视图，被省略的语义维度必须显式
-//! 声明（ABE-ARCH-001 §8），状态 / 转换 / 不变量必须可追溯（CV-007 的
-//! 同构要求）。投影产物不承载任何「已验证」结论（ABE-ENG-001 §8.3）。
+//! Same stance as the TLA+ projection: a projection is a derived view of the IR, and omitted semantic dimensions must be explicitly
+//! declared (ABE-ARCH-001 §8); states / transitions / invariants must be traceable (the CV-007
+//! isomorphism requirement). A projection artifact carries no "verified" conclusion (ABE-ENG-001 §8.3).
 
 use serde::{Deserialize, Serialize};
 
@@ -10,7 +10,7 @@ use abe_core::Digest;
 use abe_ir::CanonicalIrPackage;
 use abe_model::{Property, UNENCODED_MODEL_DISCLOSURE};
 
-/// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
+/// Semantic dimensions explicitly omitted by the projection (must be reported with the artifact, never silently dropped).
 pub const OMITTED_SEMANTICS: &[&str] = &[
     "temporal behaviour and liveness",
     "guard evaluation semantics",
@@ -19,94 +19,94 @@ pub const OMITTED_SEMANTICS: &[&str] = &[
     "environment behaviour outside the Canonical IR",
 ];
 
-/// IR 状态到 Alloy 原子的映射。
+/// Mapping from IR states to Alloy atoms.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlloyStateMapping {
-    /// 映射回 IR 的元素引用，例如 `state:WAITING_TOOL`。
+    /// Element reference back to the IR, e.g. `state:WAITING_TOOL`.
     pub ir_element_ref: String,
-    /// IR 状态标识。
+    /// IR state identifier.
     pub state_id: String,
-    /// 对应的 Alloy 签名（`one sig` 原子）。
+    /// Corresponding Alloy signature (`one sig` atom).
     pub alloy_sig: String,
 }
 
-/// IR 转换到 Alloy 关系事实的映射。
+/// Mapping from IR transitions to Alloy relational facts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlloyActionMapping {
-    /// 映射回 IR 的元素引用，例如 `transition:TR-004`。
+    /// Element reference back to the IR, e.g. `transition:TR-004`.
     pub ir_element_ref: String,
-    /// IR 转换标识。
+    /// IR transition identifier.
     pub transition_id: String,
-    /// 源状态原子。
+    /// Source state atom.
     pub source_sig: String,
-    /// 目标状态原子。
+    /// Target state atom.
     pub target_sig: String,
-    /// 对应的 Alloy 转换签名。
+    /// Corresponding Alloy transition signature.
     pub alloy_sig: String,
-    /// 转换触发的 IR 动作引用。
+    /// IR action references triggered by the transition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_refs: Vec<String>,
 }
 
-/// IR 不变量到 Alloy 模型行的映射。
+/// Mapping from IR invariants to Alloy model lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlloyInvariantMapping {
-    /// 映射回 IR 的元素引用，例如 `transition:TR-004`。
+    /// Element reference back to the IR, e.g. `transition:TR-004`.
     pub ir_element_ref: String,
-    /// 声明该不变量的 IR 转换标识。
+    /// IR transition identifier that declares the invariant.
     pub transition_id: String,
-    /// 不变量原文。
+    /// Original invariant text.
     pub invariant: String,
-    /// 投影出的模型行（`model` 中必须包含该行的不变量文本）。
+    /// Projected model line (`model` must contain the invariant text of that line).
     pub projected_as: String,
 }
 
-/// Alloy 投影结果。
+/// Alloy projection result.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AlloyProjection {
-    /// 投影标识。
+    /// Projection identifier.
     pub projection_id: String,
-    /// Alloy 模型内容。
+    /// Alloy model content.
     pub model: String,
-    /// 投影使用的性质。
+    /// Properties used by the projection.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<Property>,
-    /// 被省略的语义维度。
+    /// Omitted semantic dimensions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
-    /// 状态映射（IR 状态 → Alloy 原子）。
+    /// State mapping (IR state -> Alloy atom).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_variables: Vec<AlloyStateMapping>,
-    /// 转换映射（IR 转换 → Alloy 关系）。
+    /// Transition mapping (IR transition -> Alloy relation).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub transitions: Vec<AlloyActionMapping>,
-    /// 不变量映射（IR 不变量 → 模型行）。
+    /// Invariant mapping (IR invariant -> model line).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_mappings: Vec<AlloyInvariantMapping>,
-    /// 性质与不变量体是否被编码为可判定的 Alloy `assert` + `check`。
+    /// Whether property and invariant bodies are encoded as decidable Alloy `assert` + `check`.
     ///
-    /// 当前恒为 `false`：IR 的不变量是自然语言，模型只保留可追溯注释
-    /// （[`UNENCODED_MODEL_DISCLOSURE`]）。调用方**不得**把「未找到反例」
-    /// 当成性质成立。
+    /// Currently always `false`: IR invariants are natural language, and the model keeps only traceable comments
+    /// ([`UNENCODED_MODEL_DISCLOSURE`]). Callers **must not** treat "no counterexample found"
+    /// as proof that a property holds.
     #[serde(default)]
     pub properties_encoded: bool,
-    /// 投影输入摘要（Canonical IR 摘要）。
+    /// Projection input digest (Canonical IR digest).
     pub input_digest: Digest,
 }
 
 impl AlloyProjection {
-    /// 投影内容摘要：实际喂给 Analyzer 的模型文本。
+    /// Digest of the projection content: the model text actually fed to the Analyzer.
     pub fn model_digest(&self) -> Digest {
         Digest::of_str(&self.model)
     }
 }
 
-/// 把 IR 原文压成一行，避免一行注释被换行截断。
+/// Flatten IR source text to a single line so a one-line comment is not broken by a newline.
 fn alloy_comment_safe(raw: &str) -> String {
     raw.replace(['\n', '\r'], " ")
 }
 
-/// Alloy 标识符只允许字母、数字与下划线。
+/// Alloy identifiers allow only letters, digits, and underscores.
 fn alloy_ident(raw: &str) -> String {
     let mut ident: String = raw
         .chars()
@@ -124,7 +124,7 @@ fn alloy_ident(raw: &str) -> String {
     ident
 }
 
-/// 把 Canonical IR 投影为 Alloy 关系模型。
+/// Project the Canonical IR into an Alloy relational model.
 pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> AlloyProjection {
     let omitted: Vec<String> = OMITTED_SEMANTICS.iter().map(|s| (*s).to_string()).collect();
 
@@ -144,7 +144,7 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
         .iter()
         .enumerate()
         .map(|(index, transition)| {
-            // IR 校验保证源/目标状态存在；缺失时保留原文，投影不臆造状态。
+            // IR validation guarantees the source/target states exist; if missing, keep the original text rather than inventing a state.
             let source = state_variables
                 .iter()
                 .find(|mapping| mapping.state_id == transition.source_state.as_str())
@@ -239,11 +239,11 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
     model.push_str("  some b.states\n");
     model.push_str("}\n\n");
 
-    // 不变量：IR 是判据；投影必须让每条不变量可逐字追溯。
+    // Invariants: the IR is the criterion; the projection must make every invariant traceable verbatim.
     //
-    // IR 里的不变量是自然语言/受控文本，无法机械转写为 Alloy 公式。
-    // 只用注释承载原文：不生成 `assert` / `check`，因此「未找到反例」
-    // 不构成任何不变量成立的证据（ABE-ENG-001 §8.3）。
+    // Invariants in the IR are natural/controlled text and cannot be mechanically transcribed into Alloy formulas.
+    // Only comments carry the original text: no `assert` / `check` is generated, so "no counterexample found"
+    // is not evidence that any invariant holds (ABE-ENG-001 §8.3).
     let mut invariant_mappings = Vec::new();
     let mut invariant_lines = Vec::new();
     for transition in &ir.transitions {
@@ -264,8 +264,8 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
         }
     }
 
-    // 性质表达式不翻译为 Alloy 公式（见 omitted semantics）；
-    // 这里只记录「要求检查什么」，不预设结论。
+    // Property expressions are not translated into Alloy formulas (see omitted semantics);
+    // only "what to check" is recorded here, with no conclusion presupposed.
     let property_lines: Vec<String> = properties
         .iter()
         .map(|property| {

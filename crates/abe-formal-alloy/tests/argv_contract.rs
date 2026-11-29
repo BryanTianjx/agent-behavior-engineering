@@ -1,7 +1,7 @@
-//! argv 契约（QA-002）：`AlloyRunner` 实际拼出的 argv 必须与
-//! `tools/alloy/tool.lock.json` 的 `invocation` 逐 token 一致。
+//! argv contract (QA-002): the argv actually built by `AlloyRunner` must match
+//! the `invocation` in `tools/alloy/tool.lock.json` token by token.
 //!
-//! 该用例**不**依赖真实工具是否安装。
+//! This test does **not** depend on whether a real tool is installed.
 
 use std::path::{Path, PathBuf};
 
@@ -46,10 +46,11 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
-fn expand_invocation(invocation: &str, workdir: &Path, model: &Path) -> String {
+fn expand_invocation(invocation: &str, workdir: &Path, model: &Path, heap_mb: u64) -> String {
     invocation
         .replace("<workdir>", &workdir.display().to_string())
         .replace("<model.als>", &model.display().to_string())
+        .replace("<heap>", &heap_mb.to_string())
 }
 
 #[test]
@@ -69,7 +70,7 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     let model = workdir.join("alloy_pkg_tool-agent.als");
     let argv = runner.command_argv(&model);
 
-    let expected = expand_invocation(invocation, &workdir, &model);
+    let expected = expand_invocation(invocation, &workdir, &model, runner.memory_limit_mb);
     assert_eq!(
         argv.join(" "),
         expected,
@@ -77,16 +78,21 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     );
 
     assert_eq!(argv[0], manifest["launcher"].as_str().expect("launcher"));
-    assert_eq!(argv[1], "-jar");
     assert_eq!(
-        argv[2],
+        argv[1],
+        format!("-Xmx{}M", runner.memory_limit_mb),
+        "the JVM heap flag must follow the launcher (ABE-010)"
+    );
+    assert_eq!(argv[2], "-jar");
+    assert_eq!(
+        argv[3],
         workdir
             .join(manifest["artifact"]["name"].as_str().expect("artifact"))
             .to_string_lossy(),
         "`-jar` must receive the registered artifact, never the model"
     );
     assert_eq!(
-        argv[3],
+        argv[4],
         model.to_string_lossy(),
         "the model must be the last argument"
     );
@@ -127,9 +133,9 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         .verify(&artifact, &VerificationLimits::default())
         .expect("verify with the fake launcher");
     assert_eq!(reports.len(), 1);
-    // 投影**没有**把性质体编码成 `assert`/`check`（`properties_encoded == false`），
-    // 所以「No counterexample found」只能说「一个空规格没有反例」：结论必须是
-    // `Unknown` 并附诊断，**不得**映射为 `Verified`（ABE-E3 硬约束）。
+    // The projection does **not** encode the property bodies as `assert`/`check` (`properties_encoded == false`),
+    // so "No counterexample found" can only mean "an empty specification has no counterexample": the outcome must be
+    // `Unknown` with a diagnostic, **not** mapped to `Verified` (ABE-E3 hard constraint).
     assert!(
         !artifact.properties_encoded,
         "the Alloy projection must not claim property bodies are encoded"
@@ -149,26 +155,31 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         .lines()
         .map(str::to_string)
         .collect();
-    assert_eq!(seen[0], "-jar", "the launcher must receive a jar");
     assert_eq!(
-        seen[1],
+        seen[0],
+        format!("-Xmx{}M", AlloyRunner::default().memory_limit_mb),
+        "the JVM heap flag must be the first option after the launcher (ABE-010)"
+    );
+    assert_eq!(seen[1], "-jar", "the launcher must receive a jar");
+    assert_eq!(
+        seen[2],
         workdir
             .join("org.alloytools.alloy.dist.jar")
             .to_string_lossy(),
         "the jar must be the registered artifact under the workdir"
     );
     assert!(
-        seen[2].ends_with(".als"),
+        seen[3].ends_with(".als"),
         "the model must be the last argument, got: {}",
-        seen[2]
+        seen[3]
     );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 守卫**不外溢**：性质体真的被编码时（`properties_encoded == true`），
-/// 工具报告的「未找到反例」必须仍能映射为 `Verified`。
-/// 同一个假启动器、同一份输出，唯一变化是编码标记。
+/// The guard does **not leak**: when the property bodies really are encoded (`properties_encoded == true`),
+/// a "no counterexample found" report from the tool must still map to `Verified`.
+/// Same fake launcher, same output; the only change is the encoding flag.
 #[cfg(unix)]
 #[test]
 fn an_encoded_model_is_verified_through_the_fake_launcher() {
@@ -211,6 +222,55 @@ fn an_encoded_model_is_verified_through_the_fake_launcher() {
         "the unencoded guard must not leak into an encoded model, got: {:?}",
         reports[0].diagnostics
     );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// ABE-010: the caller-supplied `memory_limit_mb` must actually enter the tool argv (`-Xmx`),
+/// and match the effective value recorded in the report — no "report says 1024, actually runs at 2048" lying guarantee.
+#[cfg(unix)]
+#[test]
+fn caller_memory_limit_is_enforced_in_the_spawned_argv() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch_dir("heap-enforced");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let argv_file = dir.join("seen-argv.txt");
+    let body = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' \"$@\" > '{}'\ncat <<'ALLOY_OUT'\nNo counterexample found\nALLOY_OUT\n",
+        argv_file.display()
+    );
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = AlloyRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+
+    let verifier = AlloyVerifier::new(runner);
+    let artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection");
+    let limits = VerificationLimits {
+        memory_limit_mb: Some(1234),
+        ..VerificationLimits::default()
+    };
+    let reports = verifier.verify(&artifact, &limits).expect("verify");
+
+    // The effective value recorded in the report matches the caller-supplied value (no longer the hard-coded 2048).
+    assert_eq!(reports[0].resource_limits.memory_limit_mb, Some(1234));
+
+    // The argv actually spawned must carry `-Xmx1234M`, immediately after the launcher.
+    let seen: Vec<String> = std::fs::read_to_string(&argv_file)
+        .expect("fake launcher must record argv")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    assert_eq!(seen[0], "-Xmx1234M", "got: {seen:?}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

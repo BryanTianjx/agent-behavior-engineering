@@ -1,9 +1,9 @@
-//! TLA+ 投影。
+//! TLA+ projection.
 //!
-//! 投影必须声明被省略的语义维度（ABE-ARCH-001 §8 `Projection`），并给出
-//! 状态变量、动作与不变量的**可追溯映射**（CV-007）：投影是 IR 的派生视图，
-//! IR 永远是判据。投影产物只说明「送进工具的是什么」，不承载任何验证结论
-//! （ABE-ENG-001 §8.3）。
+//! A projection must declare omitted semantic dimensions (ABE-ARCH-001 §8 `Projection`) and give
+//! **traceable mappings** for state variables, actions, and invariants (CV-007): a projection is a derived view of the IR,
+//! the IR is always the criterion. A projection artifact only says "what is fed to the tool", carrying no verification conclusion
+//! (ABE-ENG-001 §8.3).
 
 use serde::{Deserialize, Serialize};
 
@@ -11,7 +11,7 @@ use abe_core::Digest;
 use abe_ir::CanonicalIrPackage;
 use abe_model::{Property, UNENCODED_MODEL_DISCLOSURE};
 
-/// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
+/// Semantic dimensions explicitly omitted by the projection (must be reported with the artifact, never silently dropped).
 pub const OMITTED_SEMANTICS: &[&str] = &[
     "message ordering and payload semantics",
     "guard evaluation semantics (guards are projected as opaque text)",
@@ -20,106 +20,106 @@ pub const OMITTED_SEMANTICS: &[&str] = &[
     "environment behaviour outside the Canonical IR",
 ];
 
-/// IR 状态到 TLA+ 状态值的映射。
+/// Mapping from IR states to TLA+ state values.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlaStateMapping {
-    /// 映射回 IR 的元素引用，例如 `state:WAITING_TOOL`。
+    /// Element reference back to the IR, e.g. `state:WAITING_TOOL`.
     pub ir_element_ref: String,
-    /// IR 状态标识。
+    /// IR state identifier.
     pub state_id: String,
-    /// 对应的 TLA+ 状态值。
+    /// Corresponding TLA+ state value.
     pub tla_value: String,
 }
 
-/// IR 转换到 TLA+ 动作的映射。
+/// Mapping from IR transitions to TLA+ actions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlaActionMapping {
-    /// 映射回 IR 的元素引用，例如 `transition:TR-004`。
+    /// Element reference back to the IR, e.g. `transition:TR-004`.
     pub ir_element_ref: String,
-    /// IR 转换标识。
+    /// IR transition identifier.
     pub transition_id: String,
-    /// 源状态。
+    /// Source state.
     pub source_state: String,
-    /// 目标状态。
+    /// Target state.
     pub target_state: String,
-    /// 转换触发的 IR 动作引用。
+    /// IR action references triggered by the transition.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub action_refs: Vec<String>,
 }
 
-/// IR 不变量到 TLA+ 模块行的映射。
+/// Mapping from IR invariants to TLA+ module lines.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlaInvariantMapping {
-    /// 映射回 IR 的元素引用，例如 `transition:TR-004`。
+    /// Element reference back to the IR, e.g. `transition:TR-004`.
     pub ir_element_ref: String,
-    /// 声明该不变量的 IR 转换标识。
+    /// IR transition identifier that declares the invariant.
     pub transition_id: String,
-    /// 不变量原文。
+    /// Original invariant text.
     pub invariant: String,
-    /// 投影出的模块行（`module` 中必须包含该行的不变量文本）。
+    /// Projected module line (`module` must contain the invariant text of that line).
     pub projected_as: String,
 }
 
-/// TLA+ 投影结果。
+/// TLA+ projection result.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TlaProjection {
-    /// 投影标识。
+    /// Projection identifier.
     pub projection_id: String,
-    /// TLA+ 模块内容。
+    /// TLA+ module content.
     pub module: String,
-    /// 投影使用的性质。
+    /// Properties used by the projection.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<Property>,
-    /// 被省略的语义维度。
+    /// Omitted semantic dimensions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
-    /// 状态变量映射（IR 状态 → TLA+ 状态值）。
+    /// State variable mapping (IR state -> TLA+ state value).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state_variables: Vec<TlaStateMapping>,
-    /// 动作映射（IR 转换 → TLA+ 动作）。
+    /// Action mapping (IR transition -> TLA+ action).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<TlaActionMapping>,
-    /// 不变量映射（IR 不变量 → 模块行）。
+    /// Invariant mapping (IR invariant -> module line).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_mappings: Vec<TlaInvariantMapping>,
-    /// 性质与不变量体是否被编码为可判定的 TLA+ 谓词。
+    /// Whether property and invariant bodies are encoded as decidable TLA+ predicates.
     ///
-    /// 当前恒为 `false`：IR 的不变量是自然语言，投影只给出可追溯注释
-    /// （[`UNENCODED_MODEL_DISCLOSURE`]）。调用方**不得**把工具报告的
-    /// 「没有错误」当成性质成立。
+    /// Currently always `false`: IR invariants are natural language, and the projection gives only traceable comments
+    /// ([`UNENCODED_MODEL_DISCLOSURE`]). Callers **must not** treat the tool's
+    /// "no error" as proof that a property holds.
     #[serde(default)]
     pub properties_encoded: bool,
-    /// 投影输入摘要（Canonical IR 摘要）。
+    /// Projection input digest (Canonical IR digest).
     pub input_digest: Digest,
 }
 
 impl TlaProjection {
-    /// 投影内容摘要：实际喂给 TLC 的模块文本。
+    /// Digest of the projection content: the module text actually fed to TLC.
     pub fn model_digest(&self) -> Digest {
         Digest::of_str(&self.module)
     }
 }
 
-/// 把字符串转义为 TLA+ 字符串字面量内容。
+/// Escape a string into TLA+ string-literal content.
 fn tla_escape(raw: &str) -> String {
     raw.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
-/// 把 IR 原文压成一行并中和注释结束符，避免破坏 `(* … *)` 块。
+/// Flatten IR source text to a single line and neutralize comment terminators so `(* … *)` blocks are not broken.
 fn tla_comment_safe(raw: &str) -> String {
     raw.replace(['\n', '\r'], " ").replace("*)", "* )")
 }
 
-/// 投影标识对应的根模块名。
+/// The root module name corresponding to the projection identifier.
 ///
-/// TLC / SANY 要求 `.tla` 的文件名 stem 与模块头里的 `---- MODULE <name> ----`
-/// **完全一致**，否则以 `File name '<stem>' does not match the name '<module>' of
-/// the top level module it contains.` 拒绝解析——也就是说，只要两者不一致，
-/// 「工具装好就能验证」这条能力事实上不存在（QA-001）。
+/// TLC / SANY require that the `.tla` file-name stem and the module header's `---- MODULE <name> ----`
+/// **match exactly**, otherwise parsing is rejected with `File name '<stem>' does not match the name '<module>' of
+/// the top level module it contains.` — that is, whenever the two differ,
+/// the capability "install the tool and it verifies" does not in fact exist (QA-001).
 ///
-/// 因此模块名与落盘文件名由**同一个函数**产生：标识符只保留字母/数字/下划线，
-/// 其余字符一律折成 `_`（TLA+ 标识符不允许 `-`、`:`、`.`），不以数字开头。
-/// `TlcRunner::materialize` 还会核对模块头是否与它一致，不一致即失败关闭。
+/// Therefore the module name and the on-disk file name are produced by **the same function**: identifiers keep only letters/digits/underscores,
+/// all other characters fold to `_` (TLA+ identifiers disallow `-`, `:`, `.`), and do not start with a digit.
+/// `TlcRunner::materialize` also checks that the module header matches it, failing closed on a mismatch.
 pub fn module_name(artifact_id: &str) -> String {
     let mut name: String = artifact_id
         .chars()
@@ -140,7 +140,7 @@ pub fn module_name(artifact_id: &str) -> String {
     name
 }
 
-/// 从模块文本里读出根模块名（`---- MODULE <name> ----` 行）。
+/// Read the root module name from the module text (the `---- MODULE <name> ----` line).
 pub fn declared_module_name(module: &str) -> Option<&str> {
     module.lines().find_map(|line| {
         let name = line
@@ -151,7 +151,7 @@ pub fn declared_module_name(module: &str) -> Option<&str> {
     })
 }
 
-/// 把 Canonical IR 投影为 TLA+ 模块。
+/// Project the Canonical IR into a TLA+ module.
 pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaProjection {
     let omitted: Vec<String> = OMITTED_SEMANTICS.iter().map(|s| (*s).to_string()).collect();
 
@@ -183,8 +183,8 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
 
     let mut module = String::new();
     let projection_id = format!("tla:{}", ir.package_id.as_str());
-    // 模块名与落盘文件名必须一致（TLC/SANY 硬要求，QA-001）：文件名由
-    // `TlcRunner::materialize` 用同一个 `module_name()` 生成。
+    // The module name and on-disk file name must match (a hard TLC/SANY requirement, QA-001): the file name is generated by
+    // `TlcRunner::materialize` with the same `module_name()`.
     let root_module = module_name(&projection_id);
     module.push_str(&format!("---- MODULE {root_module} ----\n"));
     module.push_str("EXTENDS Naturals, FiniteSets\n\n");
@@ -256,14 +256,14 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
     }
     module.push_str("]\n\n");
 
-    // 不变量：IR 是判据；投影必须让每条不变量可逐字追溯（CV-007）。
+    // Invariants: the IR is the criterion; the projection must make every invariant traceable verbatim (CV-007).
     //
-    // IR 里的不变量是自然语言/受控文本，无法机械转写为可判定谓词。
-    // 伪造 `Invariant_X == TRUE`（或任何恒真定义）会制造「名字存在 =
-    // 已被检查」的假象：一旦它被写进 `.cfg` 的 `INVARIANT` 列表，TLC 会
-    // 检查一个恒真谓词并报告「没有错误」（ABE-ENG-001 §8.3）。
-    // 因此这里只保留**注释**形式的可追溯原文，不生成任何 TLA+ 定义，
-    // 与之绑定的是 `properties_encoded == false`。
+    // Invariants in the IR are natural/controlled text and cannot be mechanically transcribed into decidable predicates.
+    // Forging `Invariant_X == TRUE` (or any vacuously true definition) creates the appearance that "a name exists =
+    // it has been checked": once it is added to a `.cfg`'s `INVARIANT` list, TLC will
+    // check a vacuously true predicate and report "no error" (ABE-ENG-001 §8.3).
+    // Therefore only traceable original text in **comment** form is kept here, with no TLA+ definitions generated,
+    // and `properties_encoded == false` is bound to it.
     let mut invariant_mappings = Vec::new();
     let mut invariant_lines = Vec::new();
     for transition in &ir.transitions {
@@ -330,8 +330,8 @@ pub fn project_to_tla(ir: &CanonicalIrPackage, properties: &[Property]) -> TlaPr
     module.push_str("vars == <<state>>\n");
     module.push_str("Init == state \\in States\n");
     module.push_str("Next == \\E a \\in Actions: state' \\in States\n");
-    // `SPECIFICATION Spec` 是 TLC 配置里的标准入口；模块必须真的定义 `Spec`，
-    // 否则「配置与代码对齐」之后工具仍会因为未知算子而失败（QA-002）。
+    // `SPECIFICATION Spec` is the standard entry point in a TLC configuration; the module must really define `Spec`,
+    // otherwise, even after "config and code are aligned", the tool still fails on an unknown operator (QA-002).
     module.push_str("Spec == Init /\\ [][Next]_vars\n\n");
 
     module.push_str("====\n");

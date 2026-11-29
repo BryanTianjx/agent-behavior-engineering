@@ -1,10 +1,10 @@
-//! 外部工具版本登记测试（ABE-ENG-001 §4、§11）。
+//! External tool version registration tests (ABE-ENG-001 §4, §11).
 //!
-//! 断言三件事：
-//! 1. `external_tool_version` 来自 `tools/alloy/tool.lock.json`，**不是**代码字面量；
-//! 2. 工具不可用时 `verify` 对每条性质都给出 `UNKNOWN`（且带结构化诊断），
-//!    绝不返回通过；
-//! 3. 未登记版本时装不出一个假版本号。
+//! Assert three things:
+//! 1. `external_tool_version` comes from `tools/alloy/tool.lock.json`, **not** a code literal;
+//! 2. when the tool is unavailable, `verify` gives `UNKNOWN` for every property (with a structured diagnostic),
+//!    never returning a pass;
+//! 3. an unregistered version cannot fabricate a fake version number.
 
 use std::path::{Path, PathBuf};
 

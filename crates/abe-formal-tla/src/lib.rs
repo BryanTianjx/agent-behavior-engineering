@@ -1,9 +1,9 @@
-//! `abe-formal-tla` — 性质投影、TLC 调用与反例解析。
+//! `abe-formal-tla` — property projection, TLC invocation, and counterexample parsing.
 //!
-//! 约束（ABE-ENG-001 §5、§11）：
-//! - **不**声称未建模环境性质已被证明；
-//! - 外部工具以受限子进程运行：固定版本、超时、内存与网络限制；
-//! - `UNKNOWN` / `TIMEOUT` **不得**映射为通过。
+//! Constraints (ABE-ENG-001 §5, §11):
+//! - does **not** claim that properties of the unmodelled environment have been proved;
+//! - the external tool runs as a restricted subprocess: pinned version, timeout, memory, and network limits;
+//! - `UNKNOWN` / `TIMEOUT` **must not** be mapped to a pass.
 
 #![forbid(unsafe_code)]
 

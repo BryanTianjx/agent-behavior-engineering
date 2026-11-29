@@ -1,20 +1,20 @@
-//! TLC 反例解析与归档（ABE-ENG-001 §8.3、§12.4 POC-013）。
+//! TLC counterexample parsing and archiving (ABE-ENG-001 §8.3, §12.4 POC-013).
 //!
-//! 反例是证据：只有 TLC **真的**报告了反例，才构造 [`CounterExample`]。
-//! 归档只保留归一化后的状态序列，丢弃耗时 / 进度 / 覆盖率等易变行，
-//! 因此同一输入两次运行得到逐字节相同的归档与摘要。
+//! A counterexample is evidence: a [`CounterExample`] is constructed only when TLC **really** reports one.
+//! Archiving keeps only the normalized state sequence, discarding volatile lines such as timing / progress / coverage,
+//! so two runs on the same input yield byte-for-byte identical archives and digests.
 
 use std::path::{Path, PathBuf};
 
 use abe_model::CounterExample;
 
-/// 从 TLC 输出解析反例。
+/// Parse a counterexample from TLC output.
 ///
-/// 解析规则（对 TLC 1.7.x 的文本输出）：
-/// - `<name> is violated` 之类的行构成一句可读摘要；
-/// - `STATE <n>:` / `State <n>:` 开启一个新状态；
-/// - 以 `/\` 或 `\/` 开头的行是 `变量 = 值` 赋值；
-/// - 其余行（进度、耗时、覆盖率）一律忽略，避免把易变内容写进证据。
+/// Parsing rules (for TLC 1.7.x text output):
+/// - lines such as `<name> is violated` form a readable summary;
+/// - `STATE <n>:` / `State <n>:` start a new state;
+/// - lines beginning with `/\` or `\/` are `variable = value` assignments;
+/// - all other lines (progress, timing, coverage) are ignored, to avoid writing volatile content into the evidence.
 pub fn parse_output(property_id: &str, tool_version: &str, output: &str) -> CounterExample {
     let summary = summarize(output);
     let mut example = CounterExample::new(property_id, "tla", tool_version, summary);
@@ -60,7 +60,7 @@ pub fn parse_output(property_id: &str, tool_version: &str, output: &str) -> Coun
     example
 }
 
-/// 反例归档文件名（固定、无路径信息）。
+/// Counterexample archive file name (fixed, no path information).
 pub fn archive_file_name(property_id: &str) -> String {
     let sanitized: String = property_id
         .chars()
@@ -80,9 +80,9 @@ pub fn archive_file_name(property_id: &str) -> String {
     format!("{sanitized}.counterexample.json")
 }
 
-/// 把反例写入目录（JSON，可读）。
+/// Write the counterexample to a directory (JSON, human-readable).
 ///
-/// 同一反例重复写入得到逐字节相同的文件；内容即 `canonical_json` + 换行。
+/// Writing the same counterexample repeatedly yields a byte-for-byte identical file; the content is `canonical_json` + a newline.
 pub fn write_archive(example: &CounterExample, dir: &Path) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join(archive_file_name(&example.property_id));
@@ -104,7 +104,7 @@ fn strip_conjunct(trimmed: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// 从工具输出中提取一句稳定的摘要（不包含耗时/路径）。
+/// Extract a stable one-line summary from the tool output (excluding timing/paths).
 fn summarize(output: &str) -> String {
     for line in output.lines() {
         let trimmed = line.trim();

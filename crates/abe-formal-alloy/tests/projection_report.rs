@@ -1,4 +1,4 @@
-//! Alloy 性质投影、VerificationReport 证据字段与反例归档（ABE-E3-02）。
+//! Alloy property projection, VerificationReport evidence fields, and counterexample archiving (ABE-E3-02).
 
 use std::path::{Path, PathBuf};
 
@@ -317,7 +317,7 @@ fn hanging_analyzer_times_out_and_never_verifies() {
 }
 
 // ------------------------------------------------------------------
-// QA-001：投影必须**声明**性质/不变量体未被检查，且不得伪造 `assert`
+// QA-001: the projection must **declare** that property/invariant bodies are not checked, and must not forge `assert`
 // ------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -360,7 +360,7 @@ fn projection_labels_obligations_as_unencoded_instead_of_assertions() {
         "the disclosure wording is pinned literally, got:\n{}",
         projection.model
     );
-    // 没有断言就没有 `check`：不得假装已经检查。
+    // No assertion means no `check`: do not pretend anything was checked.
     assert!(
         !projection.model.contains("assert "),
         "an unencoded obligation must not be declared as an `assert`:\n{}",
@@ -457,7 +457,7 @@ fn a_clean_analyzer_run_is_unknown_while_no_property_body_is_encoded() {
 }
 
 // ------------------------------------------------------------------
-// QA-004：两条 fail-closed 分支（必须被用例钉住）
+// QA-004: two fail-closed branches (must be pinned by tests)
 // ------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -465,7 +465,7 @@ fn a_clean_analyzer_run_is_unknown_while_no_property_body_is_encoded() {
 fn unwritable_workdir_is_unknown_and_never_a_pass() {
     let dir = scratch_dir("unwritable-workdir");
     let script = executable_script(&dir, "clean-alloy.sh", "#!/bin/sh\nexit 0\n");
-    // blocker 是普通文件：workdir 的父路径不是目录，`create_dir_all` 必然失败。
+    // blocker is a regular file: the parent path of workdir is not a directory, so `create_dir_all` is bound to fail.
     let blocker = dir.join("blocker");
     std::fs::write(&blocker, b"not a directory").expect("write blocker");
     let archive = dir.join("archive");
@@ -510,7 +510,7 @@ fn unwritable_workdir_is_unknown_and_never_a_pass() {
 #[test]
 fn an_analyzer_that_disappears_after_the_probe_is_unknown_not_verified() {
     let dir = scratch_dir("vanishing-tool");
-    // `-version` 探针成功并删除自身：可执行文件在真正运行前消失。
+    // The `-version` probe succeeds and deletes itself: the executable disappears before it is really run.
     let script = executable_script(
         &dir,
         "vanishing-alloy.sh",
@@ -550,7 +550,7 @@ fn an_analyzer_that_disappears_after_the_probe_is_unknown_not_verified() {
 #[cfg(unix)]
 #[test]
 fn an_encoded_model_can_still_be_verified() {
-    // 守卫是「未编码就 fail-closed」，不是「永远不通过」。
+    // The guard is "fail-closed when unencoded", not "never pass".
     let dir = scratch_dir("encoded-model");
     let script = executable_script(
         &dir,
@@ -564,7 +564,7 @@ fn an_encoded_model_can_still_be_verified() {
         .project(&example_ir(), &[property("structural", "structural")])
         .expect("projection must succeed");
 
-    // 模拟「性质已被真正编码」的模型（当前 Alloy 投影恒为 false）。
+    // Simulate a model whose properties are "really encoded" (the current Alloy projection is always false).
     artifact.properties_encoded = true;
 
     let reports = verifier

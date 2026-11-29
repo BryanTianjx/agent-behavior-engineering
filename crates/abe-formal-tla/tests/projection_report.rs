@@ -1,9 +1,9 @@
-//! 性质投影、VerificationReport 证据字段与反例归档（ABE-E3-02）。
+//! Property projection, VerificationReport evidence fields, and counterexample archiving (ABE-E3-02).
 //!
-//! 三条硬约束在这里被逐条钉住：
-//! 1. 投影必须可追溯到 IR 的状态 / 转换 / 不变量，并显式声明被省略的语义维度；
-//! 2. 报告必须记录工具版本、模型输入摘要、资源限制与假设边界；
-//! 3. 工具不可用时结论为 `UNKNOWN`，**绝不**是 `VERIFIED`；反例归档可复现。
+//! Three hard constraints are pinned here, one by one:
+//! 1. the projection must be traceable to the IR's states / transitions / invariants and explicitly declare omitted semantic dimensions;
+//! 2. the report must record the tool version, model input digest, resource limits, and assumption boundary;
+//! 3. when the tool is unavailable the outcome is `UNKNOWN`, **never** `VERIFIED`; counterexample archiving is reproducible.
 
 use std::path::{Path, PathBuf};
 
@@ -28,12 +28,12 @@ fn load_ir(relative: &str) -> CanonicalIrPackage {
     CanonicalIrPackage::from_json(&raw).expect("IR parses")
 }
 
-/// 示例 IR（8 个状态 / 8 条转换）。
+/// Example IR (8 states / 8 transitions).
 fn example_ir() -> CanonicalIrPackage {
     load_ir("examples/tool-agent/canonical-ir.json")
 }
 
-/// 带不变量的 fixture IR（CV-007 负向样例的 IR 本身是合法输入）。
+/// Fixture IR with invariants (the CV-007 negative case's IR is itself valid input).
 fn invariant_ir() -> CanonicalIrPackage {
     load_ir("fixtures/cross-model/cv007-stale-module.ir.json")
 }
@@ -59,7 +59,7 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
     let ir = invariant_ir();
     let projection = project_to_tla(&ir, &[property("I2", "invariant")]);
 
-    // 1. 被省略的语义维度必须显式声明，并写进模块。
+    // 1. omitted semantic dimensions must be explicitly declared and written into the module.
     assert!(
         !projection.omitted_semantics.is_empty(),
         "the projection must declare omitted semantics"
@@ -76,7 +76,7 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
         );
     }
 
-    // 2. 状态变量映射：每个 IR 状态都必须有可追溯的 TLA+ 值与元素引用。
+    // 2. state variable mapping: every IR state must have a traceable TLA+ value and element reference.
     assert_eq!(projection.state_variables.len(), ir.states.len());
     for (mapping, state) in projection.state_variables.iter().zip(ir.states.iter()) {
         assert_eq!(mapping.state_id, state.state_id.as_str());
@@ -90,7 +90,7 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
         );
     }
 
-    // 3. 动作映射：每个 IR 转换都必须有可追溯的 TLA+ 动作与源/目标状态。
+    // 3. action mapping: every IR transition must have a traceable TLA+ action and source/target states.
     assert_eq!(projection.actions.len(), ir.transitions.len());
     for (mapping, transition) in projection.actions.iter().zip(ir.transitions.iter()) {
         assert_eq!(mapping.transition_id, transition.transition_id.as_str());
@@ -109,7 +109,7 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
         );
     }
 
-    // 4. 不变量映射：逐字可追溯。
+    // 4. invariant mapping: traceable verbatim.
     assert!(
         !projection.invariant_mappings.is_empty(),
         "the fixture IR declares transition invariants"
@@ -125,14 +125,14 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
         );
     }
 
-    // 5. CV-007 骨架：来源摘要 + Init/Next + States/Actions 集合。
+    // 5. CV-007 skeleton: source digest + Init/Next + States/Actions sets.
     assert!(projection.module.contains(ir.digest().as_str()));
     assert!(projection.module.contains("States =="));
     assert!(projection.module.contains("Actions =="));
     assert!(projection.module.contains("Init =="));
     assert!(projection.module.contains("Next =="));
 
-    // 6. 模型输入摘要与实际模块文本绑定。
+    // 6. the model input digest is bound to the actual module text.
     assert_eq!(projection.input_digest, ir.digest());
     assert_eq!(
         projection.model_digest(),
@@ -144,7 +144,7 @@ fn projection_is_traceable_and_declares_omitted_semantics() {
 fn projection_is_reproducible_for_the_same_input() {
     let first = project_to_tla(&example_ir(), &[property("P-default", "invariant")]);
     let second = project_to_tla(&example_ir(), &[property("P-default", "invariant")]);
-    assert_eq!(first, second, "两次投影必须完全相同");
+    assert_eq!(first, second, "the two projections must be identical");
     assert_eq!(first.model_digest(), second.model_digest());
 }
 
@@ -275,7 +275,10 @@ fn counterexample_parsing_and_archive_are_reproducible() {
     let second_path = counterexample::write_archive(&second, &dir).expect("archive");
     let second_bytes = std::fs::read(&second_path).expect("read archive");
     assert_eq!(first_path, second_path);
-    assert_eq!(first_bytes, second_bytes, "归档必须逐字节可复现");
+    assert_eq!(
+        first_bytes, second_bytes,
+        "the archive must be byte-for-byte reproducible"
+    );
 
     let parsed: serde_json::Value = serde_json::from_slice(&first_bytes).expect("archive is json");
     assert_eq!(parsed["schema"], "abe.counterexample/v1");
@@ -283,12 +286,12 @@ fn counterexample_parsing_and_archive_are_reproducible() {
     assert_eq!(parsed["trace"].as_array().map(Vec::len), Some(2));
     assert_eq!(
         parsed["trace"][1]["assignments"]["state"], "\"RUNNING\"",
-        "归档必须可读：状态序列逐条落盘"
+        "the archive must be readable: the state sequence is written line by line"
     );
     let text = String::from_utf8_lossy(&first_bytes).to_string();
     assert!(
         !text.contains(&dir.to_string_lossy().to_string()),
-        "归档不得内嵌本机路径（可复现性）"
+        "the archive must not embed local paths (reproducibility)"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -342,12 +345,12 @@ fn verifier_archives_the_counterexample_reported_by_the_tool() {
         .expect("second verify");
     assert_eq!(
         first[0].counterexample, second[0].counterexample,
-        "同一输入两次校验必须产出相同反例"
+        "two verifications of the same input must produce the same counterexample"
     );
     assert_eq!(
         std::fs::read(&archived).expect("read archive"),
         first_bytes,
-        "归档必须逐字节可复现"
+        "the archive must be byte-for-byte reproducible"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -360,7 +363,7 @@ fn hanging_tool_times_out_and_never_verifies() {
 
     let dir = scratch_dir("hanging-tool");
     let script = dir.join("slow-tlc.sh");
-    // `-help` 立即返回（可用性探测），真正运行时挂起。
+    // `-help` returns immediately (availability probe), but hangs on a real run.
     let body = "#!/bin/sh\nif [ \"$1\" = \"-help\" ]; then exit 0; fi\nsleep 30\necho 'Model checking completed. No error has been found'\n";
     std::fs::write(&script, body).expect("write slow tool");
     let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
@@ -396,7 +399,7 @@ fn hanging_tool_times_out_and_never_verifies() {
 }
 
 // ------------------------------------------------------------------
-// QA-001：投影必须**声明**性质/不变量体未被检查，且不得伪造可检查定义
+// QA-001: the projection must **declare** that property/invariant bodies are not checked, and must not forge checkable definitions
 // ------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -437,7 +440,7 @@ fn projection_labels_obligations_as_unencoded_instead_of_fake_definitions() {
         "the module must carry the disclosure:\n{}",
         projection.module
     );
-    // 措辞被字面钉住：常量本身不得被悄悄弱化。
+    // The wording is pinned literally: the constant itself must not be quietly weakened.
     assert!(
         projection
             .module
@@ -446,7 +449,7 @@ fn projection_labels_obligations_as_unencoded_instead_of_fake_definitions() {
         projection.module
     );
 
-    // 原文仍然逐字可追溯（CV-007），但只作为注释，不是定义。
+    // The original text is still traceable verbatim (CV-007), but only as comments, not definitions.
     assert!(!projection.invariant_mappings.is_empty());
     for mapping in &projection.invariant_mappings {
         assert!(projection.module.contains(&mapping.projected_as));
@@ -462,7 +465,7 @@ fn projection_labels_obligations_as_unencoded_instead_of_fake_definitions() {
             mapping.projected_as
         );
     }
-    // 性质同样是「声明未编码」，不是裸表达式。
+    // Properties are likewise "declared unencoded", not bare expressions.
     assert!(
         projection
             .module
@@ -548,7 +551,7 @@ fn a_clean_tool_run_is_unknown_while_no_property_body_is_encoded() {
 }
 
 // ------------------------------------------------------------------
-// QA-004：两条 fail-closed 分支（必须被用例钉住）
+// QA-004: two fail-closed branches (must be pinned by tests)
 // ------------------------------------------------------------------
 
 #[cfg(unix)]
@@ -556,8 +559,8 @@ fn a_clean_tool_run_is_unknown_while_no_property_body_is_encoded() {
 fn unwritable_workdir_is_unknown_and_never_a_pass() {
     let dir = scratch_dir("unwritable-workdir");
     let script = executable_script(&dir, "clean-tlc.sh", "#!/bin/sh\nexit 0\n");
-    // blocker 是普通文件：workdir 的父路径不是目录，`create_dir_all` 必然失败。
-    // 不依赖权限位，因此在 root 下也成立。
+    // blocker is a regular file: the parent path of workdir is not a directory, so `create_dir_all` is bound to fail.
+    // It does not rely on permission bits, so it holds even as root.
     let blocker = dir.join("blocker");
     std::fs::write(&blocker, b"not a directory").expect("write blocker");
     let archive = dir.join("archive");
@@ -602,8 +605,8 @@ fn unwritable_workdir_is_unknown_and_never_a_pass() {
 #[test]
 fn a_tool_that_disappears_after_the_probe_is_unknown_not_verified() {
     let dir = scratch_dir("vanishing-tool");
-    // `-help` 探针成功并删除自身：可执行文件在真正运行前消失，
-    // 因此只能走 ToolUnavailable 分支（fail-closed）。
+    // The `-help` probe succeeds and deletes itself: the executable disappears before it is really run,
+    // so only the ToolUnavailable branch (fail-closed) can be taken.
     let script = executable_script(
         &dir,
         "vanishing-tlc.sh",
@@ -643,9 +646,9 @@ fn a_tool_that_disappears_after_the_probe_is_unknown_not_verified() {
 #[cfg(unix)]
 #[test]
 fn an_encoded_model_can_still_be_verified() {
-    // 守卫是「未编码就 fail-closed」，不是「永远不通过」：一旦投影真正编码了
-    // 性质体（`properties_encoded = true`），工具报告的「没有错误」必须恢复为
-    // `Verified`，且报告不再声明「未评估」。
+    // The guard is "fail-closed when unencoded", not "never pass": once the projection really encodes
+    // the property bodies (`properties_encoded = true`), a "no error" report from the tool must revert to
+    // `Verified`, and the report no longer declares "unevaluated".
     let dir = scratch_dir("encoded-model");
     let script = executable_script(
         &dir,
@@ -659,7 +662,7 @@ fn an_encoded_model_can_still_be_verified() {
         .project(&example_ir(), &[property("P-default", "invariant")])
         .expect("projection must succeed");
 
-    // 模拟「性质已被真正编码」的投影（当前 TLA+ 投影恒为 false）。
+    // Simulate a projection whose properties are "really encoded" (the current TLA+ projection is always false).
     artifact.properties_encoded = true;
 
     let reports = verifier

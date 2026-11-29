@@ -1,7 +1,7 @@
-//! `abe-formal-alloy` — 关系模型投影、Analyzer 调用与结果归一化。
+//! `abe-formal-alloy` — relational model projection, Analyzer invocation, and result normalization.
 //!
-//! 约束（ABE-ENG-001 §5）：**不承担**授权执行。
-//! 外部 Analyzer 以受限子进程运行，版本固定，带超时与资源限制。
+//! Constraints (ABE-ENG-001 §5): does **not** perform authorized execution.
+//! The external Analyzer runs as a restricted subprocess with a pinned version, timeout, and resource limits.
 
 #![forbid(unsafe_code)]
 
