@@ -200,7 +200,9 @@ impl CoverageMetric {
 
     /// 由机器可读名称解析。
     pub fn parse(raw: &str) -> Option<Self> {
-        Self::all().into_iter().find(|metric| metric.as_str() == raw)
+        Self::all()
+            .into_iter()
+            .find(|metric| metric.as_str() == raw)
     }
 }
 
@@ -262,12 +264,17 @@ impl CoverageReport {
 
     /// 覆盖缺口总数。
     pub fn uncovered_total(&self) -> usize {
-        self.metrics.iter().map(|report| report.uncovered.len()).sum()
+        self.metrics
+            .iter()
+            .map(|report| report.uncovered.len())
+            .sum()
     }
 
     /// 全部覆盖缺口（按指标顺序、元素引用排序）。
     pub fn uncovered_gaps(&self) -> impl Iterator<Item = &CoverageGap> {
-        self.metrics.iter().flat_map(|report| report.uncovered.iter())
+        self.metrics
+            .iter()
+            .flat_map(|report| report.uncovered.iter())
     }
 }
 
@@ -492,9 +499,7 @@ fn collect_facts(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Execu
                 if resolved {
                     resolvable_refs += 1;
                 } else {
-                    facts
-                        .unexpected_element_refs
-                        .insert(reference.clone());
+                    facts.unexpected_element_refs.insert(reference.clone());
                     facts.findings.push(AnalysisFinding {
                         outcome: AnalysisOutcome::Unexpected,
                         subject_ref: reference.clone(),
@@ -555,8 +560,16 @@ fn collect_transition(
     facts: &mut ExecutionFacts,
     event_id: &str,
 ) {
-    let source = entry.event.source_state.as_ref().map(|state| state.as_str());
-    let target = entry.event.target_state.as_ref().map(|state| state.as_str());
+    let source = entry
+        .event
+        .source_state
+        .as_ref()
+        .map(|state| state.as_str());
+    let target = entry
+        .event
+        .target_state
+        .as_ref()
+        .map(|state| state.as_str());
 
     for state in [source, target].into_iter().flatten() {
         let reference = format!("state:{state}");
@@ -585,7 +598,11 @@ fn collect_transition(
     if !references.is_empty() {
         for id in references {
             let reference = format!("transition:{id}");
-            match ir.transitions.iter().find(|transition| transition.transition_id.as_str() == id) {
+            match ir
+                .transitions
+                .iter()
+                .find(|transition| transition.transition_id.as_str() == id)
+            {
                 Some(transition) => {
                     if transition_states_match(transition, source, target) {
                         facts.covered.transitions.insert(reference);
@@ -934,11 +951,18 @@ pub fn compare_executions(
     let baseline_facts = collect_facts(ir, baseline);
     let current_facts = collect_facts(ir, current);
 
-    let baseline_covered: BTreeSet<String> = baseline_facts.covered.all_refs().into_iter().collect();
+    let baseline_covered: BTreeSet<String> =
+        baseline_facts.covered.all_refs().into_iter().collect();
     let current_covered: BTreeSet<String> = current_facts.covered.all_refs().into_iter().collect();
 
-    let newly_covered: Vec<String> = current_covered.difference(&baseline_covered).cloned().collect();
-    let lost_coverage: Vec<String> = baseline_covered.difference(&current_covered).cloned().collect();
+    let newly_covered: Vec<String> = current_covered
+        .difference(&baseline_covered)
+        .cloned()
+        .collect();
+    let lost_coverage: Vec<String> = baseline_covered
+        .difference(&current_covered)
+        .cloned()
+        .collect();
 
     let baseline_violations: BTreeSet<String> = violation_signatures(baseline);
     let current_violations: BTreeSet<String> = violation_signatures(current);

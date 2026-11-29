@@ -238,7 +238,11 @@ fn allowed_decision(
 }
 
 fn denied_decision(contract: &RuntimeContract, entry: &TimelineEntry) -> AuthorizationDecision {
-    let action_id = entry.event.action_id.as_ref().map(|a| a.as_str().to_string());
+    let action_id = entry
+        .event
+        .action_id
+        .as_ref()
+        .map(|a| a.as_str().to_string());
     let reason = entry
         .event
         .behavior_element_refs

@@ -1110,9 +1110,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
                 .map(|requirements| {
                     requirements
                         .iter()
-                        .filter(|requirement| {
-                            !requirement["satisfied"].as_bool().unwrap_or(false)
-                        })
+                        .filter(|requirement| !requirement["satisfied"].as_bool().unwrap_or(false))
                         .count()
                 })
                 .unwrap_or(0),

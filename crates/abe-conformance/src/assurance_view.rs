@@ -344,7 +344,10 @@ fn evidence_item(
     envelope: &EvidenceEnvelope,
     payloads_supplied: bool,
 ) -> AssuranceEvidenceItem {
-    let tool_call_id = envelope.tool_call_id.as_ref().map(|id| id.as_str().to_string());
+    let tool_call_id = envelope
+        .tool_call_id
+        .as_ref()
+        .map(|id| id.as_str().to_string());
     let mut linked_events: Vec<String> = timeline
         .entries
         .iter()
@@ -354,10 +357,12 @@ fn evidence_item(
                 RuntimeEventKind::ToolCall | RuntimeEventKind::ActionDispatched
             )
         })
-        .filter(|entry| match (&entry.event.tool_call_id, &envelope.tool_call_id) {
-            (Some(event_call), Some(evidence_call)) => event_call == evidence_call,
-            _ => false,
-        })
+        .filter(
+            |entry| match (&entry.event.tool_call_id, &envelope.tool_call_id) {
+                (Some(event_call), Some(evidence_call)) => event_call == evidence_call,
+                _ => false,
+            },
+        )
         .map(|entry| entry.event_id().to_string())
         .collect();
     linked_events.sort();

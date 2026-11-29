@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use abe_conformance::{
     analyze, assurance_view, compare_executions, reconstruct_execution_timelines, security_view,
     AnalysisOutcome, AssuranceConclusion, AssuranceInputs, ConformanceEngine, ConformanceStatus,
-    ExecutionTimeline, NoopToolExecutor, ReferenceRuntime, ReferenceRuntimeSource, RegressionVerdict,
-    RuntimeEventCollector, RuntimeViewKind, ViolationKind,
+    ExecutionTimeline, NoopToolExecutor, ReferenceRuntime, ReferenceRuntimeSource,
+    RegressionVerdict, RuntimeEventCollector, RuntimeViewKind, ViolationKind,
 };
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};
@@ -43,9 +43,7 @@ fn contract() -> RuntimeContract {
 }
 
 fn fixture_dir(name: &str) -> PathBuf {
-    repo_root()
-        .join("examples/tool-agent/fixtures")
-        .join(name)
+    repo_root().join("examples/tool-agent/fixtures").join(name)
 }
 
 fn fixture_events(name: &str) -> Vec<abe_conformance::RuntimeEvent> {
@@ -68,10 +66,12 @@ fn collect(events: Vec<abe_conformance::RuntimeEvent>) -> Vec<abe_conformance::C
 }
 
 /// 由事件与证据重建时间线（与 `abe trace` / `abe conformance` 同一条代码路径）。
-fn timeline(events: Vec<abe_conformance::RuntimeEvent>, evidence: &[EvidenceEnvelope]) -> ExecutionTimeline {
+fn timeline(
+    events: Vec<abe_conformance::RuntimeEvent>,
+    evidence: &[EvidenceEnvelope],
+) -> ExecutionTimeline {
     let contract = contract();
-    let mut timelines =
-        reconstruct_execution_timelines(&contract, &collect(events), evidence);
+    let mut timelines = reconstruct_execution_timelines(&contract, &collect(events), evidence);
     timelines.remove(0)
 }
 
@@ -97,8 +97,9 @@ fn empty_timeline(execution_id: &str) -> ExecutionTimeline {
 
 /// 只有状态转换（没有派发）的执行：契约声明了 capability，但一次决策都不该产生。
 fn transition_only_timeline() -> ExecutionTimeline {
-    let mut runtime = ReferenceRuntime::new(contract(), StableId::new("exec:transition-only").unwrap())
-        .expect("contract declares an initial state");
+    let mut runtime =
+        ReferenceRuntime::new(contract(), StableId::new("exec:transition-only").unwrap())
+            .expect("contract declares an initial state");
     for state in ["READY", "RUNNING", "WAITING_TOOL"] {
         let decision = runtime.transition(&StableId::new(state).unwrap());
         assert!(decision.is_allowed(), "`{state}` must be reachable");
@@ -132,7 +133,10 @@ fn denied_dispatch_timeline() -> ExecutionTimeline {
         Some("tc-denied"),
         &NoopToolExecutor,
     );
-    assert!(!decision.is_allowed(), "capability was deliberately not granted");
+    assert!(
+        !decision.is_allowed(),
+        "capability was deliberately not granted"
+    );
 
     let contract = runtime.contract().clone();
     let collected = {
@@ -257,7 +261,10 @@ fn five_outcomes_are_presented_separately_on_a_real_trajectory() {
 
     let counts = analysis.outcome_counts();
     assert_eq!(counts.conformant, 7, "7 个事件都能定位到设计元素且未违规");
-    assert_eq!(counts.uncovered, 8, "6/8 转换 + 6/8 状态 + 1/5 动作 = 8 个缺口");
+    assert_eq!(
+        counts.uncovered, 8,
+        "6/8 转换 + 6/8 状态 + 1/5 动作 = 8 个缺口"
+    );
     assert_eq!(counts.unexpected, 0);
     assert_eq!(counts.violated, 0);
     assert_eq!(counts.inconclusive, 0);
@@ -312,7 +319,10 @@ fn uncovered_has_an_independent_carrier() {
         analysis.findings_of(AnalysisOutcome::Uncovered).is_empty(),
         "覆盖缺口不得伪装成符合性事实"
     );
-    assert_eq!(analysis.count(AnalysisOutcome::Uncovered), coverage.uncovered_total());
+    assert_eq!(
+        analysis.count(AnalysisOutcome::Uncovered),
+        coverage.uncovered_total()
+    );
     assert_eq!(coverage.uncovered_total(), 8);
 
     let refs: Vec<&str> = coverage
@@ -361,7 +371,9 @@ fn coverage_denominator_is_the_ir_model_element_count() {
     assert_eq!(coverage.source_ir_id, ir.package_id.as_str());
     assert_eq!(coverage.source_ir_digest, ir.digest().as_str());
 
-    let states = coverage.metric(abe_conformance::CoverageMetric::States).unwrap();
+    let states = coverage
+        .metric(abe_conformance::CoverageMetric::States)
+        .unwrap();
     assert_eq!(states.model_element_total, ir.states.len());
     assert_eq!(states.model_element_total, 8);
     assert_eq!(states.covered, 6);
@@ -384,8 +396,12 @@ fn coverage_denominator_is_the_ir_model_element_count() {
     assert_eq!(actions.percent_basis_points, Some(2_000));
 
     // 口径与证据来源必须写在报告里，不能只靠文档。
-    assert!(coverage.denominator_basis.contains("canonical IR model elements"));
-    assert!(coverage.denominator_basis.contains("never a diagram node count"));
+    assert!(coverage
+        .denominator_basis
+        .contains("canonical IR model elements"));
+    assert!(coverage
+        .denominator_basis
+        .contains("never a diagram node count"));
     assert!(coverage.counting_scope.contains("Rejected"));
     assert!(!coverage.evidence_source.trim().is_empty());
 }
@@ -495,8 +511,10 @@ fn security_view_never_derives_decisions_from_static_policy() {
     );
 
     let timeline = transition_only_timeline();
-    assert!(timeline.entries.iter().all(|entry| entry.kind()
-        != abe_conformance::RuntimeEventKind::ToolCall));
+    assert!(timeline
+        .entries
+        .iter()
+        .all(|entry| entry.kind() != abe_conformance::RuntimeEventKind::ToolCall));
     let view = security_view(&contract, &timeline);
     assert!(
         view.decisions.is_empty(),
@@ -563,7 +581,12 @@ fn security_violations_carry_the_structured_classification() {
 // AC4（保证侧）：UNKNOWN / 缺证据不得映射为通过
 // ---------------------------------------------------------------------------
 
-fn assurance_of(timeline: &ExecutionTimeline, evidence: &[EvidenceEnvelope], reports: &[VerificationReport], payloads: bool) -> abe_conformance::AssuranceView {
+fn assurance_of(
+    timeline: &ExecutionTimeline,
+    evidence: &[EvidenceEnvelope],
+    reports: &[VerificationReport],
+    payloads: bool,
+) -> abe_conformance::AssuranceView {
     let contract = contract();
     assurance_view(AssuranceInputs {
         contract: &contract,
@@ -595,7 +618,9 @@ fn unknown_formal_outcome_never_becomes_supported() {
         );
         assert!(!view.conclusion.is_supported());
         assert!(
-            view.evidence_gaps.iter().any(|gap| gap.contains("not a pass")),
+            view.evidence_gaps
+                .iter()
+                .any(|gap| gap.contains("not a pass")),
             "必须说明结论为什么不是通过：{:?}",
             view.evidence_gaps
         );
@@ -701,17 +726,16 @@ fn regression_detects_lost_coverage() {
     assert_eq!(report.verdict, RegressionVerdict::Regression);
     assert!(report.is_regression());
     assert!(
-        report.lost_coverage.contains(&"transition:TR-004".to_string()),
+        report
+            .lost_coverage
+            .contains(&"transition:TR-004".to_string()),
         "丢失的覆盖必须逐元素列出：{:?}",
         report.lost_coverage
     );
     assert!(report
         .lost_coverage
         .contains(&"state:COMPLETING".to_string()));
-    assert!(
-        report.newly_covered.is_empty(),
-        "截断轨迹不会带来新覆盖"
-    );
+    assert!(report.newly_covered.is_empty(), "截断轨迹不会带来新覆盖");
     assert!(!report.known_semantic_losses.is_empty());
 }
 
