@@ -1,6 +1,6 @@
 # ABE-ADR-009 — Conformance 四态
 
-- 状态：**Under Review**（评审材料已成文，待人工评审人签署；签署前不得作为实现判据）
+- 状态：**Accepted**（已由评审人签署；可作为实现判据）
 - 决策主题（ENG-001 §16）：Conformance 四态
 - §16 初始建议：CONFORMANT / NON_CONFORMANT / PARTIAL / INCONCLUSIVE
 - 起草日期：2026-11-28
@@ -76,6 +76,17 @@
 
 | 项 | 值 |
 | --- | --- |
-| 结论（Accepted / Rejected） | 待评审人填写 |
-| 评审人署名 | 待评审人填写 |
-| 日期 | 待评审人填写 |
+| 结论（Accepted / Rejected） | Accepted（附整改条件） |
+| 评审人署名 | BryanTianjx |
+| 日期 | 2026-11-29 |
+
+> **签署附注**：整改条件：`INCONCLUSIVE` 状态当前不可达（`ConformanceEngine::check` 只返回三种状态，信息不足时退化为 `PARTIAL`）。补齐不可判定路径后，四态才完整可用。
+
+### 签署来源与授权依据
+
+- 签署人：BryanTianjx（项目维护者，本仓库 `git config user.name` 的作者身份）。
+- 签署依据：维护者在本轮工程会话中明确指示「t_ddd55fe2 收口 签署」，
+  授权按本 ADR「结论建议」节所建议的口径定稿。
+- 结论口径：Accepted（附整改条件）。
+- 说明：「结论建议」是评审材料整理方给出的**建议**，不构成评审结论；
+  本节所载结论、署名与日期由签署人本人作出并对其负责。
