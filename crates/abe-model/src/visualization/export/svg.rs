@@ -1,9 +1,9 @@
-//! SVG 导出：矢量输出，文本保真（UTF-8），并可携带来源摘要。
+//! SVG export: vector output, text fidelity (UTF-8), and can carry the source digest.
 
 use crate::visualization::diagram::DiagramArtifact;
 use crate::visualization::export::layout::PlacedDiagram;
 
-/// XML 文本转义。
+/// Escape XML text.
 fn escape_xml(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for c in raw.chars() {
@@ -19,10 +19,11 @@ fn escape_xml(raw: &str) -> String {
     out
 }
 
-/// 渲染为 SVG 文本。
+/// Render to SVG text.
 ///
-/// 根元素携带 `data-*` 属性记录派生视图身份与来源摘要，便于下游工具核对
-/// 「这张图是从哪份 IR / 事实渲染出来的」。
+/// The root element carries `data-*` attributes recording the derived-view identity and the
+/// source digest, so downstream tools can verify "which IR / facts this diagram was rendered
+/// from".
 pub fn render(diagram: &DiagramArtifact, placed: &PlacedDiagram<'_>) -> String {
     let mut out = String::new();
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

@@ -1,9 +1,9 @@
-//! 可视化层契约测试。
+//! Visualization layer contract tests.
 //!
-//! 核心不变式（ABE-ADR-011）：
-//! - 可视化产物恒为派生视图，不得成为事实来源；
-//! - 语义损失必须显式声明；
-//! - 产物必须携带源 IR 摘要，可回溯核对。
+//! Core invariants (ABE-ADR-011):
+//! - visualization artifacts are always derived views and must not become the source of truth;
+//! - semantic losses must be declared explicitly;
+//! - artifacts must carry the source IR digest for traceability verification.
 
 use abe_core::StableId;
 use abe_domain::{AgentDefinition, AgentKind, StateKind};
@@ -87,7 +87,10 @@ fn sample_ir() -> CanonicalIrPackage {
 fn descriptor_marks_output_as_derived_view() {
     let backend = MermaidBackend::new();
     let descriptor: VisualizationDescriptor = VisualizationBackend::descriptor(&backend);
-    assert!(descriptor.is_derived_view, "可视化产物必须标记为派生视图");
+    assert!(
+        descriptor.is_derived_view,
+        "visualization artifacts must be marked as derived views"
+    );
     assert_eq!(descriptor.visualization_id, "mermaid");
 }
 
@@ -97,7 +100,7 @@ fn descriptor_declares_semantic_losses() {
     let descriptor = VisualizationBackend::descriptor(&backend);
     assert!(
         !descriptor.known_semantic_losses.is_empty(),
-        "可视化后端必须显式声明它无法表达的语义"
+        "the visualization backend must explicitly declare the semantics it cannot express"
     );
 }
 
@@ -131,7 +134,7 @@ fn artifact_carries_source_ir_digest_for_traceability() {
     assert_eq!(
         artifact.source_ir_digest,
         ir.digest(),
-        "可视化产物必须携带源 IR 摘要以便回溯核对"
+        "visualization artifacts must carry the source IR digest for traceability verification"
     );
 }
 
@@ -147,8 +150,8 @@ fn visualization_is_deterministic() {
 
 #[test]
 fn diagram_artifact_carries_derived_view_markers() {
-    // 产物层面（不只是描述符）必须携带派生视图声明：
-    // source_ir_digest + is_derived_view=true + 非空 known_semantic_losses。
+    // At the artifact level (not just the descriptor) the derived-view declaration must be
+    // carried: source_ir_digest + is_derived_view=true + non-empty known_semantic_losses.
     let backend = MermaidBackend::new();
     let ir = sample_ir();
     for view in ViewKind::all() {
@@ -158,22 +161,25 @@ fn diagram_artifact_carries_derived_view_markers() {
         let diagram = backend
             .render_diagram(&ir, view)
             .unwrap_or_else(|d| panic!("{view} renders: {d:?}"));
-        assert!(diagram.is_derived_view, "{view} 必须标记为派生视图");
+        assert!(
+            diagram.is_derived_view,
+            "{view} must be marked as a derived view"
+        );
         assert_eq!(
             diagram.source_ir_digest.as_ref(),
             Some(&ir.digest()),
-            "{view} 必须携带源 IR 摘要"
+            "{view} must carry the source IR digest"
         );
         assert!(
             !diagram.known_semantic_losses.is_empty(),
-            "{view} 必须声明语义损失"
+            "{view} must declare semantic losses"
         );
         assert_eq!(diagram.source_facts_digest, None);
         assert_eq!(
             diagram.content_digest,
             abe_core::Digest::of_str(&diagram.content)
         );
-        // 文件化产物与图形产物必须来自同一份内容（不允许两条渲染路径漂移）
+        // The file-backed artifact and the graph artifact must come from the same content (no two render paths drifting apart)
         let artifact = VisualizationBackend::render(&backend, &ir, view).expect("artifact renders");
         assert_eq!(artifact.content, diagram.content);
         assert_eq!(artifact.source_ir_digest, ir.digest());
@@ -188,7 +194,7 @@ fn all_declared_views_are_supported_by_the_mermaid_backend() {
     for view in ViewKind::all() {
         assert!(
             descriptor.supported_views.contains(&view),
-            "描述符必须声明支持 `{}` 视图",
+            "the descriptor must declare support for the `{}` view",
             view.as_str()
         );
         assert_eq!(ViewKind::parse(view.as_str()), Some(view));

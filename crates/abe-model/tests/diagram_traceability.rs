@@ -1,8 +1,9 @@
-//! 节点级追溯验收：图形节点 ⇄ Canonical IR 元素（ABE-VIS-001 §9 Phase 1）。
+//! Node-level traceability acceptance: graph nodes ⇄ Canonical IR elements (ABE-VIS-001 §9 Phase 1).
 //!
-//! 验收口径（卡面验收 3）：**每个渲染出的节点，其 `ir_element_ref` 必须在 IR 中可解析**。
-//! 本文件同时验证反向定位（IR 元素 → 图形节点）与「同一元素在不同视图中同一 node_id」，
-//! 并保留一个负例，证明该判定不是恒真。
+//! Acceptance criterion (gate acceptance 3): **every rendered node's `ir_element_ref` must be
+//! resolvable in the IR**. This file also verifies reverse lookup (IR element → graph node)
+//! and "the same element has the same node_id in different views", and keeps a negative case
+//! proving the check is not vacuously true.
 
 use std::path::{Path, PathBuf};
 
@@ -16,7 +17,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 使用仓库自带的示例 IR（同时是 Golden Test 输入），而不是测试内拼装的最小包。
+/// Use the repository's bundled example IR (also the Golden Test input) rather than a minimal package assembled in the test.
 fn example_ir() -> CanonicalIrPackage {
     let path = repo_root()
         .join("examples")
@@ -42,26 +43,26 @@ fn every_rendered_node_resolves_to_a_canonical_ir_element() {
         let diagram = backend
             .render_diagram(&ir, view)
             .unwrap_or_else(|d| panic!("{view} renders: {d:?}"));
-        assert!(!diagram.nodes.is_empty(), "{view} 视图没有渲染出任何节点");
+        assert!(!diagram.nodes.is_empty(), "{view} view rendered no nodes");
 
         let unresolved = diagram.unresolved_element_refs(&ir);
         assert!(
             unresolved.is_empty(),
-            "{view} 视图存在无法在 IR 中解析的节点引用：{unresolved:?}"
+            "{view} view has node references that cannot be resolved in the IR: {unresolved:?}"
         );
 
         let without_ref = diagram.nodes_without_ir_ref();
         assert!(
             without_ref.is_empty(),
-            "{view} 是 IR 派生视图，节点必须携带 ir_element_ref：{without_ref:?}"
+            "{view} is an IR-derived view; nodes must carry ir_element_ref: {without_ref:?}"
         );
 
-        // 边上的 IR 引用（状态转换 / 消息）同样必须可解析
+        // IR references on edges (state transitions / messages) must also be resolvable
         for edge in &diagram.edges {
             if let Some(reference) = &edge.ir_element_ref {
                 assert!(
                     ir.contains_element(reference),
-                    "{view} 视图边 {} 的引用 {reference} 在 IR 中无法解析",
+                    "{view} view edge {} reference {reference} cannot be resolved in the IR",
                     edge.edge_id
                 );
             }
@@ -78,29 +79,29 @@ fn trace_index_resolves_in_both_directions() {
         .expect("state view renders");
     let index = diagram.trace_index();
 
-    // 正向：节点 → IR 元素
+    // Forward: node → IR element
     for node in &diagram.nodes {
         let reference = index
             .element_of(&node.node_id)
-            .unwrap_or_else(|| panic!("节点 {} 缺少 IR 定位", node.node_id));
+            .unwrap_or_else(|| panic!("node {} is missing IR location", node.node_id));
         assert!(ir.contains_element(&ElementRef::parse(reference)));
-        // 反向：IR 元素 → 节点，必须回到同一个节点
+        // Reverse: IR element → node, must come back to the same node
         assert!(
             index
                 .nodes_of(reference)
                 .iter()
                 .any(|id| id == &node.node_id),
-            "反向定位丢失节点 {}",
+            "reverse lookup lost node {}",
             node.node_id
         );
     }
 
-    // 反向覆盖：IR 中每个状态都能在状态视图里被定位
+    // Reverse coverage: every IR state can be located in the state view
     for state in &ir.states {
         let reference = format!("state:{}", state.state_id);
         assert!(
             !index.nodes_of(&reference).is_empty(),
-            "IR 状态 {reference} 没有对应的图形节点"
+            "IR state {reference} has no corresponding graph node"
         );
     }
     assert_eq!(index.node_count(), diagram.nodes.len());
@@ -119,7 +120,7 @@ fn node_identity_is_stable_across_views_and_renders() {
         .render_diagram(&ir, ViewKind::Flowchart)
         .expect("flowchart view renders");
 
-    // 同一 IR 状态在状态视图与流程视图中 node_id 相同 —— 这就是「统一节点标识」
+    // The same IR state has the same node_id in the state view and the flowchart view - this is "unified node identity"
     let state_ids: Vec<&str> = state_view
         .nodes
         .iter()
@@ -129,11 +130,11 @@ fn node_identity_is_stable_across_views_and_renders() {
     for node_id in &state_ids {
         assert!(
             flowchart_view.node(node_id).is_some(),
-            "状态节点 {node_id} 在流程视图中丢失"
+            "state node {node_id} is missing in the flowchart view"
         );
     }
 
-    // 重复渲染结果完全一致（不依赖 HashMap 迭代顺序或时间戳）
+    // Re-rendering yields exactly the same result (independent of HashMap iteration order or timestamps)
     let again = backend
         .render_diagram(&ir, ViewKind::State)
         .expect("state view renders twice");
@@ -156,24 +157,24 @@ fn each_view_covers_its_declared_ir_element_domain() {
     assert_eq!(
         state_refs.len(),
         ir.states.len(),
-        "状态视图必须覆盖全部 IR 状态"
+        "the state view must cover all IR states"
     );
 
     let activity_view = backend.render_diagram(&ir, ViewKind::Activity).unwrap();
     assert_eq!(
         activity_view.nodes.len(),
         ir.actions.len(),
-        "活动视图必须覆盖全部 IR 动作"
+        "the activity view must cover all IR actions"
     );
 
     let sequence_view = backend.render_diagram(&ir, ViewKind::Sequence).unwrap();
     assert_eq!(
         sequence_view.nodes.len(),
         ir.actors.len(),
-        "时序视图必须覆盖全部 IR 参与者"
+        "the sequence view must cover all IR actors"
     );
 
-    // 转换边：状态视图必须完整投影 IR 转换
+    // Transition edges: the state view must fully project the IR transitions
     assert_eq!(
         state_view
             .edges
@@ -186,7 +187,7 @@ fn each_view_covers_its_declared_ir_element_domain() {
 
 #[test]
 fn unresolvable_reference_is_actually_detected() {
-    // 负例：证明上面的正向检查不是恒真。
+    // Negative case: proves the forward check above is not vacuously true.
     let ir = example_ir();
     let backend = MermaidBackend::new();
     let mut diagram = backend
@@ -205,7 +206,7 @@ fn unresolvable_reference_is_actually_detected() {
 
 #[test]
 fn architecture_views_reject_ir_only_rendering() {
-    // 架构 / 依赖视图的来源是工程事实，用 IR 渲染必须报错而不是凭空生成节点。
+    // Architecture / dependency views are sourced from engineering facts; rendering them from the IR must fail rather than fabricate nodes.
     let ir = example_ir();
     let backend = MermaidBackend::new();
     for view in [ViewKind::Architecture, ViewKind::Dependency] {
@@ -213,6 +214,6 @@ fn architecture_views_reject_ir_only_rendering() {
             .render_diagram(&ir, view)
             .expect_err("architecture views cannot be rendered from IR alone");
         assert_eq!(error.len(), 1);
-        assert!(error[0].message.contains("架构事实"));
+        assert!(error[0].message.contains("architecture facts"));
     }
 }

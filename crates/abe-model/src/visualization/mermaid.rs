@@ -1,26 +1,29 @@
-//! Mermaid 可视化后端。
+//! Mermaid visualization backend.
 //!
-//! Mermaid 是**轻量级派生视图**，不是事实来源：ABE 的权威行为语义始终是
-//! Canonical IR，原生格式（MSC / SDL / BPMN）由各自的 `ModelBackend` 产出。
+//! Mermaid is a **lightweight derived view**, not a source of truth: ABE's authoritative
+//! behavior semantics always live in the Canonical IR, and native formats (MSC / SDL / BPMN)
+//! are produced by their own `ModelBackend`.
 //!
-//! Mermaid 的表达能力有限（不支持完整 MSC 构造、SDL 过程语义、BPMN 补偿等），
-//! 因此本后端**必须**在 `known_semantic_losses` 中声明这些损失，
-//! 渲染结果**不得**被当作通过验证的模型证据（ABE-ADR-011）。
+//! Mermaid's expressiveness is limited (it does not support full MSC constructs, SDL process
+//! semantics, BPMN compensation, etc.), so this backend **must** declare these losses in
+//! `known_semantic_losses`, and render results **must not** be treated as model evidence of
+//! successful verification (ABE-ADR-011).
 //!
-//! 视图一览（ABE-VIS-001 §9 Phase 1）：
+//! Views overview (ABE-VIS-001 §9 Phase 1):
 //!
-//! | 视图 | 来源 | 节点 |
+//! | View | Source | Nodes |
 //! | --- | --- | --- |
-//! | `sequence` | Canonical IR `actors` / `messages` | 参与者 |
-//! | `state` | Canonical IR `states` / `transitions` | 状态 |
-//! | `flowchart` | Canonical IR 状态 + 动作 | 状态、动作 |
-//! | `activity` | Canonical IR `actions` + 声明顺序 | 动作 |
-//! | `workflow` | Canonical IR `workflows` + `actions` | 工作流、动作 |
-//! | `architecture` | `abe_core::architecture` 事实 | crate（按层分组） |
-//! | `dependency` | `abe_core::architecture` 事实 | crate（扁平依赖图） |
+//! | `sequence` | Canonical IR `actors` / `messages` | actors |
+//! | `state` | Canonical IR `states` / `transitions` | states |
+//! | `flowchart` | Canonical IR states + actions | states, actions |
+//! | `activity` | Canonical IR `actions` + declaration order | actions |
+//! | `workflow` | Canonical IR `workflows` + `actions` | workflows, actions |
+//! | `architecture` | `abe_core::architecture` facts | crates (grouped by layer) |
+//! | `dependency` | `abe_core::architecture` facts | crates (flat dependency graph) |
 //!
-//! 每个节点都带稳定 `node_id`；IR 派生节点还带 `ir_element_ref`，
-//! 可用 `CanonicalIrPackage::contains_element` 解析（IR 是判据，视图是被告）。
+//! Every node carries a stable `node_id`; IR-derived nodes also carry `ir_element_ref`, which
+//! can be resolved via `CanonicalIrPackage::contains_element` (the IR is the arbiter, the
+//! view is the defendant).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -36,50 +39,50 @@ use crate::visualization::diagram::{
 };
 use crate::visualization::{ViewKind, VisualizationBackend, VisualizationDescriptor};
 
-/// Mermaid 后端标识。
+/// Mermaid backend identifier.
 const BACKEND_ID: &str = "mermaid";
 
-/// 诊断码：视图需要外部事实（架构 / 依赖视图），却只拿到 IR（或反之）。
+/// Diagnostic code: the view requires external facts (architecture / dependency views) but was given only the IR (or vice versa).
 const DIAG_VIEW_REQUIRES_FACTS: u16 = 22;
-/// 诊断码：非 IR 派生视图无法转换为 `ModelArtifact`（缺少来源 IR 摘要）。
+/// Diagnostic code: a non-IR-derived view cannot be converted to `ModelArtifact` (missing source IR digest).
 const DIAG_NO_IR_DIGEST: u16 = 23;
 
-/// 视图专属的语义损失声明（与后端级损失合并后写入产物）。
+/// View-specific semantic loss declarations (merged with backend-level losses and written into the artifact).
 fn view_semantic_losses(view: ViewKind) -> &'static [&'static str] {
     match view {
         ViewKind::Sequence => &[
-            "消息顺序按 IR `messages` 声明顺序渲染；IR 未声明跨交互的全序，渲染顺序不构成语义判据",
+            "message order is rendered per the IR `messages` declaration order; the IR declares no total order across interactions, so render order is not a semantic criterion",
         ],
         ViewKind::State => &[
-            "初始 / 终止标记 `[*]` 由状态 kind 派生，不是独立 IR 元素",
-            "未声明转换的状态只以孤立节点呈现，视图不推断隐含转换",
+            "initial / terminal markers `[*]` are derived from the state kind, not independent IR elements",
+            "states without a declared transition appear only as isolated nodes; the view does not infer implicit transitions",
         ],
         ViewKind::Flowchart => {
-            &["状态与动作画在同一平面，视图不表达「动作由哪个转换触发」之外的调用语义"]
+            &["states and actions are drawn on the same plane; the view does not express call semantics beyond \"which transition triggered an action\""]
         }
         ViewKind::Activity => &[
-            "动作先后关系由 `workflows[].action_refs`（优先）或 `transitions[].action_refs` 的声明顺序推导",
-            "IR 未显式表达动作间控制流；推导出的顺序是视图假设，不是 IR 语义",
-            "前置条件与效果只作为标签文本呈现，不求值",
+            "action ordering is derived from `workflows[].action_refs` (preferred) or the declaration order of `transitions[].action_refs`",
+            "the IR does not explicitly express control flow between actions; the derived order is a view assumption, not IR semantics",
+            "preconditions and effects are shown only as label text and are not evaluated",
         ],
         ViewKind::Workflow => &[
-            "工作流包含关系渲染为 subgraph 视觉容器，不作为显式箭头",
-            "同一动作属于多个工作流时只在首个 subgraph 中呈现（Mermaid 不支持节点多重归属）",
-            "工作流内动作顺序取 `action_refs` 声明顺序，不代表运行期并发约束",
+            "workflow containment is rendered as a subgraph visual container, not as explicit arrows",
+            "when an action belongs to multiple workflows it is shown only in the first subgraph (Mermaid does not support multiple membership)",
+            "action order within a workflow follows the `action_refs` declaration order, which does not represent runtime concurrency constraints",
         ],
         ViewKind::Architecture => &[
-            "分层与依赖来自工程事实（`crates/*/Cargo.toml`），不是 IR 语义，也不表达运行时依赖",
-            "事实口径包含 `[dev-dependencies]` 的内部 path 依赖，未区分依赖种类",
-            "外部（非工作区）依赖不在图中",
+            "layers and dependencies come from engineering facts (`crates/*/Cargo.toml`), not IR semantics, and do not express runtime dependencies",
+            "the fact scope includes internal path dependencies from `[dev-dependencies]`, without distinguishing dependency kinds",
+            "external (non-workspace) dependencies are not in the diagram",
         ],
         ViewKind::Dependency => &[
-            "只投影工作区内部 path 依赖边；外部依赖与依赖种类（normal / dev / build）不在图中",
-            "视图不判定依赖是否合法——合法性由 `crates/abe-core/tests/architecture.rs` 判定",
+            "only workspace-internal path dependency edges are projected; external dependencies and dependency kinds (normal / dev / build) are not in the diagram",
+            "the view does not judge whether a dependency is legal - legality is judged by `crates/abe-core/tests/architecture.rs`",
         ],
     }
 }
 
-/// 视图的 Mermaid 渲染方向。
+/// Mermaid render direction for a view.
 fn view_direction(view: ViewKind) -> &'static str {
     match view {
         ViewKind::Flowchart => "TD",
@@ -91,7 +94,7 @@ fn view_direction(view: ViewKind) -> &'static str {
     }
 }
 
-/// 图元集合：节点、关系与需要在视图里说明的注释。
+/// Primitive set: nodes, relations, and notes that must be explained in the view.
 struct DiagramParts {
     nodes: Vec<DiagramNode>,
     edges: Vec<DiagramEdge>,
@@ -107,7 +110,7 @@ impl DiagramParts {
         }
     }
 
-    /// 仅在属性缺失时写入（同一动作属于多个工作流时保留首个归属）。
+    /// Write only when the attribute is missing (keeps the first membership when an action belongs to multiple workflows).
     fn annotate_once(&mut self, node_id: &str, key: &str, value: impl Into<String>) {
         if let Some(node) = self.nodes.iter_mut().find(|n| n.node_id == node_id) {
             node.attributes
@@ -116,7 +119,7 @@ impl DiagramParts {
         }
     }
 
-    /// 去重节点、规范化边 id（稳定且唯一）。
+    /// Deduplicate nodes and normalize edge ids (stable and unique).
     fn finalize(mut self) -> Self {
         let mut seen_nodes: BTreeSet<String> = BTreeSet::new();
         self.nodes.retain(|n| seen_nodes.insert(n.node_id.clone()));
@@ -141,12 +144,12 @@ impl DiagramParts {
     }
 }
 
-/// Mermaid 可视化后端。
+/// Mermaid visualization backend.
 #[derive(Clone, Debug, Default)]
 pub struct MermaidBackend;
 
 impl MermaidBackend {
-    /// 构造后端。
+    /// Construct the backend.
     pub fn new() -> Self {
         Self
     }
@@ -186,7 +189,7 @@ impl MermaidBackend {
         }
     }
 
-    /// 渲染 IR 派生视图，返回带节点级追溯的派生视图产物。
+    /// Render an IR-derived view, returning a derived-view artifact with node-level traceability.
     pub fn render_diagram(
         &self,
         ir: &CanonicalIrPackage,
@@ -204,7 +207,7 @@ impl MermaidBackend {
         )
     }
 
-    /// 渲染架构 / 依赖视图：来源是 `abe_core::architecture` 的机器可读事实。
+    /// Render an architecture / dependency view: the source is the machine-readable facts of `abe_core::architecture`.
     pub fn render_architecture_diagram(
         &self,
         facts: &ArchitectureFacts,
@@ -213,7 +216,10 @@ impl MermaidBackend {
         if !matches!(view, ViewKind::Architecture | ViewKind::Dependency) {
             return Err(vec![Diagnostic::error(
                 DiagnosticCode::new(DiagnosticCategory::Mapping, DIAG_VIEW_REQUIRES_FACTS),
-                format!("`{}` 是 IR 派生视图，不能用架构事实渲染", view.as_str()),
+                format!(
+                    "`{}` is an IR-derived view and cannot be rendered from engineering facts",
+                    view.as_str()
+                ),
             )
             .remediation("use render_diagram with a canonical IR package for this view")
             .build()]);
@@ -236,7 +242,7 @@ impl MermaidBackend {
         )
     }
 
-    /// 组装产物：派生视图声明、节点模型、来源摘要一次写齐。
+    /// Assemble the artifact: derived-view declaration, node model, and source digests written in one go.
     fn assemble(
         &self,
         view: ViewKind,
@@ -278,7 +284,7 @@ impl MermaidBackend {
         })
     }
 
-    /// 按视图构造图元。
+    /// Build the primitives for a view.
     fn ir_parts(
         &self,
         ir: &CanonicalIrPackage,
@@ -293,7 +299,7 @@ impl MermaidBackend {
             ViewKind::Architecture | ViewKind::Dependency => Err(vec![Diagnostic::error(
                 DiagnosticCode::new(DiagnosticCategory::Mapping, DIAG_VIEW_REQUIRES_FACTS),
                 format!(
-                    "`{}` 视图需要 crate 架构事实，不能只从 Canonical IR 渲染",
+                    "`{}` view requires crate architecture facts and cannot be rendered from the Canonical IR alone",
                     view.as_str()
                 ),
             )
@@ -346,7 +352,7 @@ impl VisualizationBackend for MermaidBackend {
 }
 
 // ---------------------------------------------------------------------------
-// 图元构造
+// primitive construction
 // ---------------------------------------------------------------------------
 
 fn state_kind_name(kind: &StateKind) -> &'static str {
@@ -496,7 +502,7 @@ fn flowchart_parts(ir: &CanonicalIrPackage) -> DiagramParts {
     parts.finalize()
 }
 
-/// 动作声明顺序：优先 `workflows[].action_refs`，否则退回 `transitions[].action_refs`。
+/// Action declaration order: prefer `workflows[].action_refs`, otherwise fall back to `transitions[].action_refs`.
 fn action_sequences(ir: &CanonicalIrPackage) -> (Vec<Vec<ElementRef>>, &'static str) {
     if !ir.workflows.is_empty() {
         let sequences = ir
@@ -611,10 +617,10 @@ fn workflow_parts(ir: &CanonicalIrPackage) -> DiagramParts {
 }
 
 // ---------------------------------------------------------------------------
-// Mermaid 文本渲染
+// Mermaid text rendering
 // ---------------------------------------------------------------------------
 
-/// Mermaid 标识只允许 `[A-Za-z0-9_]`，且不能以数字开头。
+/// Mermaid identifiers allow only `[A-Za-z0-9_]` and must not start with a digit.
 fn sanitize_mermaid_ident(raw: &str) -> String {
     let mut out: String = raw
         .chars()
@@ -635,12 +641,13 @@ fn sanitize_mermaid_ident(raw: &str) -> String {
     out
 }
 
-/// 为首选 Mermaid 标识（IR 元素本地 id）分配唯一标识。
+/// Assign unique ids for the preferred Mermaid identifiers (IR element local id).
 ///
-/// 规则：
-/// 1. 首选本地 id（例如 `CREATED`），保留既有视图的可读性；
-/// 2. 同一视图内冲突时退回 `<node_id 规范化>_<摘要前缀>`，仍然确定性；
-/// 3. 结果只依赖节点集合，不依赖渲染顺序或坐标。
+/// Rules:
+/// 1. prefer the local id (e.g. `CREATED`) to keep existing views readable;
+/// 2. on conflict within a view, fall back to `<sanitized node_id>_<digest prefix>`, still
+///    deterministic;
+/// 3. the result depends only on the node set, not on render order or coordinates.
 fn mermaid_ids(nodes: &[DiagramNode]) -> BTreeMap<String, String> {
     let mut candidates: BTreeMap<String, usize> = BTreeMap::new();
     for node in nodes {
@@ -790,7 +797,7 @@ fn render_flowchart(
 ) -> String {
     let mut out = format!("flowchart {}\n", view_direction(view));
 
-    // 工作流视图：把动作按 `workflow_ref` 收进 subgraph（节点多重归属只保留首个）。
+    // Workflow view: group actions into subgraphs by `workflow_ref` (only the first membership is kept for multiple memberships).
     let mut grouped: BTreeSet<String> = BTreeSet::new();
     if view == ViewKind::Workflow {
         for workflow in parts
@@ -832,8 +839,9 @@ fn render_flowchart(
         }
     }
     for edge in &parts.edges {
-        // 工作流视图的包含关系由 subgraph membership 表达（见视图语义损失声明），
-        // 不再重复画箭头，避免出现「subgraph → 其内部节点」的歧义连线。
+        // In the workflow view, containment is expressed by subgraph membership (see the view
+        // semantic loss declaration); arrows are not drawn again, avoiding the ambiguous
+        // "subgraph → its inner node" line.
         if view == ViewKind::Workflow && edge.relation == DiagramEdgeRelation::Contains {
             continue;
         }

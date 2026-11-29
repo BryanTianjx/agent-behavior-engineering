@@ -1,56 +1,57 @@
-//! 确定性分层布局：把图形节点/关系放到固定坐标上。
+//! Deterministic layered layout: place graph nodes / relations at fixed coordinates.
 //!
-//! 布局只用于导出（SVG / PNG / PDF），**不进入**图形模型，也不影响 Mermaid 文本。
-//! 约束：
-//! - 纯函数、无随机数、无时间戳：同一产物 → 同一布局 → 同一字节输出；
-//! - 分层用「从无入边节点出发的 BFS」：环上的回边不会把节点推到无穷层；
-//! - 行内按 `node_id` 排序，保证不同机器上顺序一致。
+//! Layout is used only for export (SVG / PNG / PDF), **does not enter** the graph model,
+//! and does not affect the Mermaid text. Constraints:
+//! - pure function, no randomness, no timestamps: same artifact → same layout → same bytes;
+//! - layering uses "BFS starting from nodes with no incoming edges": back-edges on cycles do
+//!   not push nodes to infinite depth;
+//! - within a row, sort by `node_id` so the order is consistent across machines.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::visualization::diagram::{DiagramArtifact, DiagramEdge, DiagramNode};
 
-/// 节点框宽度。
+/// Node box width.
 pub const NODE_WIDTH: f32 = 176.0;
-/// 节点框高度。
+/// Node box height.
 pub const NODE_HEIGHT: f32 = 44.0;
-/// 同行相邻节点的水平间隔。
+/// Horizontal gap between adjacent nodes in a row.
 pub const H_GAP: f32 = 28.0;
-/// 相邻行的垂直间隔。
+/// Vertical gap between adjacent rows.
 pub const V_GAP: f32 = 44.0;
-/// 画布外边距。
+/// Canvas outer margin.
 pub const MARGIN: f32 = 24.0;
-/// 标题区高度。
+/// Title area height.
 pub const TITLE_HEIGHT: f32 = 28.0;
-/// 标题字符的保守宽度（2 倍点阵字形 + 字距）。
+/// Conservative width per title character (2x bitmap glyph + letter spacing).
 pub const TITLE_CHAR_WIDTH: f32 = 13.0;
-/// 自动布局的最大层数（防止环形依赖把画布拉爆）。
+/// Maximum number of layout layers (prevents cyclic dependencies from blowing up the canvas).
 pub const MAX_DEPTH: usize = 12;
 
-/// 已放置的节点。
+/// A placed node.
 #[derive(Clone, Debug)]
 pub struct PlacedNode<'a> {
-    /// 原始节点。
+    /// The original node.
     pub node: &'a DiagramNode,
-    /// 左上角 x。
+    /// Top-left x.
     pub x: f32,
-    /// 左上角 y。
+    /// Top-left y.
     pub y: f32,
-    /// 宽。
+    /// Width.
     pub width: f32,
-    /// 高。
+    /// Height.
     pub height: f32,
 }
 
 impl PlacedNode<'_> {
-    /// 中心点。
+    /// Center point.
     pub fn center(&self) -> (f32, f32) {
         (self.x + self.width / 2.0, self.y + self.height / 2.0)
     }
 
-    /// 标签（截断到框内可见长度）。
+    /// Label (truncated to the visible length inside the box).
     pub fn fitted_label(&self) -> String {
-        // 5×7 字形在 2 倍缩放下每字符 12pt，留 8pt 内边距
+        // 5x7 glyphs at 2x scale are 12pt per char; leave 8pt padding
         let max_chars = ((self.width - 12.0) / 6.0) as usize;
         let raw = &self.node.label;
         if raw.chars().count() <= max_chars {
@@ -61,41 +62,41 @@ impl PlacedNode<'_> {
     }
 }
 
-/// 已放置的边（端点已裁剪到节点框边界）。
+/// A placed edge (endpoints already clipped to the node box border).
 #[derive(Clone, Debug)]
 pub struct PlacedEdge<'a> {
-    /// 原始边。
+    /// The original edge.
     pub edge: &'a DiagramEdge,
-    /// 起点 x。
+    /// Start x.
     pub x1: f32,
-    /// 起点 y。
+    /// Start y.
     pub y1: f32,
-    /// 终点 x。
+    /// End x.
     pub x2: f32,
-    /// 终点 y。
+    /// End y.
     pub y2: f32,
-    /// 标签（可为空）。
+    /// Label (may be empty).
     pub label: Option<String>,
 }
 
-/// 已布局的图形。
+/// A laid-out diagram.
 #[derive(Clone, Debug)]
 pub struct PlacedDiagram<'a> {
-    /// 节点。
+    /// Nodes.
     pub nodes: Vec<PlacedNode<'a>>,
-    /// 边。
+    /// Edges.
     pub edges: Vec<PlacedEdge<'a>>,
-    /// 画布宽。
+    /// Canvas width.
     pub width: f32,
-    /// 画布高。
+    /// Canvas height.
     pub height: f32,
-    /// 标题（纯 ASCII，位图 / PDF 导出用）。
+    /// Title (pure ASCII, for bitmap / PDF export).
     pub title: String,
-    /// 导出降级说明（例如自环边未导出、非 ASCII 标签降级）。
+    /// Export degradation notes (e.g. self-loop edges not exported, non-ASCII labels degraded).
     pub warnings: Vec<String>,
 }
 
-/// 计算每个节点的层号。
+/// Compute the layer number of each node.
 fn depths(nodes: &[DiagramNode], edges: &[DiagramEdge]) -> BTreeMap<String, usize> {
     let mut adjacency: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     let mut has_incoming: BTreeSet<&str> = BTreeSet::new();
@@ -127,7 +128,7 @@ fn depths(nodes: &[DiagramNode], edges: &[DiagramEdge]) -> BTreeMap<String, usiz
             queue.push_back((id, 0));
         }
     }
-    // 全是环（没有无入边节点）时，从字典序最小的节点起 BFS，保证确定性
+    // When everything is a cycle (no node without incoming edges), start BFS from the lexicographically smallest node for determinism
     if queue.is_empty() {
         if let Some(first) = nodes.iter().map(|n| n.node_id.as_str()).min() {
             visited.insert(first);
@@ -147,7 +148,7 @@ fn depths(nodes: &[DiagramNode], edges: &[DiagramEdge]) -> BTreeMap<String, usiz
     depth
 }
 
-/// 计算中心点到矩形边界的交点（用于把边裁剪到框边）。
+/// Compute the intersection of a ray from the center with the rectangle border (to clip an edge to the box border).
 fn clip_to_border(center: (f32, f32), size: (f32, f32), direction: (f32, f32)) -> (f32, f32) {
     let (dx, dy) = direction;
     if dx == 0.0 && dy == 0.0 {
@@ -167,7 +168,7 @@ fn clip_to_border(center: (f32, f32), size: (f32, f32), direction: (f32, f32)) -
     (center.0 + dx * t, center.1 + dy * t)
 }
 
-/// 生成确定性布局。
+/// Generate a deterministic layout.
 pub fn layout(diagram: &DiagramArtifact) -> PlacedDiagram<'_> {
     let mut warnings = Vec::new();
     let depth = depths(&diagram.nodes, &diagram.edges);
@@ -191,7 +192,7 @@ pub fn layout(diagram: &DiagramArtifact) -> PlacedDiagram<'_> {
         diagram.nodes.len(),
         diagram.edges.len()
     );
-    // 标题不能被画布裁掉：按 2 倍点阵字形的保守宽度撑开画布
+    // The title must not be clipped by the canvas: widen the canvas by the conservative width of the 2x bitmap glyphs
     let title_width = title.chars().count() as f32 * TITLE_CHAR_WIDTH + 2.0 * MARGIN;
     let width = content_width.max(title_width) + 2.0 * MARGIN;
     let height = MARGIN
@@ -278,9 +279,9 @@ pub fn layout(diagram: &DiagramArtifact) -> PlacedDiagram<'_> {
     }
 }
 
-/// 把非 ASCII 文本降级为 ASCII（位图 / PDF 内置字体只覆盖 ASCII）。
+/// Degrade non-ASCII text to ASCII (the built-in bitmap / PDF fonts cover ASCII only).
 ///
-/// 返回降级后的文本，以及是否发生了降级。
+/// Returns the degraded text and whether degradation occurred.
 pub fn ascii_degrade(text: &str) -> (String, bool) {
     let mut degraded = false;
     let out: String = text
@@ -337,7 +338,7 @@ mod tests {
         assert_eq!(first.width, second.width);
         assert_eq!(first.height, second.height);
         assert_eq!(first.nodes.len(), 3);
-        // a 在 0 层，b 在 1 层，c 在 2 层
+        // a is at layer 0, b at layer 1, c at layer 2
         let y_of = |id: &str| {
             first
                 .nodes
@@ -377,7 +378,7 @@ mod tests {
     #[test]
     fn ascii_degrade_marks_loss() {
         assert_eq!(ascii_degrade("CREATED"), ("CREATED".to_string(), false));
-        let (text, degraded) = ascii_degrade("状态");
+        let (text, degraded) = ascii_degrade("éé");
         assert_eq!(text, "??");
         assert!(degraded);
     }

@@ -1,19 +1,21 @@
-//! 内置 5×7 点阵字形（位图导出用）。
+//! Built-in 5x7 bitmap glyphs (for bitmap export).
 //!
-//! PNG 导出不能依赖系统字体（渲染结果必须确定、可复现，且不得引入外部工具），
-//! 因此内置一套最小字形。仅覆盖 ASCII 大写字母、数字与常见标点；
-//! 小写字母按大写渲染，**非 ASCII 字符渲染为 `?`**（完整文本保真请导出 SVG）。
+//! PNG export cannot depend on system fonts (the render result must be deterministic,
+//! reproducible, and must not introduce external tools), so a minimal glyph set is built in.
+//! It covers ASCII uppercase letters, digits, and common punctuation; lowercase letters are
+//! rendered as uppercase, and **non-ASCII characters render as `?`** (export SVG for full
+//! text fidelity).
 
-/// 字形高度（点）。
+/// Glyph height (pixels).
 pub const GLYPH_HEIGHT: usize = 7;
-/// 字形宽度（点）。
+/// Glyph width (pixels).
 pub const GLYPH_WIDTH: usize = 5;
-/// 字形之间的水平间隔（点）。
+/// Horizontal advance between glyphs (pixels).
 pub const GLYPH_ADVANCE: usize = 6;
 
-/// 返回字符对应的 5×7 点阵，每行用低 5 位表示。
+/// Return the 5x7 bitmap for a character, each row in the low 5 bits.
 ///
-/// 未收录字符返回 `None`（调用方负责降级为 `?`）。
+/// Returns `None` for unlisted characters (the caller degrades to `?`).
 pub fn glyph(c: char) -> Option<[u8; GLYPH_HEIGHT]> {
     let upper = c.to_ascii_uppercase();
     let pattern = match upper {
@@ -186,7 +188,7 @@ pub fn glyph(c: char) -> Option<[u8; GLYPH_HEIGHT]> {
     }
 }
 
-/// 位图文本宽度（点）。
+/// Bitmap text width (pixels).
 pub fn text_width(text: &str, scale: usize) -> usize {
     text.chars().count() * GLYPH_ADVANCE * scale
 }
@@ -198,17 +200,17 @@ mod tests {
     #[test]
     fn digits_and_letters_are_covered() {
         for c in 'A'..='Z' {
-            assert!(glyph(c).is_some(), "缺少字形 {c}");
+            assert!(glyph(c).is_some(), "missing glyph {c}");
         }
         for c in '0'..='9' {
-            assert!(glyph(c).is_some(), "缺少字形 {c}");
+            assert!(glyph(c).is_some(), "missing glyph {c}");
         }
-        assert!(glyph('a').is_some(), "小写按大写渲染");
+        assert!(glyph('a').is_some(), "lowercase renders as uppercase");
     }
 
     #[test]
     fn non_ascii_has_no_glyph() {
-        assert!(glyph('中').is_none());
+        assert!(glyph('é').is_none());
     }
 
     #[test]

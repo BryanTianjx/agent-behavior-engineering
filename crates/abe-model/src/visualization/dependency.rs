@@ -1,11 +1,12 @@
-//! 架构与依赖视图：消费 `abe_core::architecture` 的机器可读依赖事实。
+//! Architecture and dependency views: consume the machine-readable dependency facts of `abe_core::architecture`.
 //!
-//! 设计约束（ABE-VIS-001 §9 Phase 1）：
-//! - 依赖视图**复用**架构门禁测试的同一份事实，不另起一套推导；
-//! - 视图不做「依赖是否合法」的判定——合法性由
-//!   `crates/abe-core/tests/architecture.rs` 判定，视图只做投影；
-//! - 节点不来自 Canonical IR，因此 `ir_element_ref` 为 `None`，
-//!   定位信息由 `attributes["crate"]` 承担。
+//! Design constraints (ABE-VIS-001 §9 Phase 1):
+//! - the dependency view **reuses** the same facts as the architecture gate test, without a
+//!   separate derivation;
+//! - the view does not judge "whether a dependency is legal" - legality is judged by
+//!   `crates/abe-core/tests/architecture.rs`; the view only projects;
+//! - nodes do not come from the Canonical IR, so `ir_element_ref` is `None`, and location
+//!   information is carried by `attributes["crate"]`.
 
 use abe_core::ArchitectureFacts;
 
@@ -13,14 +14,15 @@ use crate::visualization::diagram::{
     DiagramEdge, DiagramEdgeRelation, DiagramNode, DiagramNodeType,
 };
 
-/// crate 节点的稳定标识（与 IR 节点 id 一样，不依赖渲染顺序）。
+/// Stable identifier for a crate node (like IR node ids, independent of render order).
 pub fn crate_node_id(crate_name: &str) -> String {
     format!("crate:{crate_name}")
 }
 
-/// 架构事实 → 图形节点。
+/// Architecture facts -> graph nodes.
 ///
-/// 节点属性携带层号与依赖/被依赖计数，供「模型节点属性查看」使用。
+/// Node attributes carry the layer number and dependency / dependent counts, for use by
+/// "model node attribute inspection".
 pub fn dependency_nodes(facts: &ArchitectureFacts) -> Vec<DiagramNode> {
     facts
         .crates()
@@ -42,7 +44,7 @@ pub fn dependency_nodes(facts: &ArchitectureFacts) -> Vec<DiagramNode> {
         .collect()
 }
 
-/// 架构事实 → 图形关系（crate → crate 依赖边）。
+/// Architecture facts -> graph relations (crate → crate dependency edges).
 pub fn dependency_edges(facts: &ArchitectureFacts) -> Vec<DiagramEdge> {
     facts
         .dependency_edges()
@@ -61,9 +63,10 @@ pub fn dependency_edges(facts: &ArchitectureFacts) -> Vec<DiagramEdge> {
         .collect()
 }
 
-/// 按层分组（层号升序，层内按 crate 名排序），供架构视图渲染 subgraph。
+/// Group by layer (ascending layer number, crates sorted by name within a layer), for the
+/// architecture view to render subgraphs.
 ///
-/// 返回 `(层号, crate 节点 id 列表)`。
+/// Returns `(layer number, crate node id list)`.
 pub fn crates_by_layer(facts: &ArchitectureFacts) -> Vec<(u8, Vec<String>)> {
     let mut layers: std::collections::BTreeMap<u8, Vec<String>> = std::collections::BTreeMap::new();
     for c in facts.crates() {

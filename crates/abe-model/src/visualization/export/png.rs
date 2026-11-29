@@ -1,11 +1,12 @@
-//! PNG 导出：内置光栅化 + 内置 PNG 编码器（无第三方依赖、无外部工具）。
+//! PNG export: built-in rasterization + built-in PNG encoder (no third-party dependencies, no external tools).
 //!
-//! 为什么自己写编码器：ABE 的可视化导出必须**确定性**且**不依赖外部渲染工具**
-//! （ABE-ENG-001 §5 的 crate 边界与「不得依赖第三方 CLI」约束）。PNG 的无损
-//! zlib 流可以用 stored（未压缩）deflate 块表达，字节级确定，不需要压缩库。
+//! Why write the encoder ourselves: ABE's visualization export must be **deterministic** and
+//! **independent of external render tools** (ABE-ENG-001 §5 crate boundary and the "must not
+//! depend on third-party CLIs" constraint). PNG's lossless zlib stream can be expressed with
+//! stored (uncompressed) deflate blocks, byte-deterministic, with no compression library.
 //!
-//! 文本使用内置 5×7 点阵字形（[`super::font`]）；非 ASCII 字符降级为 `?`，
-//! 降级情况由 [`super::export_diagram`] 汇总进 `warnings`。
+//! Text uses the built-in 5x7 bitmap glyphs ([`super::font`]); non-ASCII characters degrade
+//! to `?`, and degradation is summarized into `warnings` by [`super::export_diagram`].
 
 use crate::visualization::export::font;
 use crate::visualization::export::layout::{ascii_degrade, PlacedDiagram};
@@ -18,7 +19,7 @@ const STROKE: Rgb = [85, 96, 107];
 const TEXT: Rgb = [31, 35, 40];
 const LABEL: Rgb = [75, 85, 99];
 
-/// 简单 RGB 光栅画布。
+/// A simple RGB raster canvas.
 struct Raster {
     width: usize,
     height: usize,
@@ -115,7 +116,7 @@ impl Raster {
         self.line(x2, y2, right_x, right_y, color);
     }
 
-    /// 写一段文本（左上角坐标），返回是否发生非 ASCII 降级。
+    /// Write a run of text (top-left coordinates); returns whether non-ASCII degradation occurred.
     fn text(&mut self, x: i32, y: i32, raw: &str, scale: usize, color: Rgb) -> bool {
         let (text, degraded) = ascii_degrade(raw);
         let mut cursor = x;
@@ -142,7 +143,7 @@ impl Raster {
     }
 }
 
-/// CRC-32（PNG 分块校验）。
+/// CRC-32 (PNG chunk checksum).
 fn crc32(data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;
     for byte in data {
@@ -158,7 +159,7 @@ fn crc32(data: &[u8]) -> u32 {
     crc ^ 0xFFFF_FFFF
 }
 
-/// Adler-32（zlib 流校验）。
+/// Adler-32 (zlib stream checksum).
 fn adler32(data: &[u8]) -> u32 {
     let (mut a, mut b) = (1u32, 0u32);
     for byte in data {
@@ -178,7 +179,7 @@ fn push_chunk(out: &mut Vec<u8>, kind: &[u8; 4], payload: &[u8]) {
     out.extend_from_slice(&crc32(&crc_input).to_be_bytes());
 }
 
-/// 以 stored（未压缩）deflate 块封装 zlib 流：字节级确定，不依赖压缩库。
+/// Wrap a zlib stream in stored (uncompressed) deflate blocks: byte-deterministic, no compression library.
 fn zlib_stored(raw: &[u8]) -> Vec<u8> {
     let mut out = vec![0x78, 0x01];
     let mut chunks = raw.chunks(65_535).peekable();
@@ -217,7 +218,7 @@ fn encode_png(raster: &Raster) -> Vec<u8> {
     out
 }
 
-/// 渲染为 PNG 字节流。
+/// Render to a PNG byte stream.
 pub fn render(placed: &PlacedDiagram<'_>) -> Vec<u8> {
     let width = placed.width.round().max(1.0) as usize;
     let height = placed.height.round().max(1.0) as usize;
@@ -272,7 +273,7 @@ mod tests {
 
     #[test]
     fn crc32_and_adler32_match_known_vectors() {
-        // "123456789" 的 CRC-32 = 0xCBF43926，Adler-32 = 0x091E01DE
+        // CRC-32 of "123456789" = 0xCBF43926, Adler-32 = 0x091E01DE
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
         assert_eq!(adler32(b"123456789"), 0x091E_01DE);
     }

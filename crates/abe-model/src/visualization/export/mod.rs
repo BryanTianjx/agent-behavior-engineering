@@ -1,14 +1,17 @@
-//! 导出层：把派生视图产物写成 SVG / PNG / PDF。
+//! Export layer: write derived-view artifacts to SVG / PNG / PDF.
 //!
-//! 设计约束：
-//! - **不引入外部工具**：ABE 的可视化导出不得依赖第三方 CLI 或图形库
-//!   （ABE-ENG-001 §5、ABE-ADR-011），因此 SVG / PDF 由本模块直接写出，
-//!   PNG 使用内置光栅器 + 内置 PNG 编码器；
-//! - **确定性**：同一产物 → 同一字节流（无时间戳、无随机布局、无 HashMap 顺序）；
-//! - **派生视图身份**：SVG 在根元素写入 `data-derived-view="true"` 与来源摘要，
-//!   其余格式通过 [`ExportedFile::digest`] 与产物摘要对应；
-//! - **诚实的降级**：PNG / PDF 只内置 ASCII 字形，非 ASCII 标签降级为 `?`，
-//!   降级与未导出的自环边都会写入 [`ExportedFile::warnings`]，不静默丢弃。
+//! Design constraints:
+//! - **no external tools**: ABE's visualization export must not depend on third-party CLIs
+//!   or graphics libraries (ABE-ENG-001 §5, ABE-ADR-011), so SVG / PDF are written directly
+//!   by this module and PNG uses a built-in rasterizer + built-in PNG encoder;
+//! - **determinism**: same artifact → same byte stream (no timestamps, no random layout, no
+//!   HashMap ordering);
+//! - **derived-view identity**: SVG writes `data-derived-view="true"` and the source digest
+//!   on the root element; other formats map to the artifact digest via
+//!   [`ExportedFile::digest`];
+//! - **honest degradation**: PNG / PDF only have ASCII glyphs and degrade non-ASCII labels
+//!   to `?`; degradation and unexported self-loop edges are both written to
+//!   [`ExportedFile::warnings`], never silently dropped.
 
 mod font;
 mod layout;
@@ -24,20 +27,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::visualization::diagram::DiagramArtifact;
 
-/// 导出格式。
+/// Export format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExportFormat {
-    /// 矢量 SVG（文本保真）。
+    /// Vector SVG (text fidelity).
     Svg,
-    /// 位图 PNG（内置点阵字形）。
+    /// Bitmap PNG (built-in bitmap glyphs).
     Png,
-    /// 矢量 PDF（内置 Helvetica 基础字体）。
+    /// Vector PDF (built-in Helvetica base font).
     Pdf,
 }
 
 impl ExportFormat {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             ExportFormat::Svg => "svg",
@@ -46,12 +49,12 @@ impl ExportFormat {
         }
     }
 
-    /// 文件扩展名。
+    /// File extension.
     pub fn extension(&self) -> &'static str {
         self.as_str()
     }
 
-    /// MIME 类型。
+    /// MIME type.
     pub fn media_type(&self) -> &'static str {
         match self {
             ExportFormat::Svg => "image/svg+xml",
@@ -60,17 +63,17 @@ impl ExportFormat {
         }
     }
 
-    /// 由名称解析。
+    /// Parse from a name.
     pub fn parse(raw: &str) -> Option<Self> {
         Self::all().into_iter().find(|f| f.as_str() == raw)
     }
 
-    /// 全部格式。
+    /// All formats.
     pub fn all() -> [ExportFormat; 3] {
         [ExportFormat::Svg, ExportFormat::Png, ExportFormat::Pdf]
     }
 
-    /// 是否只能用 ASCII 字形渲染（PNG / PDF）。
+    /// Whether only ASCII glyphs can be rendered (PNG / PDF).
     fn ascii_only(&self) -> bool {
         !matches!(self, ExportFormat::Svg)
     }
@@ -82,27 +85,27 @@ impl std::fmt::Display for ExportFormat {
     }
 }
 
-/// 导出的文件。
+/// Exported file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExportedFile {
-    /// 格式。
+    /// Format.
     pub format: ExportFormat,
-    /// 文件字节。
+    /// File bytes.
     pub bytes: Vec<u8>,
-    /// 字节摘要。
+    /// Byte digest.
     pub digest: Digest,
-    /// 导出降级说明（非 ASCII 标签、未导出的自环边等）。
+    /// Export degradation notes (non-ASCII labels, unexported self-loop edges, etc.).
     pub warnings: Vec<String>,
 }
 
 impl ExportedFile {
-    /// 建议文件名（`<stem>.<ext>`）。
+    /// Suggested file name (`<stem>.<ext>`).
     pub fn file_name(&self, stem: &str) -> String {
         format!("{stem}.{}", self.format.extension())
     }
 }
 
-/// 画布面积上限（像素）：避免一次导出吃掉整机内存。
+/// Canvas area limit (pixels): avoid a single export consuming all machine memory.
 const MAX_PIXELS: f32 = 16_000_000.0;
 
 fn export_error(message: impl Into<String>, remediation: &str) -> Vec<Diagnostic> {
@@ -114,7 +117,7 @@ fn export_error(message: impl Into<String>, remediation: &str) -> Vec<Diagnostic
     .build()]
 }
 
-/// 把图形产物导出为指定格式。
+/// Export a graph artifact to the given format.
 pub fn export_diagram(
     diagram: &DiagramArtifact,
     format: ExportFormat,

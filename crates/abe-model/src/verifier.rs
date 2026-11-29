@@ -1,4 +1,4 @@
-//! Verifier 插件接口契约（ABE-ENG-001 §8.3）。
+//! Verifier plugin interface contract (ABE-ENG-001 §8.3).
 
 use std::collections::BTreeMap;
 
@@ -8,46 +8,48 @@ use abe_core::{Digest, FeatureSet};
 use abe_diagnostics::Diagnostic;
 use abe_ir::CanonicalIrPackage;
 
-/// 反例归档格式版本。
+/// Counterexample archive format version.
 ///
-/// 归档是**可复现证据**：同一输入两次归档必须给出相同内容与摘要
-/// （ABE-ENG-001 §8.3、§12.4 POC-013）。
+/// The archive is **reproducible evidence**: archiving the same input twice must yield the
+/// same content and digest (ABE-ENG-001 §8.3, §12.4 POC-013).
 pub const COUNTEREXAMPLE_SCHEMA: &str = "abe.counterexample/v1";
 
-/// 投影语义完备性声明：性质与不变量体**未被检查**时必须随报告披露。
+/// Projection semantic-completeness disclosure: property and invariant bodies **not
+/// checked** must be disclosed with the report.
 ///
-/// 投影把 Canonical IR 的状态机骨架交给外部工具，但不变量与性质在 IR 里是
-/// 自然语言/受控文本，无法机械转写为可判定谓词。此时模型是
-/// **可追溯骨架**（traceability skeleton），不是可检查的规格：
-/// 工具报告「没有错误」不构成任何性质成立的证据
-/// （ABE-ENG-001 §8.3「不得把模型生成成功当作模型验证通过」）。
+/// The projection hands the Canonical IR state-machine skeleton to the external tool, but in
+/// the IR invariants and properties are natural language / controlled text that cannot be
+/// mechanically transcribed into decidable predicates. The model is then a
+/// **traceability skeleton**, not a checkable specification: a tool report of "no errors"
+/// does not constitute evidence that any property holds (ABE-ENG-001 §8.3 "model generation
+/// success must not be treated as model verification success").
 ///
-/// 该句是单一事实来源：投影产物、`model_boundary`、`assumptions`、
-/// `abe verify` 输出与测试都引用它，避免各处措辞漂移。
+/// This sentence is the single source of truth: the projection artifact, `model_boundary`,
+/// `assumptions`, `abe verify` output, and tests all reference it to avoid wording drift.
 pub const UNENCODED_MODEL_DISCLOSURE: &str = "property and invariant bodies are not evaluated; the projected model is a traceability skeleton, not a checkable specification";
 
-/// 形式化性质。
+/// Formal property.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Property {
-    /// 性质标识。
+    /// Property identifier.
     pub property_id: String,
-    /// 性质名称。
+    /// Property name.
     pub name: String,
-    /// 性质表达（受控文本）。
+    /// Property expression (controlled text).
     pub expression: String,
-    /// 性质类别。
+    /// Property category.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub property_type: Option<String>,
 }
 
-/// 验证资源限制。
+/// Verification resource limits.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationLimits {
-    /// 超时秒数。
+    /// Timeout in seconds.
     pub timeout_seconds: u64,
-    /// 内存上限（MB）。
+    /// Memory limit (MB).
     pub memory_limit_mb: Option<u64>,
-    /// 状态空间上限。
+    /// State space limit.
     pub max_states: Option<u64>,
 }
 
@@ -61,103 +63,109 @@ impl Default for VerificationLimits {
     }
 }
 
-/// 验证结论。
+/// Verification outcome.
 ///
-/// `Unknown` / `Timeout` **不得**映射为通过（ABE-ENG-001 §8.3）。
+/// `Unknown` / `Timeout` **must not** map to a pass (ABE-ENG-001 §8.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum VerificationOutcome {
-    /// 已证明通过。
+    /// Proven to pass.
     Verified,
-    /// 发现反例。
+    /// Counterexample found.
     CounterexampleFound,
-    /// 结论未知。
+    /// Outcome unknown.
     Unknown,
-    /// 超时。
+    /// Timeout.
     Timeout,
-    /// 工具错误。
+    /// Tool error.
     ToolError,
-    /// 不支持。
+    /// Unsupported.
     Unsupported,
 }
 
 impl VerificationOutcome {
-    /// 是否为“通过”。**只有** `Verified` 才是通过。
+    /// Whether this is a "pass". **Only** `Verified` counts as a pass.
     pub fn is_verified(&self) -> bool {
         matches!(self, VerificationOutcome::Verified)
     }
 }
 
-/// 形式化产物（投影后的模型 + 工具输入摘要）。
+/// Formal artifact (the projected model + tool input digest).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormalArtifact {
-    /// 产物标识。
+    /// Artifact identifier.
     pub artifact_id: String,
-    /// 产生该投影的 Verifier。
+    /// Verifier that produced this projection.
     pub verifier_id: String,
-    /// 工具输入内容。
+    /// Tool input content.
     pub content: String,
-    /// 投影的来源 IR 摘要。
+    /// Source IR digest of the projection.
     ///
-    /// 「实际喂给工具的文本」的摘要记录在 `VerificationReport.input_digest`：
-    /// 两者分开，才能区分「IR 变了」与「投影变了」（ABE-ENG-001 §8.3）。
+    /// The digest of the "text actually fed to the tool" is recorded in
+    /// `VerificationReport.input_digest`: keeping the two apart makes it possible to
+    /// distinguish "the IR changed" from "the projection changed" (ABE-ENG-001 §8.3).
     pub input_digest: Digest,
-    /// 使用的性质。
+    /// Properties used.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<Property>,
-    /// 投影显式声明的被省略语义维度。
+    /// Semantic dimensions explicitly declared as omitted by the projection.
     ///
-    /// 被省略的维度**必须**随产物一起报告（ABE-ARCH-001 §8 `Projection`），
-    /// 不得隐式丢弃，也不得在报告里暗示这些维度已被证明。
+    /// Omitted dimensions **must** be reported with the artifact (ABE-ARCH-001 §8
+    /// `Projection`); they must not be implicitly dropped, and the report must not imply
+    /// these dimensions were proven.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
-    /// 性质与不变量体是否真的被编码为可判定公式（TLA+ 谓词 / Alloy `assert`）。
+    /// Whether property and invariant bodies are really encoded as decidable formulas
+    /// (TLA+ predicates / Alloy `assert`).
     ///
-    /// `false` 表示投影只保留可追溯原文，工具不检查任何性质体：此时模型是
-    /// 可追溯骨架（[`UNENCODED_MODEL_DISCLOSURE`]），工具报告的
-    /// 「没有错误」**不得**映射为 `Verified`。
+    /// `false` means the projection keeps only the traceable original text and the tool
+    /// checks no property body: the model is then a traceability skeleton
+    /// ([`UNENCODED_MODEL_DISCLOSURE`]), and a tool report of "no errors"
+    /// **must not** map to `Verified`.
     ///
-    /// 缺失时按 `false` 反序列化：旧报告不声称编码，fail-closed。
+    /// When missing it deserializes as `false`: old reports do not claim encoding,
+    /// fail-closed.
     #[serde(default)]
     pub properties_encoded: bool,
 }
 
-/// 反例轨迹中的单个状态。
+/// A single state in the counterexample trace.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CounterExampleStep {
-    /// 步号（从 1 开始）。
+    /// Step number (starting from 1).
     pub step: usize,
-    /// 该步的变量赋值。使用 `BTreeMap` 保证序列化顺序稳定。
+    /// Variable assignments at this step. A `BTreeMap` keeps the serialization order stable.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub assignments: BTreeMap<String, String>,
 }
 
-/// 归一化后的反例轨迹。
+/// Normalized counterexample trace.
 ///
-/// 反例是**证据**，不是「模型生成成功」的副产物：只有外部工具真的报告了
-/// 反例才会构造本类型（ABE-ENG-001 §8.3）。
+/// A counterexample is **evidence**, not a byproduct of "model generation success": this
+/// type is constructed only when the external tool really reported a counterexample
+/// (ABE-ENG-001 §8.3).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CounterExample {
-    /// 归档格式版本（[`COUNTEREXAMPLE_SCHEMA`]）。
+    /// Archive format version ([`COUNTEREXAMPLE_SCHEMA`]).
     pub schema: String,
-    /// 被违反的性质。
+    /// Property that was violated.
     pub property_id: String,
-    /// 报告反例的 Verifier。
+    /// Verifier that reported the counterexample.
     pub verifier_id: String,
-    /// 报告反例的工具版本。
+    /// Tool version that reported the counterexample.
     pub tool_version: String,
-    /// 一句话说明（违反的不变量 / 找到的实例）。
+    /// One-line summary (the violated invariant / the found instance).
     pub summary: String,
-    /// 归一化轨迹。
+    /// Normalized trace.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub trace: Vec<CounterExampleStep>,
-    /// 无法归一化但必须保留的补充说明（例如工具原文要点）。
+    /// Supplementary notes that could not be normalized but must be kept (e.g. key points from the tool's raw output).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<String>,
 }
 
 impl CounterExample {
-    /// 构造反例归档。
+    /// Construct a counterexample archive.
     pub fn new(
         property_id: impl Into<String>,
         verifier_id: impl Into<String>,
@@ -175,7 +183,7 @@ impl CounterExample {
         }
     }
 
-    /// 追加一步状态。
+    /// Append one state step.
     pub fn push_step(&mut self, assignments: impl IntoIterator<Item = (String, String)>) {
         let step = self.trace.len() + 1;
         self.trace.push(CounterExampleStep {
@@ -184,23 +192,24 @@ impl CounterExample {
         });
     }
 
-    /// 规范化 JSON（字段顺序与变量顺序固定，两次归档必然相同）。
+    /// Canonical JSON (field order and variable order are fixed, so two archives of the
+    /// same input are necessarily identical).
     ///
-    /// 结构字段化后 `serde_json` 的字段顺序由结构体声明顺序决定；
-    /// 赋值用 `BTreeMap`，因此不存在哈希顺序抖动。
+    /// Once the struct is field-serialized, `serde_json`'s field order follows the struct
+    /// declaration order; assignments use a `BTreeMap`, so there is no hash-order jitter.
     pub fn canonical_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// 反例内容摘要（对规范化 JSON 计算）。
+    /// Counterexample content digest (computed over the canonical JSON).
     pub fn digest(&self) -> Digest {
         Digest::of_str(&self.canonical_json())
     }
 
-    /// 人类可读的确定性文本（写入 `VerificationReport.counterexample`）。
+    /// Human-readable deterministic text (written to `VerificationReport.counterexample`).
     ///
-    /// 只由归一化后的轨迹构成，**不含**工具输出里的耗时/进度行，
-    /// 因此同一输入两次运行得到相同文本与相同摘要。
+    /// It consists only of the normalized trace and **does not include** the tool output's
+    /// timing / progress lines, so the same input run twice yields the same text and digest.
     pub fn render(&self) -> String {
         let mut out = String::new();
         out.push_str(&format!(
@@ -224,67 +233,73 @@ impl CounterExample {
     }
 }
 
-/// 验证报告。
+/// Verification report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerificationReport {
-    /// 性质标识。
+    /// Property identifier.
     pub property_id: String,
-    /// 结论。
+    /// Outcome.
     pub outcome: VerificationOutcome,
-    /// 反例轨迹（如有）。
+    /// Counterexample trace (if any).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub counterexample: Option<String>,
-    /// 假设声明：验证结论必须绑定假设和模型边界（ABE-ENG-001 §1.3）。
+    /// Assumption declarations: a verification verdict must be bound to its assumptions and model boundary (ABE-ENG-001 §1.3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumptions: Vec<String>,
-    /// 模型边界说明。
+    /// Model boundary description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_boundary: Option<String>,
-    /// 使用的工具版本。
+    /// Tool version used.
     pub tool_version: String,
-    /// 模型输入摘要：实际喂给外部工具的投影内容摘要。
+    /// Model input digest: the digest of the projection content actually fed to the
+    /// external tool.
     ///
-    /// 「模型生成成功」不等于「模型验证通过」；本字段只证明
-    /// **被检查的输入是什么**，不承载结论（ABE-ENG-001 §8.3）。
+    /// "Model generation success" is not "model verification success"; this field only
+    /// proves **what input was checked**, it does not carry the verdict (ABE-ENG-001 §8.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_digest: Option<Digest>,
-    /// 生成该模型的 Canonical IR 摘要。
+    /// Digest of the Canonical IR that produced this model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_ir_digest: Option<Digest>,
-    /// 本次验证实际使用的资源限制（超时 / 内存 / 状态空间）。
+    /// Resource limits actually used for this verification (timeout / memory / state space).
     #[serde(default)]
     pub resource_limits: VerificationLimits,
-    /// 投影显式声明的被省略语义维度（随报告一起披露）。
+    /// Semantic dimensions explicitly declared as omitted by the projection (disclosed with the report).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
-    /// 性质与不变量体是否真的被工具检查（见 [`FormalArtifact::properties_encoded`]）。
+    /// Whether property and invariant bodies were really checked by the tool (see
+    /// [`FormalArtifact::properties_encoded`]).
     ///
-    /// `false` 时报告自述「仅为可追溯骨架」：`outcome` 永远不可能是
-    /// `Verified`，因为没有任何性质体被求值（[`UNENCODED_MODEL_DISCLOSURE`]）。
+    /// When `false`, the report self-describes as "traceability skeleton only": `outcome`
+    /// can never be `Verified`, because no property body was evaluated
+    /// ([`UNENCODED_MODEL_DISCLOSURE`]).
     #[serde(default)]
     pub properties_encoded: bool,
-    /// 诊断。
+    /// Diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl VerificationReport {
-    /// 是否判定为通过。
+    /// Whether this is judged a pass.
     pub fn is_verified(&self) -> bool {
         self.outcome.is_verified()
     }
 
-    /// 报告内容摘要（用于「同一输入两次校验结果一致」的可复现性断言）。
+    /// Report content digest (used for the reproducibility assertion that "the same input
+    /// verified twice gives the same result").
     ///
-    /// 只覆盖结构字段；`serde_json` 对结构体按声明顺序输出、对 `BTreeMap`
-    /// 按 key 排序，因此摘要稳定。
+    /// It covers only the struct fields; `serde_json` outputs structs in declaration order
+    /// and sorts `BTreeMap` by key, so the digest is stable.
     pub fn report_digest(&self) -> Digest {
         Digest::of_str(&serde_json::to_string(self).unwrap_or_default())
     }
 
-    /// 报告是否具备完整可复现证据（工具版本、输入摘要、假设、模型边界、资源限制）。
+    /// Whether the report carries complete reproducible evidence (tool version, input
+    /// digest, assumptions, model boundary, resource limits).
     ///
-    /// 缺证据时返回 `false`：不得判定完整符合（ABE-ENG-001 §8.3）。
+    /// Returns `false` when evidence is missing: it must not be judged fully conformant
+    /// (ABE-ENG-001 §8.3).
     pub fn has_reproducible_evidence(&self) -> bool {
         !self.tool_version.trim().is_empty()
             && self.input_digest.is_some()
@@ -297,40 +312,40 @@ impl VerificationReport {
     }
 }
 
-/// Verifier 描述符。
+/// Verifier descriptor.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerifierDescriptor {
-    /// Verifier 标识。
+    /// Verifier identifier.
     pub verifier_id: String,
-    /// Verifier 版本。
+    /// Verifier version.
     pub verifier_version: String,
-    /// 支持的性质类型。
+    /// Supported property types.
     pub supported_property_types: FeatureSet,
-    /// 外部工具名称。
+    /// External tool name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_tool: Option<String>,
-    /// 外部工具版本。
+    /// External tool version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_tool_version: Option<String>,
-    /// 资源限制。
+    /// Resource limits.
     pub resource_limits: VerificationLimits,
-    /// 隔离方式。
+    /// Isolation mode.
     pub isolation: String,
 }
 
-/// Verifier 插件接口。
+/// Verifier plugin interface.
 pub trait FormalVerifier: Send + Sync {
-    /// 返回描述符。
+    /// Return the descriptor.
     fn descriptor(&self) -> VerifierDescriptor;
 
-    /// 把 IR 与性质投影为形式化产物。
+    /// Project the IR and properties into a formal artifact.
     fn project(
         &self,
         ir: &CanonicalIrPackage,
         properties: &[Property],
     ) -> Result<FormalArtifact, Vec<Diagnostic>>;
 
-    /// 执行验证。
+    /// Run the verification.
     fn verify(
         &self,
         artifact: &FormalArtifact,
@@ -377,7 +392,7 @@ mod tests {
         assert_eq!(first.digest(), second.digest());
         assert_eq!(first.render(), second.render());
 
-        // 变量按名称排序，与插入顺序无关
+        // variables are sorted by name, independent of insertion order
         assert!(
             first.render().contains("step 2: state = \"READY\";"),
             "render must be readable, got: {}",

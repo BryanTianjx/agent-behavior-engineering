@@ -1,17 +1,19 @@
-//! PDF 导出：最小矢量 PDF 写出器（无第三方依赖、无外部工具）。
+//! PDF export: minimal vector PDF writer (no third-party dependencies, no external tools).
 //!
-//! 输出只使用 PDF 基础字体 Helvetica（无需嵌入字体文件），内容流按「先画框、
-//! 再画边、最后写文字」的顺序生成。文本宽度用等宽近似值做居中，
-//! 非 ASCII 字符降级为 `?`（精确排版请导出 SVG）。
+//! Output uses only the PDF base font Helvetica (no font file embedding needed); the content
+//! stream is generated in the order "draw boxes, then edges, then text". Text width uses a
+//! monospace approximation for centering, and non-ASCII characters degrade to `?` (export
+//! SVG for exact typesetting).
 //!
-//! 产物不带 `/CreationDate`、`/ID` 等易变字段：同一图形 → 同一字节流。
+//! The artifact carries no volatile fields such as `/CreationDate` or `/ID`: same diagram →
+//! same byte stream.
 
 use crate::visualization::export::layout::{ascii_degrade, PlacedDiagram};
 
 const FONT_SIZE: f32 = 10.0;
 const LABEL_FONT_SIZE: f32 = 8.0;
 
-/// PDF 字符串字面量转义。
+/// Escape a PDF string literal.
 fn escape_text(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for c in raw.chars() {
@@ -35,7 +37,7 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
     out.push_str(color_ops());
     out.push_str("0.9 w\n");
 
-    // 背景
+    // background
     out.push_str(&format!(
         "1 1 1 rg\n0 0 {} {} re f\n",
         placed.width.round(),
@@ -43,14 +45,14 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
     ));
     out.push_str(color_ops());
 
-    // 标题
+    // title
     out.push_str(&format!(
         "0.2 0.2 0.2 rg\nBT /F1 11 Tf 24 {} Td ({}) Tj ET\n",
         (height - 20.0).round(),
         escape_text(&placed.title)
     ));
 
-    // 节点框
+    // node boxes
     for node in &placed.nodes {
         let x = node.x;
         let y = height - node.y - node.height;
@@ -81,7 +83,7 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
         ));
     }
 
-    // 边与箭头
+    // edges and arrows
     for edge in &placed.edges {
         let (y1, y2) = (height - edge.y1, height - edge.y2);
         out.push_str(&format!(
@@ -109,7 +111,7 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
         }
     }
 
-    // 节点标签（居中）
+    // node labels (centered)
     out.push_str("0.12 0.14 0.16 rg\n");
     for node in &placed.nodes {
         let label = node.fitted_label();
@@ -123,7 +125,7 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
         ));
     }
 
-    // 边标签
+    // edge labels
     out.push_str("0.29 0.33 0.38 rg\n");
     for edge in &placed.edges {
         let Some(label) = &edge.label else {
@@ -145,7 +147,7 @@ fn content_stream(placed: &PlacedDiagram<'_>) -> String {
     out
 }
 
-/// 渲染为 PDF 字节流。
+/// Render to a PDF byte stream.
 pub fn render(placed: &PlacedDiagram<'_>) -> Vec<u8> {
     let content = content_stream(placed);
     let mut objects: Vec<String> = Vec::new();

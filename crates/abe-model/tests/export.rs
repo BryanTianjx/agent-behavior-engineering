@@ -1,11 +1,13 @@
-//! 导出验收：SVG / PNG / PDF 必须是**真实可解析**的产物，且字节级确定。
+//! Export acceptance: SVG / PNG / PDF must be **truly parseable** artifacts, byte-deterministic.
 //!
-//! 这里不比对「图好不好看」，只验证可复跑的硬事实：
-//! - 三种格式的文件头、结构、尺寸与字节摘要；
-//! - PNG 的 zlib 流能按 stored 块解回原始扫描行（不用第三方解压库）；
-//! - PDF 的 xref 偏移真的指向对应对象；
-//! - 同一图形两次导出的字节完全相同（确定性）；
-//! - SVG 携带派生视图身份与来源摘要（可回溯核对）。
+//! This does not compare "whether the diagram looks good"; it only verifies the hard facts
+//! that can be re-run:
+//! - file header, structure, dimensions, and byte digest for all three formats;
+//! - the PNG zlib stream decodes back to the original scanlines via stored blocks (no
+//!   third-party decompression library);
+//! - the PDF xref offsets really point at the corresponding objects;
+//! - exporting the same diagram twice yields identical bytes (determinism);
+//! - SVG carries the derived-view identity and the source digest (traceability check).
 
 use std::path::{Path, PathBuf};
 
@@ -39,18 +41,18 @@ fn state_diagram() -> abe_model::DiagramArtifact {
         .expect("state view renders")
 }
 
-/// 解 stored deflate 块，返回原始字节（测试用于验证 IDAT 内容自洽）。
+/// Inflate stored deflate blocks, returning the original bytes (used by tests to verify IDAT content self-consistency).
 fn inflate_stored(zlib: &[u8]) -> Vec<u8> {
-    assert_eq!(&zlib[..2], &[0x78, 0x01], "zlib 头必须是 0x78 0x01");
+    assert_eq!(&zlib[..2], &[0x78, 0x01], "zlib header must be 0x78 0x01");
     let mut index = 2;
     let mut out = Vec::new();
     loop {
         let header = zlib[index];
         index += 1;
-        assert_eq!(header & 0b110, 0, "只允许 stored 块");
+        assert_eq!(header & 0b110, 0, "only stored blocks are allowed");
         let len = u16::from_le_bytes([zlib[index], zlib[index + 1]]) as usize;
         let nlen = u16::from_le_bytes([zlib[index + 2], zlib[index + 3]]);
-        assert_eq!(!(len as u16), nlen, "LEN/NLEN 必须互补");
+        assert_eq!(!(len as u16), nlen, "LEN/NLEN must be complementary");
         index += 4;
         out.extend_from_slice(&zlib[index..index + len]);
         index += len;
@@ -64,18 +66,26 @@ fn inflate_stored(zlib: &[u8]) -> Vec<u8> {
         zlib[index + 2],
         zlib[index + 3],
     ]);
-    assert_eq!(index + 4, zlib.len(), "zlib 流尾部只能是 Adler-32");
-    // 重新计算 Adler-32
+    assert_eq!(
+        index + 4,
+        zlib.len(),
+        "the zlib stream tail must be Adler-32 only"
+    );
+    // recompute Adler-32
     let (mut a, mut b) = (1u32, 0u32);
     for byte in &out {
         a = (a + u32::from(*byte)) % 65_521;
         b = (b + a) % 65_521;
     }
-    assert_eq!((b << 16) | a, expected_adler, "Adler-32 校验必须自洽");
+    assert_eq!(
+        (b << 16) | a,
+        expected_adler,
+        "the Adler-32 checksum must be self-consistent"
+    );
     out
 }
 
-/// 按 PNG 分块结构取出指定块的数据。
+/// Extract a chunk's data by PNG chunk structure.
 fn png_chunks(png: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut chunks = Vec::new();
     let mut index = 8;
@@ -112,7 +122,10 @@ fn every_format_produces_a_parseable_file_for_every_view() {
         for format in ExportFormat::all() {
             let exported = export_diagram(diagram, format)
                 .unwrap_or_else(|d| panic!("{} {format} exports: {d:?}", diagram.view));
-            assert!(!exported.bytes.is_empty(), "{format} 产物不能为空");
+            assert!(
+                !exported.bytes.is_empty(),
+                "{format} artifact must not be empty"
+            );
             match format {
                 ExportFormat::Svg => {
                     let text = String::from_utf8(exported.bytes.clone()).expect("SVG is UTF-8");
@@ -143,7 +156,7 @@ fn export_is_byte_identical_on_repeated_runs() {
         let second = export_diagram(&diagram, format).expect("second export");
         assert_eq!(
             first.bytes, second.bytes,
-            "{format} 导出必须是确定性的字节流"
+            "{format} export must be a deterministic byte stream"
         );
     }
 }
@@ -163,11 +176,11 @@ fn svg_carries_derived_view_identity_and_source_digest() {
             .expect("IR digest")
             .as_str()
     )));
-    // 每个节点都能在 SVG 里按 node_id 定位
+    // Every node can be located in the SVG by node_id
     for node in &diagram.nodes {
         assert!(
             text.contains(&format!("data-node-id=\"{}\"", node.node_id)),
-            "SVG 缺少节点 {}",
+            "SVG is missing node {}",
             node.node_id
         );
         assert!(text.contains(&format!(
@@ -197,9 +210,17 @@ fn png_stream_decodes_back_to_scanlines_of_the_declared_size() {
     assert_eq!(ihdr[9], 2, "truecolor RGB");
 
     let raw = inflate_stored(&chunks[1].1);
-    assert_eq!(raw.len(), height * (1 + width * 3), "扫描行总长度必须匹配");
+    assert_eq!(
+        raw.len(),
+        height * (1 + width * 3),
+        "the total scanline length must match"
+    );
     for row in 0..height {
-        assert_eq!(raw[row * (1 + width * 3)], 0, "扫描行 filter 必须为 None");
+        assert_eq!(
+            raw[row * (1 + width * 3)],
+            0,
+            "the scanline filter must be None"
+        );
     }
 }
 
@@ -216,7 +237,7 @@ fn pdf_xref_offsets_point_at_their_objects() {
     let xref_offset: usize = startxref.parse().expect("startxref is a number");
     assert!(text[xref_offset..].starts_with("xref\n"));
 
-    // 逐条校验 xref 偏移确实指向 `N 0 obj`（跳过 free 的对象 0 条目）
+    // Verify each xref offset really points at `N 0 obj` (skipping the free object 0 entry)
     let xref_body = &text[xref_offset..];
     let mut object_numbers = Vec::new();
     for (index, line) in xref_body.lines().skip(3).take(5).enumerate() {
@@ -224,11 +245,11 @@ fn pdf_xref_offsets_point_at_their_objects() {
         let object_number = index + 1;
         assert!(
             text[offset..].starts_with(&format!("{object_number} 0 obj")),
-            "xref 偏移 {offset} 未指向对象 {object_number} 的对象头"
+            "xref offset {offset} does not point at the object header of object {object_number}"
         );
         object_numbers.push(offset);
     }
-    assert_eq!(object_numbers.len(), 5, "xref 应包含 5 个对象");
+    assert_eq!(object_numbers.len(), 5, "the xref should contain 5 objects");
     assert!(text.contains("/MediaBox"));
     assert!(text.contains("/BaseFont /Helvetica"));
     assert!(text.contains("/Size 6"));
@@ -237,12 +258,12 @@ fn pdf_xref_offsets_point_at_their_objects() {
 #[test]
 fn non_ascii_labels_are_reported_for_raster_formats_only() {
     let mut diagram = state_diagram();
-    diagram.nodes[0].label = "状态标签".to_string();
+    diagram.nodes[0].label = "café".to_string();
 
     let png = export_diagram(&diagram, ExportFormat::Png).expect("png exports");
     assert!(
         png.warnings.iter().any(|w| w.contains("non-ASCII")),
-        "PNG 必须声明非 ASCII 降级，而不是静默丢失文本"
+        "PNG must declare the non-ASCII degradation, not silently drop text"
     );
     let pdf = export_diagram(&diagram, ExportFormat::Pdf).expect("pdf exports");
     assert!(pdf.warnings.iter().any(|w| w.contains("non-ASCII")));
@@ -250,9 +271,9 @@ fn non_ascii_labels_are_reported_for_raster_formats_only() {
     let svg = export_diagram(&diagram, ExportFormat::Svg).expect("svg exports");
     assert!(
         !svg.warnings.iter().any(|w| w.contains("non-ASCII")),
-        "SVG 文本保真，不应报告降级"
+        "SVG preserves text and must not report degradation"
     );
-    assert!(String::from_utf8_lossy(&svg.bytes).contains("状态标签"));
+    assert!(String::from_utf8_lossy(&svg.bytes).contains("café"));
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Backend 插件接口契约（ABE-ENG-001 §8.1、§8.2）。
+//! Backend plugin interface contract (ABE-ENG-001 §8.1, §8.2).
 
 use serde::{Deserialize, Serialize};
 
@@ -8,142 +8,144 @@ use abe_ir::CanonicalIrPackage;
 
 use crate::artifact::{ModelArtifact, ModelDocument};
 
-/// Backend 能力项：每项能力**独立**声明。
+/// Backend capability: each capability is declared **independently**.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BackendCapability {
-    /// 支持从 IR 生成模型。
+    /// Supports generating a model from the IR.
     Generate,
-    /// 支持解析模型。
+    /// Supports parsing a model.
     Parse,
-    /// 支持往返（generate → parse → 等价）。
+    /// Supports round-trip (generate → parse → equivalence).
     RoundTrip,
 }
 
-/// Backend 描述符。
+/// Backend descriptor.
 ///
-/// 必须声明 backend_id、backend_version、supported_language_version、
-/// 支持 / 不支持的 IR 特性、映射类型、各项能力、外部工具版本与资源限制、
-/// 诊断定位能力、确定性等级和已知语义损失。
+/// Must declare backend_id, backend_version, supported_language_version,
+/// supported / unsupported IR features, mapping types, each capability, external tool
+/// version and resource limits, diagnostic location support, determinism level, and
+/// known semantic losses.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackendDescriptor {
-    /// Backend 标识。
+    /// Backend identifier.
     pub backend_id: String,
-    /// Backend 版本。
+    /// Backend version.
     pub backend_version: String,
-    /// 支持的语言 / 格式版本。
+    /// Supported language / format version.
     pub supported_language_version: String,
-    /// 支持的 IR 特性。
+    /// Supported IR features.
     pub supported_ir_features: FeatureSet,
-    /// 明确不支持的 IR 特性。
+    /// Explicitly unsupported IR features.
     pub unsupported_features: FeatureSet,
-    /// 映射类型（lossless / refinement / projection / approximation）。
+    /// Mapping types (lossless / refinement / projection / approximation).
     pub mapping_types: Vec<String>,
-    /// 独立声明的能力。
+    /// Independently declared capabilities.
     pub capabilities: Vec<BackendCapability>,
-    /// 外部工具名称（无外部工具则为 `None`）。
+    /// External tool name (`None` if there is no external tool).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_tool: Option<String>,
-    /// 外部工具版本。
+    /// External tool version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_tool_version: Option<String>,
-    /// 执行模式。
+    /// Execution mode.
     pub execution_mode: String,
-    /// 资源限制描述。
+    /// Resource limit description.
     pub resource_limits: String,
-    /// 是否具备诊断定位能力。
+    /// Whether diagnostic location support is available.
     pub supports_diagnostic_locations: bool,
-    /// 确定性等级。
+    /// Determinism level.
     pub determinism: String,
-    /// 已知语义损失。
+    /// Known semantic losses.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub known_semantic_losses: Vec<String>,
 }
 
 impl BackendDescriptor {
-    /// 是否支持某项能力。
+    /// Whether the given capability is supported.
     pub fn supports(&self, capability: BackendCapability) -> bool {
         self.capabilities.contains(&capability)
     }
 }
 
-/// 能力检查报告。
+/// Capability check report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CapabilityReport {
-    /// 是否完全支持。
+    /// Whether fully supported.
     pub supported: bool,
-    /// 缺失的 IR 特性。
+    /// Missing IR features.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing_features: Vec<String>,
-    /// 诊断信息。
+    /// Diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// 生成选项。
+/// Generation options.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackendOptions {
-    /// 目标文件名（不含扩展名）。
+    /// Target file name (without extension).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_name: Option<String>,
-    /// 额外选项。
+    /// Extra options.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra: Vec<(String, String)>,
 }
 
-/// 解析选项。
+/// Parse options.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParseOptions {
-    /// 解析所用的 Backend 版本。
+    /// Backend version used for parsing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backend_version: Option<String>,
 }
 
-/// 生成产物。
+/// Generated artifact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GeneratedArtifact {
-    /// 产物。
+    /// Artifact.
     pub artifact: ModelArtifact,
-    /// 转换诊断。
+    /// Transformation diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// 模型验证报告。
+/// Model validation report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ValidationReport {
-    /// 是否通过。
+    /// Whether it passed.
     pub passed: bool,
-    /// 诊断。
+    /// Diagnostics.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Backend 插件接口。
+/// Backend plugin interface.
 ///
-/// 外部工具一律通过 Adapter 接入，锁定版本，提供 capability declaration、
-/// timeout、resource limit、diagnostics normalization 与 reproducibility metadata。
+/// External tools are always integrated through an Adapter that pins the version and
+/// provides capability declaration, timeout, resource limit, diagnostics normalization,
+/// and reproducibility metadata.
 pub trait ModelBackend: Send + Sync {
-    /// 返回描述符。
+    /// Return the descriptor.
     fn descriptor(&self) -> BackendDescriptor;
 
-    /// 检查该 Backend 是否支持给定 IR。
+    /// Check whether this Backend supports the given IR.
     fn check_capabilities(&self, ir: &CanonicalIrPackage) -> CapabilityReport;
 
-    /// 从 IR 生成模型。
+    /// Generate a model from the IR.
     fn generate(
         &self,
         ir: &CanonicalIrPackage,
         options: &BackendOptions,
     ) -> Result<GeneratedArtifact, Vec<Diagnostic>>;
 
-    /// 解析模型为内部 AST。
+    /// Parse a model into the internal AST.
     fn parse(
         &self,
         input: &ModelArtifact,
         options: &ParseOptions,
     ) -> Result<ModelDocument, Vec<Diagnostic>>;
 
-    /// 校验模型。
+    /// Validate a model.
     fn validate(&self, model: &ModelDocument) -> Result<ValidationReport, Vec<Diagnostic>>;
 }
