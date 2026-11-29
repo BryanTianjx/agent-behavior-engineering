@@ -20,7 +20,7 @@ use abe_project::{
     ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ProjectPackage,
     ToolchainVersions,
 };
-use abe_schema::SchemaValidator;
+use abe_schema::{SchemaDiff, SchemaValidator};
 use abe_storage::FileStore;
 use abe_validator::Validator;
 
@@ -49,6 +49,7 @@ fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
         Command::Trace(args) => run_trace(args),
         Command::Assurance(args) => run_assurance(args),
         Command::Report(args) => run_report(args),
+        Command::Schema(command) => run_schema(command),
     }
 }
 
@@ -1208,6 +1209,198 @@ fn run_report(args: abe_cli::commands::ReportArgs) -> Result<std::process::ExitC
     }
 
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+fn run_schema(command: abe_cli::commands::SchemaCommand) -> Result<std::process::ExitCode, String> {
+    use abe_cli::commands::SchemaCommand;
+    match command {
+        SchemaCommand::CompatibilityReport(args) => run_schema_compatibility_report(args),
+        SchemaCommand::CheckCompatibilityReport(args) => {
+            run_schema_check_compatibility_report(args)
+        }
+    }
+}
+
+/// `abe schema compatibility-report`：比对基线 / 当前 Schema，产出结构化报告。
+///
+/// 破坏性变更不会让本命令失败——报告必须能被写出来供评审；
+/// 失败判定在 `abe schema check-compatibility-report`（发布门禁）。
+fn run_schema_compatibility_report(
+    args: abe_cli::commands::CompatibilityReportArgs,
+) -> Result<std::process::ExitCode, String> {
+    let current_raw = std::fs::read_to_string(&args.current)
+        .map_err(|e| format!("cannot read {}: {e}", args.current))?;
+
+    let (baseline_label, baseline_raw) =
+        match (args.baseline.as_deref(), args.baseline_ref.as_deref()) {
+            (Some(path), None) => (
+                path.to_string(),
+                std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?,
+            ),
+            (None, Some(reference)) => (
+                format!("git:{reference}"),
+                read_schema_at_git_ref(reference, Path::new(&args.current))?,
+            ),
+            (None, None) => {
+                return Err(
+                    "missing baseline: pass --baseline <path> or --baseline-ref <git-ref>"
+                        .to_string(),
+                )
+            }
+            (Some(_), Some(_)) => {
+                return Err("--baseline and --baseline-ref are mutually exclusive".to_string())
+            }
+        };
+
+    let diff = SchemaDiff::compute(&baseline_label, &baseline_raw, &args.current, &current_raw)
+        .map_err(|e| format!("cannot compute schema compatibility diff: {e}"))?;
+
+    if let Some(path) = args.json_out.as_deref() {
+        let text = diff.to_json().map_err(|e| e.to_string())?;
+        write_text_file(path, &text)?;
+    }
+    if let Some(path) = args.markdown_out.as_deref() {
+        write_text_file(path, &diff.markdown())?;
+    }
+    if args.json_out.is_none() && args.markdown_out.is_none() {
+        print!("{}", diff.to_json().map_err(|e| e.to_string())?);
+    }
+
+    println!(
+        "IR schema compatibility: added={} removed={} changed={} breaking={}",
+        diff.added.len(),
+        diff.removed.len(),
+        diff.changed.len(),
+        diff.breaking
+    );
+    if diff.breaking {
+        for reason in &diff.breaking_reasons {
+            eprintln!("breaking: {reason}");
+        }
+        eprintln!(
+            "note: 破坏性变更会让 `abe schema check-compatibility-report` 失败；\
+             报告仍会写出，供按策略 §3.2 升主版本与提交迁移报告时评审。"
+        );
+    }
+    Ok(std::process::ExitCode::SUCCESS)
+}
+
+/// `abe schema check-compatibility-report`：发布门禁。
+///
+/// 三条判定（缺一不可）：
+/// 1. 实际差异存在破坏性项 ⇒ 失败（不看 PR 标题，不接受人工豁免）；
+/// 2. 已提交报告必须逐项覆盖实际差异（漏项 / 过期项都算失败）；
+/// 3. 人可读报告必须列出每个受影响字段路径。
+fn run_schema_check_compatibility_report(
+    args: abe_cli::commands::CheckCompatibilityReportArgs,
+) -> Result<std::process::ExitCode, String> {
+    let actual_raw = std::fs::read_to_string(&args.actual)
+        .map_err(|e| format!("cannot read {}: {e}", args.actual))?;
+    let actual = SchemaDiff::from_json(&actual_raw)
+        .map_err(|e| format!("invalid actual diff `{}`: {e}", args.actual))?;
+
+    println!(
+        "actual IR schema diff: added={} removed={} changed={} breaking={}",
+        actual.added.len(),
+        actual.removed.len(),
+        actual.changed.len(),
+        actual.breaking
+    );
+
+    if !Path::new(&args.report).exists() {
+        if actual.is_empty() {
+            println!("no schema changes and no committed report: nothing to verify");
+            return Ok(std::process::ExitCode::SUCCESS);
+        }
+        eprintln!(
+            "::error::IR Schema 存在实际结构差异但缺少机器可读报告 {}",
+            args.report
+        );
+        eprintln!(
+            "regenerate: abe schema compatibility-report --baseline-ref <ref> \
+             --current <schema> --json-out {} --markdown-out {}",
+            args.report, args.markdown
+        );
+        return Ok(std::process::ExitCode::FAILURE);
+    }
+
+    let report_raw = std::fs::read_to_string(&args.report)
+        .map_err(|e| format!("cannot read {}: {e}", args.report))?;
+    let report = SchemaDiff::from_json(&report_raw)
+        .map_err(|e| format!("invalid compatibility report `{}`: {e}", args.report))?;
+    let markdown = std::fs::read_to_string(&args.markdown).ok();
+    let verification = report.verify(&actual, markdown.as_deref());
+
+    if verification.passed() {
+        println!(
+            "compatibility report verified: covers added={} removed={} changed={} (breaking={})",
+            verification.added, verification.removed, verification.changed, verification.breaking
+        );
+        return Ok(std::process::ExitCode::SUCCESS);
+    }
+
+    for problem in &verification.problems {
+        eprintln!("::error::{problem}");
+    }
+    Ok(std::process::ExitCode::FAILURE)
+}
+
+fn write_text_file(path: &str, content: &str) -> Result<(), String> {
+    if let Some(parent) = Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("cannot create directory {parent:?}: {e}"))?;
+        }
+    }
+    std::fs::write(path, content).map_err(|e| format!("cannot write {path}: {e}"))?;
+    println!("wrote {path}");
+    Ok(())
+}
+
+/// 读取 `reference` 下与当前 Schema 同路径的内容（基线必须可复现）。
+fn read_schema_at_git_ref(reference: &str, current: &Path) -> Result<String, String> {
+    let root = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .map_err(|e| format!("cannot run git: {e}"))?;
+    if !root.status.success() {
+        return Err(format!(
+            "not a git checkout: {}",
+            String::from_utf8_lossy(&root.stderr).trim()
+        ));
+    }
+    let root_dir = PathBuf::from(String::from_utf8_lossy(&root.stdout).trim().to_string());
+    let root_dir = root_dir.canonicalize().unwrap_or(root_dir);
+
+    let relative = current
+        .canonicalize()
+        .ok()
+        .and_then(|absolute| absolute.strip_prefix(&root_dir).ok().map(Path::to_path_buf))
+        .or_else(|| current.strip_prefix(&root_dir).ok().map(Path::to_path_buf))
+        .unwrap_or_else(|| current.to_path_buf());
+
+    let spec = if reference.contains(':') {
+        reference.to_string()
+    } else {
+        format!(
+            "{reference}:{}",
+            relative.to_string_lossy().replace('\\', "/")
+        )
+    };
+
+    let output = std::process::Command::new("git")
+        .args(["show", &spec])
+        .current_dir(&root_dir)
+        .output()
+        .map_err(|e| format!("cannot run `git show {spec}`: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cannot resolve baseline `{spec}`: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    String::from_utf8(output.stdout)
+        .map_err(|e| format!("baseline `{spec}` is not valid UTF-8: {e}"))
 }
 
 fn emit(out: Option<&str>, content: &str) -> Result<(), String> {
