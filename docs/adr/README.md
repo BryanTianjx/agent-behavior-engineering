@@ -69,6 +69,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | --- | --- | --- |
 | [证据策略](../architecture/evidence-policy.md) | 证据等级、来源分级、完整性校验、完成判定边界 | 生效 |
 | [版本兼容与迁移策略](../architecture/versioning-and-migration-policy.md) | 八类版本对象的独立演进规则、执行期版本固定、迁移报告要求 | 生效 |
+| [ABE-ENG-001 R1.1 修订登记](../architecture/ABE-ENG-001-R1.1-revision-register.md) | 由 ABE-ADR-012 触发的规范修订登记：§5 / §6 / §14 / §18 四处条款的修订前后对照、处置方式、生效边界（R1.0 PDF 不改写）与完成判据；标识 `ABE-ENG-001-R1.1-REG` | 登记完成（R1.1 正文未修订） |
 
 ## 配套规范
 
