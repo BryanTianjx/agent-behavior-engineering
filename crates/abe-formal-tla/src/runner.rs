@@ -335,9 +335,13 @@ impl TlcRunner {
             || combined.contains("Behavior reachable")
         {
             TlcOutcome::CounterexampleFound
-        } else if combined.contains("Timeout") || combined.contains("timeout") {
-            TlcOutcome::Timeout
         } else {
+            // 不再用裸 `contains("timeout")` 分类：模型里的变量名、注释、错误
+            // 原文都可能出现这个词，把它读成 TIMEOUT 会把「工具报错」说成
+            // 「超时」（结论失真但还是不通过，只是诊断误导）。墙钟超时是 ABE
+            // 自己监督的，在杀掉子进程的分支里直接给出 `Timeout`，不依赖工具
+            // 输出措辞；工具输出里出现无法识别的超时提示时按 `ToolError`
+            // 处理——两者都不是通过，安全方向一致。
             TlcOutcome::ToolError
         };
 
@@ -512,6 +516,72 @@ Spec == Init /\\ [][Next]_vars
     fn operator_scan_ignores_non_definition_lines() {
         let names = operator_names("a == 1\n  b == 2\nnot a definition\n");
         assert_eq!(names, vec!["a", "b"]);
+    }
+
+    /// 配置里的每个检查点都必须是模块**真实定义**的算子（QA-R2-003）。
+    /// 幻名（例如把性质 ID 当算子名）会让 TLC 在解析阶段失败，或者更糟：
+    /// 让「配置里有条目」被误读成「性质被检查过」。
+    #[test]
+    fn config_references_only_operators_the_module_defines() {
+        let module = "\
+---- MODULE tla_pkg_tool_agent ----
+States == {\"S1\"}
+VARIABLE state
+vars == <<state>>
+Init == state \\in States
+Next == \\E a \\in Actions: state' \\in States
+Spec == Init /\\ [][Next]_vars
+====
+";
+        let config = tlc_config(module, &[property("P-default", "invariant")]);
+        let defined = operator_names(module);
+        let mut checked = 0;
+        for line in config.lines().filter(|line| !line.starts_with('\\')) {
+            let trimmed = line.trim();
+            for keyword in ["SPECIFICATION", "INVARIANT", "INIT", "NEXT"] {
+                let Some(name) = trimmed.strip_prefix(keyword).map(str::trim) else {
+                    continue;
+                };
+                assert!(
+                    defined.contains(&name),
+                    "`{keyword} {name}` is not an operator the module defines ({defined:?}); \
+                     the configuration must not invent checkpoints, cfg:\n{config}"
+                );
+                checked += 1;
+            }
+        }
+        assert!(
+            checked > 0,
+            "the configuration must reference at least one operator"
+        );
+        assert!(
+            !defined.contains(&"Invariant_TR_1_1"),
+            "sanity: this module defines no invariant operator"
+        );
+        assert!(
+            !config.lines().any(|line| line.starts_with("INVARIANT")),
+            "a module without invariant operators must not get an INVARIANT entry, cfg:\n{config}"
+        );
+    }
+
+    /// 模块**确实**定义了不变量算子时，配置必须把它列进 `INVARIANT`；
+    /// 同一份 `tlc_config` 在两种模块上给出与真实定义一致的结论。
+    #[test]
+    fn config_checks_every_invariant_operator_the_module_defines() {
+        let module = "\
+---- MODULE m ----
+Invariant_TR_1_1 == TRUE
+Init == TRUE
+Next == TRUE
+====
+";
+        let config = tlc_config(module, &[]);
+        assert!(
+            config.contains("INVARIANT Invariant_TR_1_1"),
+            "got:\n{config}"
+        );
+        assert!(config.contains("INIT Init"), "got:\n{config}");
+        assert!(config.contains("NEXT Next"), "got:\n{config}");
     }
 
     #[test]

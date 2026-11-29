@@ -284,6 +284,140 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[cfg(unix)]
+#[test]
+fn verifier_hands_the_generated_cfg_to_the_runner() {
+    use std::os::unix::fs::PermissionsExt;
+
+    // QA-R2-004：`-config` 的接线只能在 verifier 层被钉住。此前唯一的覆盖是
+    // runner 层的 argv 构造，把 verifier 改回「传 property_id」时它照样全绿。
+    let dir = scratch_dir("verifier-cfg");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let argv_file = dir.join("seen-argv.txt");
+    let body = format!(
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' \"$@\" > '{}'\ncat <<'TLC_OUT'\nModel checking completed. No error has been found\nTLC_OUT\n",
+        argv_file.display()
+    );
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = TlcRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    assert!(runner.is_available(), "launcher + jar on disk is available");
+
+    let verifier = TlaVerifier::new(runner);
+    let artifact = verifier
+        .project(&example_ir(), &[property("P-default", "invariant")])
+        .expect("projection");
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify with the fake launcher");
+    assert_eq!(reports.len(), 1);
+
+    let seen: Vec<String> = std::fs::read_to_string(&argv_file)
+        .expect("the fake launcher must record its argv")
+        .lines()
+        .map(str::to_string)
+        .collect();
+    let index = seen
+        .iter()
+        .position(|arg| arg == "-config")
+        .expect("argv must carry -config");
+    let config = PathBuf::from(&seen[index + 1]);
+    assert_eq!(
+        config.extension().and_then(|ext| ext.to_str()),
+        Some("cfg"),
+        "the verifier must hand the runner a .cfg file, got: {}",
+        config.display()
+    );
+    assert!(
+        config.exists(),
+        "the cfg handed to the runner must exist, got: {}",
+        config.display()
+    );
+    assert!(
+        !config.to_string_lossy().contains("P-default"),
+        "the property id is not a file and must never be handed to -config, got: {}",
+        config.display()
+    );
+    let module = PathBuf::from(seen.last().expect("module path is the last argument"));
+    let stem = module
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .expect("module path has a utf-8 stem");
+    assert_eq!(
+        config.file_stem().and_then(|stem| stem.to_str()),
+        Some(stem),
+        "the cfg must pair with the module it configures"
+    );
+
+    // 未编码守卫生效：同一个「没有错误」的假输出必须是 `Unknown`，不得是 `Verified`。
+    assert!(
+        !artifact.properties_encoded,
+        "the projection must declare its property bodies unencoded"
+    );
+    assert_eq!(reports[0].outcome, VerificationOutcome::Unknown);
+    assert!(
+        reports[0]
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("this is NOT a pass")),
+        "the report must explain why a clean run is not a pass, got: {:?}",
+        reports[0].diagnostics
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// QA-R2-006：输出里出现 `timeout` 字样**不得**被读成 TIMEOUT 结论。
+/// 墙钟超时由 ABE 在杀掉子进程的分支里判定；无法识别的工具输出按 `ToolError`
+/// 处理（同样不是通过，但不会把「工具报错」误报成「超时」）。
+#[cfg(unix)]
+#[test]
+fn output_that_merely_mentions_timeout_is_not_a_timeout_conclusion() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch_dir("timeout-word");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let body = "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\n\
+                echo 'Checking invariant timeout_boundedness: state = \"timeout policy\"'\n\
+                echo 'TLC finished with an unrecognised result'\n";
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = TlcRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    assert!(runner.is_available(), "launcher + jar on disk is available");
+
+    let properties = vec![property("P-default", "invariant")];
+    let projection = project_to_tla(&example_ir(), &properties);
+    let materialized = runner
+        .materialize(&projection.projection_id, &projection.module, &properties)
+        .expect("materialize writes the module and its cfg");
+    let (outcome, output) = runner
+        .run(&materialized.module, &materialized.config, 30)
+        .expect("run with the fake launcher");
+    assert_eq!(
+        outcome,
+        TlcOutcome::ToolError,
+        "a mere mention of `timeout` must not become a TIMEOUT conclusion, got: {output}"
+    );
+    assert_ne!(outcome, TlcOutcome::Timeout);
+    assert!(!outcome.is_verified());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// QA-001：TLC/SANY 要求 `.tla` 的文件名 stem 与模块头里的顶层模块名一致，
 /// 否则以 `File name '<stem>' does not match the name '<module>' of the top
 /// level module it contains.` 拒绝解析。该用例**不依赖真实工具**：它只读落盘

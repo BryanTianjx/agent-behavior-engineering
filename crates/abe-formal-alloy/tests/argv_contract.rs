@@ -127,7 +127,22 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         .verify(&artifact, &VerificationLimits::default())
         .expect("verify with the fake launcher");
     assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].outcome, VerificationOutcome::Verified);
+    // 投影**没有**把性质体编码成 `assert`/`check`（`properties_encoded == false`），
+    // 所以「No counterexample found」只能说「一个空规格没有反例」：结论必须是
+    // `Unknown` 并附诊断，**不得**映射为 `Verified`（ABE-E3 硬约束）。
+    assert!(
+        !artifact.properties_encoded,
+        "the Alloy projection must not claim property bodies are encoded"
+    );
+    assert_eq!(reports[0].outcome, VerificationOutcome::Unknown);
+    assert!(
+        reports[0]
+            .diagnostics
+            .iter()
+            .any(|d| d.message.contains("this is NOT a pass")),
+        "the report must explain why a clean run is not a pass, got: {:?}",
+        reports[0].diagnostics
+    );
 
     let seen: Vec<String> = std::fs::read_to_string(&argv_file)
         .expect("the fake launcher must record its argv")
@@ -146,6 +161,55 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
         seen[2].ends_with(".als"),
         "the model must be the last argument, got: {}",
         seen[2]
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 守卫**不外溢**：性质体真的被编码时（`properties_encoded == true`），
+/// 工具报告的「未找到反例」必须仍能映射为 `Verified`。
+/// 同一个假启动器、同一份输出，唯一变化是编码标记。
+#[cfg(unix)]
+#[test]
+fn an_encoded_model_is_verified_through_the_fake_launcher() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch_dir("pinned-encoded");
+    let workdir = dir.join("work");
+    std::fs::create_dir_all(&workdir).expect("workdir");
+    let script = dir.join("fake-java.sh");
+    let body = "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\ncat <<'ALLOY_OUT'\nNo counterexample found\nALLOY_OUT\n";
+    std::fs::write(&script, body).expect("write fake launcher");
+    let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&script, permissions).expect("chmod");
+
+    let mut runner = AlloyRunner::default().with_workdir(&workdir);
+    runner.binary = script.to_string_lossy().to_string();
+    std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+
+    let verifier = AlloyVerifier::new(runner);
+    let mut artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection");
+    artifact.properties_encoded = true;
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify with the fake launcher");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(
+        reports[0].outcome,
+        VerificationOutcome::Verified,
+        "an encoded model must still be verifiable: {:?}",
+        reports[0].diagnostics
+    );
+    assert!(
+        reports[0]
+            .diagnostics
+            .iter()
+            .all(|d| !d.message.contains("this is NOT a pass")),
+        "the unencoded guard must not leak into an encoded model, got: {:?}",
+        reports[0].diagnostics
     );
 
     let _ = std::fs::remove_dir_all(&dir);
