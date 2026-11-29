@@ -1,33 +1,33 @@
-//! SQLite 本地索引。
+//! SQLite local index.
 //!
-//! 仅作为**索引 / 状态存储**，不作为行为事实来源（ABE-ADR-003）。
+//! Used only as an **index / state store**, not as a source of behavioral facts (ABE-ADR-003).
 
 use rusqlite::{params, Connection};
 
 use abe_core::{Digest, Error, Result, StableId};
 
-/// 索引行。
+/// Index row.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IndexRow {
-    /// 项目标识。
+    /// Project identifier.
     pub project_id: String,
-    /// 产物标识。
+    /// Artifact identifier.
     pub artifact_id: String,
-    /// 产物类型。
+    /// Artifact type.
     pub artifact_kind: String,
-    /// 相对路径。
+    /// Relative path.
     pub relative_path: String,
-    /// 内容摘要。
+    /// Content digest.
     pub digest: String,
 }
 
-/// SQLite 索引。
+/// SQLite index.
 pub struct SqliteIndex {
     conn: Connection,
 }
 
 impl SqliteIndex {
-    /// 打开或创建索引数据库。
+    /// Open or create an index database.
     pub fn open(path: &std::path::Path) -> Result<Self> {
         let conn = Connection::open(path)
             .map_err(|e| Error::Other(format!("cannot open sqlite index: {e}")))?;
@@ -36,7 +36,7 @@ impl SqliteIndex {
         Ok(index)
     }
 
-    /// 内存索引（测试用）。
+    /// In-memory index (for tests).
     pub fn in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()
             .map_err(|e| Error::Other(format!("cannot open in-memory sqlite: {e}")))?;
@@ -60,7 +60,7 @@ impl SqliteIndex {
             .map_err(|e| Error::Other(format!("sqlite migration failed: {e}")))
     }
 
-    /// 登记产物。
+    /// Register an artifact.
     pub fn upsert(&self, project_id: &StableId, row: &IndexRow) -> Result<()> {
         self.conn
             .execute(
@@ -82,7 +82,7 @@ impl SqliteIndex {
             .map_err(|e| Error::Other(format!("sqlite upsert failed: {e}")))
     }
 
-    /// 查询项目下的全部产物。
+    /// Query all artifacts under a project.
     pub fn list(&self, project_id: &StableId) -> Result<Vec<IndexRow>> {
         let mut stmt = self
             .conn
@@ -109,7 +109,7 @@ impl SqliteIndex {
         Ok(out)
     }
 
-    /// 计算项目产物集合的合并摘要。
+    /// Compute the combined digest of a project's artifact set.
     pub fn project_digest(&self, project_id: &StableId) -> Result<Digest> {
         let rows = self.list(project_id)?;
         let mut parts: Vec<String> = rows

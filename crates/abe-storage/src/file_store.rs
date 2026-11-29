@@ -1,5 +1,13 @@
-//! 文件包存储。
+//! File package storage.
+//!
+//! Write discipline (audit ABE-014): artifacts and manifests must be **atomically replaced** when persisted to disk.
+//! In an assurance system, a "half-written report" is more dangerous than "no report" -- a partial file will be
+//! read later as a complete but different piece of evidence. Therefore everything goes through
+//! [`FileStore::atomic_write`]: temporary file in the same directory -> write fully + `sync_all` -> `rename`
+//! -> directory fsync. Any failure cleans up the temporary file, so the target path holds either the old content or the
+//! new content, never an intermediate state.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -7,52 +15,120 @@ use serde::{Deserialize, Serialize};
 use abe_core::{Digest, Error, Result, StableId};
 use abe_project::{ArtifactNode, ProjectManifest, ProjectPackage};
 
-/// 已存储的项目记录。
+/// Stored project record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StoredProject {
-    /// manifest。
+    /// manifest.
     pub manifest: ProjectManifest,
-    /// 项目包文件相对路径。
+    /// Relative path of the project package file.
     pub package_path: String,
-    /// manifest 摘要。
+    /// Manifest digest.
     pub digest: Digest,
 }
 
-/// 文件包存储。
+/// File package storage.
 #[derive(Clone, Debug)]
 pub struct FileStore {
     root: PathBuf,
 }
 
 impl FileStore {
-    /// 构造存储，根目录为 `root`。
+    /// Construct storage with root directory `root`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
 
-    /// 根目录。
+    /// Root directory.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// 项目目录。
+    /// Project directory.
     pub fn project_dir(&self, project_id: &str) -> PathBuf {
         self.root.join(project_id)
     }
 
-    /// 写入项目包。
+    /// Atomic write:
+    ///
+    /// 1. Create a temporary file in the same directory as the target (only the same directory guarantees `rename` stays on the same filesystem;
+    ///    a cross-device `rename` would degrade to a copy and lose atomicity);
+    /// 2. After writing fully, call `sync_all` to flush data to the medium;
+    /// 3. `rename` replaces the target (an atomic replacement for an existing file under POSIX);
+    /// 4. fsync the parent directory so the directory entry change is also persisted.
+    ///
+    /// Any step failing deletes the temporary file and leaves the target file unchanged.
+    pub fn atomic_write(path: &Path, content: &[u8]) -> Result<()> {
+        let parent = path.parent().ok_or_else(|| {
+            Error::Io(format!(
+                "cannot atomically write {}: the path has no parent directory",
+                path.display()
+            ))
+        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| Error::Io(format!("cannot create {}: {e}", parent.display())))?;
+
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .ok_or_else(|| {
+                Error::Io(format!(
+                    "cannot atomically write {}: the path has no file name",
+                    path.display()
+                ))
+            })?;
+
+        // The temporary name includes the pid + an in-process monotonic counter: concurrent writes to the same target cannot collide.
+        let temp = parent.join(format!(
+            ".{file_name}.tmp-{}-{}",
+            std::process::id(),
+            next_temp_sequence()
+        ));
+
+        let write_result = (|| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(&temp)?;
+            file.write_all(content)?;
+            file.sync_all()?;
+            Ok(())
+        })();
+
+        if let Err(error) = write_result {
+            let _ = std::fs::remove_file(&temp);
+            return Err(Error::Io(format!(
+                "cannot write {}: {error}",
+                temp.display()
+            )));
+        }
+
+        if let Err(error) = std::fs::rename(&temp, path) {
+            let _ = std::fs::remove_file(&temp);
+            return Err(Error::Io(format!(
+                "cannot replace {}: {error}",
+                path.display()
+            )));
+        }
+
+        // Directory fsync is only available on unix: it guarantees that "directory entry renames" are also persisted.
+        // Failure does not change the fact that "content was replaced", so it is not raised as an error.
+        #[cfg(unix)]
+        {
+            if let Ok(dir) = std::fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Write a project package.
     pub fn save_package(&self, package: &ProjectPackage) -> Result<StoredProject> {
         let dir = self.project_dir(package.manifest.id.as_str());
-        std::fs::create_dir_all(&dir)
-            .map_err(|e| Error::Io(format!("cannot create {}: {e}", dir.display())))?;
         let path = dir.join("abe.project.yaml");
         let yaml = package
             .manifest
             .to_yaml()
             .map_err(|e| Error::Serialization(e.to_string()))?;
         let digest = Digest::of_str(&yaml);
-        std::fs::write(&path, yaml)
-            .map_err(|e| Error::Io(format!("cannot write {}: {e}", path.display())))?;
+        Self::atomic_write(&path, yaml.as_bytes())?;
         Ok(StoredProject {
             manifest: package.manifest.clone(),
             package_path: path.to_string_lossy().to_string(),
@@ -60,7 +136,7 @@ impl FileStore {
         })
     }
 
-    /// 读取项目 manifest。
+    /// Read the project manifest.
     pub fn load_manifest(&self, project_id: &str) -> Result<ProjectManifest> {
         let path = self.project_dir(project_id).join("abe.project.yaml");
         let raw = std::fs::read_to_string(&path)
@@ -68,7 +144,7 @@ impl FileStore {
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
 
-    /// 列出已存储项目标识。
+    /// List stored project identifiers.
     pub fn list_projects(&self) -> Result<Vec<String>> {
         let mut out = Vec::new();
         let entries = match std::fs::read_dir(&self.root) {
@@ -86,7 +162,7 @@ impl FileStore {
         Ok(out)
     }
 
-    /// 写入产物文件并登记到产物图。
+    /// Write an artifact file and register it in the artifact graph.
     pub fn write_artifact(
         &self,
         package: &mut ProjectPackage,
@@ -100,12 +176,7 @@ impl FileStore {
         let full = self
             .project_dir(package.manifest.id.as_str())
             .join(&relative_path);
-        if let Some(parent) = full.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| Error::Io(format!("cannot create {}: {e}", parent.display())))?;
-        }
-        std::fs::write(&full, content)
-            .map_err(|e| Error::Io(format!("cannot write {}: {e}", full.display())))?;
+        Self::atomic_write(&full, content.as_bytes())?;
         let node = ArtifactNode {
             artifact_id,
             artifact_kind: artifact_kind.into(),
@@ -116,4 +187,11 @@ impl FileStore {
         package.artifact_graph.insert(node.clone());
         Ok(node)
     }
+}
+
+/// In-process temporary file counter: concurrent writes to the same target cannot produce colliding temporary names.
+fn next_temp_sequence() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    SEQUENCE.fetch_add(1, Ordering::Relaxed)
 }

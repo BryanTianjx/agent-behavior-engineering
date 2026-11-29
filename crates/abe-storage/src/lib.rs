@@ -1,10 +1,10 @@
-//! `abe-storage` — 文件 / SQLite 存储接口与实现。
+//! `abe-storage` — file / SQLite storage interfaces and implementations.
 //!
-//! 约束（ABE-ENG-001 §5）：本 crate **不**定义领域语义；
-//! 它只负责把项目包、产物与报告落到文件或本地 SQLite 索引。
+//! Constraint (ABE-ENG-001 §5): this crate does **not** define domain semantics;
+//! it only persists project packages, artifacts, and reports to files or a local SQLite index.
 //!
-//! 存储策略（ABE-ADR-003）：**文件包优先**，SQLite 作为本地索引 / 状态存储；
-//! 多人协作再评估 PostgreSQL。
+//! Storage strategy (ABE-ADR-003): **file packages first**, with SQLite as a local index / state store;
+//! PostgreSQL will be reconsidered for multi-person collaboration.
 
 #![forbid(unsafe_code)]
 

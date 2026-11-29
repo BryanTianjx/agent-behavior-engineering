@@ -1,12 +1,12 @@
-//! Execution Trace Store：执行轨迹的事件级持久化（ABE-VIS-001 §3.3）。
+//! Execution Trace Store: event-level persistence of execution traces (ABE-VIS-001 §3.3).
 //!
-//! 复用 `abe-storage` 既有的本地 SQLite 索引形态（ABE-ADR-003）：
-//! 事件表只存 Runtime 已产生的 [`CollectedEvent`]，不重新解释事件语义；
-//! 领域判定仍属 `abe-conformance`。
+//! It reuses the existing local SQLite index form of `abe-storage` (ABE-ADR-003):
+//! the event table stores only [`CollectedEvent`] values already produced by the Runtime, without reinterpreting event semantics;
+//! domain judgments remain the responsibility of `abe-conformance`.
 //!
-//! 幂等：主键 `(execution_id, event_id)`。重复追加同一事件不会生成第二行，
-//! 与 `ABE-CONF-012` 的「重复标识幂等忽略」规则一致。载入按 `arrival_seq`
-//! 还原采集顺序，因此「发生时间」与「采集时间」两个字段原样往返。
+//! Idempotence: the primary key is `(execution_id, event_id)`. Appending the same event twice does not create a second row,
+//! consistent with the `ABE-CONF-012` rule of idempotently ignoring duplicate identifiers. Loading restores collection order by `arrival_seq`,
+//! so the "occurrence time" and "collection time" fields round-trip unchanged.
 
 use std::path::Path;
 
@@ -15,13 +15,13 @@ use rusqlite::{params, Connection};
 use abe_conformance::CollectedEvent;
 use abe_core::{Error, Result};
 
-/// 执行轨迹事件存储（SQLite）。
+/// Execution trace event store (SQLite).
 pub struct TraceStore {
     conn: Connection,
 }
 
 impl TraceStore {
-    /// 打开或创建轨迹存储。
+    /// Open or create a trace store.
     pub fn open(path: &Path) -> Result<Self> {
         let conn = Connection::open(path)
             .map_err(|e| Error::Other(format!("cannot open trace store: {e}")))?;
@@ -30,7 +30,7 @@ impl TraceStore {
         Ok(store)
     }
 
-    /// 内存轨迹存储（测试 / 临时会话）。
+    /// In-memory trace store (for tests / temporary sessions).
     pub fn in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()
             .map_err(|e| Error::Other(format!("cannot open in-memory trace store: {e}")))?;
@@ -57,15 +57,15 @@ impl TraceStore {
             .map_err(|e| Error::Other(format!("trace store migration failed: {e}")))
     }
 
-    /// 追加事件；返回实际新增的行数（重复事件被幂等忽略）。
+    /// Append events; return the number of rows actually inserted (duplicate events are ignored idempotently).
     ///
-    /// **原子性**：整批事件在同一个事务内写入。任一行失败（`arrival_seq` 无法
-    /// 表示为 SQLite INTEGER、事件序列化失败、SQLite 报错）都会回滚整批，
-    /// 不留下部分行 —— 半份轨迹在重放时会被误读成一次完整采集（QA-003）。
-    /// 失败后连接仍可继续使用，调用方可整批重试。
+    /// **Atomicity**: the whole batch is written in one transaction. If any row fails (`arrival_seq` cannot be
+    /// represented as a SQLite INTEGER, event serialization fails, or SQLite errors), the entire batch is rolled back,
+    /// leaving no partial rows -- a half trace would be misread as a complete collection during replay (QA-003).
+    /// After a failure the connection remains usable and the caller can retry the whole batch.
     pub fn append(&self, events: &[CollectedEvent]) -> Result<usize> {
-        // `unchecked_transaction` 只需要 `&self`：批量写入要么全进，要么全不进，
-        // 不需要独占 `&mut self` 的 API 也不放宽并发语义。
+        // `unchecked_transaction` only needs `&self`: a batch write either fully succeeds or fully fails,
+        // so there is no need for an API that exclusively borrows `&mut self`, nor for relaxed concurrency semantics.
         let transaction = self
             .conn
             .unchecked_transaction()
@@ -101,7 +101,7 @@ impl TraceStore {
         Ok(inserted)
     }
 
-    /// 载入某次执行的全部事件（按采集到达序号）。
+    /// Load all events for an execution (ordered by collection arrival sequence).
     pub fn load(&self, execution_id: &str) -> Result<Vec<CollectedEvent>> {
         let mut statement = self
             .conn
@@ -137,7 +137,7 @@ impl TraceStore {
         Ok(events)
     }
 
-    /// 已登记的执行标识（排序后）。
+    /// Registered execution identifiers (sorted).
     pub fn executions(&self) -> Result<Vec<String>> {
         let mut statement = self
             .conn
@@ -155,7 +155,7 @@ impl TraceStore {
         Ok(executions)
     }
 
-    /// 某次执行已存储的事件数。
+    /// Number of stored events for an execution.
     pub fn count(&self, execution_id: &str) -> Result<usize> {
         let count: i64 = self
             .conn

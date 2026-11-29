@@ -1,7 +1,7 @@
-//! Execution Trace Store 验收测试（ABE-VIS-001 §9 Phase 3）。
+//! Execution Trace Store acceptance tests (ABE-VIS-001 §9 Phase 3).
 //!
-//! 断言轨迹事件可持久化、幂等追加，并按采集到达序号原样往返；
-//! 「发生时间」与「采集时间」两个字段都不得在存储层丢失或互换。
+//! Assert that trace events can be persisted, appended idempotently, and round-trip unchanged by collection arrival sequence;
+//! neither "occurrence time" nor "collection time" may be lost or swapped at the storage layer.
 
 use abe_conformance::{RuntimeEvent, RuntimeEventCollector, RuntimeEventKind};
 use abe_core::StableId;
@@ -111,8 +111,8 @@ fn appending_is_idempotent_per_execution_and_event() {
 
 #[test]
 fn failed_append_leaves_no_partial_rows() {
-    // QA-003：批量的第二行 arrival_seq = u64::MAX 无法表示为 SQLite INTEGER，
-    // 写入必然失败。整批必须回滚 —— 否则重放时会把半份轨迹当成完整采集。
+    // QA-003: the second row of the batch has arrival_seq = u64::MAX, which cannot be represented as a SQLite INTEGER,
+    // so the write must fail. The whole batch must roll back -- otherwise replay would treat a half trace as a complete collection.
     let store = TraceStore::in_memory().expect("in-memory trace store opens");
     let batch: Vec<abe_conformance::CollectedEvent> = collected()
         .into_iter()
@@ -139,7 +139,7 @@ fn failed_append_leaves_no_partial_rows() {
         "a failed batch must not register the execution"
     );
 
-    // 回滚后连接仍可用：同一批事件修正 arrival_seq 后整批写入。
+    // After rollback the connection remains usable: fix arrival_seq and write the same batch as a whole.
     assert_eq!(store.append(&batch).expect("retry after rollback"), 2);
     assert_eq!(store.count("exec-1").expect("count exec-1"), 2);
     assert_eq!(store.load("exec-1").expect("load exec-1"), batch);
