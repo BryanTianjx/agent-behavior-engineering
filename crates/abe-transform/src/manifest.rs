@@ -116,3 +116,154 @@ impl MappingManifest {
         out
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(
+        id: &str,
+        mapping_type: MappingType,
+        assumptions: &[&str],
+        semantic_loss: Vec<SemanticLoss>,
+    ) -> MappingRecord {
+        MappingRecord {
+            transformation_id: StableId::new(id).expect("valid transform id"),
+            source_model_id: "pkg-demo".to_string(),
+            source_version: "1.0.0".to_string(),
+            target_model_id: "model-demo".to_string(),
+            target_version: "1.0.0".to_string(),
+            rule_set_version: "0.1.0".to_string(),
+            mapping_type,
+            assumptions: assumptions.iter().map(|a| a.to_string()).collect(),
+            semantic_loss,
+            verification_status: "compiled".to_string(),
+            toolchain_version: "abe-transform/test".to_string(),
+        }
+    }
+
+    fn loss(description: &str) -> SemanticLoss {
+        SemanticLoss {
+            description: description.to_string(),
+            affected_elements: vec!["transition:T1".to_string()],
+            risk: Some("runtime must re-check the guard".to_string()),
+        }
+    }
+
+    #[test]
+    fn only_projection_and_approximation_may_lose_semantics() {
+        assert!(!MappingType::Lossless.may_lose_semantics());
+        assert!(!MappingType::Refinement.may_lose_semantics());
+        assert!(
+            MappingType::Projection.may_lose_semantics(),
+            "投影会省略语义维度，必须被标记为可能损失"
+        );
+        assert!(MappingType::Approximation.may_lose_semantics());
+    }
+
+    #[test]
+    fn manifest_declares_loss_from_mapping_type_or_explicit_entries() {
+        let digest = Digest::of_str("ir");
+        let mut manifest = MappingManifest::new(StableId::new("manifest:m").expect("id"), digest);
+        assert!(!manifest.has_semantic_loss(), "空清单不得声称有语义损失");
+
+        // 分支一：映射类型本身就是损失类。
+        manifest.push(record(
+            "transform:a",
+            MappingType::Projection,
+            &[],
+            Vec::new(),
+        ));
+        assert!(
+            manifest.has_semantic_loss(),
+            "Projection 映射即使没有显式条目也必须算作语义损失"
+        );
+
+        // 分支二：类型无损，但显式记录了损失。
+        let mut explicit = MappingManifest::new(
+            StableId::new("manifest:b").expect("id"),
+            Digest::of_str("ir"),
+        );
+        explicit.push(record(
+            "transform:b",
+            MappingType::Lossless,
+            &[],
+            vec![loss("guard expressions are not evaluated")],
+        ));
+        assert!(
+            explicit.has_semantic_loss(),
+            "显式语义损失条目不得因类型无损而被忽略"
+        );
+
+        // 反向：无损类型 + 无条目 = 无损失。
+        let mut clean = MappingManifest::new(
+            StableId::new("manifest:c").expect("id"),
+            Digest::of_str("ir"),
+        );
+        clean.push(record(
+            "transform:c",
+            MappingType::Refinement,
+            &[],
+            Vec::new(),
+        ));
+        assert!(!clean.has_semantic_loss());
+    }
+
+    #[test]
+    fn all_assumptions_dedupes_and_keeps_first_seen_order() {
+        let mut manifest = MappingManifest::new(
+            StableId::new("manifest:a").expect("id"),
+            Digest::of_str("ir"),
+        );
+        manifest.push(record(
+            "transform:a",
+            MappingType::Projection,
+            &[
+                "runtime enforces the contract",
+                "tokens are issued by the runtime",
+            ],
+            Vec::new(),
+        ));
+        manifest.push(record(
+            "transform:b",
+            MappingType::Projection,
+            &["tokens are issued by the runtime", "guards are opaque"],
+            Vec::new(),
+        ));
+
+        assert_eq!(
+            manifest.all_assumptions(),
+            vec![
+                "runtime enforces the contract",
+                "tokens are issued by the runtime",
+                "guards are opaque",
+            ],
+            "假设必须去重且保留首次出现顺序（清单输出需可复现）"
+        );
+    }
+
+    #[test]
+    fn manifest_serializes_digest_and_snake_case_mapping_types() {
+        let mut manifest = MappingManifest::new(
+            StableId::new("manifest:a").expect("id"),
+            Digest::of_str("canonical-ir"),
+        );
+        manifest.push(record(
+            "transform:a",
+            MappingType::Lossless,
+            &[],
+            Vec::new(),
+        ));
+        let json = serde_json::to_value(&manifest).expect("serialize manifest");
+
+        assert_eq!(json["manifest_id"], "manifest:a");
+        assert_eq!(
+            json["source_ir_digest"],
+            Digest::of_str("canonical-ir").as_str(),
+            "摘要必须序列化为裸十六进制字符串"
+        );
+        assert_eq!(json["records"][0]["mapping_type"], "lossless");
+        let parsed: MappingManifest = serde_json::from_value(json).expect("deserialize manifest");
+        assert_eq!(parsed, manifest);
+    }
+}
