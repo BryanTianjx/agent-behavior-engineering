@@ -150,6 +150,7 @@ mod tests {
                 states: Vec::new(),
                 transitions: Vec::new(),
                 messages: Vec::new(),
+                participants: Vec::new(),
             },
             diagnostics: vec![Diagnostic::warning(
                 DiagnosticCode::new(DiagnosticCategory::Parse, 3),

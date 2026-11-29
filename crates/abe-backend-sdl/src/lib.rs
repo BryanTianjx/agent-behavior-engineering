@@ -6,5 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod generator;
+pub mod parser;
 
 pub use generator::{SdlBackend, SDL_SUBSET_VERSION};
+pub use parser::parse_sdl;

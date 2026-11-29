@@ -164,11 +164,28 @@ fn positive_parse_recovers_messages_and_participants() {
     assert_eq!(document.ast.messages.len(), 2);
     let request = document
         .ast
-        .message("message:READ_REQUEST")
+        .message("MSG-001")
         .expect("message node present");
     assert_eq!(request.sender, id("agent"));
     assert_eq!(request.receiver, id("tool"));
     assert_eq!(request.node.name, "READ_REQUEST");
+    assert_eq!(
+        request.node.ir_element_ref,
+        Some(id("MSG-001")),
+        "消息标识必须能回溯到 IR `MSG-*`"
+    );
+
+    // 参与者声明按生成物的声明顺序进入 AST（标识 + 显示名）。
+    let participants: Vec<(&str, &str)> = document
+        .ast
+        .participants
+        .iter()
+        .map(|participant| (participant.node_id.as_str(), participant.name.as_str()))
+        .collect();
+    assert_eq!(
+        participants,
+        vec![("agent", "Tool Agent"), ("tool", "Read-only Tool")]
+    );
 }
 
 #[test]
@@ -330,6 +347,16 @@ fn boundary_parse_handles_participant_declarations_without_messages() {
     assert!(document.ast.messages.is_empty());
     assert!(document.ast.states.is_empty());
     assert!(document.ast.transitions.is_empty());
+    assert_eq!(
+        document
+            .ast
+            .participants
+            .iter()
+            .map(|participant| participant.node_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["agent", "tool"],
+        "参与者声明必须按声明顺序进入 AST"
+    );
     assert!(
         document.diagnostics.is_empty(),
         "参与者声明是合法输入，不应产生诊断：{:?}",

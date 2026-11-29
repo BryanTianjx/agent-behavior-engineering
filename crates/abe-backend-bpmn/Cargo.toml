@@ -11,13 +11,14 @@ description = "ABE abe-backend-bpmn: see ABE-ENG-001 R1.0 §5 for crate responsi
 [dependencies]
 abe-core = { path = "../abe-core", version = "0.1.0" }
 abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
+abe-domain = { path = "../abe-domain", version = "0.1.0" }
 abe-ir = { path = "../abe-ir", version = "0.1.0" }
 abe-model = { path = "../abe-model", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 quick-xml = "0.42.0"
 
-# 仅测试需要：集成测试直接构造领域实体来组装 IR。运行时代码不依赖 abe-domain。
+# 集成测试直接构造领域实体来组装 IR。
 [dev-dependencies]
 abe-domain = { path = "../abe-domain", version = "0.1.0" }
 

@@ -438,6 +438,49 @@
   覆盖 ENG-001 §15 的八个版本对象，执行期 Pin Set、迁移报告 9 项必备字段、
   兼容性判定矩阵与 CI 门禁挂钩；登记 4 项实现差距。
 
+### 本轮新增（ABE-CV-02-FU：Backend 往返等价性缺口修复）
+
+ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显式声明**
+（`docs/reports/backend-semantic-losses.md` 的「观测缺口」不再出现「未声明」）。
+
+- **AST 扩展**（`abe-model::ast`，向后兼容：新字段都有 `serde` 默认值）：
+  `StateNode.kind`（精确 `StateKind`，`None` 表示只恢复两位）、
+  `TransitionNode.action_refs`（IR 动作标识）、`ModelAst.participants`
+  （参与者声明）；`ModelNodeKind` 增加 `Participant`。
+- **MSC**：消息行改带 IR 标识（`message MSG-001 agent => tool : READ_REQUEST`），
+  解析后 `node_id` / `ir_element_ref` 就是 `MSG-*`，同名消息不再合并；
+  参与者声明进入 AST（标识 + 显示名 + 声明顺序）。描述符不再声明支持
+  `states` / `transitions`（改列 `unsupported_features`），并声明
+  「IR states, transitions and actions are not represented in the MSC subset」。
+- **SDL**：`transition` 行带 IR 转换标识；解析器把 `[guard("…"), action(…)]`
+  效果后缀与触发事件分离，恢复 `guard` / `action_refs` / 转换标识；
+  状态行按六种 `StateKind` 恢复（不再压成 initial/terminal 两位）；
+  描述符补 `RoundTrip` 能力，并声明「state display names are not preserved」。
+  SDL 的解析器从 `generator.rs` 拆到 `parser.rs`（与 MSC / BPMN 同构）。
+- **BPMN**：状态以流程节点承载（`startEvent` / `endEvent` /
+  `intermediateCatchEvent`，`abe:irElementRef kind="state" stateKind=…`），
+  每条 IR 转换（含不在 `workflows[].transition_refs` 中的 TR-007 / TR-008）生成
+  一条 `<sequenceFlow>`，端点就是源 / 目标状态节点；`<abe:irTransition>` 恢复
+  转换标识 / IR 状态端点 / 动作引用，守卫用标准 `<conditionExpression>` 承载。
+  原先「触发动作 / 进入目标状态首个动作」的启发式端点推导被删除。
+  描述符补 `states` 支持，守卫损失改为「task 不按工作流排序」的显式声明。
+- **语义损失变化（ABE-ENG-001 §14）**：
+  - MSC 由 2 条增至 3 条（新增「states/transitions/actions 不承载」），
+    其余不变；
+  - SDL 由 2 条增至 3 条（新增 state 显示名不保留），并新增 `RoundTrip` 能力；
+  - BPMN 仍为 2 条，但**守卫不再计入损失**（`conditionExpression` 承载），
+    改为声明「BPMN task 不按工作流排序」。
+- **往返契约**：`contract_for` 的比较维度只增不减（MSC 增加 `participants`、
+  消息比较 `MSG-*`；SDL 转换比较 `id` / `trigger` / `guard` / `action_refs`、
+  状态比较 `kind`；BPMN 增加 `states` 与 `transitions`），并新增
+  `compared_contract_never_shrinks_below_the_abe_cv_02_baseline` 钉住基线维度。
+  新增守卫 / 动作引用 / 状态种类的内联 IR 用例与逐缺口敏感性用例。
+- **基线**：`fixtures/golden/{msc,sdl,bpmn}.golden` 与 `manifest.json` 按新生成器
+  重新生成；`docs/reports/backend-semantic-losses.md` 同步重新生成。
+- **依赖调整**：`abe-backend-bpmn` 的 `abe-domain` 从 `[dev-dependencies]` 移入
+  `[dependencies]`（状态节点需要 `StateKind`，与 `abe-model` 的既有依赖方向一致）；
+  不引入新 crate。
+
 ### 已知限制
 
 - 外部形式化工具（TLC / Alloy Analyzer）尚未锁定版本，也未纳入可复现安装流程：

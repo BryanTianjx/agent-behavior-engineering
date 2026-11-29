@@ -711,6 +711,7 @@ fn the_consistent_example_passes_cross_model_checks() {
     let msc = abe_model::ModelAst {
         states: Vec::new(),
         transitions: Vec::new(),
+        participants: Vec::new(),
         messages: vec![
             abe_model::InteractionNode {
                 node: abe_model::ModelNode {

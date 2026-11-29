@@ -21,6 +21,8 @@ pub enum ModelNodeKind {
     Activity,
     /// 流程网关节点。
     Gateway,
+    /// 参与者声明节点（MSC 等交互视图的参与者泳道）。
+    Participant,
 }
 
 /// AST 节点通用字段。
@@ -47,6 +49,12 @@ pub struct StateNode {
     pub initial: bool,
     /// 是否为终态。
     pub terminal: bool,
+    /// 精确状态种类。
+    ///
+    /// `Some` 表示该 Backend 能区分 IR `StateKind` 的六个取值；只恢复
+    /// `initial` / `terminal` 两位的 Backend 为 `None`（往返比较按契约降级）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<abe_domain::StateKind>,
 }
 
 /// 状态转换节点。
@@ -64,6 +72,12 @@ pub struct TransitionNode {
     /// 守卫表达式。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guard: Option<String>,
+    /// 触发时执行的动作引用（IR 动作标识，按 IR 顺序）。
+    ///
+    /// 生成物不承载动作时为空集合；因此只有声明承载动作的 Backend 才把
+    /// 它纳入往返比较，避免「空集合 == 空集合」的空转。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub action_refs: Vec<StableId>,
 }
 
 /// 交互消息节点。
@@ -90,12 +104,18 @@ pub struct ModelAst {
     /// 消息节点。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub messages: Vec<InteractionNode>,
+    /// 参与者声明（按模型声明顺序；只由消息端点隐含的视图为空）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub participants: Vec<ModelNode>,
 }
 
 impl ModelAst {
     /// 是否为空 AST。
     pub fn is_empty(&self) -> bool {
-        self.states.is_empty() && self.transitions.is_empty() && self.messages.is_empty()
+        self.states.is_empty()
+            && self.transitions.is_empty()
+            && self.messages.is_empty()
+            && self.participants.is_empty()
     }
 
     /// 按标识查找状态节点。
@@ -110,5 +130,12 @@ impl ModelAst {
         self.messages
             .iter()
             .find(|m| m.node.node_id.as_str() == message_id)
+    }
+
+    /// 按标识查找参与者声明。
+    pub fn participant(&self, participant_id: &str) -> Option<&ModelNode> {
+        self.participants
+            .iter()
+            .find(|p| p.node_id.as_str() == participant_id)
     }
 }
