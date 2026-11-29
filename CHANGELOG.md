@@ -175,6 +175,32 @@
 - **硬约束不变**：工具不可用、执行失败或输出无法判定时结论均为 `UNKNOWN`，
   `counterexample` 为空；**不**把「模型生成成功」当作「模型验证通过」。
 
+### 本轮补强（E3 投影语义完备性：未编码即声明，QA-001 / QA-004）
+
+- **投影不再伪造可检查的不变量 / 性质**（`abe-formal-tla` / `abe-formal-alloy`）
+  - 移除 `Invariant_X == TRUE` 这类恒真定义与模块级裸表达式：IR 的不变量是自然
+    语言，无法机械转写为可判定谓词，恒真定义一旦被 `.cfg` 的 `INVARIANT` 引用，
+    只会得到「检查了一个空规格」的假通过。
+  - 不变量与性质改为 `Unencoded obligations (declared, NOT evaluated)` 注释块内的
+    可追溯原文；Alloy 侧不生成 `assert` / `check`。CV-007 的逐字可追溯要求不变。
+- **`properties_encoded` 显式标记**（`abe-model`）
+  - `FormalArtifact` 与 `VerificationReport` 新增 `properties_encoded: bool`
+    （缺失时按 `false` 反序列化，fail-closed）：TLA+ / Alloy 投影为 `false`，
+    Petri 分析为 `true`（真的求值 deadlock / reachability）。
+  - `abe_model::UNENCODED_MODEL_DISCLOSURE` 是唯一事实来源：投影产物、
+    `model_boundary`、`assumptions` 与 `abe verify` 输出都逐字引用
+    「property and invariant bodies are not evaluated; the projected model is a
+    traceability skeleton, not a checkable specification」。
+- **「没有错误」不再等于通过**
+  - TLC 报 `Model checking completed. No error has been found`、Alloy 报
+    `No counterexample found` 时，若 `properties_encoded == false`，结论仍为
+    `UNKNOWN`（附诊断说明「没有编码任何性质体」）——真实工具接入后也不会空假通过。
+  - `abe verify` 新增输出行 `properties encoded: false (...)`。
+- **补齐两条 fail-closed 分支的用例**（QA-004）
+  - 投影落盘失败（workdir 不可写）⇒ `UNKNOWN`、`counterexample` 为空、不建归档目录；
+  - 可用性探针通过但可执行文件随后消失 ⇒ `ToolUnavailable` 分支 ⇒ `UNKNOWN`；
+  - 两处分支各自做 `Unknown → Verified` 变异后用例均变红。
+
 ### 本轮补强（CLI / REST 入口接入载荷完整性校验）
 
 - **`abe conformance --payload-root <dir>`**（`abe-cli`）：给出载荷根目录时按 `payload_ref`

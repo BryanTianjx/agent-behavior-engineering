@@ -24,7 +24,7 @@ pub use backend::{
 pub use verifier::{
     CounterExample, CounterExampleStep, FormalArtifact, FormalVerifier, Property,
     VerificationLimits, VerificationOutcome, VerificationReport, VerifierDescriptor,
-    COUNTEREXAMPLE_SCHEMA,
+    COUNTEREXAMPLE_SCHEMA, UNENCODED_MODEL_DISCLOSURE,
 };
 pub use visualization::{
     export_diagram, DiagramArtifact, DiagramEdge, DiagramEdgeRelation, DiagramNode,

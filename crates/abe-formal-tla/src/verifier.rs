@@ -11,7 +11,7 @@ use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_ir::CanonicalIrPackage;
 use abe_model::{
     FormalArtifact, FormalVerifier, Property, VerificationLimits, VerificationOutcome,
-    VerificationReport, VerifierDescriptor,
+    VerificationReport, VerifierDescriptor, UNENCODED_MODEL_DISCLOSURE,
 };
 
 use crate::counterexample;
@@ -71,6 +71,10 @@ impl TlaVerifier {
 fn model_boundary(artifact: &FormalArtifact) -> String {
     let mut boundary =
         String::from("guards are projected as opaque expressions and are not evaluated");
+    if !artifact.properties_encoded {
+        // 语义完备性缺口必须写在最前面：读者不该读完整段才发现「没检查」。
+        boundary = format!("{}; {boundary}", UNENCODED_MODEL_DISCLOSURE);
+    }
     if !artifact.omitted_semantics.is_empty() {
         boundary.push_str("; omitted dimensions (not modelled, not claimed): ");
         boundary.push_str(&artifact.omitted_semantics.join("; "));
@@ -79,12 +83,24 @@ fn model_boundary(artifact: &FormalArtifact) -> String {
 }
 
 /// 报告里必须披露的假设。
-fn assumptions() -> Vec<String> {
-    vec![
-        "the model covers only the projected Canonical IR semantics; environment behaviour is not modelled".to_string(),
-        "omitted semantic dimensions are not modelled and no conclusion is implied for them".to_string(),
-        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher".to_string(),
-    ]
+fn assumptions(artifact: &FormalArtifact) -> Vec<String> {
+    let mut assumptions = Vec::new();
+    if !artifact.properties_encoded {
+        assumptions.push(UNENCODED_MODEL_DISCLOSURE.to_string());
+    }
+    assumptions.push(
+        "the model covers only the projected Canonical IR semantics; environment behaviour is not modelled"
+            .to_string(),
+    );
+    assumptions.push(
+        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
+            .to_string(),
+    );
+    assumptions.push(
+        "the wall-clock timeout is enforced by ABE; the memory bound is recorded as the configured limit and is left to the tool launcher"
+            .to_string(),
+    );
+    assumptions
 }
 
 impl FormalVerifier for TlaVerifier {
@@ -140,6 +156,7 @@ impl FormalVerifier for TlaVerifier {
             input_digest: projection.input_digest,
             properties: projection.properties,
             omitted_semantics: projection.omitted_semantics,
+            properties_encoded: projection.properties_encoded,
         })
     }
 
@@ -167,23 +184,25 @@ impl FormalVerifier for TlaVerifier {
             )
             .remediation("install the pinned tool version or record the property as UNKNOWN")
             .build();
+            // 报告里仍然要披露「性质体没有被评估」，否则读者只会看到「工具缺失」。
+            let mut unavailable_assumptions = assumptions(artifact);
+            unavailable_assumptions.push(
+                "the external model checker was not available; no conclusion is implied"
+                    .to_string(),
+            );
             for property in &artifact.properties {
                 reports.push(VerificationReport {
                     property_id: property.property_id.clone(),
                     outcome: VerificationOutcome::Unknown,
                     counterexample: None,
-                    assumptions: vec![
-                        "the external model checker was not available; no conclusion is implied"
-                            .to_string(),
-                        "omitted semantic dimensions are not modelled and no conclusion is implied for them"
-                            .to_string(),
-                    ],
+                    assumptions: unavailable_assumptions.clone(),
                     model_boundary: Some(boundary.clone()),
                     tool_version: self.runner.tool_version.clone(),
                     input_digest: Some(input_digest.clone()),
                     source_ir_digest: Some(source_ir_digest.clone()),
                     resource_limits: limits_used.clone(),
                     omitted_semantics: artifact.omitted_semantics.clone(),
+                    properties_encoded: artifact.properties_encoded,
                     diagnostics: vec![unavailable.clone()],
                 });
             }
@@ -210,13 +229,14 @@ impl FormalVerifier for TlaVerifier {
                         property_id: property.property_id.clone(),
                         outcome: VerificationOutcome::Unknown,
                         counterexample: None,
-                        assumptions: assumptions(),
+                        assumptions: assumptions(artifact),
                         model_boundary: Some(boundary.clone()),
                         tool_version: self.runner.tool_version.clone(),
                         input_digest: Some(input_digest.clone()),
                         source_ir_digest: Some(source_ir_digest.clone()),
                         resource_limits: limits_used.clone(),
                         omitted_semantics: artifact.omitted_semantics.clone(),
+                        properties_encoded: artifact.properties_encoded,
                         diagnostics: vec![diagnostic.clone()],
                     });
                 }
@@ -248,6 +268,21 @@ impl FormalVerifier for TlaVerifier {
             };
 
             let (mapped, counterexample) = match outcome {
+                // 「模型生成成功」不等于「模型验证通过」：没有任何性质体被
+                // 编码时，工具报告的「没有错误」只是说它检查了一个空规格。
+                TlcOutcome::Verified if !artifact.properties_encoded => {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(DiagnosticCategory::Formal, 7),
+                            format!(
+                                "the model checker reported no error, but no property or invariant body is encoded in the projection ({UNENCODED_MODEL_DISCLOSURE}); this is NOT a pass"
+                            ),
+                        )
+                        .element_ref(property.property_id.clone())
+                        .build(),
+                    );
+                    (VerificationOutcome::Unknown, None)
+                }
                 TlcOutcome::Verified => (VerificationOutcome::Verified, None),
                 TlcOutcome::CounterexampleFound => {
                     let example = counterexample::parse_output(
@@ -287,13 +322,14 @@ impl FormalVerifier for TlaVerifier {
                 property_id: property.property_id.clone(),
                 outcome: mapped,
                 counterexample,
-                assumptions: assumptions(),
+                assumptions: assumptions(artifact),
                 model_boundary: Some(boundary.clone()),
                 tool_version: self.runner.tool_version.clone(),
                 input_digest: Some(input_digest.clone()),
                 source_ir_digest: Some(source_ir_digest.clone()),
                 resource_limits: limits_used.clone(),
                 omitted_semantics: artifact.omitted_semantics.clone(),
+                properties_encoded: artifact.properties_encoded,
                 diagnostics,
             });
         }

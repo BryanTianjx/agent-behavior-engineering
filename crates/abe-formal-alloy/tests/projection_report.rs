@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use abe_core::Digest;
 use abe_formal_alloy::{counterexample, project_to_alloy, AlloyRunner, AlloyVerifier};
 use abe_ir::CanonicalIrPackage;
-use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
+use abe_model::{
+    FormalVerifier, Property, VerificationLimits, VerificationOutcome, UNENCODED_MODEL_DISCLOSURE,
+};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -310,6 +312,281 @@ fn hanging_analyzer_times_out_and_never_verifies() {
     assert_eq!(reports[0].outcome, VerificationOutcome::Timeout);
     assert!(!reports[0].is_verified());
     assert!(reports[0].counterexample.is_none());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ------------------------------------------------------------------
+// QA-001：投影必须**声明**性质/不变量体未被检查，且不得伪造 `assert`
+// ------------------------------------------------------------------
+
+#[cfg(unix)]
+fn executable_script(dir: &Path, name: &str, body: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = dir.join(name);
+    std::fs::write(&path, body).expect("write fake analyzer");
+    let mut permissions = std::fs::metadata(&path).expect("metadata").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(&path, permissions).expect("chmod");
+    path
+}
+
+#[test]
+fn projection_labels_obligations_as_unencoded_instead_of_assertions() {
+    let ir = invariant_ir();
+    let projection = project_to_alloy(&ir, &[property("structural", "structural")]);
+
+    assert!(
+        !projection.properties_encoded,
+        "the Alloy projection evaluates no property body, so it must say so"
+    );
+    assert!(
+        projection
+            .model
+            .contains("Unencoded obligations (declared, NOT evaluated)"),
+        "the block must be labelled as unencoded:\n{}",
+        projection.model
+    );
+    assert!(
+        projection.model.contains(UNENCODED_MODEL_DISCLOSURE),
+        "the model must carry the disclosure:\n{}",
+        projection.model
+    );
+    assert!(
+        projection
+            .model
+            .contains("traceability skeleton, not a checkable specification"),
+        "the disclosure wording is pinned literally, got:\n{}",
+        projection.model
+    );
+    // 没有断言就没有 `check`：不得假装已经检查。
+    assert!(
+        !projection.model.contains("assert "),
+        "an unencoded obligation must not be declared as an `assert`:\n{}",
+        projection.model
+    );
+    assert!(
+        !projection.model.contains("check "),
+        "no `check` command may be generated while nothing is encoded:\n{}",
+        projection.model
+    );
+    for mapping in &projection.invariant_mappings {
+        assert!(projection.model.contains(&mapping.projected_as));
+        assert!(projection.model.contains(&mapping.invariant));
+        assert!(mapping.projected_as.starts_with("// "));
+    }
+    assert!(projection
+        .model
+        .contains("// property structural [structural]: TRUE"));
+}
+
+#[test]
+fn report_discloses_that_property_and_invariant_bodies_are_not_evaluated() {
+    let verifier = AlloyVerifier::new(AlloyRunner::new("abe-nonexistent-java-for-tests"));
+    let artifact = verifier
+        .project(&invariant_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+    assert!(
+        !artifact.properties_encoded,
+        "the artifact must carry the semantic-completeness flag"
+    );
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify returns UNKNOWN instead of failing");
+    assert_eq!(reports.len(), 1);
+    let report = &reports[0];
+    assert!(!report.properties_encoded);
+    assert!(
+        report
+            .assumptions
+            .iter()
+            .any(|assumption| assumption == UNENCODED_MODEL_DISCLOSURE),
+        "assumptions must state the gap verbatim, got: {:?}",
+        report.assumptions
+    );
+    let boundary = report.model_boundary.as_deref().expect("boundary");
+    assert!(
+        boundary.contains(UNENCODED_MODEL_DISCLOSURE),
+        "model_boundary must state the gap, got: {boundary}"
+    );
+    assert!(
+        boundary.contains("traceability skeleton, not a checkable specification"),
+        "the disclosure wording is pinned literally, got: {boundary}"
+    );
+    assert!(report.has_reproducible_evidence());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_clean_analyzer_run_is_unknown_while_no_property_body_is_encoded() {
+    let dir = scratch_dir("no-counterexample-tool");
+    let script = executable_script(
+        &dir,
+        "clean-alloy.sh",
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\necho 'No counterexample found. Assertion may be valid.'\n",
+    );
+    let verifier = AlloyVerifier::new(
+        AlloyRunner::new(script.to_string_lossy().to_string()).with_workdir(dir.join("work")),
+    );
+    let artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(
+        reports[0].outcome,
+        VerificationOutcome::Unknown,
+        "a clean run over a model with no encoded obligation is NOT a pass"
+    );
+    assert!(!reports[0].is_verified());
+    assert!(reports[0].counterexample.is_none());
+    assert!(
+        reports[0].diagnostics.iter().any(|diagnostic| diagnostic
+            .message
+            .contains("no property or invariant body is encoded")),
+        "the report must explain why this is not a pass, got: {:?}",
+        reports[0].diagnostics
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ------------------------------------------------------------------
+// QA-004：两条 fail-closed 分支（必须被用例钉住）
+// ------------------------------------------------------------------
+
+#[cfg(unix)]
+#[test]
+fn unwritable_workdir_is_unknown_and_never_a_pass() {
+    let dir = scratch_dir("unwritable-workdir");
+    let script = executable_script(&dir, "clean-alloy.sh", "#!/bin/sh\nexit 0\n");
+    // blocker 是普通文件：workdir 的父路径不是目录，`create_dir_all` 必然失败。
+    let blocker = dir.join("blocker");
+    std::fs::write(&blocker, b"not a directory").expect("write blocker");
+    let archive = dir.join("archive");
+
+    let verifier = AlloyVerifier::new(
+        AlloyRunner::new(script.to_string_lossy().to_string())
+            .with_workdir(blocker.join("work"))
+            .with_archive_dir(&archive),
+    );
+    let artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify reports instead of failing");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(
+        reports[0].outcome,
+        VerificationOutcome::Unknown,
+        "materialisation failure must be UNKNOWN"
+    );
+    assert!(!reports[0].is_verified());
+    assert!(reports[0].counterexample.is_none());
+    assert!(
+        reports[0]
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("could not be written to disk")),
+        "the report must explain the materialisation failure, got: {:?}",
+        reports[0].diagnostics
+    );
+    assert!(
+        !archive.exists(),
+        "a failed materialisation must not create an archive directory"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_analyzer_that_disappears_after_the_probe_is_unknown_not_verified() {
+    let dir = scratch_dir("vanishing-tool");
+    // `-version` 探针成功并删除自身：可执行文件在真正运行前消失。
+    let script = executable_script(
+        &dir,
+        "vanishing-alloy.sh",
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then rm -f \"$0\"; exit 0; fi\nexit 0\n",
+    );
+    let verifier = AlloyVerifier::new(
+        AlloyRunner::new(script.to_string_lossy().to_string()).with_workdir(dir.join("work")),
+    );
+    let artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify reports instead of failing");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(
+        reports[0].outcome,
+        VerificationOutcome::Unknown,
+        "a vanished analyzer must be UNKNOWN"
+    );
+    assert!(!reports[0].is_verified());
+    assert!(reports[0].counterexample.is_none());
+    assert!(
+        reports[0]
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains("could not be executed")),
+        "the report must explain that the analyzer could not be executed, got: {:?}",
+        reports[0].diagnostics
+    );
+    assert!(!script.exists(), "the probe must have removed the tool");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_encoded_model_can_still_be_verified() {
+    // 守卫是「未编码就 fail-closed」，不是「永远不通过」。
+    let dir = scratch_dir("encoded-model");
+    let script = executable_script(
+        &dir,
+        "clean-alloy.sh",
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\necho 'No counterexample found. Assertion may be valid.'\n",
+    );
+    let verifier = AlloyVerifier::new(
+        AlloyRunner::new(script.to_string_lossy().to_string()).with_workdir(dir.join("work")),
+    );
+    let mut artifact = verifier
+        .project(&example_ir(), &[property("structural", "structural")])
+        .expect("projection must succeed");
+
+    // 模拟「性质已被真正编码」的模型（当前 Alloy 投影恒为 false）。
+    artifact.properties_encoded = true;
+
+    let reports = verifier
+        .verify(&artifact, &VerificationLimits::default())
+        .expect("verify");
+    assert_eq!(reports.len(), 1);
+    assert_eq!(reports[0].outcome, VerificationOutcome::Verified);
+    assert!(reports[0].is_verified());
+    assert!(reports[0].properties_encoded);
+    assert!(
+        reports[0].diagnostics.is_empty(),
+        "an encoded model must not carry the unencoded-obligation diagnostic, got: {:?}",
+        reports[0].diagnostics
+    );
+    assert!(
+        !reports[0]
+            .assumptions
+            .iter()
+            .any(|assumption| assumption == UNENCODED_MODEL_DISCLOSURE),
+        "the disclosure must disappear once the properties are encoded, got: {:?}",
+        reports[0].assumptions
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -14,6 +14,18 @@ use abe_ir::CanonicalIrPackage;
 /// （ABE-ENG-001 §8.3、§12.4 POC-013）。
 pub const COUNTEREXAMPLE_SCHEMA: &str = "abe.counterexample/v1";
 
+/// 投影语义完备性声明：性质与不变量体**未被检查**时必须随报告披露。
+///
+/// 投影把 Canonical IR 的状态机骨架交给外部工具，但不变量与性质在 IR 里是
+/// 自然语言/受控文本，无法机械转写为可判定谓词。此时模型是
+/// **可追溯骨架**（traceability skeleton），不是可检查的规格：
+/// 工具报告「没有错误」不构成任何性质成立的证据
+/// （ABE-ENG-001 §8.3「不得把模型生成成功当作模型验证通过」）。
+///
+/// 该句是单一事实来源：投影产物、`model_boundary`、`assumptions`、
+/// `abe verify` 输出与测试都引用它，避免各处措辞漂移。
+pub const UNENCODED_MODEL_DISCLOSURE: &str = "property and invariant bodies are not evaluated; the projected model is a traceability skeleton, not a checkable specification";
+
 /// 形式化性质。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Property {
@@ -99,6 +111,15 @@ pub struct FormalArtifact {
     /// 不得隐式丢弃，也不得在报告里暗示这些维度已被证明。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
+    /// 性质与不变量体是否真的被编码为可判定公式（TLA+ 谓词 / Alloy `assert`）。
+    ///
+    /// `false` 表示投影只保留可追溯原文，工具不检查任何性质体：此时模型是
+    /// 可追溯骨架（[`UNENCODED_MODEL_DISCLOSURE`]），工具报告的
+    /// 「没有错误」**不得**映射为 `Verified`。
+    ///
+    /// 缺失时按 `false` 反序列化：旧报告不声称编码，fail-closed。
+    #[serde(default)]
+    pub properties_encoded: bool,
 }
 
 /// 反例轨迹中的单个状态。
@@ -236,6 +257,12 @@ pub struct VerificationReport {
     /// 投影显式声明的被省略语义维度（随报告一起披露）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
+    /// 性质与不变量体是否真的被工具检查（见 [`FormalArtifact::properties_encoded`]）。
+    ///
+    /// `false` 时报告自述「仅为可追溯骨架」：`outcome` 永远不可能是
+    /// `Verified`，因为没有任何性质体被求值（[`UNENCODED_MODEL_DISCLOSURE`]）。
+    #[serde(default)]
+    pub properties_encoded: bool,
     /// 诊断。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Diagnostic>,
@@ -337,6 +364,7 @@ mod tests {
             source_ir_digest: Some(Digest::of_str("ir")),
             resource_limits: VerificationLimits::default(),
             omitted_semantics: vec!["message ordering".to_string()],
+            properties_encoded: false,
             diagnostics: Vec::new(),
         }
     }

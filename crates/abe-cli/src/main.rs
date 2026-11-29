@@ -548,6 +548,16 @@ fn run_verify(args: abe_cli::commands::VerifyArgs) -> Result<std::process::ExitC
         if let Some(digest) = &report.source_ir_digest {
             println!("  source ir digest: {digest}");
         }
+        // 语义完备性：性质/不变量体是否真的被检查。`false` 时工具报告的
+        // 「没有错误」不构成任何性质成立的证据（ABE-E3 硬约束）。
+        if report.properties_encoded {
+            println!("  properties encoded: true (the tool evaluates the encoded property bodies)");
+        } else {
+            println!(
+                "  properties encoded: false ({})",
+                abe_model::UNENCODED_MODEL_DISCLOSURE
+            );
+        }
         println!(
             "  resource limits: timeout={}s memory={:?}MB max_states={:?}",
             report.resource_limits.timeout_seconds,

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use abe_core::Digest;
 use abe_ir::CanonicalIrPackage;
-use abe_model::Property;
+use abe_model::{Property, UNENCODED_MODEL_DISCLOSURE};
 
 /// 投影显式省略的语义维度（必须随产物一起报告，不得隐式丢弃）。
 pub const OMITTED_SEMANTICS: &[&str] = &[
@@ -83,6 +83,13 @@ pub struct AlloyProjection {
     /// 不变量映射（IR 不变量 → 模型行）。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_mappings: Vec<AlloyInvariantMapping>,
+    /// 性质与不变量体是否被编码为可判定的 Alloy `assert` + `check`。
+    ///
+    /// 当前恒为 `false`：IR 的不变量是自然语言，模型只保留可追溯注释
+    /// （[`UNENCODED_MODEL_DISCLOSURE`]）。调用方**不得**把「未找到反例」
+    /// 当成性质成立。
+    #[serde(default)]
+    pub properties_encoded: bool,
     /// 投影输入摘要（Canonical IR 摘要）。
     pub input_digest: Digest,
 }
@@ -92,6 +99,11 @@ impl AlloyProjection {
     pub fn model_digest(&self) -> Digest {
         Digest::of_str(&self.model)
     }
+}
+
+/// 把 IR 原文压成一行，避免一行注释被换行截断。
+fn alloy_comment_safe(raw: &str) -> String {
+    raw.replace(['\n', '\r'], " ")
 }
 
 /// Alloy 标识符只允许字母、数字与下划线。
@@ -228,16 +240,21 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
     model.push_str("}\n\n");
 
     // 不变量：IR 是判据；投影必须让每条不变量可逐字追溯。
+    //
+    // IR 里的不变量是自然语言/受控文本，无法机械转写为 Alloy 公式。
+    // 只用注释承载原文：不生成 `assert` / `check`，因此「未找到反例」
+    // 不构成任何不变量成立的证据（ABE-ENG-001 §8.3）。
     let mut invariant_mappings = Vec::new();
+    let mut invariant_lines = Vec::new();
     for transition in &ir.transitions {
         for (index, invariant) in transition.invariants.iter().enumerate() {
             let projected_as = format!(
                 "// invariant of transition:{} (#{}): {}",
                 transition.transition_id,
                 index + 1,
-                invariant
+                alloy_comment_safe(invariant)
             );
-            model.push_str(&format!("{projected_as}\n"));
+            invariant_lines.push(projected_as.clone());
             invariant_mappings.push(AlloyInvariantMapping {
                 ir_element_ref: format!("transition:{}", transition.transition_id),
                 transition_id: transition.transition_id.as_str().to_string(),
@@ -246,21 +263,34 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
             });
         }
     }
-    if !invariant_mappings.is_empty() {
-        model.push('\n');
-    }
 
     // 性质表达式不翻译为 Alloy 公式（见 omitted semantics）；
     // 这里只记录「要求检查什么」，不预设结论。
-    for property in properties {
-        model.push_str(&format!(
-            "// Property {} [{}]: {}\n",
-            property.name,
-            property.property_type.as_deref().unwrap_or("unspecified"),
-            property.expression
-        ));
-    }
-    if !properties.is_empty() {
+    let property_lines: Vec<String> = properties
+        .iter()
+        .map(|property| {
+            format!(
+                "// property {} [{}]: {}",
+                property.name,
+                property.property_type.as_deref().unwrap_or("unspecified"),
+                alloy_comment_safe(&property.expression)
+            )
+        })
+        .collect();
+
+    if !invariant_lines.is_empty() || !property_lines.is_empty() {
+        model.push_str("// ===== Unencoded obligations (declared, NOT evaluated) =====\n");
+        model.push_str(&format!("// {UNENCODED_MODEL_DISCLOSURE}\n"));
+        model.push_str(
+            "// The Canonical IR states invariants and properties as opaque text, so this model\n",
+        );
+        model.push_str(
+            "// defines no `assert` and runs no `check` for them. The lines below are inert\n",
+        );
+        model.push_str("// comments kept for traceability; they are NOT checks.\n");
+        for line in invariant_lines.iter().chain(property_lines.iter()) {
+            model.push_str(&format!("{line}\n"));
+        }
         model.push('\n');
     }
 
@@ -272,6 +302,7 @@ pub fn project_to_alloy(ir: &CanonicalIrPackage, properties: &[Property]) -> All
         state_variables,
         transitions,
         invariant_mappings,
+        properties_encoded: false,
         input_digest: ir.digest(),
     }
 }
