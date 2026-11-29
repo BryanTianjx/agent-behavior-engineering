@@ -1,17 +1,17 @@
-//! Security 视图：授权决策与执行事件的关联，以及安全违规分析
-//! （ABE-VIS-001 §3.4、§9 Phase 4）。
+//! Security view: association between authorization decisions and execution events, plus security violation analysis
+//! (ABE-VIS-001 §3.4, §9 Phase 4).
 //!
-//! 核心要求（ABE-VIS-001 §3.4「强制要求」）：**每次授权决策必须与实际执行事件关联**，
-//! 静态权限配置图**不是**授权证据。因此本视图的每条决策都带
-//! `decision_event_id`：允许的决策由实际派发的工具调用事件作证，
-//! 拒绝的决策由拒绝事件本身作证（拒绝后没有任何执行，故 `executed_event_id` 为空）。
+//! Core requirement (ABE-VIS-001 §3.4 "mandatory requirement"): **every authorization decision must be linked to an actual execution event**,
+//! a static permission configuration graph is **not** authorization evidence. Hence every decision in this view carries
+//! `decision_event_id`: an allowed decision is evidenced by the actually dispatched tool-call event,
+//! while a denied decision is evidenced by the rejection event itself (nothing executed after a denial, so `executed_event_id` is empty).
 //!
-//! 责任边界（ABE-ENG-001 §2、§11）：Runtime Contract 只声明**需要什么** capability；
-//! 签发、校验、撤销由 S4 Security & Governance 负责。本视图不得被读作
-//! 「ABE 授予了权限」—— 这一点写进 [`AuthorizationBasis::declaration_note`]。
+//! Responsibility boundary (ABE-ENG-001 §2, §11): the Runtime Contract only declares **what** capability is needed;
+//! issuing, verifying, and revoking are the responsibility of S4 Security & Governance. This view must not be read as
+//! "ABE granted the permission" — this point is written into [`AuthorizationBasis::declaration_note`].
 //!
-//! 拒绝**不等于**违规：拒绝是强制执行生效的可观测事实。只有真正执行的越权转换 /
-//! 派发，以及证据伪造，才进 [`SecurityView::violations`]。
+//! A denial is **not** a violation: it is an observable fact of enforced authorization taking effect. Only transitions /
+//! dispatches that actually executed beyond authorization, and forged evidence, enter [`SecurityView::violations`].
 
 use serde::{Deserialize, Serialize};
 
@@ -21,25 +21,25 @@ use crate::events::RuntimeEventKind;
 use crate::report::{Violation, ViolationKind};
 use crate::trace::{ExecutionTimeline, TimelineEntry};
 
-/// Security 视图规则集版本。
+/// Security view rule set version.
 pub const SECURITY_VIEW_RULE_SET_VERSION: &str = "0.1.0";
 
-/// 契约声明边界（写入每条决策的 `basis.declaration_note`）。
+/// Contract declaration boundary (written into each decision's `basis.declaration_note`).
 const DECLARATION_NOTE: &str = "the runtime contract declares which capabilities and states are \
 required; ABE does not issue, grant, verify or revoke capabilities (ABE-VIS-001 §3.4)";
 
-/// 授权结论。
+/// Authorization verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AuthorizationVerdict {
-    /// 允许（随后发生了执行事件）。
+    /// Allowed (an execution event followed).
     Allowed,
-    /// 拒绝（未发生执行）。
+    /// Denied (no execution occurred).
     Denied,
 }
 
 impl AuthorizationVerdict {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             AuthorizationVerdict::Allowed => "allowed",
@@ -48,105 +48,105 @@ impl AuthorizationVerdict {
     }
 }
 
-/// 决策的静态依据。
+/// Static basis of a decision.
 ///
-/// 这是**声明**而不是证据：它说明契约要求什么，不证明授权发生过。
+/// This is a **declaration**, not evidence: it states what the contract requires, it does not prove an authorization occurred.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorizationBasis {
-    /// 契约声明的必需 capability（`capability_requirements`）。
+    /// Required capabilities declared by the contract (`capability_requirements`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_capabilities: Vec<String>,
-    /// 契约允许该动作的状态集合（`action_constraints.allowed_in_states`）。
+    /// The set of states in which the contract allows this action (`action_constraints.allowed_in_states`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_in_states: Vec<String>,
-    /// 契约是否对状态做了限制（`false` 表示任意契约状态皆可）。
+    /// Whether the contract restricts states (`false` means any contract state is allowed).
     pub state_restricted: bool,
-    /// 声明边界说明（恒为同一句话，防止视图被读作「ABE 授予了权限」）。
+    /// Declaration boundary note (always the same sentence, to prevent the view being read as "ABE granted the permission").
     pub declaration_note: String,
 }
 
-/// 一条授权决策。
+/// One authorization decision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthorizationDecision {
-    /// 决策主体：`action:<id>` 或 `transition:<source>-><target>`。
+    /// Decision subject: `action:<id>` or `transition:<source>-><target>`.
     pub subject_ref: String,
-    /// 动作标识（状态转换拒绝时为空）。
+    /// Action identifier (empty for a state transition denial).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_id: Option<String>,
-    /// 结论。
+    /// Verdict.
     pub verdict: AuthorizationVerdict,
-    /// 作证该决策的执行事件（允许：工具调用事件；拒绝：拒绝事件）。
+    /// The execution event evidencing this decision (allowed: tool-call event; denied: rejection event).
     pub decision_event_id: String,
-    /// 实际执行事件（允许时等于工具调用事件；拒绝时为 `None`，因为没有执行）。
+    /// The actual execution event (equals the tool-call event when allowed; `None` when denied, because nothing executed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub executed_event_id: Option<String>,
-    /// 事件发生时间（RFC 3339，取自事件本身）。
+    /// Event occurrence time (RFC 3339, taken from the event itself).
     pub occurred_at: String,
-    /// 工具调用标识（允许时通常存在）。
+    /// Tool call identifier (usually present when allowed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
-    /// 静态依据（声明，不是证据）。
+    /// Static basis (a declaration, not evidence).
     pub basis: AuthorizationBasis,
-    /// 拒绝原因（人可读，来自拒绝事件）。
+    /// Denial reason (human-readable, from the rejection event).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
 impl AuthorizationDecision {
-    /// 是否允许。
+    /// Whether it is allowed.
     pub fn is_allowed(&self) -> bool {
         self.verdict == AuthorizationVerdict::Allowed
     }
 
-    /// 决策是否关联到实际执行事件。
+    /// Whether the decision is linked to an actual execution event.
     pub fn has_execution_link(&self) -> bool {
         self.verdict == AuthorizationVerdict::Allowed && self.executed_event_id.is_some()
     }
 }
 
-/// 一条安全违规。
+/// One security violation.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecurityViolation {
-    /// 违规类别（复用符合性判定的结构化分类）。
+    /// Violation kind (reuses the structured classification of the conformance verdict).
     pub kind: ViolationKind,
-    /// 违规主体（元素引用或事件标识）。
+    /// Violation subject (an element reference or an event identifier).
     pub subject_ref: String,
-    /// 关联事件。
+    /// Linked event.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
-    /// 说明。
+    /// Description.
     pub detail: String,
 }
 
-/// 安全视图。
+/// Security view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SecurityView {
-    /// 执行标识。
+    /// Execution identifier.
     pub execution_id: String,
-    /// 规则集版本。
+    /// Rule set version.
     pub rule_set_version: String,
-    /// 授权决策（按事件发生顺序）。
+    /// Authorization decisions (in event occurrence order).
     pub decisions: Vec<AuthorizationDecision>,
-    /// 安全违规（只含真正越权 / 伪造，不含被正常拒绝的尝试）。
+    /// Security violations (only genuine over-authorization / forgery, not normally denied attempts).
     pub violations: Vec<SecurityViolation>,
-    /// 策略来源说明。
+    /// Policy source description.
     pub policy_source: String,
-    /// 无法表达的语义（必填且非空）。
+    /// Semantics that cannot be expressed (required and non-empty).
     pub known_semantic_losses: Vec<String>,
 }
 
 impl SecurityView {
-    /// 允许的决策数。
+    /// Number of allowed decisions.
     pub fn allowed_count(&self) -> usize {
         self.decisions.iter().filter(|d| d.is_allowed()).count()
     }
 
-    /// 拒绝的决策数。
+    /// Number of denied decisions.
     pub fn denied_count(&self) -> usize {
         self.decisions.len() - self.allowed_count()
     }
 
-    /// 某个动作的决策（按发生顺序）。
+    /// Decisions for a given action (in occurrence order).
     pub fn decisions_for(&self, action_id: &str) -> Vec<&AuthorizationDecision> {
         self.decisions
             .iter()
@@ -154,7 +154,7 @@ impl SecurityView {
             .collect()
     }
 
-    /// 每条允许的决策是否都关联到执行事件。
+    /// Whether every allowed decision is linked to an execution event.
     pub fn every_allowed_decision_has_an_execution_event(&self) -> bool {
         self.decisions
             .iter()
@@ -163,10 +163,10 @@ impl SecurityView {
     }
 }
 
-/// 构造安全视图。
+/// Construct the security view.
 ///
-/// 决策**只**来自实际事件：契约里的 capability 要求本身不产生任何决策
-/// （没有事件就没有决策，见 [`security_view`] 的空事件行为）。
+/// Decisions come **only** from actual events: capability requirements in the contract produce no decision by themselves
+/// (no event, no decision; see the empty-event behaviour of [`security_view`]).
 pub fn security_view(contract: &RuntimeContract, timeline: &ExecutionTimeline) -> SecurityView {
     let mut decisions = Vec::new();
     for entry in &timeline.entries {
@@ -316,7 +316,7 @@ fn basis_for(contract: &RuntimeContract, action_id: &str) -> AuthorizationBasis 
 }
 
 fn security_violation(violation: &Violation) -> Option<SecurityViolation> {
-    // `malformed_transition_event` 是可观测性缺陷，不是安全违规：它留在行为分析里。
+    // `malformed_transition_event` is an observability defect, not a security violation: it stays in the behaviour analysis.
     if violation.kind == ViolationKind::MalformedTransitionEvent {
         return None;
     }

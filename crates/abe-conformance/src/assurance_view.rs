@@ -1,18 +1,18 @@
-//! Assurance 证据视图（ABE-VIS-001 §3.5、§9 Phase 4）。
+//! Assurance evidence view (ABE-VIS-001 §3.5, §9 Phase 4).
 //!
-//! 该视图回答一个问题：**当前执行到底有多少可信证据支撑？**
-//! 因此它把证据要求、证据信封、形式化验证结果和符合性结论放在同一页，
-//! 并给出一个**不得被过度解读**的结论：
+//! This view answers one question: **how much trustworthy evidence backs the current execution?**
+//! It therefore puts evidence requirements, evidence envelopes, formal verification results, and the conformance conclusion on the same page,
+//! and presents a conclusion that **must not be over-read**:
 //!
-//! - 只有「契约要求的证据全部满足 + 存在可复现的形式化验证结论且全部通过 +
-//!   证据载荷已重算摘要 + 符合性结论为 `CONFORMANT`」才可能 `Supported`；
-//! - `UNKNOWN` / `TIMEOUT` / `TOOL_ERROR` / `UNSUPPORTED` **一律不是通过**
-//!   （ABE-ENG-001 §8.3）—— 它们只能让结论停在 [`AssuranceConclusion::InsufficientEvidence`]；
-//! - 出现反例或 `NON_CONFORMANT` → [`AssuranceConclusion::Contradicted`]。
+//! - Only "all contract-required evidence satisfied + a reproducible formal verification conclusion that all pass +
+//!   payload digests recomputed + the conformance conclusion being `CONFORMANT`" can yield `Supported`;
+//! - `UNKNOWN` / `TIMEOUT` / `TOOL_ERROR` / `UNSUPPORTED` **are never a pass**
+//!   (ABE-ENG-001 §8.3) — they can only leave the conclusion at [`AssuranceConclusion::InsufficientEvidence`];
+//! - A counterexample or `NON_CONFORMANT` → [`AssuranceConclusion::Contradicted`].
 //!
-//! 「模型生成成功」不在本视图的入参里：视图只吃 `VerificationReport`
-//! （含 `input_digest` / 假设 / 模型边界 / 资源限制），凭 `has_reproducible_evidence`
-//! 判定该结论是否**可复现**。生成成功但未经工具验证的模型，没有报告，也就没有通过。
+//! "Model generated successfully" is not an input to this view: it consumes only `VerificationReport`
+//! (with `input_digest` / assumptions / model boundary / resource limits) and uses `has_reproducible_evidence`
+//! to decide whether the conclusion is **reproducible**. A model generated successfully but never verified by a tool has no report, and therefore no pass.
 
 use serde::{Deserialize, Serialize};
 
@@ -24,23 +24,23 @@ use crate::events::RuntimeEventKind;
 use crate::report::ConformanceStatus;
 use crate::trace::ExecutionTimeline;
 
-/// Assurance 视图规则集版本。
+/// Assurance view rule set version.
 pub const ASSURANCE_VIEW_RULE_SET_VERSION: &str = "0.1.0";
 
-/// 可信保证结论。
+/// Trustworthy assurance conclusion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AssuranceConclusion {
-    /// 证据齐备且验证通过。**不是**「运行时一定正确」的同义词。
+    /// Evidence complete and verification passed. **Not** a synonym for "the runtime is necessarily correct".
     Supported,
-    /// 存在反例或不符合：证据与行为相矛盾。
+    /// A counterexample or non-conformance exists: evidence contradicts behaviour.
     Contradicted,
-    /// 证据不足：无法判断（默认落点，缺证据时不得升级为 `Supported`）。
+    /// Insufficient evidence: cannot decide (the default landing; must not be upgraded to `Supported` when evidence is missing).
     InsufficientEvidence,
 }
 
 impl AssuranceConclusion {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             AssuranceConclusion::Supported => "supported",
@@ -49,90 +49,90 @@ impl AssuranceConclusion {
         }
     }
 
-    /// 是否可以读作「已获得保证」。
+    /// Whether it can be read as "assurance obtained".
     pub fn is_supported(&self) -> bool {
         *self == AssuranceConclusion::Supported
     }
 }
 
-/// 证据要求的满足情况。
+/// Satisfaction of an evidence requirement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssuranceRequirementStatus {
-    /// 证据要求标识。
+    /// Evidence requirement identifier.
     pub requirement_id: String,
-    /// 证据类型。
+    /// Evidence type.
     pub evidence_type: String,
-    /// 要求的信任等级。
+    /// Required trust level.
     pub trust_level: String,
-    /// 是否为完成所必需。
+    /// Whether it is required for completion.
     pub required_for_completion: bool,
-    /// 是否被某条证据满足（绑定口径与符合性判定一致）。
+    /// Whether some evidence satisfies it (binding convention consistent with the conformance verdict).
     pub satisfied: bool,
-    /// 不满足的原因（缺失维度）。
+    /// Why it is unsatisfied (missing dimension).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
 
-/// 一条证据的呈现。
+/// Presentation of one piece of evidence.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssuranceEvidenceItem {
-    /// 证据标识。
+    /// Evidence identifier.
     pub evidence_id: String,
-    /// 证据类型。
+    /// Evidence type.
     pub evidence_type: String,
-    /// 生产者。
+    /// Producer.
     pub producer: String,
-    /// 生产者类别。
+    /// Producer kind.
     pub producer_kind: String,
-    /// 来源引用。
+    /// Source reference.
     pub source_ref: String,
-    /// 信任等级（由策略决定的生效值）。
+    /// Trust level (the effective value decided by the policy).
     pub trust_level: String,
-    /// 验证状态。
+    /// Verification status.
     pub verification_status: String,
-    /// 是否重算过载荷摘要（未提供载荷时为 `false`，此时完整性**未**校验）。
+    /// Whether the payload digest was recomputed (`false` when no payload was supplied; in that case integrity was **not** verified).
     pub integrity_reverified: bool,
-    /// 关联的执行事件（按工具调用标识关联，按事件标识排序）。
+    /// Linked execution events (linked by tool call identifier, sorted by event identifier).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub linked_events: Vec<String>,
-    /// 工具调用标识。
+    /// Tool call identifier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<String>,
 }
 
-/// 一条形式化验证结论。
+/// One formal verification conclusion.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormalCheckResult {
-    /// 性质标识。
+    /// Property identifier.
     pub property_id: String,
-    /// 结论取值（`VERIFIED` / `COUNTEREXAMPLE_FOUND` / `UNKNOWN` / `TIMEOUT` /
-    /// `TOOL_ERROR` / `UNSUPPORTED`）。
+    /// Conclusion value (`VERIFIED` / `COUNTEREXAMPLE_FOUND` / `UNKNOWN` / `TIMEOUT` /
+    /// `TOOL_ERROR` / `UNSUPPORTED`).
     pub outcome: String,
-    /// 结论是否可读作通过（**只有** `VERIFIED` 为真）。
+    /// Whether the conclusion can be read as a pass (**only** `VERIFIED` is true).
     pub passed: bool,
-    /// 报告是否具备可复现证据（工具版本、输入摘要、假设、模型边界、资源限制）。
+    /// Whether the report carries reproducible evidence (tool version, input digest, assumptions, model boundary, resource limits).
     pub reproducible_evidence: bool,
-    /// 工具版本。
+    /// Tool version.
     pub tool_version: String,
-    /// 假设（结论的适用前提）。
+    /// Assumptions (preconditions under which the conclusion applies).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub assumptions: Vec<String>,
-    /// 模型边界。
+    /// Model boundary.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_boundary: Option<String>,
-    /// 被检查输入的摘要（证明「检查的是什么」，不承载结论）。
+    /// Digest of the checked input (proves "what was checked", does not carry the conclusion).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_digest: Option<String>,
-    /// 来源 IR 摘要。
+    /// Source IR digest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_ir_digest: Option<String>,
-    /// 投影被省略的语义维度（随结论一起披露）。
+    /// Semantic dimensions omitted by the projection (disclosed alongside the conclusion).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_semantics: Vec<String>,
 }
 
 impl FormalCheckResult {
-    /// 由验证报告投影；结论与「是否通过」都原样取自报告，不重新判定。
+    /// Projected from the verification report; both the conclusion and "whether it passed" are taken verbatim from the report, not re-decided.
     pub fn from_report(report: &VerificationReport) -> Self {
         Self {
             property_id: report.property_id.clone(),
@@ -155,47 +155,47 @@ impl FormalCheckResult {
     }
 }
 
-/// Assurance 视图。
+/// Assurance view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AssuranceView {
-    /// 执行标识。
+    /// Execution identifier.
     pub execution_id: String,
-    /// 规则集版本。
+    /// Rule set version.
     pub rule_set_version: String,
-    /// 既有符合性结论（原样搬运）。
+    /// Existing conformance conclusion (carried over verbatim).
     pub conformance_status: ConformanceStatus,
-    /// 证据要求满足情况（按要求标识排序）。
+    /// Evidence requirement satisfaction (sorted by requirement identifier).
     pub requirements: Vec<AssuranceRequirementStatus>,
-    /// 证据（按证据标识排序）。
+    /// Evidence (sorted by evidence identifier).
     pub evidence: Vec<AssuranceEvidenceItem>,
-    /// 形式化验证结论（按性质标识排序）。
+    /// Formal verification conclusions (sorted by property identifier).
     pub formal_checks: Vec<FormalCheckResult>,
-    /// 结论。
+    /// Conclusion.
     pub conclusion: AssuranceConclusion,
-    /// 结论理由（矛盾项与证据缺口分开列，均为非空时的真实原因）。
+    /// Conclusion reasons (contradictions and evidence gaps listed separately; both are the real causes when non-empty).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contradictions: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub evidence_gaps: Vec<String>,
-    /// 无法表达的语义（必填且非空）。
+    /// Semantics that cannot be expressed (required and non-empty).
     pub known_semantic_losses: Vec<String>,
 }
 
-/// Assurance 视图的输入。
+/// Inputs to the Assurance view.
 pub struct AssuranceInputs<'a> {
-    /// 契约（证据要求来源）。
+    /// Contract (source of evidence requirements).
     pub contract: &'a RuntimeContract,
-    /// 执行时间线（既有符合性结论来源）。
+    /// Execution timeline (source of the existing conformance conclusion).
     pub timeline: &'a ExecutionTimeline,
-    /// 证据信封。
+    /// Evidence envelopes.
     pub evidence: &'a [EvidenceEnvelope],
-    /// 形式化验证报告（缺省为空表示「没有验证结论」，不是「验证通过」）。
+    /// Formal verification reports (empty by default means "no verification conclusion", not "verification passed").
     pub formal_reports: &'a [VerificationReport],
-    /// 是否提供了证据载荷（决定 `integrity_digest` 是否真的被重算）。
+    /// Whether evidence payloads were supplied (determines whether `integrity_digest` is actually recomputed).
     pub payloads_supplied: bool,
 }
 
-/// 构造 Assurance 视图。
+/// Construct the Assurance view.
 pub fn assurance_view(inputs: AssuranceInputs<'_>) -> AssuranceView {
     let mut requirements: Vec<AssuranceRequirementStatus> = inputs
         .contract
@@ -381,10 +381,10 @@ fn evidence_item(
     }
 }
 
-/// 验证状态的规范名称（与序列化名称一致）。
+/// Canonical name of a verification status (consistent with the serialized name).
 ///
-/// `VerificationStatus` 自身没有 `as_str()`；这里穷举匹配，
-/// 新增变体会在编译期强制本处更新，避免名称静默漂移。
+/// `VerificationStatus` has no `as_str()` of its own; this exhaustive match,
+/// so adding a variant forces this spot to be updated at compile time, preventing names from silently drifting.
 fn verification_status_name(status: abe_evidence::VerificationStatus) -> &'static str {
     use abe_evidence::VerificationStatus;
     match status {
@@ -426,7 +426,7 @@ fn requirement_gap_detail(
     }
 }
 
-/// 结论的规范名称（与 `VerificationOutcome` 的序列化名称一致）。
+/// Canonical name of a conclusion (consistent with the serialized name of `VerificationOutcome`).
 fn outcome_name(outcome: VerificationOutcome) -> &'static str {
     match outcome {
         VerificationOutcome::Verified => "VERIFIED",

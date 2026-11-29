@@ -1,42 +1,42 @@
-//! Runtime 动态视图（ABE-VIS-001 §9 Phase 3）：
-//! Execution Timeline、Runtime Sequence、Agent State Monitor、
-//! Tool Invocation Trace、Durable Execution 恢复过程。
+//! Runtime dynamic views (ABE-VIS-001 §9 Phase 3):
+//! Execution Timeline, Runtime Sequence, Agent State Monitor,
+//! Tool Invocation Trace, and the Durable Execution recovery process.
 //!
-//! 所有产物都是**派生视图**：它们从 [`ExecutionTimeline`] 投影而来，
-//! 携带来源轨迹摘要（`source_trace_digest`）与非空语义损失清单，
-//! 既不能替代 Runtime 事件成为事实来源，也不得反馈到符合性判定中
-//! （ABE-ENG-001 §7.2、§7.3）。
+//! Every artifact is a **derived view**: it is projected from [`ExecutionTimeline`],
+//! carrying the source trace digest (`source_trace_digest`) and a non-empty semantic-loss list,
+//! so it can neither replace Runtime events as the source of fact nor feed back into the conformance verdict
+//! (ABE-ENG-001 §7.2, §7.3).
 //!
-//! 事件顺序**只**由发生时间决定；采集时间只用于标注迟到与采集滞后。
-//! 视图不重新判定乱序/缺失 —— 那属于 [`crate::report::ConformanceEngine`]，
-//! 视图只搬运结论。
+//! Event order is determined **only** by occurrence time; collection time is used only to flag lateness and collection lag.
+//! The view does not re-decide out-of-order / missing — that belongs to [`crate::report::ConformanceEngine`],
+//! the view only carries the conclusion.
 
 use serde::{Deserialize, Serialize};
 
 use crate::events::RuntimeEventKind;
 use crate::trace::{ExecutionTimeline, TimelineEntry};
 
-/// Runtime 视图转换规则集版本。
+/// Runtime view transformation rule set version.
 pub const RUNTIME_VIEW_RULE_SET_VERSION: &str = "0.1.0";
 
-/// Runtime 视图种类。
+/// Runtime view kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeViewKind {
-    /// 执行时间线（事件发生顺序 + 偏移 + 耗时）。
+    /// Execution timeline (event occurrence order + offset + duration).
     Timeline,
-    /// 运行时时序图（Runtime / Agent / Policy / Tool 交互）。
+    /// Runtime sequence diagram (Runtime / Agent / Policy / Tool interaction).
     Sequence,
-    /// Agent 状态监视（状态迁移轨迹）。
+    /// Agent state monitor (state transition trajectory).
     AgentState,
-    /// 工具调用轨迹（调用、拒绝、重试）。
+    /// Tool invocation trace (calls, rejections, retries).
     ToolTrace,
-    /// Durable Execution 恢复过程（attempt 边界）。
+    /// Durable Execution recovery process (attempt boundaries).
     Recovery,
 }
 
 impl RuntimeViewKind {
-    /// 全部视图（固定顺序，保证输出确定性）。
+    /// All views (in a fixed order, for deterministic output).
     pub fn all() -> [RuntimeViewKind; 5] {
         [
             RuntimeViewKind::Timeline,
@@ -47,7 +47,7 @@ impl RuntimeViewKind {
         ]
     }
 
-    /// 机器可读名称（CLI 也使用这组名称）。
+    /// Machine-readable name (the CLI uses these names too).
     pub fn as_str(&self) -> &'static str {
         match self {
             RuntimeViewKind::Timeline => "timeline",
@@ -58,33 +58,33 @@ impl RuntimeViewKind {
         }
     }
 
-    /// 由机器可读名称解析。
+    /// Parse from a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         Self::all().into_iter().find(|kind| kind.as_str() == raw)
     }
 }
 
-/// 渲染后的 Runtime 视图。
+/// A rendered Runtime view.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeView {
-    /// 视图种类。
+    /// View kind.
     pub kind: RuntimeViewKind,
-    /// 所属执行。
+    /// Owning execution.
     pub execution_id: String,
-    /// 视图内容（Mermaid 文本）。
+    /// View content (Mermaid text).
     pub content: String,
-    /// 恒为 `true`：本产物是派生视图，不是事实来源。
+    /// Always `true`: this artifact is a derived view, not a source of fact.
     pub is_derived_view: bool,
-    /// 该视图无法表达的语义（必填且非空，不得静默丢弃）。
+    /// Semantics this view cannot express (required and non-empty; must not be silently dropped).
     pub known_semantic_losses: Vec<String>,
-    /// 来源轨迹摘要（与 [`ExecutionTimeline::source_digest`] 一致；事件集身份，
-    /// 不含采集时间，故同一份事件输入可跨运行比对）。
+    /// Source trace digest (consistent with [`ExecutionTimeline::source_digest`]; identifies the event set,
+    /// excluding collection time, so the same event input can be compared across runs).
     pub source_trace_digest: String,
-    /// 转换规则集版本。
+    /// Transformation rule set version.
     pub rule_set_version: String,
 }
 
-/// 渲染单个视图。
+/// Render a single view.
 pub fn render_runtime_view(kind: RuntimeViewKind, timeline: &ExecutionTimeline) -> RuntimeView {
     let content = match kind {
         RuntimeViewKind::Timeline => render_timeline(timeline),
@@ -104,7 +104,7 @@ pub fn render_runtime_view(kind: RuntimeViewKind, timeline: &ExecutionTimeline) 
     }
 }
 
-/// 渲染全部视图（固定顺序）。
+/// Render all views (in a fixed order).
 pub fn render_runtime_views(timeline: &ExecutionTimeline) -> Vec<RuntimeView> {
     RuntimeViewKind::all()
         .into_iter()
@@ -142,10 +142,10 @@ fn semantic_losses(kind: RuntimeViewKind) -> Vec<String> {
 }
 
 // ---------------------------------------------------------------------------
-// Mermaid 文本工具
+// Mermaid text utilities
 // ---------------------------------------------------------------------------
 
-/// Mermaid 节点 / 子图标识：仅保留字母数字与下划线，避免语法注入。
+/// Mermaid node / subgraph identifiers: keep only alphanumerics and underscores, to avoid syntax injection.
 fn mermaid_id(raw: &str) -> String {
     let mut id = String::with_capacity(raw.len());
     for character in raw.chars() {
@@ -161,12 +161,12 @@ fn mermaid_id(raw: &str) -> String {
     id
 }
 
-/// Mermaid 标签文本：去除换行与引号，避免破坏 `["..."]` 语法。
+/// Mermaid label text: strip newlines and quotes, to avoid breaking the `["..."]` syntax.
 fn mermaid_label(raw: &str) -> String {
     raw.replace(['\n', '\r'], " ").replace('"', "'")
 }
 
-/// `2026-11-28T10:00:03Z` → `10:00:03`（不可解析时原样返回）。
+/// `2026-11-28T10:00:03Z` → `10:00:03` (returned as-is when unparseable).
 fn clock(raw: &str) -> String {
     raw.split_once('T')
         .map(|(_, time)| time.trim_end_matches('Z').to_string())
@@ -355,12 +355,12 @@ fn render_agent_state(timeline: &ExecutionTimeline) -> String {
 // Tool Invocation Trace
 // ---------------------------------------------------------------------------
 
-/// 工具调用与拒绝按 [`ExecutionTimeline::entries`] **单遍**生成：
-/// 节点顺序 = 发生时间顺序，跨种类的先后不得被分组重排。
+/// Tool calls and rejections are generated in a **single pass** over [`ExecutionTimeline::entries`]:
+/// node order = occurrence-time order; the interleaving across kinds must not be regrouped.
 fn render_tool_trace(timeline: &ExecutionTimeline) -> String {
     let mut output = String::from("flowchart TD\n");
 
-    // 同一动作在更早的 attempt 中出现过 → 视为重试（不推断新的 attempt 语义）。
+    // The same action appearing in an earlier attempt → treat as a retry (do not infer new attempt semantics).
     let mut seen_actions: Vec<(String, Option<String>)> = Vec::new();
     let mut previous_node: Option<String> = None;
     let mut call_index = 0usize;
@@ -442,7 +442,7 @@ fn render_tool_trace(timeline: &ExecutionTimeline) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Durable Execution 恢复过程
+// Durable Execution recovery process
 // ---------------------------------------------------------------------------
 
 fn render_recovery(timeline: &ExecutionTimeline) -> String {
@@ -452,7 +452,7 @@ fn render_recovery(timeline: &ExecutionTimeline) -> String {
         return output;
     }
 
-    // attempt 分组：保持首次出现的顺序；未标注 attempt 的事件归入 unlabeled 组。
+    // Group by attempt: keep first-appearance order; events without an attempt go into the unlabeled group.
     let mut groups: Vec<(Option<String>, Vec<&TimelineEntry>)> = Vec::new();
     for entry in &timeline.entries {
         let attempt = entry

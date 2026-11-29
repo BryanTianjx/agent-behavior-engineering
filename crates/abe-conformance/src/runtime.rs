@@ -1,18 +1,18 @@
-//! 参考 Runtime（Reference Runtime）。
+//! Reference Runtime.
 //!
-//! 参考 Runtime 消费 Runtime Contract 并**强制执行**其中的约束，
-//! 产生 Runtime Event 与 Evidence Envelope，供 Conformance Engine 检查。
+//! The Reference Runtime consumes the Runtime Contract and **enforces** its constraints,
+//! producing Runtime Events and Evidence Envelopes for the Conformance Engine to check.
 //!
-//! 依据 ABE-ENG-001 §12.3 步骤 14 与 §12.4：
-//! - POC-006：Runtime 缺少 Capability → 拒绝派发
-//! - POC-007：ToolCall 处于非法状态 → 拒绝派发
+//! Per ABE-ENG-001 §12.3 step 14 and §12.4:
+//! - POC-006: Runtime lacks a Capability → reject dispatch
+//! - POC-007: ToolCall in an illegal state → reject dispatch
 //!
-//! **责任边界**（ABE-ENG-001 §5、§11）：
-//! - 本模块**不**取代接入方的 Completion Authority —— 它只做强制执行与事件产出，
-//!   不做业务「是否完成」的判定；
-//! - 本模块**不**持有业务系统长期凭据 —— Capability 由外部提供，
-//!   这里只校验「是否具备」；
-//! - 本模块**不**执行真实外部副作用 —— 工具执行由注入的 `ToolExecutor` 负责。
+//! **Responsibility boundary** (ABE-ENG-001 §5, §11):
+//! - This module does **not** replace the integrating party's Completion Authority — it only does enforcement and event production,
+//!   it does not decide business "completion";
+//! - This module does **not** hold long-lived business credentials — Capabilities are supplied externally,
+//!   it only checks "whether present";
+//! - This module does **not** perform real external side effects — tool execution is the responsibility of the injected `ToolExecutor`.
 
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};
@@ -21,29 +21,29 @@ use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustPolicy, Ve
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 
-/// 契约未声明 `runtime_observation` 要求时的证据自报名（参考 Runtime 的内部代号）。
+/// Evidence self-name when the contract declares no `runtime_observation` requirement (the Reference Runtime's internal code name).
 const DEFAULT_RUNTIME_SOURCE: &str = "reference-runtime";
 
-/// 契约未声明 `tool_result` 要求时的工具产物自报名（参考 Runtime 的内部代号）。
+/// Tool artifact self-name when the contract declares no `tool_result` requirement (the Reference Runtime's internal code name).
 const DEFAULT_TOOL_SOURCE: &str = "reference-tool";
 
-/// 拒绝原因。
+/// Rejection reason.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RejectionReason {
-    /// 当前状态不允许该动作。
+    /// The current state does not allow the action.
     IllegalState,
-    /// 缺少所需的 capability。
+    /// The required capability is missing.
     MissingCapability,
-    /// 动作不在契约允许列表中。
+    /// The action is not in the contract's allowed list.
     ActionNotAllowed,
-    /// 状态转换不在契约允许列表中。
+    /// The state transition is not in the contract's allowed list.
     TransitionNotAllowed,
-    /// 动作在当前状态下不允许。
+    /// The action is not allowed in the current state.
     ActionNotAllowedInState,
 }
 
 impl RejectionReason {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             RejectionReason::IllegalState => "illegal_state",
@@ -55,27 +55,27 @@ impl RejectionReason {
     }
 }
 
-/// 派发决策。
+/// Dispatch decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DispatchDecision {
-    /// 允许派发。
+    /// Allow dispatch.
     Allow,
-    /// 拒绝派发。
+    /// Reject dispatch.
     Reject {
-        /// 拒绝原因。
+        /// Rejection reason.
         reason: RejectionReason,
-        /// 面向人的说明。
+        /// Human-facing message.
         message: String,
     },
 }
 
 impl DispatchDecision {
-    /// 是否允许。
+    /// Whether it is allowed.
     pub fn is_allowed(&self) -> bool {
         matches!(self, DispatchDecision::Allow)
     }
 
-    /// 拒绝时的诊断。
+    /// The diagnostic when rejected.
     pub fn diagnostic(&self) -> Option<Diagnostic> {
         match self {
             DispatchDecision::Allow => None,
@@ -91,7 +91,7 @@ impl DispatchDecision {
     }
 }
 
-/// 拒绝后的修复建议。
+/// Remediation after a rejection.
 fn rejection_remediation(reason: RejectionReason) -> &'static str {
     match reason {
         RejectionReason::IllegalState => "transition to a state that permits the action first",
@@ -108,18 +108,18 @@ fn rejection_remediation(reason: RejectionReason) -> &'static str {
     }
 }
 
-/// 工具执行器：参考 Runtime 通过它执行外部动作。
+/// Tool executor: the Reference Runtime executes external actions through it.
 ///
-/// 接口是**受控的**：实现方决定真实副作用如何发生，
-/// 但 Runtime 本身在调用之前已经完成授权与状态检查。
+/// The interface is **controlled**: the implementer decides how real side effects occur,
+/// but the Runtime itself has already completed authorization and state checks before invoking it.
 pub trait ToolExecutor: Send + Sync {
-    /// 执行一次只读工具调用。
+    /// Execute one read-only tool call.
     fn execute(&self, tool_call_id: &str, action_id: &str) -> Result<String, String>;
 }
 
-/// 不执行任何副作用的执行器（默认）。
+/// An executor that performs no side effects (the default).
 ///
-/// 用于测试与「只验证强制执行逻辑、不触达外部系统」的场景。
+/// Used for tests and for "verify only the enforcement logic without touching external systems" scenarios.
 #[derive(Clone, Debug, Default)]
 pub struct NoopToolExecutor;
 
@@ -131,33 +131,33 @@ impl ToolExecutor for NoopToolExecutor {
     }
 }
 
-/// 参考 Runtime 的状态。
+/// Reference Runtime state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeState {
-    /// 当前状态标识。
+    /// Current state identifier.
     pub current_state: StableId,
-    /// 是否已终止。
+    /// Whether it has terminated.
     pub terminated: bool,
 }
 
-/// 参考 Runtime。
+/// Reference Runtime.
 ///
-/// 消费 Runtime Contract，在每次派发前重新检查
-/// **状态**、**动作授权**与 **Capability**。
+/// Consumes the Runtime Contract, re-checking before each dispatch
+/// **state**, **action authorization**, and **Capability**.
 pub struct ReferenceRuntime {
     contract: RuntimeContract,
     state: RuntimeState,
-    /// 已授予的 capability 集合（名称 -> 作用域描述）。
+    /// Granted capability set (name -> scope description).
     granted_capabilities: Vec<(String, Option<String>)>,
-    /// 产生的事件。
+    /// Produced events.
     events: Vec<RuntimeEvent>,
-    /// 产生的证据。
+    /// Produced evidence.
     evidence: Vec<EvidenceEnvelope>,
-    /// 执行标识。
+    /// Execution identifier.
     execution_id: StableId,
-    /// 事件序号（保证事件顺序稳定且可去重）。
+    /// Event sequence number (keeps event order stable and de-duplicable).
     event_seq: u64,
-    /// 时间戳提供者（便于确定性测试）。
+    /// Timestamp provider (for deterministic tests).
     clock: Box<dyn Fn() -> String + Send + Sync>,
 }
 
@@ -173,10 +173,10 @@ impl std::fmt::Debug for ReferenceRuntime {
 }
 
 impl ReferenceRuntime {
-    /// 构造参考 Runtime。
+    /// Construct a Reference Runtime.
     ///
-    /// 初始状态取契约中标记为 `initial` 的状态；
-    /// 若契约没有初始状态，则拒绝构造（fail-closed）。
+    /// The initial state is the contract state marked `initial`;
+    /// if the contract has no initial state, refuse to construct (fail-closed).
     pub fn new(contract: RuntimeContract, execution_id: StableId) -> Result<Self, String> {
         let initial_state_id = contract
             .allowed_states
@@ -201,47 +201,47 @@ impl ReferenceRuntime {
         })
     }
 
-    /// 使用自定义时钟（便于确定性测试）。
+    /// Use a custom clock (for deterministic tests).
     pub fn with_clock(mut self, clock: Box<dyn Fn() -> String + Send + Sync>) -> Self {
         self.clock = clock;
         self
     }
 
-    /// 授予 capability。
+    /// Grant a capability.
     pub fn grant_capability(&mut self, capability: impl Into<String>, scope: Option<String>) {
         self.granted_capabilities.push((capability.into(), scope));
     }
 
-    /// 撤销 capability。
+    /// Revoke a capability.
     pub fn revoke_capability(&mut self, capability: &str) {
         self.granted_capabilities.retain(|(c, _)| c != capability);
     }
 
-    /// 当前状态。
+    /// Current state.
     pub fn current_state(&self) -> &StableId {
         &self.state.current_state
     }
 
-    /// 已产生的事件。
+    /// Produced events.
     pub fn events(&self) -> &[RuntimeEvent] {
         &self.events
     }
 
-    /// 已产生的证据。
+    /// Produced evidence.
     pub fn evidence(&self) -> &[EvidenceEnvelope] {
         &self.evidence
     }
 
-    /// 契约引用。
+    /// Contract reference.
     pub fn contract(&self) -> &RuntimeContract {
         &self.contract
     }
 
-    /// 契约对该证据类型声明的来源（`evidence_requirements[].source`）。
+    /// The source declared by the contract for that evidence type (`evidence_requirements[].source`).
     ///
-    /// 参考 Runtime 用它作为证据的 `producer` 自报名：证据要求绑定来源之后，
-    /// Runtime 若继续用内部代号（`reference-tool`）自称，就满足不了自己消费的契约，
-    /// 也掩盖了「这条单据到底代表哪个来源」的事实。
+    /// The Reference Runtime uses it as the evidence `producer` self-name: once the evidence requirement binds a source,
+    /// if the Runtime keeps self-naming with the internal code name (`reference-tool`), it cannot satisfy the contract it consumes,
+    /// and it also conceals which source the artifact actually represents.
     fn declared_source(&self, evidence_type: EvidenceType) -> Option<&str> {
         self.contract
             .evidence_requirements
@@ -253,9 +253,9 @@ impl ReferenceRuntime {
             .map(|requirement| requirement.source.as_str())
     }
 
-    /// 推进状态转换。
+    /// Advance a state transition.
     ///
-    /// 非法转换被拒绝并记录 `ActionRejected` 事件 —— 拒绝本身也是可观测事实。
+    /// An illegal transition is rejected and recorded as an `ActionRejected` event — the rejection itself is also an observable fact.
     pub fn transition(&mut self, target_state: &StableId) -> DispatchDecision {
         let source = self.state.current_state.clone();
         let source_str = source.as_str().to_string();
@@ -301,12 +301,12 @@ impl ReferenceRuntime {
         DispatchDecision::Allow
     }
 
-    /// 尝试派发一次动作。
+    /// Attempt to dispatch one action.
     ///
-    /// 依次检查：
-    /// 1. 动作是否在契约允许列表中（POC-007 的前提）；
-    /// 2. 动作是否在**当前状态**下允许（I2 / POC-007）；
-    /// 3. 是否具备所需 capability（I1 / POC-006）。
+    /// Checks in order:
+    /// 1. Whether the action is in the contract's allowed list (the premise of POC-007);
+    /// 2. Whether the action is allowed in the **current state** (I2 / POC-007);
+    /// 3. Whether the required capability is present (I1 / POC-006).
     pub fn dispatch(
         &mut self,
         action_id: &StableId,
@@ -315,7 +315,7 @@ impl ReferenceRuntime {
     ) -> DispatchDecision {
         let action_str = action_id.as_str().to_string();
 
-        // 1. 动作必须在契约允许列表中
+        // 1. The action must be in the contract's allowed list
         let contract_action = self
             .contract
             .allowed_actions
@@ -337,7 +337,7 @@ impl ReferenceRuntime {
             };
         }
 
-        // 2. 动作必须在当前状态下允许
+        // 2. The action must be allowed in the current state
         let constraint = self.contract.action_constraint(&action_str);
         let current = self.state.current_state.as_str().to_string();
         if let Some(constraint) = constraint {
@@ -363,7 +363,7 @@ impl ReferenceRuntime {
             }
         }
 
-        // 3. 必须具备所需 capability
+        // 3. The required capability must be present
         let required = self
             .contract
             .capability_requirements
@@ -388,7 +388,7 @@ impl ReferenceRuntime {
             }
         }
 
-        // 通过全部检查：派发
+        // All checks passed: dispatch
         let call_id = tool_call_id
             .map(|s| s.to_string())
             .unwrap_or_else(|| format!("tc-{}", self.event_seq + 1));
@@ -410,7 +410,7 @@ impl ReferenceRuntime {
             action_id: Some(action_id.clone()),
         });
 
-        // 执行工具（可能是失败）
+        // Execute the tool (may fail)
         match executor.execute(&call_id, &action_str) {
             Ok(payload) => {
                 self.record_tool_evidence(&call_id, action_id, &action_str, &payload);
@@ -432,7 +432,7 @@ impl ReferenceRuntime {
         }
     }
 
-    /// 产生一条 Runtime 观测证据（用于满足契约的证据要求）。
+    /// Produce one Runtime observation evidence (to satisfy the contract's evidence requirements).
     pub fn record_runtime_evidence(
         &mut self,
         evidence_type: EvidenceType,
@@ -483,9 +483,9 @@ impl ReferenceRuntime {
         let evidence_id = StableId::new(format!("ev-{}", self.evidence.len() + 1))
             .unwrap_or_else(|_| StableId::new("ev:invalid").expect("static id is valid"));
         let observed_at = (self.clock)();
-        // 工具产物的自报名必须与契约 `evidence_requirements[].source` 对齐：
-        // 证据要求绑定来源后，一份自称 `reference-tool` 的单据无法满足
-        // 声明来源为 `read-only-tool` 的要求（二者语义上也不是同一个来源）。
+        // The tool artifact's self-name must align with the contract's `evidence_requirements[].source`:
+        // after the evidence requirement binds a source, an artifact self-named `reference-tool` cannot satisfy
+        // a requirement declaring `read-only-tool` as its source (and the two are not semantically the same source).
         let producer = self
             .declared_source(EvidenceType::ToolResult)
             .unwrap_or(DEFAULT_TOOL_SOURCE)
@@ -505,9 +505,9 @@ impl ReferenceRuntime {
         envelope
             .behavior_element_refs
             .push(format!("action:{action_str}"));
-        // 信任等级由策略决定，不硬编码（ABE-ENG-001 §11）：
-        // `Tool` + `tool_result` 只是工具自己的说法 → `SelfReported`。
-        // 工具若要代理外部确认，必须产出 `EvidenceType::ExternalConfirmation`。
+        // The trust level is decided by the policy, not hard-coded (ABE-ENG-001 §11):
+        // `Tool` + `tool_result` is only the tool's own claim → `SelfReported`.
+        // For a tool to proxy an external confirmation, it must produce `EvidenceType::ExternalConfirmation`.
         envelope.trust_level = TrustPolicy::evaluate(
             ProducerKind::Tool,
             EvidenceType::ToolResult,
@@ -532,7 +532,7 @@ impl ReferenceRuntime {
         if let Some(action) = &action_id {
             refs.push(format!("action:{action}"));
         }
-        // 拒绝原因文本也进入可观测事实，便于事后审计
+        // The rejection reason text also enters the observable facts, for later auditing
         let rejection_detail = format!("rejection_detail:{message}");
         let event_id = self.next_event_id();
         let observed_at = (self.clock)();
@@ -664,7 +664,7 @@ mod tests {
                         .to_string(),
             }
         );
-        // 拒绝必须被记录为可观测事件
+        // The rejection must be recorded as an observable event
         assert!(runtime
             .events()
             .iter()
@@ -676,7 +676,7 @@ mod tests {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
-        // 故意不授予 capability
+        // Deliberately do not grant the capability
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -731,7 +731,7 @@ mod tests {
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
         let decision = runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         assert!(decision.is_allowed());
-        // WAITING_TOOL -> CREATED 未被契约允许
+        // WAITING_TOOL -> CREATED is not allowed by the contract
         let decision = runtime.transition(&StableId::new("CREATED").unwrap());
         assert!(matches!(
             decision,
@@ -742,12 +742,12 @@ mod tests {
         ));
     }
 
-    /// AC1：Runtime 产出的证据，其 `trust_level` 必须等于 `TrustPolicy::evaluate` 的值。
+    /// AC1: The `trust_level` of evidence produced by the Runtime must equal the value of `TrustPolicy::evaluate`.
     ///
-    /// | 证据 | producer_kind | evidence_type | evaluate(...) | envelope 实际值 |
+    /// | Evidence | producer_kind | evidence_type | evaluate(...) | envelope actual value |
     /// | --- | --- | --- | --- | --- |
-    /// | Runtime 观测 | runtime | runtime_observation | runtime_observed | runtime_observed |
-    /// | Tool 结果 | tool | tool_result | self_reported | self_reported |
+    /// | Runtime observation | runtime | runtime_observation | runtime_observed | runtime_observed |
+    /// | Tool result | tool | tool_result | self_reported | self_reported |
     #[test]
     fn runtime_evidence_trust_levels_are_the_policy_values() {
         let mut runtime =
@@ -776,7 +776,7 @@ mod tests {
             assert_eq!(
                 envelope.trust_level,
                 policy_value,
-                "证据 `{}`（{:?}/{:?}）声明 {}，策略值是 {}",
+                "evidence `{}` ({:?}/{:?}) declares {}, policy value is {}",
                 envelope.evidence_id,
                 envelope.producer_kind,
                 envelope.evidence_type,
@@ -785,7 +785,7 @@ mod tests {
             );
             assert!(
                 !TrustPolicy::is_trust_escalation(envelope),
-                "Runtime 自己的产出不得被判为越级：`{}`",
+                "the Runtime's own artifact must not be judged as escalation: `{}`",
                 envelope.evidence_id
             );
         }
@@ -794,20 +794,20 @@ mod tests {
             .evidence()
             .iter()
             .find(|envelope| envelope.producer_kind == ProducerKind::Tool)
-            .expect("派发成功必须产出工具证据");
+            .expect("a successful dispatch must produce tool evidence");
         assert_eq!(tool_evidence.evidence_type, EvidenceType::ToolResult);
         assert_eq!(
             tool_evidence.trust_level,
             abe_evidence::TrustLevel::SelfReported,
-            "tool_result 只能是工具自述，不得声明 externally_confirmed"
+            "tool_result can only be the tool's own claim; it must not declare externally_confirmed"
         );
     }
 
-    /// 参考 Runtime 的证据自报名必须跟契约声明的来源一致。
+    /// The Reference Runtime's evidence self-name must match the contract-declared source.
     ///
-    /// 证据要求绑定 `producer_kind` + `source` 之后，一份自称内部代号
-    /// （`reference-tool`）的 `tool_result` 满足不了声明来源为 `read-only-tool`
-    /// 的 `EV-TOOLRESULT` —— 参考 Runtime 会「自己产出的证据过不了自己消费的契约」。
+    /// After the evidence requirement binds `producer_kind` + `source`, an artifact self-naming with the internal code name
+    /// (`reference-tool`) as a `tool_result` cannot satisfy a requirement declaring `read-only-tool`
+    /// as `EV-TOOLRESULT` — the Reference Runtime's own artifacts would fail the contract it consumes.
     #[test]
     fn evidence_producer_follows_the_contract_declared_source() {
         let mut contract = contract();
@@ -839,10 +839,10 @@ mod tests {
             .evidence()
             .iter()
             .find(|envelope| envelope.evidence_type == EvidenceType::ToolResult)
-            .expect("派发成功必须产出工具证据");
+            .expect("a successful dispatch must produce tool evidence");
         assert_eq!(
             envelope.producer, "read-only-tool",
-            "证据自报名必须取契约声明的来源，而不是 Runtime 的内部代号"
+            "the evidence self-name must take the contract-declared source, not the Runtime's internal code name"
         );
         let binding = abe_evidence::EvidenceRequirementBinding {
             evidence_type: "tool_result",
@@ -852,7 +852,7 @@ mod tests {
         };
         assert!(
             binding.is_satisfied_by(envelope),
-            "参考 Runtime 自己产出的证据必须满足它消费的契约要求"
+            "evidence produced by the Reference Runtime itself must satisfy the contract requirements it consumes"
         );
     }
 }

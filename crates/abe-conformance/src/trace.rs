@@ -1,44 +1,44 @@
-//! 执行轨迹重建：Runtime 事件采集、发生/采集双时间与执行时间线（ABE-VIS-001 §3.3、§9 Phase 3）。
+//! Execution trajectory reconstruction: Runtime event collection, dual occurrence/collection times, and the execution timeline (ABE-VIS-001 §3.3, §9 Phase 3).
 //!
-//! 本模块是**读取侧**：它消费 Runtime 已经产生的 [`RuntimeEvent`]，把它投影成
-//! 可复核的执行时间线；它既不改写事件，也不写回 Runtime 状态。
+//! This module is the **read side**: it consumes the [`RuntimeEvent`]s the Runtime has already produced and projects them into a
+//! auditable execution timeline; it neither rewrites events nor writes back to Runtime state.
 //!
-//! 三个不可混淆的时间概念：
+//! Three time concepts that must not be conflated:
 //!
-//! | 概念 | 载体 | 含义 |
+//! | Concept | Carrier | Meaning |
 //! | --- | --- | --- |
-//! | **发生时间**（occurrence time） | `RuntimeEvent::observed_at` | Runtime 观察到事实的时刻，由事件生产者给出 |
-//! | **采集时间**（collection time） | [`CollectedEvent::collected_at`] | Collector 拿到事件的时刻 |
-//! | **到达序号**（arrival sequence） | [`CollectedEvent::arrival_seq`] | 采集顺序，用于稳定排序与迟到判定 |
+//! | **Occurrence time** | `RuntimeEvent::observed_at` | The moment the Runtime observed the fact, given by the event producer |
+//! | **Collection time** | [`CollectedEvent::collected_at`] | The moment the Collector obtained the event |
+//! | **Arrival sequence** | [`CollectedEvent::arrival_seq`] | The collection order, used for stable sorting and lateness judgement |
 //!
-//! 时间线**按发生时间排序**；采集时间只用于诊断（采集滞后、迟到事件），
-//! 不参与排序。二者可以不同，且不同不会改变事件顺序。
+//! The timeline is **sorted by occurrence time**; collection time is used only for diagnostics (collection lag, late events),
+//! and does not participate in ordering. The two may differ, and differing does not change event order.
 //!
-//! # 来源摘要（`source_digest`）的身份口径
+//! # Identity convention of the source digest (`source_digest`)
 //!
-//! 时间线的 [`ExecutionTimeline::source_digest`] 是**事件集身份**：由执行标识、
-//! 事件标识、到达序、发生时间与事件种类决定，**不包含采集时间**。
-//! 因此同一份事件输入（同一到达序）在任意一次运行中都得到同一摘要，可用于把
-//! 「视图 ↔ 轨迹」的对应关系跨运行核对；采集时间只出现在时间线条目与采集诊断里，
-//! 不参与身份（QA-004）。
+//! The timeline's [`ExecutionTimeline::source_digest`] is the **event-set identity**: determined by the execution id,
+//! event id, arrival sequence, occurrence time, and event kind; it **does not include collection time**.
+//! Therefore the same event input (same arrival sequence) yields the same digest in any run, which can be used to
+//! cross-check the "view ↔ trajectory" correspondence across runs; collection time appears only in timeline entries and collection diagnostics,
+//! and does not participate in identity (QA-004).
 //!
-//! # 复用既有判定，不另起一套
+//! # Reuse the existing verdict, no parallel machinery
 //!
-//! 乱序、缺失、时钟偏差、重复标识的处理全部复用 ABE-E5-01 的判定：
-//! 时间线内嵌 [`ConformanceEngine`] 产出的 [`ConformanceReport`]，
-//! 诊断码（`ABE-CONF-011/012/013/014/015/016/017`）与 `abe conformance` 完全一致。
-//! 可视化层**不得**把 `PARTIAL` / `INCONCLUSIVE` 升级为通过 ——
-//! [`ExecutionTimeline::conformance`] 是原样搬运的判定结果。
+//! Out-of-order, missing, clock-skew, and duplicate-id handling all reuse the ABE-E5-01 judgement:
+//! the timeline embeds the [`ConformanceReport`] produced by [`ConformanceEngine`],
+//! and the diagnostic codes (`ABE-CONF-011/012/013/014/015/016/017`) match `abe conformance` exactly.
+//! The visualization layer **must not** upgrade `PARTIAL` / `INCONCLUSIVE` to a pass —
+//! [`ExecutionTimeline::conformance`] is the verdict carried over verbatim.
 //!
-//! 重复事件沿用同一「重复标识幂等忽略」规则（`ABE-CONF-012` 家族）：
-//! 同一 `(execution_id, event_id)` 只保留首次采集的记录，
-//! 后续重复被丢弃并留下 warning 级诊断。
+//! Duplicate events follow the same "idempotent duplicate-id ignore" rule (the `ABE-CONF-012` family):
+//! for the same `(execution_id, event_id)` only the first collected record is kept,
+//! and later duplicates are dropped leaving a warning-level diagnostic.
 //!
 //! # fail-closed
 //!
-//! `observed_at` 不可解析时，[`ExecutionTimeline::order_established`] 为 `false`，
-//! 事件退回到达顺序排在末尾，并保留 `ABE-CONF-013` 错误诊断。
-//! 本模块**不会**把不可解析的时间戳当成「时间一致」。
+//! When `observed_at` is unparsable, [`ExecutionTimeline::order_established`] is `false`,
+//! the event falls back to arrival order at the end, and the `ABE-CONF-013` error diagnostic is kept.
+//! This module does **not** treat an unparsable timestamp as "time consistent".
 
 use std::collections::BTreeMap;
 
@@ -56,45 +56,45 @@ use crate::report::{
 use crate::runtime::ReferenceRuntime;
 use crate::timeline;
 
-/// 采集到的一次 Runtime 事件。
+/// One collected Runtime event.
 ///
-/// `event.observed_at` 与 `collected_at` 是**两个独立字段**：
-/// 前者是事件发生时间，后者是采集时间。任何试图用其中一个替代另一个的
-/// 排序/判定都会破坏本模块的时间语义。
+/// `event.observed_at` and `collected_at` are **two independent fields**:
+/// the former is the occurrence time, the latter the collection time. Any attempt to substitute one for the other in
+/// ordering / judgement would break this module's time semantics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CollectedEvent {
-    /// Runtime 事件本体（`observed_at` 为发生时间）。
+    /// The Runtime event body (`observed_at` is the occurrence time).
     pub event: RuntimeEvent,
-    /// 采集时间（Collector 观察到事件的时刻，RFC 3339 UTC）。
+    /// Collection time (the moment the Collector observed the event, RFC 3339 UTC).
     pub collected_at: String,
-    /// 采集到达序号（1-based；同一执行内单调递增）。
+    /// Collection arrival sequence (1-based; strictly increasing within one execution).
     pub arrival_seq: u64,
 }
 
 impl CollectedEvent {
-    /// 事件发生时间（Runtime 自报）。
+    /// Event occurrence time (self-reported by the Runtime).
     pub fn occurred_at(&self) -> &str {
         &self.event.observed_at
     }
 
-    /// 采集时间（Collector 打戳）。
+    /// Collection time (stamped by the Collector).
     pub fn collected_at(&self) -> &str {
         &self.collected_at
     }
 
-    /// 事件标识。
+    /// Event identifier.
     pub fn event_id(&self) -> &StableId {
         &self.event.event_id
     }
 }
 
-/// Runtime 事件源。
+/// Runtime event source.
 ///
-/// 采集是增量式的：每次 [`RuntimeEventSource::drain`] 只返回自上次调用以来
-/// 新增的事件。实现方必须保证不重复交付同一条事件；重复仍会被 Collector
-/// 幂等忽略，但那属于兜底，不应依赖。
+/// Collection is incremental: each [`RuntimeEventSource::drain`] returns only the events new since the previous call.
+/// Implementations must not deliver the same event twice; duplicates are still ignored idempotently by the Collector,
+/// but that is a fallback, not something to rely on.
 pub trait RuntimeEventSource {
-    /// 取走当前可用的新事件（可能为空）。
+    /// Take the currently available new events (may be empty).
     fn drain(&mut self) -> Vec<RuntimeEvent>;
 }
 
@@ -104,21 +104,21 @@ impl RuntimeEventSource for Vec<RuntimeEvent> {
     }
 }
 
-/// 参考 Runtime 的增量事件源（真实执行事件）。
+/// Incremental event source over the Reference Runtime (real execution events).
 ///
-/// `ReferenceRuntime` 是追加写入的事件流；本适配器用游标保证每批只交付新事件。
+/// `ReferenceRuntime` is an append-only event stream; this adapter uses a cursor so each batch delivers only new events.
 pub struct ReferenceRuntimeSource<'a> {
     runtime: &'a ReferenceRuntime,
     cursor: usize,
 }
 
 impl<'a> ReferenceRuntimeSource<'a> {
-    /// 从参考 Runtime 的事件流起点开始采集。
+    /// Start collecting from the beginning of the Reference Runtime's event stream.
     pub fn new(runtime: &'a ReferenceRuntime) -> Self {
         Self { runtime, cursor: 0 }
     }
 
-    /// 已交付的事件数量。
+    /// Number of events delivered.
     pub fn delivered(&self) -> usize {
         self.cursor
     }
@@ -133,25 +133,25 @@ impl RuntimeEventSource for ReferenceRuntimeSource<'_> {
     }
 }
 
-/// 单批采集结果。
+/// Result of one collection batch.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CollectionBatch {
-    /// 本批接受（去重后）的事件数。
+    /// Number of events accepted in this batch (after de-duplication).
     pub accepted: usize,
-    /// 本批被幂等忽略的重复事件数。
+    /// Number of duplicate events idempotently ignored in this batch.
     pub duplicates: usize,
-    /// 本批最后一次打戳的采集时间（无事件时为空串）。
+    /// Collection time of the last stamp in this batch (empty string when there were no events).
     pub collected_at: String,
 }
 
-/// Runtime 事件采集器。
+/// Runtime event collector.
 ///
-/// - 为每条事件打上采集时间与到达序号；
-/// - 按 `(execution_id, event_id)` 幂等去重（同一执行内的重复标识只保留首次）；
-/// - 记录重复事件诊断（`ABE-CONF-012` 家族：重复标识幂等忽略）。
+/// - Stamps each event with a collection time and arrival sequence;
+/// - De-duplicates idempotently by `(execution_id, event_id)` (only the first duplicate id within one execution is kept);
+/// - Records duplicate-event diagnostics (the `ABE-CONF-012` family: idempotent duplicate-id ignore).
 ///
-/// 默认时钟是系统 UTC 时间；测试可注入确定性时钟
-/// （[`RuntimeEventCollector::with_clock`]），从而分离「发生时间」与「采集时间」。
+/// The default clock is system UTC time; tests can inject a deterministic clock
+/// ([`RuntimeEventCollector::with_clock`]), thereby separating "occurrence time" from "collection time".
 pub struct RuntimeEventCollector {
     collected: Vec<CollectedEvent>,
     diagnostics: Vec<Diagnostic>,
@@ -167,12 +167,12 @@ impl Default for RuntimeEventCollector {
 }
 
 impl RuntimeEventCollector {
-    /// 使用系统时钟构造采集器。
+    /// Construct a collector using the system clock.
     pub fn new() -> Self {
         Self::with_clock(timeline::now_rfc3339)
     }
 
-    /// 使用注入时钟构造采集器。
+    /// Construct a collector using an injected clock.
     pub fn with_clock(clock: impl FnMut() -> String + 'static) -> Self {
         Self {
             collected: Vec::new(),
@@ -183,7 +183,7 @@ impl RuntimeEventCollector {
         }
     }
 
-    /// 采集一个事件源当前可用的全部事件。
+    /// Collect all events currently available from one event source.
     pub fn collect(&mut self, source: &mut dyn RuntimeEventSource) -> CollectionBatch {
         let batch = source.drain();
         let mut accepted = 0usize;
@@ -232,22 +232,22 @@ impl RuntimeEventCollector {
         }
     }
 
-    /// 已采集（去重后、按到达顺序）的事件。
+    /// Collected events (after de-duplication, in arrival order).
     pub fn collected(&self) -> &[CollectedEvent] {
         &self.collected
     }
 
-    /// 采集层诊断（重复标识幂等）。
+    /// Collection-layer diagnostics (idempotent duplicate ids).
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
 
-    /// 被幂等忽略的重复事件标识。
+    /// Duplicate event ids ignored idempotently.
     pub fn duplicate_event_ids(&self) -> &[String] {
         &self.duplicate_event_ids
     }
 
-    /// 取出采集结果。
+    /// Take the collected results.
     pub fn into_collected(self) -> Vec<CollectedEvent> {
         self.collected
     }
@@ -260,108 +260,108 @@ impl RuntimeEventCollector {
     }
 }
 
-/// 时间线条目（按发生时间排序后的一行）。
+/// One timeline entry (a row after sorting by occurrence time).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimelineEntry {
-    /// 采集到达序号（保留原始采集顺序）。
+    /// Collection arrival sequence (preserves the original collection order).
     pub arrival_seq: u64,
-    /// 事件发生时间（= `event.observed_at`）。
+    /// Event occurrence time (= `event.observed_at`).
     pub occurred_at: String,
-    /// 采集时间。
+    /// Collection time.
     pub collected_at: String,
-    /// 相对时间线起点（最早发生时间）的偏移秒数；不可解析时为 `None`。
+    /// Offset seconds from the timeline start (earliest occurrence time); `None` when unparsable.
     pub offset_seconds: Option<i64>,
-    /// 本事件到下一个事件（按发生序）的耗时秒数；最后一条或不可解析时为 `None`。
+    /// Duration seconds from this event to the next (in occurrence order); `None` for the last entry or when unparsable.
     pub duration_seconds: Option<u64>,
-    /// 采集时是否迟到：发生时间早于「已采集事件的最大发生时间」。
+    /// Whether it was late at collection: occurrence time earlier than the max occurrence time of already-collected events.
     pub late: bool,
-    /// 迟到量（秒）：被晚采集的事件超越了多少秒。
+    /// Lateness (seconds): how many seconds it was overtaken by a later-collected event.
     pub late_by_seconds: Option<u64>,
-    /// 采集滞后：`collected_at - occurred_at`（秒）；负值表示采集时钟早于事件时钟。
+    /// Collection lag: `collected_at - occurred_at` (seconds); negative means the collection clock is earlier than the event clock.
     pub collection_lag_seconds: Option<i64>,
-    /// 事件本体。
+    /// The event body.
     pub event: RuntimeEvent,
 }
 
 impl TimelineEntry {
-    /// 事件种类。
+    /// Event kind.
     pub fn kind(&self) -> RuntimeEventKind {
         self.event.kind
     }
 
-    /// 事件标识。
+    /// Event identifier.
     pub fn event_id(&self) -> &str {
         self.event.event_id.as_str()
     }
 
-    /// 状态转换的目标状态（非状态转换事件为 `None`）。
+    /// Target state of a state transition (`None` for non-transition events).
     pub fn target_state(&self) -> Option<&str> {
         self.event.target_state.as_ref().map(StableId::as_str)
     }
 }
 
-/// 一次执行的时间线。
+/// The timeline of one execution.
 ///
-/// `conformance` 是既有判定（ABE-E5-01）的原样结果：本结构只增加
-/// 排序、耗时与采集侧事实，**不**改写状态。
+/// `conformance` is the verbatim result of the existing verdict (ABE-E5-01): this structure only adds
+/// ordering, durations, and collection-side facts; it does **not** rewrite the verdict.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExecutionTimeline {
-    /// 执行标识。
+    /// Execution identifier.
     pub execution_id: String,
-    /// 按发生时间排序的条目。
+    /// Entries sorted by occurrence time.
     pub entries: Vec<TimelineEntry>,
-    /// 首末事件的发生时间差（秒）；无事件时 `None`。
+    /// Occurrence-time span between the first and last event (seconds); `None` when there are no events.
     pub duration_seconds: Option<u64>,
-    /// 全部事件的发生时间是否都可解析（可建立时间序）。
+    /// Whether all event occurrence times are parsable (a temporal order can be established).
     pub order_established: bool,
-    /// 是否存在乱序（含不可解析时间戳）—— 与 `ABE-CONF-013` 的口径一致。
+    /// Whether there is any out-of-order (including unparsable timestamps) — consistent with the `ABE-CONF-013` convention.
     pub out_of_order: bool,
-    /// 迟到事件数量。
+    /// Number of late events.
     pub late_events: usize,
-    /// 最大采集滞后（秒，仅计非负值）。
+    /// Maximum collection lag (seconds, counting only non-negative values).
     pub max_collection_lag_seconds: Option<u64>,
-    /// 既有符合性判定（`abe-conformance` 的 ConformanceEngine）。
+    /// Existing conformance verdict (the `abe-conformance` ConformanceEngine).
     pub conformance: ConformanceReport,
-    /// 采集层诊断（重复标识幂等）。
+    /// Collection-layer diagnostics (idempotent duplicate ids).
     pub collection_diagnostics: Vec<Diagnostic>,
-    /// 轨迹来源摘要：执行标识 + 事件标识 + 到达序 + 发生时间 + 事件种类的规范文本；
-    /// **不含采集时间**，故同一份事件输入可跨运行复现（事件集身份，QA-004）。
+    /// Trajectory source digest: canonical text of execution id + event id + arrival sequence + occurrence time + event kind;
+    /// **does not include collection time**, so the same event input is reproducible across runs (event-set identity, QA-004).
     pub source_digest: Digest,
 }
 
 impl ExecutionTimeline {
-    /// 符合性结论（原样来自既有判定）。
+    /// Conformance status (verbatim from the existing verdict).
     pub fn status(&self) -> ConformanceStatus {
         self.conformance.status
     }
 
-    /// 违规记录（原样来自既有判定）。
+    /// Violation records (verbatim from the existing verdict).
     pub fn violations(&self) -> &[Violation] {
         &self.conformance.violations
     }
 
-    /// 全部诊断：采集层 + 既有符合性判定。
+    /// All diagnostics: collection layer + existing conformance verdict.
     pub fn diagnostics(&self) -> impl Iterator<Item = &Diagnostic> {
         self.collection_diagnostics
             .iter()
             .chain(self.conformance.diagnostics.iter())
     }
 
-    /// 是否出现某条诊断码。
+    /// Whether a given diagnostic code is present.
     pub fn has_diagnostic(&self, category: DiagnosticCategory, number: u16) -> bool {
         self.diagnostics().any(|diagnostic| {
             diagnostic.code.category() == category && diagnostic.code.number() == number
         })
     }
 
-    /// 状态转换（按发生序）。
+    /// State transitions (in occurrence order).
     pub fn transitions(&self) -> impl Iterator<Item = &TimelineEntry> {
         self.entries
             .iter()
             .filter(|entry| entry.kind() == RuntimeEventKind::StateTransition)
     }
 
-    /// 工具调用（按发生序）。
+    /// Tool calls (in occurrence order).
     pub fn tool_calls(&self) -> impl Iterator<Item = &TimelineEntry> {
         self.entries
             .iter()
@@ -369,7 +369,7 @@ impl ExecutionTimeline {
     }
 }
 
-/// 重建时间线（默认判定引擎）。
+/// Reconstruct timelines (with the default judgement engine).
 pub fn reconstruct_execution_timelines(
     contract: &RuntimeContract,
     collected: &[CollectedEvent],
@@ -378,15 +378,15 @@ pub fn reconstruct_execution_timelines(
     reconstruct_with_engine(&ConformanceEngine::new(), contract, collected, evidence)
 }
 
-/// 用指定判定引擎重建时间线。
+/// Reconstruct timelines with the given judgement engine.
 ///
-/// 事件按 `execution_id` 分组；每组独立判定、独立成线。判定调用的是
-/// [`ConformanceEngine::check`] —— 与 `abe conformance` 同一条代码路径，
-/// 因此乱序 / 缺失 / 时钟偏差 / 证据伪造的结论不会漂移。
+/// Events are grouped by `execution_id`; each group is judged independently into its own timeline. The judgement calls
+/// [`ConformanceEngine::check`] — the same code path as `abe conformance`,
+/// so the out-of-order / missing / clock-skew / forged-evidence conclusions cannot drift.
 ///
-/// 口径说明：证据判定作用于**传入的整份证据集合**（与 `abe conformance`
-/// 相同），不按 `execution_id` 过滤。因此多执行时间线共享同一份证据结论，
-/// 不得把它读成「某个执行单独通过了证据要求」。
+/// Convention note: evidence judgement applies to the **entire evidence set passed in** (same as `abe conformance`),
+/// not filtered by `execution_id`. Hence multiple execution timelines share one evidence conclusion,
+/// and it must not be read as "a single execution passed the evidence requirements on its own".
 pub fn reconstruct_with_engine(
     engine: &ConformanceEngine,
     contract: &RuntimeContract,
@@ -396,11 +396,11 @@ pub fn reconstruct_with_engine(
     rebuild(engine, contract, collected, evidence, None)
 }
 
-/// 重建时间线，并用载荷仓库重算证据完整性（`ABE-CONF-016`）。
+/// Reconstruct timelines, recomputing evidence integrity with the payload repository (`ABE-CONF-016`).
 ///
-/// 与 [`reconstruct_with_engine`] 的唯一区别是判定走
-/// [`ConformanceEngine::check_with_payloads`]，因此证据伪造类 fixture
-/// 的结论与 `abe conformance --payload-root` 一致。
+/// The only difference from [`reconstruct_with_engine`] is that the judgement goes through
+/// [`ConformanceEngine::check_with_payloads`], so forged-evidence fixture
+/// conclusions match `abe conformance --payload-root`.
 pub fn reconstruct_with_engine_and_payloads(
     engine: &ConformanceEngine,
     contract: &RuntimeContract,
@@ -449,7 +449,7 @@ fn rebuild(
         .collect()
 }
 
-/// 按 `event_id` 幂等去重（防御式：Collector 之外的调用方可能直接构造轨迹）。
+/// De-duplicate idempotently by `event_id` (defensive: callers other than the Collector may construct trajectories directly).
 fn deduplicate(
     execution_id: &str,
     events: Vec<CollectedEvent>,
@@ -489,14 +489,14 @@ fn build_timeline(
     payloads: Option<&dyn PayloadRepository>,
     collection_diagnostics: Vec<Diagnostic>,
 ) -> ExecutionTimeline {
-    // 既有判定：按采集（声明）顺序喂给引擎，才能复现「声明顺序 vs 发生时间」的乱序判定。
+    // Existing verdict: feed the engine in collection (declaration) order, so the "declaration order vs occurrence time" out-of-order judgement is reproduced.
     let raw_events: Vec<RuntimeEvent> = collected.iter().map(|item| item.event.clone()).collect();
     let conformance = match payloads {
         Some(payloads) => engine.check_with_payloads(contract, &raw_events, evidence, payloads),
         None => engine.check(contract, &raw_events, evidence),
     };
 
-    // 到达顺序视角：迟到判定与采集滞后。
+    // Arrival-order view: lateness judgement and collection lag.
     let mut arrival_order: Vec<&CollectedEvent> = collected.iter().collect();
     arrival_order.sort_by_key(|item| item.arrival_seq);
 
@@ -531,7 +531,7 @@ fn build_timeline(
         late.insert(item.arrival_seq, (is_late, late_by));
     }
 
-    // 发生时间视角：排序（不可解析的事件排末尾，保持到达顺序）。
+    // Occurrence-time view: sorting (unparsable events go last, keeping arrival order).
     let mut sorted: Vec<&CollectedEvent> = collected.iter().collect();
     sorted.sort_by_key(|item| {
         let occurred = timeline::parse_rfc3339_utc(&item.event.observed_at);
@@ -614,14 +614,14 @@ fn maximum_or(candidate: i64, current: Option<i64>) -> i64 {
     current.map_or(candidate, |current| current.max(candidate))
 }
 
-/// 轨迹身份摘要：执行标识 + 事件标识 + 到达序 + 发生时间 + 事件种类的规范文本。
+/// Trajectory identity digest: canonical text of execution id + event id + arrival sequence + occurrence time + event kind.
 ///
-/// 视图产物携带该摘要，便于事后核对「视图对应哪一份轨迹」。
+/// View artifacts carry this digest, so the "which trajectory does this view correspond to" check can be done later.
 ///
-/// **不含采集时间**（`collected_at`）：采集时间是每次运行的墙钟，把它算进摘要会让
-/// 同一份事件在不同运行中得到不同摘要，摘要便不能作为「视图 ↔ 轨迹」的跨运行身份
-/// （QA-004）。摘要口径 = 事件集身份（含到达序）：同一份事件输入（同一到达序）
-/// 在任意一次运行中都得到相同摘要；到达序变化即另一条轨迹，摘要随之改变。
+/// **Excludes collection time** (`collected_at`): collection time is the wall clock of each run, and including it would give
+/// the same event different digests across runs, so the digest could not serve as a cross-run "view ↔ trajectory" identity
+/// (QA-004). Digest convention = event-set identity (including arrival sequence): the same event input (same arrival sequence)
+/// yields the same digest in any run; a different arrival sequence is a different trajectory, and the digest changes with it.
 fn source_digest(execution_id: &str, arrival_order: &[&CollectedEvent]) -> Digest {
     let mut canonical = String::new();
     for item in arrival_order {

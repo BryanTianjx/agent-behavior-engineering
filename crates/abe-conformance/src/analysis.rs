@@ -1,25 +1,25 @@
-//! 行为符合性与可信保证分析（ABE-VIS-001 §9 Phase 4）。
+//! Behaviour conformance and trustworthy assurance analysis (ABE-VIS-001 §9 Phase 4).
 //!
-//! 三条输入，一份结论：
-//! - **设计模型**：Canonical IR（判据，`ABE-ADR-001`）；
-//! - **实际行为**：Runtime 事件轨迹（[`ExecutionTimeline`]，按发生时间排序）；
-//! - **既有结论**：[`crate::report::ConformanceEngine`] 的四态判定 —— 本模块
-//!   **复用**它，不重新判定符合性。
+//! Three inputs, one conclusion:
+//! - **Design model**: the Canonical IR (the criterion, `ABE-ADR-001`);
+//! - **Actual behaviour**: the Runtime event trajectory ([`ExecutionTimeline`], ordered by occurrence time);
+//! - **Existing conclusion**: the four-state verdict of [`crate::report::ConformanceEngine`] — this module
+//!   **reuses** it, without re-deciding conformance.
 //!
-//! 硬约束（ABE-VIS-001 §7.1、§3.5）：
+//! Hard constraints (ABE-VIS-001 §7.1, §3.5):
 //!
-//! 1. `Uncovered`（设计路径尚未被执行覆盖）是**覆盖度**指标，
-//!    在 ABE 的符合性四态（`CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` /
-//!    `INCONCLUSIVE`）中**没有对应值**，因此不进 `ConformanceReport.status`，
-//!    由 [`CoverageReport::uncovered`] 独立承载。
-//! 2. 覆盖率的分母是 **IR 模型元素总数**（状态 / 转换 / 动作），
-//!    **不是**图形节点数、Mermaid 行数或测试用例数。
-//! 3. `UNKNOWN` / 证据缺失不得映射为「通过」：本模块只搬运判定，不放大结论；
-//!    证据不足时给出 `INCONCLUSIVE` / `PARTIAL` 对应的
-//!    [`AnalysisOutcome::Inconclusive`] 事实，不给出「符合」。
+//! 1. `Uncovered` (a design path not yet exercised) is a **coverage** metric,
+//!    with **no corresponding value** in ABE's four conformance states (`CONFORMANT` / `NON_CONFORMANT` / `PARTIAL` /
+//!    `INCONCLUSIVE`), so it never enters `ConformanceReport.status`,
+//!    and is carried independently by [`CoverageReport::uncovered`].
+//! 2. The coverage denominator is the **total number of IR model elements** (states / transitions / actions),
+//!    **not** a diagram node count, Mermaid line count, or test-case count.
+//! 3. `UNKNOWN` / missing evidence must not map to "pass": this module only carries the verdict, it does not amplify the conclusion;
+//!    when evidence is insufficient it yields the [`AnalysisOutcome::Inconclusive`] fact corresponding to
+//!    `INCONCLUSIVE` / `PARTIAL`, never a "conformant".
 //!
-//! 视图同样声明语义损失（[`DesignRuntimeComparison::known_semantic_losses`]）：
-//! 无法比较的维度写清楚，不静默丢弃。
+//! The view also declares semantic losses ([`DesignRuntimeComparison::known_semantic_losses`]):
+//! dimensions that cannot be compared are stated explicitly, never silently dropped.
 
 use std::collections::BTreeSet;
 
@@ -31,45 +31,45 @@ use crate::events::RuntimeEventKind;
 use crate::report::ConformanceStatus;
 use crate::trace::{ExecutionTimeline, TimelineEntry};
 
-/// 行为分析规则集版本。
+/// Behaviour analysis rule set version.
 pub const ANALYSIS_RULE_SET_VERSION: &str = "0.1.0";
 
-/// 覆盖率分母口径（强制，ABE-VIS-001 §3.5）。
+/// Coverage denominator convention (mandatory, ABE-VIS-001 §3.5).
 const DENOMINATOR_BASIS: &str = "denominator = the number of canonical IR model elements of that kind \
 (states / transitions / actions), never a diagram node count, Mermaid line count or test-case count";
 
-/// 覆盖率分子口径（统计范围）。
+/// Coverage numerator convention (counting scope).
 const COUNTING_SCOPE: &str = "numerator = model elements observed in the runtime event stream: \
 transitions by an explicit `transition:<id>` reference whose states agree with the event, or — when \
 no reference is present — by a unique (source, target) match; states by appearing as the source or \
 target of an executed transition; actions by an executed tool call / dispatched action. Rejected \
 attempts are attempts, not executions, and never count as covered";
 
-/// 覆盖率证据来源。
+/// Coverage evidence source.
 const COVERAGE_EVIDENCE_SOURCE: &str =
     "runtime events of this execution (timeline order) cross-checked against the canonical IR";
 
-/// 五种分析结果（ABE-VIS-001 §7.1）。
+/// The five analysis outcomes (ABE-VIS-001 §7.1).
 ///
-/// 前四种与第五种**不是同一类指标**：`Uncovered` 属于覆盖度，
-/// 其余四种属于符合性。见 [`AnalysisOutcome::conformance_status`]。
+/// The first four and the fifth are **not the same kind of metric**: `Uncovered` belongs to coverage,
+/// while the other four belong to conformance. See [`AnalysisOutcome::conformance_status`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AnalysisOutcome {
-    /// 实际行为符合模型（`CONFORMANT`）。
+    /// Actual behaviour conforms to the model (`CONFORMANT`).
     Conformant,
-    /// 设计路径尚未被执行覆盖 —— **覆盖度**指标，符合性四态中无对应值。
+    /// A design path not yet exercised — a **coverage** metric with no corresponding value in the four conformance states.
     Uncovered,
-    /// 发生了模型未定义的行为（`NON_CONFORMANT` 的一种）。
+    /// Behaviour undefined by the model occurred (a kind of `NON_CONFORMANT`).
     Unexpected,
-    /// 违反行为约束（`NON_CONFORMANT` 的一种）。
+    /// A behaviour constraint was violated (a kind of `NON_CONFORMANT`).
     Violated,
-    /// 证据不足，无法判断（`INCONCLUSIVE`）。
+    /// Insufficient evidence to decide (`INCONCLUSIVE`).
     Inconclusive,
 }
 
 impl AnalysisOutcome {
-    /// 全部五种结果（固定顺序）。
+    /// All five outcomes (in a fixed order).
     pub fn all() -> [AnalysisOutcome; 5] {
         [
             AnalysisOutcome::Conformant,
@@ -80,7 +80,7 @@ impl AnalysisOutcome {
         ]
     }
 
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             AnalysisOutcome::Conformant => "conformant",
@@ -91,15 +91,15 @@ impl AnalysisOutcome {
         }
     }
 
-    /// 由机器可读名称解析。
+    /// Parse from a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         Self::all().into_iter().find(|kind| kind.as_str() == raw)
     }
 
-    /// 映射到符合性四态。
+    /// Map to the four conformance states.
     ///
-    /// `Uncovered` 返回 `None` —— 覆盖度不是符合性，
-    /// 不得塞进 `ConformanceReport.status`（ABE-VIS-001 §7.1 硬约束）。
+    /// `Uncovered` returns `None` — coverage is not conformance,
+    /// and must not be forced into `ConformanceReport.status` (ABE-VIS-001 §7.1 hard constraint).
     pub fn conformance_status(self) -> Option<ConformanceStatus> {
         match self {
             AnalysisOutcome::Conformant => Some(ConformanceStatus::Conforming),
@@ -111,46 +111,46 @@ impl AnalysisOutcome {
         }
     }
 
-    /// 是否属于符合性判定（四态）而非覆盖度指标。
+    /// Whether it belongs to the conformance verdict (four states) rather than a coverage metric.
     pub fn is_conformance_outcome(self) -> bool {
         self.conformance_status().is_some()
     }
 }
 
-/// 单条分析事实。
+/// A single analysis fact.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AnalysisFinding {
-    /// 结果类别。
+    /// Outcome kind.
     pub outcome: AnalysisOutcome,
-    /// 事实主体（元素引用、事件标识或 `conformance:report`）。
+    /// Fact subject (an element reference, event identifier, or `conformance:report`).
     pub subject_ref: String,
-    /// 人可读说明。
+    /// Human-readable detail.
     pub detail: String,
-    /// 关联的执行事件（可能为空：判定层面的事实不对应单个事件）。
+    /// Linked execution event (may be empty: a verdict-level fact does not correspond to a single event).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub event_id: Option<String>,
 }
 
-/// 五种结果的计数。
+/// Counts of the five outcomes.
 ///
-/// `uncovered` 的计数来自 [`CoverageReport::uncovered_total`]：
-/// 覆盖缺口只由覆盖度视图承载，不在 [`BehaviorAnalysis::findings`] 里重复一份。
+/// The `uncovered` count comes from [`CoverageReport::uncovered_total`]:
+/// coverage gaps are carried only by the coverage view, not duplicated in [`BehaviorAnalysis::findings`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutcomeCounts {
-    /// `Conformant` 事实数。
+    /// Number of `Conformant` facts.
     pub conformant: usize,
-    /// 覆盖缺口数。
+    /// Number of coverage gaps.
     pub uncovered: usize,
-    /// `Unexpected` 事实数。
+    /// Number of `Unexpected` facts.
     pub unexpected: usize,
-    /// `Violated` 事实数。
+    /// Number of `Violated` facts.
     pub violated: usize,
-    /// `Inconclusive` 事实数。
+    /// Number of `Inconclusive` facts.
     pub inconclusive: usize,
 }
 
 impl OutcomeCounts {
-    /// 某结果的计数。
+    /// Count for a given outcome.
     pub fn of(&self, outcome: AnalysisOutcome) -> usize {
         match outcome {
             AnalysisOutcome::Conformant => self.conformant,
@@ -161,26 +161,26 @@ impl OutcomeCounts {
         }
     }
 
-    /// 五类计数之和。
+    /// Sum of the five counts.
     pub fn total(&self) -> usize {
         self.conformant + self.uncovered + self.unexpected + self.violated + self.inconclusive
     }
 }
 
-/// 覆盖率指标种类。
+/// Coverage metric kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CoverageMetric {
-    /// 状态覆盖率。
+    /// State coverage.
     States,
-    /// 状态转换覆盖率（ABE-VIS-001 §3.5 的 `C_transition`）。
+    /// State transition coverage (`C_transition` in ABE-VIS-001 §3.5).
     Transitions,
-    /// 动作覆盖率。
+    /// Action coverage.
     Actions,
 }
 
 impl CoverageMetric {
-    /// 全部指标（固定顺序）。
+    /// All metrics (in a fixed order).
     pub fn all() -> [CoverageMetric; 3] {
         [
             CoverageMetric::States,
@@ -189,7 +189,7 @@ impl CoverageMetric {
         ]
     }
 
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             CoverageMetric::States => "states",
@@ -198,7 +198,7 @@ impl CoverageMetric {
         }
     }
 
-    /// 由机器可读名称解析。
+    /// Parse from a machine-readable name.
     pub fn parse(raw: &str) -> Option<Self> {
         Self::all()
             .into_iter()
@@ -206,63 +206,63 @@ impl CoverageMetric {
     }
 }
 
-/// 一个未被覆盖的模型元素。
+/// A model element that was not covered.
 ///
-/// 这是 `Uncovered` 的**独立承载**：它只出现在覆盖度视图里，
-/// 不会变成 `ConformanceReport.status` 的取值。
+/// This is the **independent carrier** of `Uncovered`: it appears only in the coverage view,
+/// and never becomes a value of `ConformanceReport.status`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageGap {
-    /// 所属指标。
+    /// Owning metric.
     pub metric: CoverageMetric,
-    /// IR 元素引用（`state:` / `transition:` / `action:`）。
+    /// IR element reference (`state:` / `transition:` / `action:`).
     pub element_ref: String,
-    /// 人可读说明。
+    /// Human-readable detail.
     pub detail: String,
 }
 
-/// 单个指标的覆盖率。
+/// Coverage of a single metric.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageMetricReport {
-    /// 指标。
+    /// Metric.
     pub metric: CoverageMetric,
-    /// 分母：IR 中该类型模型元素总数（`ABE-VIS-001 §3.5`）。
+    /// Denominator: total number of model elements of that kind in the IR (`ABE-VIS-001 §3.5`).
     pub model_element_total: usize,
-    /// 分子：本次执行覆盖到的模型元素数。
+    /// Numerator: number of model elements covered by this execution.
     pub covered: usize,
-    /// 覆盖率（基点：`7500` = 75.00%）。分母为 0 时无定义 → `None`。
+    /// Coverage in basis points (`7500` = 75.00%). Undefined when the denominator is 0 → `None`.
     pub percent_basis_points: Option<u32>,
-    /// 覆盖缺口（按元素引用排序）。
+    /// Coverage gaps (sorted by element reference).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uncovered: Vec<CoverageGap>,
 }
 
-/// 覆盖率报告。
+/// Coverage report.
 ///
-/// 三个指标各自带分母 / 分子 / 缺口，并声明计算口径与证据来源；
-/// 覆盖率**不是**测试覆盖率，也不是「设计已验证」的替代品。
+/// Each of the three metrics carries its denominator / numerator / gaps, and declares the counting convention and evidence source;
+/// coverage is **not** test coverage, nor a substitute for "the design is verified".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CoverageReport {
-    /// 来源 IR 包标识。
+    /// Source IR package identifier.
     pub source_ir_id: String,
-    /// 来源 IR 摘要（分母来自这份 IR，可回溯核对）。
+    /// Source IR digest (the denominator comes from this IR, auditable by re-checking).
     pub source_ir_digest: String,
-    /// 各指标覆盖情况（固定顺序）。
+    /// Per-metric coverage (in a fixed order).
     pub metrics: Vec<CoverageMetricReport>,
-    /// 分母口径（强制声明）。
+    /// Denominator convention (mandatory declaration).
     pub denominator_basis: String,
-    /// 分子口径（统计范围）。
+    /// Numerator convention (counting scope).
     pub counting_scope: String,
-    /// 证据来源。
+    /// Evidence source.
     pub evidence_source: String,
 }
 
 impl CoverageReport {
-    /// 某指标的覆盖情况。
+    /// Coverage for a given metric.
     pub fn metric(&self, metric: CoverageMetric) -> Option<&CoverageMetricReport> {
         self.metrics.iter().find(|report| report.metric == metric)
     }
 
-    /// 覆盖缺口总数。
+    /// Total number of coverage gaps.
     pub fn uncovered_total(&self) -> usize {
         self.metrics
             .iter()
@@ -270,7 +270,7 @@ impl CoverageReport {
             .sum()
     }
 
-    /// 全部覆盖缺口（按指标顺序、元素引用排序）。
+    /// All coverage gaps (in metric order, sorted by element reference).
     pub fn uncovered_gaps(&self) -> impl Iterator<Item = &CoverageGap> {
         self.metrics
             .iter()
@@ -278,53 +278,53 @@ impl CoverageReport {
     }
 }
 
-/// 设计模型与运行轨迹的对照（ABE-VIS-001 §7.2 第 1 类对比）。
+/// Comparison between the design model and the runtime trajectory (ABE-VIS-001 §7.2 comparison class 1).
 ///
-/// 方向是「设计 → 实际」：设计元素是否被执行到；实际事件是否都能定位到设计元素。
+/// The direction is "design → actual": whether design elements were executed; whether every actual event maps to a design element.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesignRuntimeComparison {
-    /// 设计模型（IR 包）标识。
+    /// Design model (IR package) identifier.
     pub design_model_id: String,
-    /// 设计模型摘要。
+    /// Design model digest.
     pub design_ir_digest: String,
-    /// 实际执行标识。
+    /// Actual execution identifier.
     pub execution_id: String,
-    /// 实际事件总数。
+    /// Total number of actual events.
     pub runtime_events: usize,
-    /// 至少有一个引用能在 IR 中定位的事件数。
+    /// Number of events with at least one reference locatable in the IR.
     pub mapped_events: usize,
-    /// 没有任何引用能在 IR 中定位的事件（按事件标识排序）。
+    /// Events with no reference locatable in the IR (sorted by event identifier).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmapped_event_ids: Vec<String>,
-    /// 事件引用到、但模型未定义的元素（按引用排序）。
+    /// Elements referenced by events but undefined by the model (sorted by reference).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unexpected_element_refs: Vec<String>,
-    /// 设计有、本次执行未覆盖的元素（与覆盖度缺口同源，按引用排序）。
+    /// Elements present in the design but not covered by this execution (same source as coverage gaps, sorted by reference).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unexecuted_element_refs: Vec<String>,
-    /// 本对照无法比较的维度（必填且非空）。
+    /// Dimensions this comparison cannot cover (required and non-empty).
     pub known_semantic_losses: Vec<String>,
 }
 
-/// 一次执行的完整行为分析。
+/// The complete behaviour analysis of one execution.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BehaviorAnalysis {
-    /// 执行标识。
+    /// Execution identifier.
     pub execution_id: String,
-    /// 分析规则集版本。
+    /// Analysis rule set version.
     pub rule_set_version: String,
-    /// 既有符合性结论（原样搬运，不在此重算）。
+    /// Existing conformance conclusion (carried over verbatim, not recomputed here).
     pub conformance_status: ConformanceStatus,
-    /// 符合性事实（只有四种符合性结果；`Uncovered` 不在此处）。
+    /// Conformance facts (only the four conformance outcomes; `Uncovered` is not here).
     pub findings: Vec<AnalysisFinding>,
-    /// 覆盖度（`Uncovered` 的独立承载）。
+    /// Coverage (the independent carrier of `Uncovered`).
     pub coverage: CoverageReport,
-    /// 设计 vs 运行对照。
+    /// Design vs runtime comparison.
     pub design_to_runtime: DesignRuntimeComparison,
 }
 
 impl BehaviorAnalysis {
-    /// 五种结果的计数。
+    /// Counts of the five outcomes.
     pub fn outcome_counts(&self) -> OutcomeCounts {
         let mut counts = OutcomeCounts::default();
         for finding in &self.findings {
@@ -340,12 +340,12 @@ impl BehaviorAnalysis {
         counts
     }
 
-    /// 指定结果的计数。
+    /// Count of a given outcome.
     pub fn count(&self, outcome: AnalysisOutcome) -> usize {
         self.outcome_counts().of(outcome)
     }
 
-    /// 指定结果的符合性事实（`Uncovered` 没有符合性事实，返回空）。
+    /// Conformance facts of a given outcome (`Uncovered` has none, returns empty).
     pub fn findings_of(&self, outcome: AnalysisOutcome) -> Vec<&AnalysisFinding> {
         self.findings
             .iter()
@@ -355,10 +355,10 @@ impl BehaviorAnalysis {
 }
 
 // ---------------------------------------------------------------------------
-// 分析主流程
+// Analysis main flow
 // ---------------------------------------------------------------------------
 
-/// 覆盖到的模型元素集合（元素引用文本）。
+/// The set of covered model elements (as element reference text).
 #[derive(Clone, Debug, Default)]
 struct CoveredElements {
     states: BTreeSet<String>,
@@ -367,7 +367,7 @@ struct CoveredElements {
 }
 
 impl CoveredElements {
-    /// 全部元素引用（排序后）。
+    /// All element references (sorted).
     fn all_refs(&self) -> Vec<String> {
         let mut refs: Vec<String> = self
             .states
@@ -381,7 +381,7 @@ impl CoveredElements {
     }
 }
 
-/// 事件级分析结果。
+/// Event-level analysis results.
 struct ExecutionFacts {
     covered: CoveredElements,
     findings: Vec<AnalysisFinding>,
@@ -390,17 +390,17 @@ struct ExecutionFacts {
     unexpected_element_refs: BTreeSet<String>,
 }
 
-/// 分析一次执行（ABE-VIS-001 §9 Phase 4）。
+/// Analyze one execution (ABE-VIS-001 §9 Phase 4).
 ///
-/// 入参是 IR（设计模型）与既有时间线（实际行为 + 既有判定）；
-/// 覆盖率的分子只来自实际事件，分母只来自 IR 模型元素。
+/// The inputs are the IR (design model) and the existing timeline (actual behaviour + existing verdict);
+/// the coverage numerator comes only from actual events, the denominator only from IR model elements.
 pub fn analyze(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> BehaviorAnalysis {
     let facts = collect_facts(ir, timeline);
     let coverage = build_coverage(ir, &facts.covered);
     let design_to_runtime = build_comparison(ir, timeline, &facts, &coverage);
 
     let mut findings = facts.findings;
-    // 违规事实：直接搬运既有判定的结构化分类（不重新判定）。
+    // Violation facts: carry the structured classification of the existing verdict directly (no re-decision).
     let violated_event_ids: BTreeSet<String> = timeline
         .violations()
         .iter()
@@ -420,7 +420,7 @@ pub fn analyze(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Behavio
         });
     }
 
-    // 符合事实：事件可定位、且没有落在任何违规上。
+    // Conformant facts: events that are mappable and do not fall under any violation.
     for event_id in &facts.mapped_event_ids {
         if violated_event_ids.contains(event_id) {
             continue;
@@ -434,7 +434,7 @@ pub fn analyze(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Behavio
         });
     }
 
-    // 证据 / 观测不足：结论不是「符合」，就必须把原因说出来。
+    // Insufficient evidence / observation: when the verdict is not "conformant", the reason must be stated.
     if timeline.status() != ConformanceStatus::Conforming {
         let codes: Vec<String> = timeline
             .diagnostics()
@@ -479,7 +479,7 @@ fn sort_findings(findings: &mut [AnalysisFinding]) {
     });
 }
 
-/// 遍历事件：收集覆盖元素、事件映射状态与逐事件事实。
+/// Iterate events: collect covered elements, event mapping states, and per-event facts.
 fn collect_facts(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> ExecutionFacts {
     let mut facts = ExecutionFacts {
         covered: CoveredElements::default(),
@@ -492,7 +492,7 @@ fn collect_facts(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Execu
     for entry in &timeline.entries {
         let event_id = entry.event_id().to_string();
 
-        // 1. 引用解析：事件能否定位到设计元素。
+        // 1. Reference resolution: whether the event can be located to a design element.
         let mut resolvable_refs = 0usize;
         for reference in &entry.event.behavior_element_refs {
             if let Some(resolved) = reference_resolution(ir, reference) {
@@ -527,7 +527,7 @@ fn collect_facts(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Execu
             });
         }
 
-        // 2. 按事件种类收集覆盖元素与结构事实。
+        // 2. Collect coverage elements and structural facts by event kind.
         match entry.kind() {
             RuntimeEventKind::StateTransition => {
                 collect_transition(ir, entry, &mut facts, &event_id);
@@ -545,10 +545,10 @@ fn collect_facts(ir: &CanonicalIrPackage, timeline: &ExecutionTimeline) -> Execu
     facts
 }
 
-/// `state:<id>` / `transition:<id>` / `action:<id>` 等元素引用是否能在 IR 中解析。
+/// Whether element references such as `state:<id>` / `transition:<id>` / `action:<id>` resolve in the IR.
 ///
-/// 返回 `None` 表示该引用不是元素引用（例如 `rejection:`、`rejection_detail:`），
-/// 不参与「事件能否定位到设计元素」的判定。
+/// Returns `None` when the reference is not an element reference (e.g. `rejection:`, `rejection_detail:`),
+/// which does not participate in the "can the event be located to a design element" decision.
 fn reference_resolution(ir: &CanonicalIrPackage, reference: &str) -> Option<bool> {
     let element = abe_ir::ElementRef::parse(reference);
     element.kind().map(|_| ir.contains_element(&element))
@@ -638,7 +638,7 @@ fn collect_transition(
         return;
     }
 
-    // 没有显式引用时按 (source, target) 反查：唯一匹配才算覆盖，歧义不猜。
+    // When there is no explicit reference, look up by (source, target): only a unique match counts as covered; ambiguity is not guessed.
     let (Some(source), Some(target)) = (source, target) else {
         return;
     };
@@ -691,7 +691,7 @@ fn transition_states_match(
         (Some(source), Some(target)) => {
             transition.source_state.as_str() == source && transition.target_state.as_str() == target
         }
-        // 事件没有带状态时，引用本身就是唯一的覆盖证据。
+        // When the event carries no states, the reference itself is the only coverage evidence.
         _ => true,
     }
 }
@@ -722,7 +722,7 @@ fn collect_executed_action(
     }
 }
 
-/// 被拒绝的派发是**尝试**而不是执行：不给覆盖度加分，只在模型未定义该动作时记为 Unexpected。
+/// A rejected dispatch is an **attempt**, not an execution: it does not add to coverage, and is only recorded as `Unexpected` when the model does not define that action.
 fn collect_rejected_action(
     ir: &CanonicalIrPackage,
     entry: &TimelineEntry,
@@ -826,7 +826,7 @@ fn metric_report(
     }
 }
 
-/// 覆盖率（基点，向下取整）。分母为 0 时比率无定义。
+/// Coverage in basis points (floored). The ratio is undefined when the denominator is 0.
 fn percent_basis_points(covered: usize, total: usize) -> Option<u32> {
     if total == 0 {
         return None;
@@ -876,23 +876,23 @@ fn build_comparison(
 }
 
 // ---------------------------------------------------------------------------
-// 行为回归与偏差分析（ABE-VIS-001 §7.2 第 3 类对比）
+// Behaviour regression and deviation analysis (ABE-VIS-001 §7.2 comparison class 3)
 // ---------------------------------------------------------------------------
 
-/// 回归结论。
+/// Regression verdict.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegressionVerdict {
-    /// 未观察到回归（覆盖未丢失、无新增违规）。**不**等价于「符合」。
+    /// No regression observed (no coverage lost, no new violation). **Not** equivalent to "conformant".
     NoRegression,
-    /// 出现回归：覆盖丢失或新增违规。
+    /// A regression occurred: coverage lost or a new violation.
     Regression,
-    /// 两次执行不可比（缺事件）。
+    /// The two executions are not comparable (missing events).
     NotComparable,
 }
 
 impl RegressionVerdict {
-    /// 机器可读名称。
+    /// Machine-readable name.
     pub fn as_str(&self) -> &'static str {
         match self {
             RegressionVerdict::NoRegression => "no_regression",
@@ -902,47 +902,47 @@ impl RegressionVerdict {
     }
 }
 
-/// 两次执行的行为回归与偏差分析。
+/// Behaviour regression and deviation analysis of two executions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RegressionReport {
-    /// 基线执行。
+    /// Baseline execution.
     pub baseline_execution_id: String,
-    /// 当前执行。
+    /// Current execution.
     pub current_execution_id: String,
-    /// 两次执行是否可比。
+    /// Whether the two executions are comparable.
     pub comparable: bool,
-    /// 不可比的原因。
+    /// The reason they are not comparable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub not_comparable_reason: Option<String>,
-    /// 当前新覆盖的模型元素（基线未覆盖）。
+    /// Model elements newly covered by the current execution (not covered by the baseline).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub newly_covered: Vec<String>,
-    /// 基线覆盖、当前未覆盖的模型元素（覆盖回归）。
+    /// Model elements covered by the baseline but not the current execution (coverage regression).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lost_coverage: Vec<String>,
-    /// 当前新增的违规（按签名排序）。
+    /// New violations in the current execution (sorted by signature).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub new_violations: Vec<String>,
-    /// 基线有、当前没有的违规（按签名排序）。
+    /// Violations in the baseline but not the current execution (sorted by signature).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resolved_violations: Vec<String>,
-    /// 结论。
+    /// Verdict.
     pub verdict: RegressionVerdict,
-    /// 结论的适用边界（必填且非空）。
+    /// The verdict's applicability boundary (required and non-empty).
     pub known_semantic_losses: Vec<String>,
 }
 
 impl RegressionReport {
-    /// 是否观察到回归。
+    /// Whether a regression was observed.
     pub fn is_regression(&self) -> bool {
         self.verdict == RegressionVerdict::Regression
     }
 }
 
-/// 比较两次执行（同一份设计模型）。
+/// Compare two executions (against the same design model).
 ///
-/// 判定口径：覆盖丢失或新增违规即为回归。两次执行缺事件时结论是
-/// `NotComparable` —— 不得把「没有可比数据」当成「没有回归」。
+/// Judgement convention: lost coverage or a new violation is a regression. When either execution lacks events, the verdict is
+/// `NotComparable` — "no comparable data" must not be read as "no regression".
 pub fn compare_executions(
     ir: &CanonicalIrPackage,
     baseline: &ExecutionTimeline,

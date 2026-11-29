@@ -1,12 +1,12 @@
-//! Runtime 动态可视化（ABE-VIS-001 §9 Phase 3）验收测试。
+//! Runtime dynamic visualization (ABE-VIS-001 §9 Phase 3) acceptance tests.
 //!
-//! 覆盖：
-//! 1. 从真实参考 Runtime 事件重建执行时间线（顺序 + 耗时可计算）；
-//! 2. 事件发生时间与采集时间独立记录，采集时钟不参与排序；
-//! 3. 乱序 / 缺失 / 时钟偏差 / 证据伪造 fixture 与 ABE-E5-01 判定逐字节一致；
-//! 4. 重复事件幂等、迟到事件按发生时间归位；
-//! 5. 五类 Runtime 视图均为派生视图且声明语义损失；
-//! 6. Durable Execution 恢复过程仅在 attempt_id 变化时显示边界（不虚构恢复）。
+//! Covers:
+//! 1. Rebuilding the execution timeline from real reference Runtime events (order + durations computable);
+//! 2. Event occurrence time and collection time are recorded independently; the collection clock does not participate in ordering;
+//! 3. The out-of-order / missing / clock-skew / forged-evidence fixtures match the ABE-E5-01 verdict byte for byte;
+//! 4. Duplicate events are idempotent, and late events are placed by occurrence time;
+//! 5. All five Runtime views are derived views and declare semantic loss;
+//! 6. The Durable Execution recovery shows a boundary only when attempt_id changes (no fabricated recovery).
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -58,7 +58,7 @@ fn success_events() -> Vec<abe_conformance::RuntimeEvent> {
     serde_json::from_str(&raw).expect("success events parse")
 }
 
-/// 确定性采集时钟：按给定时间戳序列逐条打戳。
+/// A deterministic collection clock: stamps each item with the given timestamp sequence.
 fn clock_from(stamps: &[&'static str]) -> impl FnMut() -> String + 'static {
     let mut queue: VecDeque<&'static str> = stamps.iter().copied().collect();
     move || {
@@ -84,7 +84,7 @@ fn constant_stamps(count: usize) -> Vec<&'static str> {
 }
 
 // ---------------------------------------------------------------------------
-// AC1：从真实执行事件重建时间线
+// AC1: Rebuild the timeline from real execution events.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -126,7 +126,7 @@ fn timeline_is_reconstructed_from_real_runtime_events() {
         );
     }
 
-    // 真实执行事件经 Collector 采集（采集时钟独立于 Runtime 时钟）。
+    // The real execution events are collected by the Collector (collection clock independent of the Runtime clock).
     let mut collector = RuntimeEventCollector::with_clock(clock_from(&constant_stamps(64)));
     let mut source = ReferenceRuntimeSource::new(&runtime);
     let batch = collector.collect(&mut source);
@@ -140,7 +140,7 @@ fn timeline_is_reconstructed_from_real_runtime_events() {
     assert_eq!(timelines.len(), 1, "one execution id → one timeline");
     let timeline = &timelines[0];
 
-    // 事件顺序 = 发生时间顺序（参考 Runtime 的时钟单调）。
+    // Event order = occurrence-time order (the reference Runtime's clock is monotonic).
     let expected_order: Vec<String> = runtime
         .events()
         .iter()
@@ -158,7 +158,7 @@ fn timeline_is_reconstructed_from_real_runtime_events() {
         "a monotonic producer has no late events"
     );
 
-    // 耗时可计算：每条事件的偏移与到下一事件的耗时都是秒级确定值。
+    // Durations are computable: each event's offset and the elapsed time to the next event are deterministic second-level values.
     assert_eq!(
         timeline.entries[0].offset_seconds,
         Some(0),
@@ -198,13 +198,13 @@ fn timeline_is_reconstructed_from_real_runtime_events() {
     .expect("non-negative span");
     assert_eq!(timeline.duration_seconds, Some(span));
 
-    // 判定与直接调用既有引擎一致：可视化层不改写符合性结论。
+    // The verdict matches calling the existing engine directly: the visualization layer does not rewrite the conformance verdict.
     let direct = ConformanceEngine::new().check(&contract(), runtime.events(), runtime.evidence());
     assert_eq!(timeline.conformance, direct);
 }
 
 // ---------------------------------------------------------------------------
-// AC2：发生时间与采集时间被区分记录，且采集时间不影响排序
+// AC2: Occurrence time and collection time are recorded separately, and collection time does not affect ordering.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -215,7 +215,7 @@ fn occurrence_and_collection_times_are_independent() {
         .map(|event| event.event_id.as_str().to_string())
         .collect();
 
-    // 采集时间全部晚于发生时间（2026-11-28 vs 2030-01-01），且互不相同。
+    // All collection times are later than the occurrence times (2026-11-28 vs 2030-01-01), and are pairwise distinct.
     let stamps: Vec<&'static str> = vec![
         "2030-01-01T00:00:07Z",
         "2030-01-01T00:00:01Z",
@@ -243,7 +243,7 @@ fn occurrence_and_collection_times_are_independent() {
         assert!(entry.occurred_at.starts_with("2026-11-28T10:00:"));
     }
 
-    // 采集时间乱序不影响事件顺序：顺序只由 observed_at 决定。
+    // Out-of-order collection times do not affect event order: order is determined only by observed_at.
     assert_eq!(
         timeline
             .entries
@@ -258,9 +258,9 @@ fn occurrence_and_collection_times_are_independent() {
         "arrival ≠ occurrence: nothing is late here"
     );
 
-    // 换一组采集时钟（逆序）后，事件顺序 / 偏移 / 耗时完全不变，
-    // 来源摘要也**不变** —— 证明采集时间既不参与排序，也不参与摘要
-    // （QA-004：摘要是事件集身份，可跨运行复现）。
+    // After swapping in a different collection clock (reversed), the event order / offsets / durations are entirely unchanged,
+    // and the provenance digest is also **unchanged** -- proving collection time participates in neither ordering nor the digest
+    // (QA-004: the digest is the identity of the event set, reproducible across runs).
     let reversed_stamps: Vec<&'static str> = stamps.iter().rev().copied().collect();
     let recollected = collect_with_stamps(events, &reversed_stamps);
     let same_timeline = reconstruct_execution_timelines(&contract(), &recollected, &[]);
@@ -294,9 +294,9 @@ fn occurrence_and_collection_times_are_independent() {
 
 #[test]
 fn source_digest_is_reproducible_across_runs_of_the_same_event_set() {
-    // QA-004：同一份事件两次 CLI 运行曾得到不同摘要（采集时间是墙钟）。
-    // 摘要现在只覆盖事件集身份，因此两次采集（不同采集时钟）必须得到同一摘要；
-    // 反过来，到达序变化的轨迹必须给出不同摘要，证明摘要不是常量。
+    // QA-004: the same events once produced different digests across two CLI runs (the collection time was wall-clock).
+    // The digest now covers only the identity of the event set, so two collections (different collection clocks) must yield the same digest;
+    // conversely, a trajectory with a changed arrival order must give a different digest, proving the digest is not a constant.
     let events = success_events();
     let occurrence_order: Vec<String> = events
         .iter()
@@ -368,8 +368,8 @@ fn arrival_order_reversal_does_not_change_occurrence_order() {
         "every event after the first arrives late"
     );
 
-    // 迟到量按「已采集事件的最大发生时间」计算；e6 发生 10:00:05，
-    // 但采集时已见过 e7（10:00:06），因此迟到 1 秒。
+    // Lateness is computed against the maximum occurrence time of already-collected events; e6 occurs at 10:00:05,
+    // but e7 (10:00:06) was already seen at collection time, so it is 1 second late.
     let late = timeline
         .entries
         .iter()
@@ -380,7 +380,7 @@ fn arrival_order_reversal_does_not_change_occurrence_order() {
 }
 
 // ---------------------------------------------------------------------------
-// AC3：负向 fixture 与既有判定一致
+// AC3: Negative fixtures match the existing verdict.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, serde::Deserialize)]
@@ -513,7 +513,7 @@ fn abe_e5_01_negative_fixtures_keep_their_existing_judgement() {
 }
 
 // ---------------------------------------------------------------------------
-// 重复 / 迟到
+// Duplicates / lateness
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -537,7 +537,7 @@ fn duplicate_events_are_idempotent_and_flagged() {
         diagnostic.code.to_string() == "ABE-CONF-012" && diagnostic.severity == Severity::Warning
     }));
 
-    // 同一 event_id 在不同执行中不是重复：标识 = (execution_id, event_id)。
+    // The same event_id across different executions is not a duplicate: the identity is (execution_id, event_id).
     let mut other = duplicate.clone();
     other.execution_id = StableId::new("exec-2").expect("valid id");
     let mut collector = RuntimeEventCollector::with_clock(clock_from(&constant_stamps(4)));
@@ -546,7 +546,7 @@ fn duplicate_events_are_idempotent_and_flagged() {
     assert_eq!(result.accepted, 2);
     assert_eq!(result.duplicates, 0);
 
-    // 防御式去重：绕过 Collector 直接构造轨迹也不会重复入线。
+    // Defensive deduplication: building the trajectory directly bypassing the Collector also does not double-insert.
     let collected = collect_with_stamps(events.clone(), &constant_stamps(16));
     let mut tampered = collected.clone();
     tampered.insert(2, collected[1].clone());
@@ -563,7 +563,7 @@ fn late_events_arriving_in_a_second_batch_are_reordered_by_occurrence() {
     let events = load_events("out-of-order-events");
     let mut collector = RuntimeEventCollector::with_clock(clock_from(&constant_stamps(16)));
 
-    // 第一批：e1..e3（声明顺序），第二批：迟到的 e4..e7。
+    // First batch: e1..e3 (declaration order); second batch: the late e4..e7.
     let mut first: Vec<abe_conformance::RuntimeEvent> = events[..3].to_vec();
     collector.collect(&mut first);
     let mut second: Vec<abe_conformance::RuntimeEvent> = events[3..].to_vec();
@@ -577,7 +577,7 @@ fn late_events_arriving_in_a_second_batch_are_reordered_by_occurrence() {
         .map(|entry| entry.event_id())
         .collect();
     assert_eq!(order, ["e1", "e2", "e4", "e5", "e6", "e3", "e7"]);
-    // e3（10:00:06）先到，把随后到达的 e4/e5/e6 都变成迟到事件。
+    // e3 (10:00:06) arrives first, turning the subsequently arriving e4/e5/e6 into late events.
     assert_eq!(timeline.late_events, 3);
     let e4 = timeline
         .entries
@@ -590,7 +590,7 @@ fn late_events_arriving_in_a_second_batch_are_reordered_by_occurrence() {
 }
 
 // ---------------------------------------------------------------------------
-// 视图
+// Views
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -645,8 +645,8 @@ fn runtime_views_are_derived_and_declare_semantic_losses() {
     assert!(tools.content.starts_with("flowchart TD"));
     assert!(tools.content.contains("dispatch_read_tool"));
     assert!(tools.content.contains("tc-1"));
-    // QA-005：不再满足于「清单非空」。这条损失声明是工具轨迹视图的合同条款
-    //（箭头只表达发生序，拒绝与它阻断的调用之间没有因果边）；删掉它本用例必须变红。
+    // QA-005: no longer satisfied with "the list is non-empty". This loss declaration is a contract clause of the tool-trajectory view
+    // (the arrows only express occurrence order; there is no causal edge between a rejection and the calls it blocks); deleting it must make this case fail.
     const NO_CAUSALITY: &str = "arrows chain events in occurrence order only: a rejection is not causally linked to the call it blocked";
     assert!(
         tools
@@ -669,9 +669,9 @@ fn runtime_views_are_derived_and_declare_semantic_losses() {
 
 #[test]
 fn tool_trace_keeps_occurrence_order_when_a_rejection_precedes_a_call() {
-    // QA-002 回归：render_tool_trace 曾经先遍历全部 ToolCall 再遍历全部
-    // ActionRejected，跨类时序被重排；这里钉住「拒绝（10:00:01）先于调用（10:00:05）」
-    // 必须按 timeline.entries 的发生序呈现（等价于真实 `abe run` 产物的 evt-1/evt-5）。
+    // QA-002 regression: render_tool_trace used to iterate all ToolCall first, then all
+    // ActionRejected, reordering across classes; here we pin "rejection (10:00:01) precedes the call (10:00:05)"
+    // which must be presented in the occurrence order of timeline.entries (equivalent to evt-1/evt-5 of a real `abe run` artifact).
     let raw = std::fs::read_to_string(
         repo_root().join("fixtures/vis/runtime/rejection-before-call-events.json"),
     )
@@ -721,9 +721,9 @@ fn tool_trace_keeps_occurrence_order_when_a_rejection_precedes_a_call() {
 
 #[test]
 fn tool_trace_paints_rejected_nodes_with_the_rejected_style() {
-    // QA-005：拒绝节点必须与调用节点在样式上可区分 —— 既要有 `classDef rejected`，
-    // 也要把该样式挂到拒绝节点上。删掉 definer 或 `class reject0 rejected` 任一行，
-    // 本用例单独变红。
+    // QA-005: rejection nodes must be stylistically distinguishable from call nodes -- there must be a `classDef rejected`,
+    // and that style must be attached to the rejection nodes. Deleting either the definer or the `class reject0 rejected` line
+    // makes this case fail on its own.
     let raw = std::fs::read_to_string(
         repo_root().join("fixtures/vis/runtime/rejection-before-call-events.json"),
     )

@@ -1,29 +1,29 @@
-//! Runtime Event。
+//! Runtime Event.
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
 
-/// Runtime 事件种类。
+/// Runtime event kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimeEventKind {
-    /// 状态转换。
+    /// State transition.
     StateTransition,
-    /// 动作派发。
+    /// Action dispatched.
     ActionDispatched,
-    /// 动作被拒绝。
+    /// Action rejected.
     ActionRejected,
-    /// 工具调用。
+    /// Tool call.
     ToolCall,
-    /// 证据产生。
+    /// Evidence produced.
     EvidenceProduced,
-    /// 执行完成。
+    /// Execution completed.
     ExecutionCompleted,
 }
 
 impl RuntimeEventKind {
-    /// 机器可读名称（与 serde 的 `snake_case` 表示一致）。
+    /// Machine-readable name (consistent with serde's `snake_case` representation).
     pub fn as_str(&self) -> &'static str {
         match self {
             RuntimeEventKind::StateTransition => "state_transition",
@@ -36,41 +36,41 @@ impl RuntimeEventKind {
     }
 }
 
-/// Runtime 事件。
+/// Runtime event.
 ///
-/// 每个事件必须能映射到 Execution 与相关 IR 元素（P6）。
+/// Every event must be mappable to an Execution and the relevant IR elements (P6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeEvent {
-    /// 事件标识。
+    /// Event identifier.
     pub event_id: StableId,
-    /// 事件种类。
+    /// Event kind.
     pub kind: RuntimeEventKind,
-    /// 所属执行。
+    /// Owning execution.
     pub execution_id: StableId,
-    /// 所属尝试（可选）。
+    /// Owning attempt (optional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt_id: Option<StableId>,
-    /// 所属工具调用（可选）。
+    /// Owning tool call (optional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<StableId>,
-    /// 事件时间戳（RFC 3339）。
+    /// Event timestamp (RFC 3339).
     pub observed_at: String,
-    /// 关联的 IR 元素引用（可为空 —— 无法关联时必须报 PARTIAL / INCONCLUSIVE）。
+    /// Associated IR element references (may be empty — if no association is possible, must report PARTIAL / INCONCLUSIVE).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behavior_element_refs: Vec<String>,
-    /// 源状态（状态转换事件）。
+    /// Source state (state transition events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_state: Option<StableId>,
-    /// 目标状态（状态转换事件）。
+    /// Target state (state transition events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_state: Option<StableId>,
-    /// 动作标识（动作 / 工具调用事件）。
+    /// Action identifier (action / tool call events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_id: Option<StableId>,
 }
 
 impl RuntimeEvent {
-    /// 构造状态转换事件。
+    /// Construct a state transition event.
     pub fn transition(
         event_id: StableId,
         execution_id: StableId,

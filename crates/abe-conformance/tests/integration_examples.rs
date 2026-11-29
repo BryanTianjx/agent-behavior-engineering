@@ -1,19 +1,19 @@
-//! 集成样例验收测试（ABE-ENG-001 §7.2 Runtime Contract、§7.3 Evidence Envelope、§11 信任边界）。
+//! Integration example acceptance tests (ABE-ENG-001 §7.2 Runtime Contract, §7.3 Evidence Envelope, §11 trust boundary).
 //!
-//! 目标：`integrations/` 下的接入样例必须**真的能被 ABE 自己的解析器接受**，
-//! 而不是"看起来像 JSON"。
+//! Goal: the integration examples under `integrations/` must **actually be accepted by ABE's own parsers**,
+//! not merely "look like JSON".
 //!
-//! 逐条对应 E6 验收标准：
-//! 1. 五个接入目录各自有 `README.md` / `events.example.json` / `evidence.example.json`
-//!    （另含 `capability-declaration.md` 与载荷目录，见 `integrations/README.md`）；
-//! 2. 每份 README 含 `## capability-declaration` 段；
-//! 3. 样例用 `abe_conformance::RuntimeEvent` 与 `abe_evidence::EvidenceEnvelope` 解析成功；
-//! 4. 样例的 `integrity_digest` 与随仓载荷字节一致（摘要不是编造的），
-//!    且参考 Runtime 的样例在给定契约下判为 `CONFORMANT`。
+//! Maps one-to-one onto the E6 acceptance criteria:
+//! 1. Each of the five integration directories has its own `README.md` / `events.example.json` / `evidence.example.json`
+//!    (plus a `capability-declaration.md` and a payload directory, see `integrations/README.md`);
+//! 2. Each README contains a `## capability-declaration` section;
+//! 3. The examples parse successfully with `abe_conformance::RuntimeEvent` and `abe_evidence::EvidenceEnvelope`;
+//! 4. Each example's `integrity_digest` matches the in-repo payload bytes (the digest is not fabricated),
+//!    and the reference Runtime example is judged `CONFORMANT` under the given contract.
 //!
-//! 另外两条"不得伪装"的断言：
-//! - 声明里 `enforced_features` 与 `declared_unenforced_features` 不重叠且恰好覆盖特性词表；
-//! - 没有接入实现的目录（codex / hermes / claude / generic）**不得**声明任何 `enforced` 特性。
+//! Two further "must not masquerade" assertions:
+//! - In the declaration, `enforced_features` and `declared_unenforced_features` do not overlap and exactly cover the feature vocabulary;
+//! - A directory with no integration implementation (codex / hermes / claude / generic) must **not** declare any `enforced` feature.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -26,10 +26,10 @@ use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{Digest, StableId};
 use abe_evidence::{EvidenceEnvelope, TrustPolicy};
 
-/// 五个接入目录。
+/// The five integration directories.
 const INTEGRATION_DIRS: &[&str] = &["codex", "hermes", "claude", "generic", "runtime-contract"];
 
-/// 目录 -> 声明里的 `runtime_id`。
+/// Directory -> the `runtime_id` in the declaration.
 const RUNTIME_IDS: &[(&str, &str)] = &[
     ("codex", "codex"),
     ("hermes", "hermes"),
@@ -38,12 +38,12 @@ const RUNTIME_IDS: &[(&str, &str)] = &[
     ("runtime-contract", "reference"),
 ];
 
-/// 尚无接入实现、因此不得声明任何 `enforced` 特性的目录。
+/// Directories that have no integration implementation yet, and therefore must not declare any `enforced` feature.
 const UNIMPLEMENTED_DIRS: &[&str] = &["codex", "hermes", "claude", "generic"];
 
-/// Contract Feature 词表（与 `integrations/README.md` 一致）。
+/// The Contract Feature vocabulary (consistent with `integrations/README.md`).
 ///
-/// 扩展词表时必须同时改这里的常量与文档，否则声明无法通过覆盖性校验。
+/// When extending the vocabulary you must update both this constant and the docs, or the declaration fails the coverage check.
 const FEATURE_UNIVERSE: &[&str] = &[
     "state_machine",
     "action_authorization",
@@ -74,10 +74,10 @@ fn integration_dir(name: &str) -> PathBuf {
 fn read_integration_file(name: &str, file: &str) -> String {
     let path = integration_dir(name).join(file);
     std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("{}: 读取 {file} 失败: {e}", path.display()))
+        .unwrap_or_else(|e| panic!("{}: failed to read {file}: {e}", path.display()))
 }
 
-/// 从 markdown 中取出第一个 ```json 代码块。
+/// Extracts the first ```json code block from the markdown.
 fn first_json_block(markdown: &str) -> String {
     let mut in_block = false;
     let mut body: Vec<&str> = Vec::new();
@@ -93,19 +93,23 @@ fn first_json_block(markdown: &str) -> String {
             in_block = true;
         }
     }
-    assert!(in_block, "markdown 中没有 ```json 代码块");
-    panic!("```json 代码块没有闭合");
+    assert!(in_block, "the markdown has no ```json code block");
+    panic!("the ```json code block is not closed");
 }
 
 fn shipped_contract() -> RuntimeContract {
-    serde_json::from_str(CONTRACT_JSON).expect("随仓契约可解析")
+    serde_json::from_str(CONTRACT_JSON).expect("the in-repo contract must parse")
 }
 
 #[test]
 fn every_integration_dir_ships_the_required_assets() {
     for name in INTEGRATION_DIRS {
         let dir = integration_dir(name);
-        assert!(dir.is_dir(), "{}: 接入目录必须存在", dir.display());
+        assert!(
+            dir.is_dir(),
+            "{}: the integration directory must exist",
+            dir.display()
+        );
         for required in [
             "README.md",
             "events.example.json",
@@ -113,70 +117,78 @@ fn every_integration_dir_ships_the_required_assets() {
             "capability-declaration.md",
         ] {
             let path = dir.join(required);
-            assert!(path.is_file(), "{}: 缺少必需文件 {required}", dir.display());
+            assert!(
+                path.is_file(),
+                "{}: missing required file {required}",
+                dir.display()
+            );
             let size = std::fs::metadata(&path)
-                .unwrap_or_else(|e| panic!("{}: 读元数据失败: {e}", path.display()))
+                .unwrap_or_else(|e| panic!("{}: failed to read metadata: {e}", path.display()))
                 .len();
-            assert!(size > 0, "{}: {required} 不得为空", path.display());
+            assert!(size > 0, "{}: {required} must not be empty", path.display());
         }
-        // 载荷目录：证据摘要必须能对字节重算，因此载荷必须随仓。
+        // Payload directory: the evidence digest must be recomputable over bytes, so the payload must ship in-repo.
         let payload_dir = dir.join("payload");
         assert!(
             payload_dir.is_dir(),
-            "{}: 缺少 payload/ 目录（证据摘要无法重算）",
+            "{}: missing payload/ directory (evidence digest cannot be recomputed)",
             dir.display()
         );
         let payload_count = std::fs::read_dir(&payload_dir)
-            .unwrap_or_else(|e| panic!("{}: 读目录失败: {e}", payload_dir.display()))
+            .unwrap_or_else(|e| panic!("{}: failed to read directory: {e}", payload_dir.display()))
             .count();
         assert!(
             payload_count > 0,
-            "{}: payload/ 为空",
+            "{}: payload/ is empty",
             payload_dir.display()
         );
     }
 }
 
-/// 验收标准 2：每份 README 都必须有 capability-declaration 段。
+/// Acceptance criterion 2: every README must have a capability-declaration section.
 #[test]
 fn readmes_declare_the_capability_section() {
     for name in INTEGRATION_DIRS {
         let readme = read_integration_file(name, "README.md");
         assert!(
             readme.contains("## capability-declaration"),
-            "integrations/{name}/README.md 缺少 `## capability-declaration` 段"
+            "integrations/{name}/README.md is missing the `## capability-declaration` section"
         );
-        // 段内必须真的提到强制/未强制的区分，而不是只有一个标题。
+        // The section must actually mention the enforced/unenforced distinction, not just have a heading.
         assert!(
             readme.contains("enforced_features") || readme.contains("enforced"),
-            "integrations/{name}/README.md 的 capability-declaration 段未声明强制特性"
+            "the capability-declaration section of integrations/{name}/README.md does not declare enforced features"
         );
     }
 }
 
-/// 验收标准 3：五份样例（事件 + 证据）都能被 ABE 自己的解析器接受。
+/// Acceptance criterion 3: all five examples (events + evidence) are accepted by ABE's own parsers.
 #[test]
 fn samples_parse_with_abe_parsers() {
     for name in INTEGRATION_DIRS {
         let raw_events = read_integration_file(name, "events.example.json");
         let events: Vec<abe_conformance::RuntimeEvent> = serde_json::from_str(&raw_events)
-            .unwrap_or_else(|e| panic!("integrations/{name}/events.example.json 解析失败: {e}"));
+            .unwrap_or_else(|e| {
+                panic!("integrations/{name}/events.example.json failed to parse: {e}")
+            });
         assert!(
             !events.is_empty(),
-            "integrations/{name}/events.example.json 不得为空数组"
+            "integrations/{name}/events.example.json must not be an empty array"
         );
 
         let raw_evidence = read_integration_file(name, "evidence.example.json");
         let evidence: Vec<abe_evidence::EvidenceEnvelope> = serde_json::from_str(&raw_evidence)
-            .unwrap_or_else(|e| panic!("integrations/{name}/evidence.example.json 解析失败: {e}"));
+            .unwrap_or_else(|e| {
+                panic!("integrations/{name}/evidence.example.json failed to parse: {e}")
+            });
         assert!(
             !evidence.is_empty(),
-            "integrations/{name}/evidence.example.json 不得为空数组"
+            "integrations/{name}/evidence.example.json must not be an empty array"
         );
     }
 }
 
-/// 样例里的标识必须真的合法：反序列化不会校验 `StableId`，所以这里显式复查。
+/// The identifiers in the examples must actually be valid: deserialization does not validate `StableId`, so this re-checks them explicitly.
 #[test]
 fn sample_identifiers_are_valid_stable_ids() {
     for name in INTEGRATION_DIRS {
@@ -208,19 +220,19 @@ fn sample_identifiers_are_valid_stable_ids() {
             );
             assert!(
                 !envelope.producer.trim().is_empty(),
-                "integrations/{name}: evidence `{}` 的 producer 为空",
+                "integrations/{name}: evidence `{}` has an empty producer",
                 envelope.evidence_id
             );
             assert!(
                 !envelope.source_ref.trim().is_empty(),
-                "integrations/{name}: evidence `{}` 的 source_ref 为空",
+                "integrations/{name}: evidence `{}` has an empty source_ref",
                 envelope.evidence_id
             );
         }
     }
 }
 
-/// 时间戳必须是可解析的 RFC 3339 UTC —— 否则时间序无法建立（`ABE-CONF-013`）。
+/// Timestamps must be parseable RFC 3339 UTC -- otherwise the temporal order cannot be established (`ABE-CONF-013`).
 #[test]
 fn sample_timestamps_are_rfc3339() {
     for name in INTEGRATION_DIRS {
@@ -230,34 +242,34 @@ fn sample_timestamps_are_rfc3339() {
         for event in &events {
             assert!(
                 timeline::parse_rfc3339_utc(&event.observed_at).is_some(),
-                "integrations/{name}: event `{}` 的时间戳 `{}` 不可解析",
+                "integrations/{name}: event `{}` timestamp `{}` is not parseable",
                 event.event_id,
                 event.observed_at
             );
             assert!(
                 !event.behavior_element_refs.is_empty(),
-                "integrations/{name}: event `{}` 未关联任何 IR 元素（会导致 PARTIAL）",
+                "integrations/{name}: event `{}` is not linked to any IR element (which causes PARTIAL)",
                 event.event_id
             );
         }
         for envelope in &evidence {
             assert!(
                 timeline::parse_rfc3339_utc(&envelope.observed_at).is_some(),
-                "integrations/{name}: evidence `{}` 的时间戳 `{}` 不可解析",
+                "integrations/{name}: evidence `{}` timestamp `{}` is not parseable",
                 envelope.evidence_id,
                 envelope.observed_at
             );
         }
 
-        // 事件声明顺序必须与时间序一致（乱序会被判 PARTIAL）。
+        // Event declaration order must match temporal order (out-of-order is judged PARTIAL).
         let mut previous: Option<i64> = None;
         for event in &events {
-            let observed_at =
-                timeline::parse_rfc3339_utc(&event.observed_at).expect("上面已断言可解析");
+            let observed_at = timeline::parse_rfc3339_utc(&event.observed_at)
+                .expect("already asserted parseable above");
             if let Some(previous) = previous {
                 assert!(
                     observed_at >= previous,
-                    "integrations/{name}: 样例事件顺序与时间序不一致（`{}` 早于前一条）",
+                    "integrations/{name}: example event order is inconsistent with temporal order (`{}` is earlier than the previous one)",
                     event.event_id
                 );
             }
@@ -266,7 +278,7 @@ fn sample_timestamps_are_rfc3339() {
     }
 }
 
-/// 证据摘要必须与随仓载荷字节一致 —— 这一条把"编造摘要"挡在门外。
+/// The evidence digest must match the in-repo payload bytes -- this keeps "fabricated digests" out.
 #[test]
 fn evidence_digests_match_shipped_payloads() {
     for name in INTEGRATION_DIRS {
@@ -279,14 +291,14 @@ fn evidence_digests_match_shipped_payloads() {
                 .payload(&envelope.payload_ref)
                 .unwrap_or_else(|| {
                     panic!(
-                        "integrations/{name}: evidence `{}` 的载荷 `{}` 不可得",
+                        "integrations/{name}: payload `{}` of evidence `{}` is unavailable",
                         envelope.evidence_id, envelope.payload_ref
                     )
                 });
             assert_eq!(
                 Digest::of_bytes(&payload),
                 envelope.integrity_digest,
-                "integrations/{name}: evidence `{}` 的 integrity_digest 与载荷 `{}` 不一致",
+                "integrations/{name}: the integrity_digest of evidence `{}` does not match payload `{}`",
                 envelope.evidence_id,
                 envelope.payload_ref
             );
@@ -294,14 +306,14 @@ fn evidence_digests_match_shipped_payloads() {
     }
 }
 
-/// 样例不得自证更高信任等级（§11 / `ABE-CONF-017`）。
+/// An example must not self-certify a higher trust level (§11 / `ABE-CONF-017`).
 #[test]
 fn samples_do_not_escalate_trust() {
     for name in INTEGRATION_DIRS {
         for envelope in load_evidence(name) {
             assert!(
                 !TrustPolicy::is_trust_escalation(&envelope),
-                "integrations/{name}: evidence `{}` 声明 trust_level `{}` 超过策略上界 —— 样例本身就在伪造",
+                "integrations/{name}: evidence `{}` declares trust_level `{}` above the policy upper bound -- the example itself is forged",
                 envelope.evidence_id,
                 envelope.trust_level.as_str()
             );
@@ -309,26 +321,30 @@ fn samples_do_not_escalate_trust() {
     }
 }
 
-/// 声明必须可解析、且恰好覆盖十项 Contract Feature（不重叠、不遗漏）。
+/// The declaration must parse and exactly cover the ten Contract Features (no overlap, no omission).
 #[test]
 fn capability_declarations_cover_the_feature_universe() {
     let universe: BTreeSet<&str> = FEATURE_UNIVERSE.iter().copied().collect();
-    assert_eq!(universe.len(), 10, "特性词表必须正好十项");
+    assert_eq!(
+        universe.len(),
+        10,
+        "the feature vocabulary must have exactly ten items"
+    );
 
     for (name, expected_runtime_id) in RUNTIME_IDS {
         let markdown = read_integration_file(name, "capability-declaration.md");
         let json = first_json_block(&markdown);
         let declaration: RuntimeCompatibility = serde_json::from_str(&json).unwrap_or_else(|e| {
-            panic!("integrations/{name}/capability-declaration.md 的声明解析失败: {e}")
+            panic!("the declaration in integrations/{name}/capability-declaration.md failed to parse: {e}")
         });
 
         assert_eq!(
             declaration.runtime_id, *expected_runtime_id,
-            "integrations/{name}: runtime_id 与目录约定不一致"
+            "integrations/{name}: runtime_id is inconsistent with the directory convention"
         );
         assert!(
             declaration.min_contract_version <= declaration.max_contract_version,
-            "integrations/{name}: 契约版本区间下界大于上界"
+            "integrations/{name}: the contract version range lower bound exceeds the upper bound"
         );
 
         let enforced: BTreeSet<&str> = declaration
@@ -345,46 +361,46 @@ fn capability_declarations_cover_the_feature_universe() {
         let overlap: Vec<&&str> = enforced.intersection(&unenforced).collect();
         assert!(
             overlap.is_empty(),
-            "integrations/{name}: 特性同时出现在 enforced 与 unenforced 中: {overlap:?}"
+            "integrations/{name}: a feature appears in both enforced and unenforced: {overlap:?}"
         );
 
         let union: BTreeSet<&str> = enforced.union(&unenforced).copied().collect();
         assert_eq!(
             union,
             universe,
-            "integrations/{name}: 声明未恰好覆盖 Contract Feature 词表（缺: {:?}，多: {:?}）",
+            "integrations/{name}: the declaration does not exactly cover the Contract Feature vocabulary (missing: {:?}, extra: {:?})",
             universe.difference(&union).collect::<Vec<_>>(),
             union.difference(&universe).collect::<Vec<_>>()
         );
     }
 }
 
-/// 没有接入实现的目录不得声明任何 `enforced` 特性（§7.2「未实现不得伪装为已执行」）。
+/// A directory with no integration implementation must not declare any `enforced` feature (§7.2 "unimplemented must not masquerade as executed").
 #[test]
 fn unimplemented_integrations_claim_nothing_enforced() {
     for name in UNIMPLEMENTED_DIRS {
         let markdown = read_integration_file(name, "capability-declaration.md");
         let declaration: RuntimeCompatibility = serde_json::from_str(&first_json_block(&markdown))
-            .unwrap_or_else(|e| panic!("integrations/{name}: 声明解析失败: {e}"));
+            .unwrap_or_else(|e| panic!("integrations/{name}: declaration failed to parse: {e}"));
         assert!(
             declaration.enforced_features.is_empty(),
-            "integrations/{name}: 没有接入实现却声明了强制特性 {:?}",
+            "integrations/{name}: no integration implementation yet it declares enforced features {:?}",
             declaration.enforced_features
         );
     }
 }
 
-/// 参考 Runtime 的声明必须与随仓契约里的 `runtime_compatibility` 一致（同一份事实）。
+/// The reference Runtime's declaration must match the `runtime_compatibility` in the in-repo contract (the same fact).
 #[test]
 fn reference_declaration_matches_generated_contract() {
     let markdown = read_integration_file("runtime-contract", "capability-declaration.md");
-    let declaration: RuntimeCompatibility =
-        serde_json::from_str(&first_json_block(&markdown)).expect("参考声明可解析");
+    let declaration: RuntimeCompatibility = serde_json::from_str(&first_json_block(&markdown))
+        .expect("the reference declaration must parse");
     let contract = shipped_contract();
 
     assert_eq!(
         declaration.runtime_id, contract.runtime_compatibility.runtime_id,
-        "参考声明的 runtime_id 与生成契约不一致"
+        "the reference declaration's runtime_id does not match the generated contract"
     );
     let declared: BTreeSet<&str> = declaration
         .enforced_features
@@ -399,15 +415,15 @@ fn reference_declaration_matches_generated_contract() {
         .collect();
     assert_eq!(
         declared, shipped,
-        "参考声明与生成契约对「强制了哪些特性」说法不一致"
+        "the reference declaration and the generated contract disagree on which features are enforced"
     );
     assert!(
         !shipped.is_empty(),
-        "参考 Runtime 至少应声明 state_machine / action_authorization / capability_check"
+        "the reference Runtime should at least declare state_machine / action_authorization / capability_check"
     );
 }
 
-/// 参考 Runtime 的样例在随仓契约下必须判为 `CONFORMANT`（带载荷重算摘要）。
+/// The reference Runtime's example must be judged `CONFORMANT` under the in-repo contract (with payload-recomputed digests).
 #[test]
 fn reference_sample_is_conformant_with_payloads() {
     let contract = shipped_contract();
@@ -420,13 +436,13 @@ fn reference_sample_is_conformant_with_payloads() {
 
     assert!(
         report.violations.is_empty(),
-        "参考样例出现违规: {:?}",
+        "the reference example has violations: {:?}",
         report.violations
     );
     assert_eq!(
         report.status,
         ConformanceStatus::Conforming,
-        "参考样例应为 CONFORMANT，实际 {:?}，诊断: {:?}",
+        "the reference example should be CONFORMANT, actual {:?}, diagnostics: {:?}",
         report.status,
         report.diagnostics
     );
@@ -435,7 +451,7 @@ fn reference_sample_is_conformant_with_payloads() {
             .assurance_note
             .as_deref()
             .is_some_and(|note| !note.contains("NOT re-verified")),
-        "提供了载荷仓库时 assurance_note 不应声称未重算摘要: {:?}",
+        "when a payload store is provided, the assurance_note should not claim the digest was not recomputed: {:?}",
         report.assurance_note
     );
     assert_eq!(report.checked_events, events.len());
@@ -444,16 +460,18 @@ fn reference_sample_is_conformant_with_payloads() {
 
 fn load_events(name: &str) -> Vec<RuntimeEvent> {
     let raw = read_integration_file(name, "events.example.json");
-    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("integrations/{name}: 事件解析失败: {e}"))
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|e| panic!("integrations/{name}: events failed to parse: {e}"))
 }
 
 fn load_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     let raw = read_integration_file(name, "evidence.example.json");
-    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("integrations/{name}: 证据解析失败: {e}"))
+    serde_json::from_str(&raw)
+        .unwrap_or_else(|e| panic!("integrations/{name}: evidence failed to parse: {e}"))
 }
 
 fn check_stable_id(dir: &str, field: &str, value: &str) {
     StableId::new(value).unwrap_or_else(|e| {
-        panic!("integrations/{dir}: {field} = `{value}` 不是合法 StableId: {e}")
+        panic!("integrations/{dir}: {field} = `{value}` is not a valid StableId: {e}")
     });
 }

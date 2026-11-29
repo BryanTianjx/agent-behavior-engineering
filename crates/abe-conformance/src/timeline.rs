@@ -1,17 +1,17 @@
-//! 轨迹时间线工具：RFC 3339 时间戳解析与时间序判定。
+//! Trace timeline utilities: RFC 3339 timestamp parsing and temporal ordering.
 //!
-//! Conformance 需要判断「事件是否乱序」与「证据与事件的时钟偏差」，
-//! 这要求把 `observed_at` 解析为可比较的时间点。本模块只实现所需的最小子集
-//! （UTC `Z` 或 `±hh:mm` 偏移、可选小数秒），不引入额外依赖
-//! （ABE-ENG-001 §6：依赖面最小、可复现）。
+//! Conformance needs to determine "whether events are out of order" and "clock skew between evidence and events",
+//! which requires parsing `observed_at` into a comparable point in time. This module implements only the minimal subset needed
+//! (UTC `Z` or `±hh:mm` offset, optional fractional seconds), without introducing extra dependencies
+//! (ABE-ENG-001 §6: minimal dependency surface, reproducible).
 //!
-//! 无法解析的时间戳返回 `None`。调用方必须据此给出「无法建立时间序」的诊断，
-//! **不得**把不可解析当作「时间一致」（fail-closed）。
+//! Unparseable timestamps return `None`. Callers must use this to issue a "cannot establish temporal order" diagnostic,
+//! and **must not** treat unparseable as "time consistent" (fail-closed).
 
-/// 解析 RFC 3339 时间戳为 Unix 秒。
+/// Parse an RFC 3339 timestamp into Unix seconds.
 ///
-/// 支持 `YYYY-MM-DDThh:mm:ss[.frac](Z|z|±hh:mm)`；小数秒被忽略（秒级精度足够
-/// 判定乱序与时钟偏差）。闰秒（`ss = 60`）不支持，返回 `None` 并交由调用方诊断。
+/// Supports `YYYY-MM-DDThh:mm:ss[.frac](Z|z|±hh:mm)`; fractional seconds are ignored (second-level precision is sufficient
+/// for determining out-of-order events and clock skew). Leap seconds (`ss = 60`) are not supported; returns `None` and leaves diagnosis to the caller.
 pub fn parse_rfc3339_utc(raw: &str) -> Option<i64> {
     let bytes = raw.as_bytes();
     if bytes.len() < 20 {
@@ -84,9 +84,9 @@ pub fn parse_rfc3339_utc(raw: &str) -> Option<i64> {
     )
 }
 
-/// 把 Unix 秒格式化为 RFC 3339 UTC（`YYYY-MM-DDThh:mm:ssZ`）。
+/// Format Unix seconds as RFC 3339 UTC (`YYYY-MM-DDThh:mm:ssZ`).
 ///
-/// 与 [`parse_rfc3339_utc`] 互为逆运算（秒级精度），用于给采集时间打戳。
+/// Inverse of [`parse_rfc3339_utc`] (at second-level precision), used to stamp collection times.
 pub fn format_rfc3339_utc(unix_seconds: i64) -> String {
     let days = unix_seconds.div_euclid(86_400);
     let seconds_of_day = unix_seconds.rem_euclid(86_400);
@@ -97,10 +97,10 @@ pub fn format_rfc3339_utc(unix_seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
-/// 当前系统时间（UTC，秒精度，RFC 3339）。
+/// Current system time (UTC, second precision, RFC 3339).
 ///
-/// 系统时钟早于 Unix 纪元时返回纪元时刻 —— 时间戳只用于「何时被采集」，
-/// 不得反过来影响判定（判定只看 `observed_at`）。
+/// Returns the epoch time if the system clock predates the Unix epoch — timestamps are used only for "when it was collected",
+/// and must not affect the verdict in reverse (the verdict looks only at `observed_at`).
 pub fn now_rfc3339() -> String {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -109,7 +109,7 @@ pub fn now_rfc3339() -> String {
     format_rfc3339_utc(seconds)
 }
 
-/// 两个时间戳之间的绝对偏差（秒）。
+/// Absolute skew between two timestamps (in seconds).
 pub fn absolute_skew_seconds(left: &str, right: &str) -> Option<u64> {
     let left = parse_rfc3339_utc(left)?;
     let right = parse_rfc3339_utc(right)?;
@@ -150,7 +150,7 @@ fn days_in_month(year: u32, month: u32) -> u32 {
     }
 }
 
-/// 公历日期 → 自 1970-01-01 起的天数（Howard Hinnant 算法）。
+/// Gregorian date → days since 1970-01-01 (Howard Hinnant's algorithm).
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = if year >= 0 { year } else { year - 399 } / 400;
@@ -161,7 +161,7 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + day_of_era - 719_468
 }
 
-/// 自 1970-01-01 起的天数 → 公历日期（`days_from_civil` 的逆运算）。
+/// Days since 1970-01-01 → Gregorian date (inverse of `days_from_civil`).
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let shifted = days + 719_468;
     let era = if shifted >= 0 {

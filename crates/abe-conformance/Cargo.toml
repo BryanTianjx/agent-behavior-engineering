@@ -12,8 +12,8 @@ description = "ABE abe-conformance: see ABE-ENG-001 R1.0 §5 for crate responsib
 abe-core = { path = "../abe-core", version = "0.1.0" }
 abe-diagnostics = { path = "../abe-diagnostics", version = "0.1.0" }
 abe-ir = { path = "../abe-ir", version = "0.1.0" }
-# L5 → L2（向下依赖）：Assurance 视图直接复用 `abe_model::verifier::VerificationReport`，
-# 不另写一份「验证结论文档」，`UNKNOWN` 不得映射为通过的规则只保留一处。
+# L5 → L2 (downward dependency): the Assurance view directly reuses `abe_model::verifier::VerificationReport`,
+# Do not write a separate "verification conclusion document"; the rule that `UNKNOWN` must not map to pass lives in exactly one place.
 abe-model = { path = "../abe-model", version = "0.1.0" }
 abe-contract = { path = "../abe-contract", version = "0.1.0" }
 abe-evidence = { path = "../abe-evidence", version = "0.1.0" }

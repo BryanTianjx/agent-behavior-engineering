@@ -1,12 +1,12 @@
-//! 行为符合性与可信保证可视化（ABE-VIS-001 §9 Phase 4）验收测试。
+//! Acceptance tests for behavior conformance and trust-assurance visualization (ABE-VIS-001 §9 Phase 4).
 //!
-//! 覆盖四条验收标准：
-//! 1. 五种分析结果区分呈现，`Uncovered` 不在符合性四态里且独立承载；
-//! 2. 覆盖率分母是 IR 模型元素总数，不是图形节点数；
-//! 3. 安全视图的授权决策与执行事件关联（静态配置不产生决策）；
-//! 4. 可信保证结论不会把 `UNKNOWN` / 缺证据升级为「通过」。
+//! Covers four acceptance criteria:
+//! 1. The five analysis results are presented distinctly, and `Uncovered` is not one of the four conformance states but is carried independently;
+//! 2. The coverage denominator is the total number of IR model elements, not the number of graph nodes;
+//! 3. The security view links authorization decisions to execution events (static configuration produces no decisions);
+//! 4. The trust-assurance conclusion must not upgrade `UNKNOWN` / missing evidence to "pass".
 //!
-//! 另外钉住行为回归（覆盖丢失 / 新增违规）与「无回归 ≠ 符合」。
+//! Additionally pins down behavior regression (coverage loss / new violations) and "no regression ≠ conformant".
 
 use std::path::{Path, PathBuf};
 
@@ -65,7 +65,7 @@ fn collect(events: Vec<abe_conformance::RuntimeEvent>) -> Vec<abe_conformance::C
     collector.into_collected()
 }
 
-/// 由事件与证据重建时间线（与 `abe trace` / `abe conformance` 同一条代码路径）。
+/// Rebuilds the timeline from events and evidence (the same code path as `abe trace` / `abe conformance`).
 fn timeline(
     events: Vec<abe_conformance::RuntimeEvent>,
     evidence: &[EvidenceEnvelope],
@@ -95,7 +95,7 @@ fn empty_timeline(execution_id: &str) -> ExecutionTimeline {
     }
 }
 
-/// 只有状态转换（没有派发）的执行：契约声明了 capability，但一次决策都不该产生。
+/// An execution with only state transitions (no dispatch): the contract declares a capability, but no decision should be produced.
 fn transition_only_timeline() -> ExecutionTimeline {
     let mut runtime =
         ReferenceRuntime::new(contract(), StableId::new("exec:transition-only").unwrap())
@@ -116,7 +116,7 @@ fn transition_only_timeline() -> ExecutionTimeline {
     timelines.remove(0)
 }
 
-/// 缺 capability 的派发被拒绝：拒绝本身是可观测事件。
+/// A dispatch lacking the capability is rejected: the rejection itself is an observable event.
 fn denied_dispatch_timeline() -> ExecutionTimeline {
     let mut runtime = ReferenceRuntime::new(contract(), StableId::new("exec:denied").unwrap())
         .expect("contract declares an initial state");
@@ -173,26 +173,26 @@ fn formal_report(outcome: VerificationOutcome, reproducible: bool) -> Verificati
         source_ir_digest: Some(Digest::of_str("canonical-ir")),
         resource_limits: VerificationLimits::default(),
         omitted_semantics: Vec::new(),
-        // TLA+ 投影不编码任何性质体（见 `UNENCODED_MODEL_DISCLOSURE`），
-        // 因此该报告自述「仅为可追溯骨架」，`Verified` 不可能由此产生。
+        // The TLA+ projection encodes no property body (see `UNENCODED_MODEL_DISCLOSURE`),
+        // so that report describes itself as "only a traceability skeleton"; `Verified` cannot arise from it.
         properties_encoded: false,
         diagnostics: Vec::new(),
     }
 }
 
 // ---------------------------------------------------------------------------
-// AC1：五种分析结果区分呈现，Uncovered 不在符合性四态里
+// AC1: The five analysis results are presented distinctly; Uncovered is not one of the four conformance states.
 // ---------------------------------------------------------------------------
 
-/// `Uncovered` 不得出现在 `ConformanceReport.status` 的取值集合中。
+/// `Uncovered` must not appear in the value set of `ConformanceReport.status`.
 ///
-/// 反证方向也钉住：序列化名称只有四个，且 `"UNCOVERED"` 解析不出任何态。
+/// The converse direction is pinned too: there are only four serialized names, and `"UNCOVERED"` parses to no state.
 #[test]
 fn uncovered_is_not_a_conformance_status_value() {
     assert_eq!(
         ConformanceStatus::all().len(),
         4,
-        "符合性判定只有四态（ABE-ADR-009）"
+        "Conformance verdicts have exactly four states (ABE-ADR-009)"
     );
     let names: Vec<&str> = ConformanceStatus::all()
         .iter()
@@ -210,25 +210,25 @@ fn uncovered_is_not_a_conformance_status_value() {
     }
     assert!(
         serde_json::from_str::<ConformanceStatus>("\"UNCOVERED\"").is_err(),
-        "`UNCOVERED` 不能被解析成符合性态 —— 覆盖度不是符合性"
+        "`UNCOVERED` cannot be parsed as a conformance state -- coverage is not conformance"
     );
 
-    // 五种分析结果都在，且只有四种映射到符合性态。
+    // All five analysis results are present, and only four map onto conformance states.
     assert_eq!(AnalysisOutcome::all().len(), 5);
     for outcome in AnalysisOutcome::all() {
         assert_eq!(
             AnalysisOutcome::parse(outcome.as_str()),
             Some(outcome),
-            "机器可读名称必须可往返"
+            "The machine-readable name must round-trip"
         );
     }
     assert_eq!(AnalysisOutcome::Uncovered.conformance_status(), None);
     assert!(!AnalysisOutcome::Uncovered.is_conformance_outcome());
-    // 逐项结果的四种与四态的关系（ABE-VIS-001 §7.1）：
+    // The relation between the four per-item results and the four states (ABE-VIS-001 §7.1):
     // Conformant → CONFORMANT；Unexpected / Violated → NON_CONFORMANT；
-    // Inconclusive → INCONCLUSIVE。`PARTIAL` 是**报告级**状态
-    // 「行为在允许范围内、但证据/可观测性不完整」，没有对应的逐项结果 ——
-    // 它由「Conformant 事实 + Inconclusive 缺口」组合表达（见
+    // Inconclusive → INCONCLUSIVE. `PARTIAL` is a **report-level** state
+    // "behavior within the allowed range, but evidence/observability incomplete", with no corresponding per-item result --
+    // it is expressed as the combination "Conformant fact + Inconclusive gap" (see
     // `partial_verdict_is_expressed_as_conformant_facts_plus_a_gap`）。
     let mapped: Vec<ConformanceStatus> = AnalysisOutcome::all()
         .iter()
@@ -246,27 +246,30 @@ fn uncovered_is_not_a_conformance_status_value() {
     for status in &mapped {
         assert!(
             ConformanceStatus::all().contains(status),
-            "任何映射结果都必须是四态之一：{}",
+            "Any mapping result must be one of the four states: {}",
             status.as_str()
         );
     }
     assert!(
         !mapped.contains(&ConformanceStatus::Partial),
-        "PARTIAL 不是逐项分析结果，不能用单项事实伪造"
+        "PARTIAL is not a per-item analysis result and cannot be faked by a single fact"
     );
 }
 
-/// 真实轨迹的五态分布：符合事实、覆盖缺口与违规各自落在自己的桶里。
+/// The five-state distribution of a real trajectory: conformant facts, coverage gaps and violations each land in their own bucket.
 #[test]
 fn five_outcomes_are_presented_separately_on_a_real_trajectory() {
     let analysis = analyze(&ir(), &success_timeline());
     assert_eq!(analysis.conformance_status, ConformanceStatus::Conforming);
 
     let counts = analysis.outcome_counts();
-    assert_eq!(counts.conformant, 7, "7 个事件都能定位到设计元素且未违规");
+    assert_eq!(
+        counts.conformant, 7,
+        "all 7 events map to design elements and violate nothing"
+    );
     assert_eq!(
         counts.uncovered, 8,
-        "6/8 转换 + 6/8 状态 + 1/5 动作 = 8 个缺口"
+        "6/8 transitions + 6/8 states + 1/5 actions = 8 gaps"
     );
     assert_eq!(counts.unexpected, 0);
     assert_eq!(counts.violated, 0);
@@ -277,8 +280,8 @@ fn five_outcomes_are_presented_separately_on_a_real_trajectory() {
     }
 }
 
-/// `PARTIAL` 是报告级状态：逐项事实是「Conformant + 一个 Inconclusive 缺口」，
-/// 而不是把「部分符合」硬塞成一个逐项结果。
+/// `PARTIAL` is a report-level state: the per-item facts are "Conformant + one Inconclusive gap",
+/// rather than cramming "partially conformant" into a single per-item result.
 #[test]
 fn partial_verdict_is_expressed_as_conformant_facts_plus_a_gap() {
     let timeline = timeline(
@@ -288,13 +291,13 @@ fn partial_verdict_is_expressed_as_conformant_facts_plus_a_gap() {
     assert_eq!(
         timeline.status(),
         ConformanceStatus::Partial,
-        "缺强制证据只能得到 PARTIAL"
+        "Missing mandatory evidence can only yield PARTIAL"
     );
     let analysis = analyze(&ir(), &timeline);
     assert_eq!(analysis.conformance_status, ConformanceStatus::Partial);
     assert!(
         analysis.count(AnalysisOutcome::Conformant) > 0,
-        "行为本身在允许范围内，逐项事实仍是 conformant"
+        "The behavior itself is within the allowed range; the per-item fact is still conformant"
     );
     assert_eq!(analysis.count(AnalysisOutcome::Violated), 0);
     let inconclusive = analysis.findings_of(AnalysisOutcome::Inconclusive);
@@ -302,16 +305,16 @@ fn partial_verdict_is_expressed_as_conformant_facts_plus_a_gap() {
         inconclusive
             .iter()
             .any(|finding| finding.subject_ref == "conformance:report"),
-        "证据缺口必须显式出现在 inconclusive 事实里：{inconclusive:?}"
+        "The evidence gap must appear explicitly in the inconclusive facts: {inconclusive:?}"
     );
     assert!(
         inconclusive[0].detail.contains("PARTIAL"),
-        "缺口事实必须说明报告级结论：{}",
+        "The gap fact must state the report-level conclusion: {}",
         inconclusive[0].detail
     );
 }
 
-/// `Uncovered` 有独立承载：覆盖缺口在覆盖度视图里，不在符合性事实里。
+/// `Uncovered` is carried independently: coverage gaps live in the coverage view, not in the conformance facts.
 #[test]
 fn uncovered_has_an_independent_carrier() {
     let ir = ir();
@@ -320,7 +323,7 @@ fn uncovered_has_an_independent_carrier() {
 
     assert!(
         analysis.findings_of(AnalysisOutcome::Uncovered).is_empty(),
-        "覆盖缺口不得伪装成符合性事实"
+        "A coverage gap must not masquerade as a conformance fact"
     );
     assert_eq!(
         analysis.count(AnalysisOutcome::Uncovered),
@@ -335,7 +338,7 @@ fn uncovered_has_an_independent_carrier() {
     assert_eq!(
         refs,
         vec![
-            // 指标顺序：states → transitions → actions（各指标内部按引用排序）
+            // Metric order: states → transitions → actions (each metric internally sorted by reference)
             "state:CANCELLED",
             "state:FAILED",
             "transition:TR-007",
@@ -349,20 +352,23 @@ fn uncovered_has_an_independent_carrier() {
     for gap in coverage.uncovered_gaps() {
         assert!(
             ir.contains_element(&ElementRef::parse(gap.element_ref.clone())),
-            "覆盖缺口的元素引用必须能在 IR 中定位：{}",
+            "The element reference of a coverage gap must resolve in the IR: {}",
             gap.element_ref
         );
-        assert!(!gap.detail.trim().is_empty(), "缺口必须说明缺什么");
+        assert!(
+            !gap.detail.trim().is_empty(),
+            "the gap must state what is missing"
+        );
     }
 
-    // 设计 vs 运行对照的「未执行元素」与覆盖缺口同源，不得各算一套。
+    // The "unexecuted elements" of the design-vs-runtime comparison and the coverage gaps share one source and must not be counted twice.
     let mut expected: Vec<String> = refs.iter().map(|r| (*r).to_string()).collect();
     expected.sort();
     assert_eq!(analysis.design_to_runtime.unexecuted_element_refs, expected);
 }
 
 // ---------------------------------------------------------------------------
-// AC2：覆盖率分母来自 IR 模型元素
+// AC2: The coverage denominator comes from IR model elements.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -398,7 +404,7 @@ fn coverage_denominator_is_the_ir_model_element_count() {
     assert_eq!(actions.covered, 1);
     assert_eq!(actions.percent_basis_points, Some(2_000));
 
-    // 口径与证据来源必须写在报告里，不能只靠文档。
+    // The criterion and evidence source must be written into the report, not left to documentation.
     assert!(coverage
         .denominator_basis
         .contains("canonical IR model elements"));
@@ -409,7 +415,7 @@ fn coverage_denominator_is_the_ir_model_element_count() {
     assert!(!coverage.evidence_source.trim().is_empty());
 }
 
-/// 反证：分母不是图形节点数。同一份 IR 的 flowchart 视图节点数明显更多。
+/// Converse: the denominator is not the number of graph nodes. The same IR's flowchart view has clearly more nodes.
 #[test]
 fn coverage_denominator_is_not_the_diagram_node_count() {
     let ir = ir();
@@ -421,11 +427,11 @@ fn coverage_denominator_is_not_the_diagram_node_count() {
         .expect("flowchart view renders");
     assert!(
         !diagram.nodes.is_empty(),
-        "视图必须真的有节点，否则本反证会退化为恒真"
+        "The view must actually have nodes, or this converse degenerates to a tautology"
     );
     assert!(
         diagram.nodes.len() > ir.transitions.len(),
-        "flowchart 把状态、转换和动作都画成节点：{} 个节点 vs {} 个转换",
+        "flowchart draws states, transitions and actions all as nodes: {} nodes vs {} transitions",
         diagram.nodes.len(),
         ir.transitions.len()
     );
@@ -439,7 +445,7 @@ fn coverage_denominator_is_not_the_diagram_node_count() {
         assert_ne!(
             report.model_element_total,
             diagram.nodes.len(),
-            "覆盖率分母不得等于图形节点数（指标 {}）",
+            "The coverage denominator must not equal the number of graph nodes (metric {})",
             metric.as_str()
         );
     }
@@ -450,12 +456,12 @@ fn coverage_denominator_is_not_the_diagram_node_count() {
             .unwrap()
             .model_element_total,
         ir.transitions.len(),
-        "分母只能是 IR 的模型元素总数"
+        "The denominator must be the total number of IR model elements"
     );
 }
 
 // ---------------------------------------------------------------------------
-// AC3：授权决策与执行事件关联
+// AC3: Authorization decisions are linked to execution events.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -463,7 +469,11 @@ fn security_view_links_every_allowed_decision_to_its_execution_event() {
     let timeline = success_timeline();
     let view = security_view(&contract(), &timeline);
 
-    assert_eq!(view.decisions.len(), 1, "成功轨迹只有一次派发");
+    assert_eq!(
+        view.decisions.len(),
+        1,
+        "the successful trajectory performs exactly one dispatch"
+    );
     let decision = &view.decisions[0];
     assert!(decision.is_allowed());
     assert_eq!(decision.action_id.as_deref(), Some("dispatch_read_tool"));
@@ -473,10 +483,10 @@ fn security_view_links_every_allowed_decision_to_its_execution_event() {
     assert_eq!(decision.tool_call_id.as_deref(), Some("tc-1"));
     assert!(
         decision.has_execution_link(),
-        "允许的决策必须关联到实际执行事件"
+        "An allowed decision must link to an actual execution event"
     );
 
-    // 决策引用的事件必须真实存在于轨迹里，且就是工具调用事件。
+    // The event referenced by a decision must actually exist in the trajectory, and must be the tool-call event.
     let entry = timeline
         .entries
         .iter()
@@ -485,32 +495,32 @@ fn security_view_links_every_allowed_decision_to_its_execution_event() {
     assert_eq!(
         entry.kind(),
         abe_conformance::RuntimeEventKind::ToolCall,
-        "允许的决策由实际派发的工具调用事件作证"
+        "An allowed decision is attested by the actually dispatched tool-call event"
     );
 
-    // 静态依据只说明契约要求什么。
+    // The static basis only states what the contract requires.
     assert_eq!(decision.basis.required_capabilities, vec!["tool.read"]);
     assert_eq!(decision.basis.allowed_in_states, vec!["WAITING_TOOL"]);
     assert!(decision.basis.state_restricted);
     assert!(decision.basis.declaration_note.contains("does not issue"));
     assert!(view.every_allowed_decision_has_an_execution_event());
 
-    // 视图声明了无法表达的语义（不静默丢弃）。
+    // The view declares semantics it cannot express (does not silently drop).
     assert!(!view.known_semantic_losses.is_empty());
     assert!(view.violations.is_empty());
 }
 
-/// 静态权限配置**不产生**决策：契约声明了 capability，但没有派发就没有决策。
+/// Static permission configuration produces **no** decision: the contract declares a capability, but without a dispatch there is no decision.
 #[test]
 fn security_view_never_derives_decisions_from_static_policy() {
     let contract = contract();
     assert!(
         !contract.capability_requirements.is_empty(),
-        "契约必须真的声明了 capability，否则本测试无意义"
+        "The contract must actually declare the capability, or this test is meaningless"
     );
     assert!(
         !contract.allowed_actions.is_empty(),
-        "契约必须真的声明了动作"
+        "The contract must actually declare the action"
     );
 
     let timeline = transition_only_timeline();
@@ -521,12 +531,12 @@ fn security_view_never_derives_decisions_from_static_policy() {
     let view = security_view(&contract, &timeline);
     assert!(
         view.decisions.is_empty(),
-        "没有执行事件就没有授权决策：静态配置不是授权证据"
+        "Without an execution event there is no authorization decision: static configuration is not authorization evidence"
     );
     assert!(view.every_allowed_decision_has_an_execution_event());
 }
 
-/// 拒绝的决策关联到拒绝事件本身；没有执行事件是事实，不是缺失。
+/// A rejected decision links to the rejection event itself; the absence of an execution event is a fact, not a gap.
 #[test]
 fn denied_decision_is_evidenced_by_the_rejection_event() {
     let timeline = denied_dispatch_timeline();
@@ -556,7 +566,7 @@ fn denied_decision_is_evidenced_by_the_rejection_event() {
     let detail = decision.detail.as_deref().unwrap_or_default();
     assert!(
         detail.contains("requires the capability `tool.read`"),
-        "拒绝说明必须来自拒绝事件本身，实际：{detail}"
+        "The rejection explanation must come from the rejection event itself, actual: {detail}"
     );
 }
 
@@ -569,19 +579,23 @@ fn security_violations_carry_the_structured_classification() {
     assert_eq!(timeline.status(), ConformanceStatus::NonConforming);
     let view = security_view(&contract(), &timeline);
 
-    assert_eq!(view.violations.len(), 1, "违规与符合性判定一一对应");
+    assert_eq!(
+        view.violations.len(),
+        1,
+        "violations correspond one-to-one with conformance verdicts"
+    );
     let violation = &view.violations[0];
     assert_eq!(violation.kind, ViolationKind::UnauthorizedTransition);
     assert_eq!(violation.event_id.as_deref(), Some("e8"));
     assert!(violation.detail.contains("CREATED"));
     assert_eq!(
         violation.subject_ref, "state:CREATED",
-        "违规主体取判定给出的元素引用"
+        "The violation subject is the element reference given by the verdict"
     );
 }
 
 // ---------------------------------------------------------------------------
-// AC4（保证侧）：UNKNOWN / 缺证据不得映射为通过
+// AC4 (assurance side): `UNKNOWN` / missing evidence must not map to pass.
 // ---------------------------------------------------------------------------
 
 fn assurance_of(
@@ -613,18 +627,18 @@ fn unknown_formal_outcome_never_becomes_supported() {
         let reports = vec![formal_report(outcome, true)];
         let view = assurance_of(&timeline, &evidence, &reports, true);
         assert_eq!(view.formal_checks.len(), 1);
-        assert!(!view.formal_checks[0].passed, "{outcome:?} 不是通过");
+        assert!(!view.formal_checks[0].passed, "{outcome:?} is not a pass");
         assert_eq!(
             view.conclusion,
             AssuranceConclusion::InsufficientEvidence,
-            "{outcome:?} 只能落到证据不足"
+            "{outcome:?} can only land on insufficient evidence"
         );
         assert!(!view.conclusion.is_supported());
         assert!(
             view.evidence_gaps
                 .iter()
                 .any(|gap| gap.contains("not a pass")),
-            "必须说明结论为什么不是通过：{:?}",
+            "Must state why the conclusion is not a pass: {:?}",
             view.evidence_gaps
         );
     }
@@ -637,7 +651,10 @@ fn verified_without_reproducible_evidence_stays_insufficient() {
     let reports = vec![formal_report(VerificationOutcome::Verified, false)];
     let view = assurance_of(&timeline, &evidence, &reports, true);
 
-    assert!(view.formal_checks[0].passed, "报告结论本身是 VERIFIED");
+    assert!(
+        view.formal_checks[0].passed,
+        "the report conclusion itself is VERIFIED"
+    );
     assert!(!view.formal_checks[0].reproducible_evidence);
     assert_eq!(view.conclusion, AssuranceConclusion::InsufficientEvidence);
     assert!(view
@@ -671,7 +688,7 @@ fn full_evidence_and_verified_report_is_supported() {
     assert_eq!(view.requirements.len(), 3);
     assert!(
         view.requirements.iter().all(|item| item.satisfied),
-        "成功的证据集必须满足全部证据要求：{:?}",
+        "The successful evidence set must satisfy all evidence requirements: {:?}",
         view.requirements
     );
     assert!(view.evidence.iter().all(|item| item.integrity_reverified));
@@ -682,13 +699,13 @@ fn full_evidence_and_verified_report_is_supported() {
             .expect("tool evidence present")
             .linked_events,
         vec!["e4".to_string()],
-        "证据必须关联到实际执行事件"
+        "Evidence must link to an actual execution event"
     );
     assert_eq!(view.conclusion, AssuranceConclusion::Supported);
     assert!(view.contradictions.is_empty() && view.evidence_gaps.is_empty());
 }
 
-/// 缺证据时不得判定成功（`ABE-ENG-001 §8.3`）。
+/// Missing evidence must not be judged successful (`ABE-ENG-001 §8.3`).
 #[test]
 fn missing_evidence_is_never_supported() {
     let timeline = timeline(
@@ -703,23 +720,23 @@ fn missing_evidence_is_never_supported() {
     assert!(view.requirements.iter().any(|item| !item.satisfied));
     assert!(
         !view.evidence_gaps.is_empty(),
-        "结论不是 supported 时必须列出缺口"
+        "When the conclusion is not supported, the gaps must be listed"
     );
     assert!(
         !view.known_semantic_losses.is_empty(),
-        "视图必须声明无法表达的语义"
+        "The view must declare the semantics it cannot express"
     );
 }
 
 // ---------------------------------------------------------------------------
-// 行为回归与偏差分析
+// Behavior regression and deviation analysis.
 // ---------------------------------------------------------------------------
 
 #[test]
 fn regression_detects_lost_coverage() {
     let ir = ir();
     let baseline = success_timeline();
-    // 只保留前三个事件：后三段转换与两个状态不再被执行。
+    // Keep only the first three events: the last three transitions and two states are no longer executed.
     let mut events = fixture_events("success");
     events.truncate(3);
     let current = timeline(events, &fixture_evidence("success"));
@@ -732,17 +749,20 @@ fn regression_detects_lost_coverage() {
         report
             .lost_coverage
             .contains(&"transition:TR-004".to_string()),
-        "丢失的覆盖必须逐元素列出：{:?}",
+        "Lost coverage must be listed per element: {:?}",
         report.lost_coverage
     );
     assert!(report
         .lost_coverage
         .contains(&"state:COMPLETING".to_string()));
-    assert!(report.newly_covered.is_empty(), "截断轨迹不会带来新覆盖");
+    assert!(
+        report.newly_covered.is_empty(),
+        "a truncated trajectory introduces no new coverage"
+    );
     assert!(!report.known_semantic_losses.is_empty());
 }
 
-/// 「无回归」不等于「符合」：同一条违规轨迹自己跟自己比，没有回归但结论是不符合。
+/// "No regression" is not "conformant": the same violating trajectory compared with itself shows no regression, yet the verdict is non-conformant.
 #[test]
 fn no_regression_does_not_imply_conformance() {
     let ir = ir();
@@ -756,7 +776,7 @@ fn no_regression_does_not_imply_conformance() {
     assert_eq!(
         analyze(&ir, &timeline).conformance_status,
         ConformanceStatus::NonConforming,
-        "无回归只说明两次执行之间没有变化，符合性要单独读"
+        "No regression only says there is no change between two runs; conformance must be read separately"
     );
 }
 
@@ -769,14 +789,17 @@ fn regression_needs_two_executions_with_events() {
     assert!(!report.comparable);
     assert_eq!(report.verdict, RegressionVerdict::NotComparable);
     assert!(report.not_comparable_reason.is_some());
-    assert!(!report.is_regression(), "没有可比数据不是回归");
+    assert!(
+        !report.is_regression(),
+        "having no comparable data is not a regression"
+    );
 }
 
 // ---------------------------------------------------------------------------
-// 一致性与确定性
+// Consistency and determinism.
 // ---------------------------------------------------------------------------
 
-/// 五类事实不得与既有符合性结论矛盾（视图只搬运结论，不另判一套）。
+/// The five fact classes must not contradict the existing conformance verdict (the view only carries the verdict, it does not judge again).
 #[test]
 fn findings_never_contradict_the_conformance_verdict() {
     for name in [
@@ -794,35 +817,38 @@ fn findings_never_contradict_the_conformance_verdict() {
         if analysis.conformance_status == ConformanceStatus::Conforming {
             assert!(
                 analysis.findings_of(AnalysisOutcome::Violated).is_empty(),
-                "{name}: CONFORMANT 轨迹不得出现 violated 事实"
+                "{name}: a CONFORMANT trajectory must not contain a violated fact"
             );
             assert!(!analysis.findings_of(AnalysisOutcome::Conformant).is_empty());
         }
         if analysis.conformance_status == ConformanceStatus::NonConforming {
             assert!(
                 !analysis.findings_of(AnalysisOutcome::Violated).is_empty(),
-                "{name}: NON_CONFORMANT 轨迹必须有 violated 事实"
+                "{name}: a NON_CONFORMANT trajectory must contain a violated fact"
             );
-            // 未违规的事件仍然可以逐项判为 conformant —— 报告级结论由违规事件决定，
-            // 但违规事件本身不得同时被标成 conformant。
+            // A non-violating event can still be judged conformant per item -- the report-level verdict is decided by violating events,
+            // but a violating event itself must not also be marked conformant.
             let violated_events: Vec<&str> = timeline
                 .violations()
                 .iter()
                 .filter_map(|violation| violation.event_id.as_deref())
                 .collect();
-            assert!(!violated_events.is_empty(), "{name}: 违规必须带事件标识");
+            assert!(
+                !violated_events.is_empty(),
+                "{name}: a violation must carry an event identity"
+            );
             for finding in analysis.findings_of(AnalysisOutcome::Conformant) {
                 if let Some(event_id) = finding.event_id.as_deref() {
                     assert!(
                         !violated_events.contains(&event_id),
-                        "{name}: 违规事件 {event_id} 不得同时被标成 conformant"
+                        "{name}: the violating event {event_id} must not also be marked conformant"
                     );
                 }
             }
         }
         assert!(
             !analysis.design_to_runtime.known_semantic_losses.is_empty(),
-            "{name}: 对照视图必须声明语义损失"
+            "{name}: the comparison view must declare semantic loss"
         );
     }
 }
@@ -839,7 +865,7 @@ fn analysis_is_deterministic() {
         serde_json::to_string(&second).unwrap()
     );
 
-    // 序列化名称必须能回读（视图是机器可读产物）。
+    // The serialized names must be readable back (the view is a machine-readable artifact).
     let parsed: abe_conformance::BehaviorAnalysis =
         serde_json::from_str(&serde_json::to_string(&first).unwrap()).expect("round trip");
     assert_eq!(parsed, first);
@@ -847,6 +873,6 @@ fn analysis_is_deterministic() {
 
 #[test]
 fn runtime_view_kinds_are_unaffected_by_phase_four() {
-    // Phase 3 的视图枚举未被 Phase 4 改动（回归护栏）。
+    // The Phase 3 view enum was not changed by Phase 4 (regression guard).
     assert_eq!(RuntimeViewKind::all().len(), 5);
 }

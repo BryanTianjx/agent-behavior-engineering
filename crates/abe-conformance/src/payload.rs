@@ -1,48 +1,48 @@
-//! 证据载荷仓库的两种现成实现。
+//! Two ready-made implementations of the evidence payload repository.
 //!
-//! `integrity_digest` 只能通过重算载荷字节的摘要来校验，因此外部入口
-//! （CLI / REST）必须把「载荷从哪里来」显式表达出来。这里提供两个最小的
-//! 适配器，避免每个入口各自重复实现：
+//! `integrity_digest` can only be verified by recomputing the digest of the payload bytes, so external entry points
+//! (CLI / REST) must express explicitly "where the payload comes from". This module provides two minimal
+//! adapters, to avoid each entry point re-implementing them:
 //!
-//! - [`DirectoryPayloadRepository`]：以本地目录为根，按 `payload_ref` 解析文件（CLI）；
-//! - [`InlinePayloadRepository`]：载荷随请求一起传入，不触碰服务器文件系统（REST）。
+//! - [`DirectoryPayloadRepository`]: rooted at a local directory, resolving files by `payload_ref` (CLI);
+//! - [`InlinePayloadRepository`]: the payload is passed in with the request, never touching the server filesystem (REST).
 //!
-//! 两者都**不得**把「载荷不可得」当成相符：解析失败、越界路径一律返回 `None`，
-//! 由 [`crate::ConformanceEngine::check_with_payloads`] 记为 `ABE-CONF-016` error。
+//! Both **must not** treat "payload unavailable" as conformant: resolution failures and out-of-bounds paths all return `None`,
+//! recorded by [`crate::ConformanceEngine::check_with_payloads`] as an `ABE-CONF-016` error.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use crate::report::PayloadRepository;
 
-/// 以目录为根的载荷仓库。
+/// A payload repository rooted at a directory.
 ///
-/// `payload_ref` 按相对路径解析到根目录之内。安全约束：只接受纯相对路径，
-/// 绝对路径与任何 `..` 段都按「载荷不可得」处理；解析结果再经 `canonicalize`
-/// 校验其真实路径仍在根目录内，因此根目录内的软链接也无法指向根外字节 ——
-/// 根目录之外的字节不属于本次校验范围，读到它们只会把校验结论变成假的。
+/// `payload_ref` is resolved as a relative path within the root directory. Security constraint: only purely relative paths are accepted;
+/// absolute paths and any `..` segments are treated as "payload unavailable"; the resolved path is then `canonicalize`d
+/// to verify its real path still lies within the root directory, so even a symlink inside the root cannot point to bytes outside it —
+/// bytes outside the root are out of scope for this check, and reading them would only make the check's conclusion false.
 #[derive(Clone, Debug)]
 pub struct DirectoryPayloadRepository {
     root: PathBuf,
 }
 
 impl DirectoryPayloadRepository {
-    /// 以 `root` 为载荷根目录构造仓库。
+    /// Construct a repository with `root` as the payload root directory.
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self { root: root.into() }
     }
 
-    /// 载荷根目录。
+    /// The payload root directory.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// 把 `payload_ref` 解析为根目录内的路径；越界引用返回 `None`。
+    /// Resolve `payload_ref` to a path inside the root directory; out-of-bounds references return `None`.
     ///
-    /// 词法检查只挡得住 `..` 与绝对路径；软链接要等 `canonicalize` 之后才知道
-    /// 真实落点，所以这里对根与被解析目标各做一次 `canonicalize`，再要求
-    /// 真实路径以根为前缀。任一环节失败（含目标不存在、读取失败）都按
-    /// 「载荷不可得」处理，由引擎记为 `ABE-CONF-016` error。
+    /// Lexical checks only catch `..` and absolute paths; symlinks are only revealed after `canonicalize`,
+    /// so this code `canonicalize`s both the root and the resolved target, then requires
+    /// the real path to be prefixed by the root. Any failure at any step (including a missing target or a read failure) is treated as
+    /// "payload unavailable" and recorded by the engine as an `ABE-CONF-016` error.
     fn resolve(&self, payload_ref: &str) -> Option<PathBuf> {
         let relative = Path::new(payload_ref);
         if relative.as_os_str().is_empty() {
@@ -70,22 +70,22 @@ impl PayloadRepository for DirectoryPayloadRepository {
     }
 }
 
-/// 载荷随请求内联传入的仓库。
+/// A repository where the payload is passed inline with the request.
 ///
-/// 键是 `payload_ref`（与证据信封声明的引用逐字比较），值是载荷字节。
-/// 该实现不读取文件系统，因此适合服务器端：外部调用方无法用它指向任意路径。
+/// Keys are `payload_ref` (compared verbatim against the reference declared in the evidence envelope), values are payload bytes.
+/// This implementation never reads the filesystem, so it suits server-side use: external callers cannot use it to point at arbitrary paths.
 #[derive(Clone, Debug, Default)]
 pub struct InlinePayloadRepository {
     entries: BTreeMap<String, Vec<u8>>,
 }
 
 impl InlinePayloadRepository {
-    /// 空仓库。
+    /// An empty repository.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 插入一条载荷；同一 `payload_ref` 重复插入时返回旧值。
+    /// Insert one payload; inserting the same `payload_ref` again returns the previous value.
     pub fn insert(
         &mut self,
         payload_ref: impl Into<String>,
@@ -94,12 +94,12 @@ impl InlinePayloadRepository {
         self.entries.insert(payload_ref.into(), payload.into())
     }
 
-    /// 已装载的载荷条数。
+    /// The number of loaded payloads.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// 是否没有任何载荷。
+    /// Whether there are no payloads at all.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -117,16 +117,16 @@ mod tests {
 
     #[test]
     fn directory_repository_reads_files_inside_the_root() {
-        // 用本 crate 的 Cargo.toml 作为确定存在的载荷，避免依赖临时目录。
+        // Use this crate's Cargo.toml as a payload known to exist, to avoid depending on a temp directory.
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let repository = DirectoryPayloadRepository::new(&root);
         let payload = repository
             .payload("Cargo.toml")
             .expect("Cargo.toml is readable from the package root");
-        assert!(!payload.is_empty(), "载荷字节不得为空");
+        assert!(!payload.is_empty(), "payload bytes must not be empty");
     }
 
-    /// 每个用例私有的临时目录（不与其他测试或并发进程共用）。
+    /// A per-test private temp directory (not shared with other tests or concurrent processes).
     fn temp_root(tag: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
             "abe-payload-repository-{tag}-{}",
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(
             repository.payload("inside.json"),
             Some(b"inside".to_vec()),
-            "根目录内的相对引用必须可读（证明根目录存在）"
+            "a relative reference within the root directory must be readable (proving the root directory exists)"
         );
         for escaping in [
             "../secret.json",
@@ -155,7 +155,7 @@ mod tests {
         ] {
             assert!(
                 repository.payload(escaping).is_none(),
-                "越界引用 `{escaping}` 必须按载荷不可得处理"
+                "out-of-bounds reference `{escaping}` must be treated as payload unavailable"
             );
         }
         let _ = std::fs::remove_dir_all(&root);
@@ -175,7 +175,7 @@ mod tests {
         let repository = DirectoryPayloadRepository::new(&root);
         assert!(
             repository.payload("payload/tool-result.json").is_none(),
-            "软链接指向根外文件时必须按载荷不可得处理，不得读到根外字节"
+            "a symlink pointing outside the root must be treated as payload unavailable, and must not read bytes outside the root"
         );
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -201,7 +201,7 @@ mod tests {
         );
         assert!(
             repository.payload("./payload/capability.json").is_none(),
-            "引用必须逐字匹配，不做路径归一化"
+            "references must match verbatim, with no path normalization"
         );
     }
 }

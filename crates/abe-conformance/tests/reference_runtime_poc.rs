@@ -1,8 +1,8 @@
-//! 参考 Runtime 端到端验收测试（ABE-ENG-001 §12.3 步骤 14、§12.4 POC-006/007）。
+//! Reference Runtime end-to-end acceptance tests (ABE-ENG-001 §12.3 step 14, §12.4 POC-006/007).
 //!
-//! 关键区别于契约比对测试：这里验证的是**运行时真的拒绝了**非法动作，
-//! 而不是「事后发现轨迹不符」。拒绝必须发生在派发之前，
-//! 并且拒绝本身必须留下可观测证据。
+//! The key difference from the contract-comparison tests: here we verify that the **runtime actually rejected** the illegal action,
+//! rather than "discovering the trajectory mismatch afterwards". The rejection must happen before dispatch,
+//! and the rejection itself must leave observable evidence.
 
 use abe_conformance::{
     ConformanceEngine, ConformanceStatus, DispatchDecision, NoopToolExecutor, ReferenceRuntime,
@@ -30,7 +30,7 @@ fn runtime() -> ReferenceRuntime {
         .expect("contract declares an initial state")
 }
 
-/// 走到 `WAITING_TOOL` 状态。
+/// Advances to the `WAITING_TOOL` state.
 fn drive_to_waiting_tool(runtime: &mut ReferenceRuntime) {
     // CREATED -> READY -> RUNNING -> WAITING_TOOL
     for target in ["READY", "RUNNING", "WAITING_TOOL"] {
@@ -47,7 +47,7 @@ fn poc_006_runtime_rejects_dispatch_without_capability() {
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
 
-    // 故意不授予 capability
+    // Deliberately do not grant the capability
     let decision = runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
         Some("tc-1"),
@@ -58,34 +58,42 @@ fn poc_006_runtime_rejects_dispatch_without_capability() {
         DispatchDecision::Reject { reason, .. } => {
             assert_eq!(*reason, RejectionReason::MissingCapability);
         }
-        DispatchDecision::Allow => panic!("缺少 capability 时必须拒绝派发"),
+        DispatchDecision::Allow => {
+            panic!("dispatch must be rejected when the capability is missing")
+        }
     }
 
-    // 拒绝必须被记录为可观测事件
+    // The rejection must be recorded as an observable event
     let rejections = runtime
         .events()
         .iter()
         .filter(|e| e.kind == RuntimeEventKind::ActionRejected)
         .count();
-    assert_eq!(rejections, 1, "拒绝必须留下可观测事件");
+    assert_eq!(
+        rejections, 1,
+        "the rejection must leave an observable event"
+    );
 
-    // 拒绝时不得产生工具结果证据
-    assert!(runtime.evidence().is_empty(), "被拒绝的派发不得产生证据");
+    // No tool-result evidence may be produced on rejection
+    assert!(
+        runtime.evidence().is_empty(),
+        "a rejected dispatch must produce no evidence"
+    );
 
-    // 没有 ToolCall 事件被发出
+    // No ToolCall event is emitted
     assert!(
         !runtime
             .events()
             .iter()
             .any(|e| e.kind == RuntimeEventKind::ToolCall),
-        "被拒绝的派发不得产生 ToolCall 事件"
+        "a rejected dispatch must produce no ToolCall event"
     );
 }
 
 #[test]
 fn poc_007_runtime_rejects_toolcall_in_illegal_state() {
     let mut runtime = runtime();
-    // 仍在 CREATED 状态 —— 此时不允许 dispatch_read_tool
+    // Still in the CREATED state -- dispatch_read_tool is not allowed here
     let decision = runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
         Some("tc-1"),
@@ -97,10 +105,10 @@ fn poc_007_runtime_rejects_toolcall_in_illegal_state() {
             assert_eq!(*reason, RejectionReason::ActionNotAllowedInState);
             assert!(
                 message.contains("CREATED"),
-                "拒绝消息必须指明当前状态，实际：{message}"
+                "the rejection message must state the current state, actual: {message}"
             );
         }
-        DispatchDecision::Allow => panic!("非法状态下必须拒绝派发"),
+        DispatchDecision::Allow => panic!("dispatch must be rejected in an illegal state"),
     }
 }
 
@@ -115,9 +123,12 @@ fn granting_capability_unblocks_the_dispatch() {
         Some("tc-1"),
         &NoopToolExecutor,
     );
-    assert!(decision.is_allowed(), "具备 capability 时必须允许派发");
+    assert!(
+        decision.is_allowed(),
+        "dispatch must be allowed when the capability is present"
+    );
 
-    // 派发成功必须产生 ToolCall 事件与工具结果证据
+    // A successful dispatch must produce a ToolCall event and tool-result evidence
     assert!(runtime
         .events()
         .iter()
@@ -145,14 +156,14 @@ fn revoking_capability_re_blocks_the_dispatch() {
                 ..
             }
         ),
-        "撤销 capability 后必须拒绝派发"
+        "after revoking the capability, dispatch must be rejected"
     );
 }
 
 #[test]
 fn runtime_rejects_transitions_not_allowed_by_the_contract() {
     let mut runtime = runtime();
-    // CREATED -> SUCCEEDED 未被契约允许
+    // CREATED -> SUCCEEDED is not allowed by the contract
     let decision = runtime.transition(&StableId::new("SUCCEEDED").expect("valid"));
     assert!(
         matches!(
@@ -162,37 +173,37 @@ fn runtime_rejects_transitions_not_allowed_by_the_contract() {
                 ..
             }
         ),
-        "未授权的转换必须被拒绝"
+        "an unauthorized transition must be rejected"
     );
-    // 状态必须保持不变
+    // The state must remain unchanged
     assert_eq!(runtime.current_state().as_str(), "CREATED");
 }
 
 #[test]
 fn runtime_generated_events_are_conformant_against_the_contract() {
-    // 端到端闭环：Runtime 产出的轨迹经 Conformance Engine 检查应为 CONFORMANT
+    // End-to-end loop: the trajectory produced by the Runtime, checked by the Conformance Engine, should be CONFORMANT
     //
-    // 注意：契约要求三项强制证据（EV-CAP / EV-TOOLRESULT / EV-ACCEPT），
-    // 因此必须走完整流程并产出全部证据，否则结论只能是 PARTIAL ——
-    // 这正是「缺少必需证据时不得判定为完整符合」的要求。
+    // Note: the contract requires three mandatory evidences (EV-CAP / EV-TOOLRESULT / EV-ACCEPT),
+    // so the full flow must run and produce all evidence, otherwise the verdict can only be PARTIAL --
+    // This is exactly the "must not be judged fully conformant when mandatory evidence is missing" requirement.
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
     runtime.grant_capability("tool.read", None);
 
-    // authorize_read_tool 的 capability 观测证据（EV-CAP）
+    // The capability observation evidence for authorize_read_tool (EV-CAP)
     runtime.record_runtime_evidence(
         abe_evidence::EvidenceType::RuntimeObservation,
         Some("authorize_read_tool"),
     );
 
-    // 派发只读工具（产生 tool_result 证据 EV-TOOLRESULT）
+    // Dispatch the read-only tool (producing the tool_result evidence EV-TOOLRESULT)
     runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
         Some("tc-1"),
         &NoopToolExecutor,
     );
 
-    // 验收观测证据（EV-ACCEPT）
+    // The acceptance observation evidence (EV-ACCEPT)
     runtime.record_runtime_evidence(
         abe_evidence::EvidenceType::RuntimeObservation,
         Some("evaluate_acceptance"),
@@ -202,14 +213,14 @@ fn runtime_generated_events_are_conformant_against_the_contract() {
     assert_eq!(
         report.status,
         ConformanceStatus::Conforming,
-        "Runtime 自身产出的完整轨迹必须符合契约，实际诊断：{:?}",
+        "the complete trajectory produced by the Runtime itself must conform to the contract, actual diagnostics: {:?}",
         report.diagnostics
     );
 }
 
 #[test]
 fn missing_mandatory_evidence_yields_partial_not_conformant() {
-    // 反向保证：证据不全时不得判定为完全符合
+    // Reverse guarantee: incomplete evidence must not be judged fully conformant
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
     runtime.grant_capability("tool.read", None);
@@ -223,7 +234,7 @@ fn missing_mandatory_evidence_yields_partial_not_conformant() {
     assert_ne!(
         report.status,
         ConformanceStatus::Conforming,
-        "缺少强制证据时不得判定为完全符合"
+        "when mandatory evidence is missing, it must not be judged fully conformant"
     );
     assert!(report
         .diagnostics
@@ -251,7 +262,7 @@ fn rejection_events_are_recorded_with_element_references() {
             .behavior_element_refs
             .iter()
             .any(|r| r.starts_with("rejection:")),
-        "拒绝事件必须带原因引用，实际：{:?}",
+        "the rejection event must carry a reason reference, actual: {:?}",
         rejection.behavior_element_refs
     );
     assert!(
@@ -259,7 +270,7 @@ fn rejection_events_are_recorded_with_element_references() {
             .behavior_element_refs
             .iter()
             .any(|r| r == "action:dispatch_read_tool"),
-        "拒绝事件必须指向被拒动作，实际：{:?}",
+        "the rejection event must point to the rejected action, actual: {:?}",
         rejection.behavior_element_refs
     );
 }

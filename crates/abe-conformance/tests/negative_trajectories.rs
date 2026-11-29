@@ -1,14 +1,14 @@
-//! 负向轨迹验收测试（ABE-ENG-001 §14）。
+//! Negative trajectory acceptance tests (ABE-ENG-001 §14).
 //!
-//! 覆盖 Conformance 闭环的负向面，每个 fixture 对应 `fixtures/conformance/<name>/`，
-//! 期望诊断在 `fixtures/expected-diagnostics/<name>.json`（与 fixture 同名）。
+//! Covers the negative face of the Conformance loop; each fixture maps to `fixtures/conformance/<name>/`,
+//! with expected diagnostics in `fixtures/expected-diagnostics/<name>.json` (same name as the fixture).
 //!
-//! 每个场景都必须命中「四态中的某一具体态」，且**不得**为 `CONFORMANT`：
-//! - 事件乱序（`ABE-CONF-013`）→ `PARTIAL`
-//! - 事件缺失（`ABE-CONF-014`）→ `PARTIAL`
-//! - 时钟偏差（`ABE-CONF-015`）→ `PARTIAL`
-//! - 证据伪造 · 摘要不符（`ABE-CONF-016`）→ `NON_CONFORMANT`
-//! - 证据伪造 · 信任越级（`ABE-CONF-017`）→ `NON_CONFORMANT`
+//! Every scenario must land on one specific state of the four, and must **not** be `CONFORMANT`:
+//! - Out-of-order events (`ABE-CONF-013`) → `PARTIAL`
+//! - Missing events (`ABE-CONF-014`) → `PARTIAL`
+//! - Clock skew (`ABE-CONF-015`) → `PARTIAL`
+//! - Forged evidence · digest mismatch (`ABE-CONF-016`) → `NON_CONFORMANT`
+//! - Forged evidence · trust escalation (`ABE-CONF-017`) → `NON_CONFORMANT`
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +17,7 @@ use abe_contract::RuntimeContract;
 use abe_core::Severity;
 use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel};
 
-/// 负向场景清单：(fixture 目录名, 负向类别)。
+/// The list of negative scenarios: (fixture directory name, negative category).
 const SCENARIOS: &[(&str, &str)] = &[
     ("out-of-order-events", "out-of-order"),
     ("missing-events", "missing"),
@@ -26,7 +26,7 @@ const SCENARIOS: &[(&str, &str)] = &[
     ("trust-escalation", "evidence-forgery"),
 ];
 
-/// §14 要求的四类负向场景，缺一不可。
+/// The four negative scenario classes required by §14, none may be missing.
 const REQUIRED_CATEGORIES: &[&str] = &["out-of-order", "missing", "clock-skew", "evidence-forgery"];
 
 const CONTRACT_JSON: &str =
@@ -65,7 +65,7 @@ fn load_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{name}: evidence.json parses: {e}"))
 }
 
-/// 正向轨迹（`examples/tool-agent/fixtures/success`）——用作「声明越级」的诚实基线。
+/// The positive trajectory (`examples/tool-agent/fixtures/success`) -- used as an honest baseline for "declaration escalation".
 fn success_fixture(file: &str) -> PathBuf {
     repo_root()
         .join("examples/tool-agent/fixtures/success")
@@ -84,15 +84,15 @@ fn load_success_evidence() -> Vec<EvidenceEnvelope> {
     serde_json::from_str(&raw).expect("success: evidence.json parses")
 }
 
-/// 定位成功轨迹中的工具结果证据（`producer_kind = tool`）。
+/// Locates the tool-result evidence in the successful trajectory (`producer_kind = tool`).
 fn tool_evidence_index(evidence: &[EvidenceEnvelope]) -> usize {
     evidence
         .iter()
         .position(|envelope| envelope.producer_kind == ProducerKind::Tool)
-        .expect("成功轨迹必须包含工具结果证据")
+        .expect("the successful trajectory must contain tool-result evidence")
 }
 
-/// 期望诊断文件（与 fixture 同名）。
+/// The expected-diagnostics file (same name as the fixture).
 #[derive(Debug, serde::Deserialize)]
 struct ExpectedFile {
     fixture: String,
@@ -127,12 +127,12 @@ fn load_expected(name: &str) -> ExpectedFile {
     );
     assert!(
         !expected.expected_diagnostics.is_empty(),
-        "{name}: 期望诊断不得为空"
+        "{name}: the expected diagnostics must not be empty"
     );
     expected
 }
 
-/// 以 fixture 目录为根解析 `payload_ref` 的证据载荷仓库。
+/// Resolves the evidence payload store rooted at the fixture directory.
 struct FixturePayloads {
     root: PathBuf,
 }
@@ -151,7 +151,7 @@ impl PayloadRepository for FixturePayloads {
     }
 }
 
-/// 固定载荷仓库：用于「同一 fixture + 诚实载荷」的正向对照。
+/// The fixed payload store: used as the positive control of "same fixture + honest payload".
 struct FixedPayloads {
     entries: Vec<(String, Vec<u8>)>,
 }
@@ -198,7 +198,7 @@ fn assert_diagnostics(report: &ConformanceReport, expected: &ExpectedFile, name:
         });
         assert!(
             found,
-            "{name}: 未产生期望诊断 {} {} {}（实际产生：{:?}）",
+            "{name}: expected diagnostic {} {} {} was not produced (actually produced: {:?})",
             want.code,
             want.severity,
             want.category,
@@ -218,27 +218,27 @@ fn assert_diagnostics(report: &ConformanceReport, expected: &ExpectedFile, name:
     for want in &expected.expected_diagnostics {
         assert_eq!(
             want.severity, "error",
-            "{name}: 负向场景的诊断必须是 error 级（{} 声明为 {}）",
+            "{name}: the negative-scenario diagnostic must be error-level ({} is declared as {})",
             want.code, want.severity
         );
         assert!(
             report.diagnostics.iter().any(|diagnostic| {
                 diagnostic.code.to_string() == want.code && diagnostic.severity == Severity::Error
             }),
-            "{name}: {} 必须以 error 级 severity 出现",
+            "{name}: {} must appear with error-level severity",
             want.code
         );
     }
 }
 
-/// AC1：每份 fixture 都有同名期望诊断，且期望内容与实际诊断一致。
+/// AC1: every fixture has a same-named expected diagnostic, and the expected content matches the actual diagnostic.
 #[test]
 fn every_conformance_fixture_matches_its_expected_diagnostics() {
     let categories: Vec<&str> = SCENARIOS.iter().map(|(_, category)| *category).collect();
     for required in REQUIRED_CATEGORIES {
         assert!(
             categories.contains(required),
-            "§14 要求的负向类别 `{required}` 缺少 fixture"
+            "the negative category `{required}` required by §14 is missing a fixture"
         );
     }
 
@@ -257,7 +257,7 @@ fn every_conformance_fixture_matches_its_expected_diagnostics() {
     declared.sort();
     assert_eq!(
         discovered, declared,
-        "fixtures/conformance 下的目录必须与测试清单一一对应（新增 fixture 需登记期望诊断）"
+        "the directories under fixtures/conformance must correspond one-to-one with the test list (a new fixture requires registering expected diagnostics)"
     );
 
     for (name, _) in SCENARIOS {
@@ -268,24 +268,27 @@ fn every_conformance_fixture_matches_its_expected_diagnostics() {
         assert_eq!(
             serialized(report.status),
             expected.expected_status,
-            "{name}: 结论与期望不一致（{}）",
+            "{name}: the verdict does not match the expectation ({})",
             expected.description
         );
         assert_ne!(
             report.status,
             ConformanceStatus::Conforming,
-            "{name}: 负向场景不得判定为 CONFORMANT"
+            "{name}: the negative scenario must not be judged CONFORMANT"
         );
         assert_diagnostics(&report, &expected, name);
     }
 }
 
-/// AC2：事件乱序 → 具体态 `PARTIAL`（不是 CONFORMANT）。
+/// AC2: out-of-order events → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn out_of_order_events_are_partial_not_conformant() {
     let report = run("out-of-order-events", &ConformanceEngine::new(), false);
     assert_eq!(report.status, ConformanceStatus::Partial);
-    assert!(report.violations.is_empty(), "乱序本身不是行为违规");
+    assert!(
+        report.violations.is_empty(),
+        "out-of-order is not itself a behavior violation"
+    );
     assert!(report
         .diagnostics
         .iter()
@@ -293,12 +296,15 @@ fn out_of_order_events_are_partial_not_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC2：事件缺失 → 具体态 `PARTIAL`（不是 CONFORMANT）。
+/// AC2: missing events → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn missing_events_are_partial_not_conformant() {
     let report = run("missing-events", &ConformanceEngine::new(), false);
     assert_eq!(report.status, ConformanceStatus::Partial);
-    assert!(report.violations.is_empty(), "缺事件不是行为违规");
+    assert!(
+        report.violations.is_empty(),
+        "missing events are not a behavior violation"
+    );
     assert!(report
         .diagnostics
         .iter()
@@ -306,7 +312,7 @@ fn missing_events_are_partial_not_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC2：时钟偏差 → 具体态 `PARTIAL`（不是 CONFORMANT）。
+/// AC2: clock skew → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn clock_skew_is_partial_not_conformant() {
     let report = run("clock-skew", &ConformanceEngine::new(), false);
@@ -318,21 +324,21 @@ fn clock_skew_is_partial_not_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC3：integrity_digest 不符 → 诊断 + `NON_CONFORMANT`。
+/// AC3: integrity_digest mismatch → diagnostic + `NON_CONFORMANT`.
 #[test]
 fn forged_digest_is_detected_as_non_conformant() {
     let report = run("forged-digest", &ConformanceEngine::new(), true);
     assert_eq!(report.status, ConformanceStatus::NonConforming);
     assert!(
         !report.violations.is_empty(),
-        "证据伪造必须记录为违规（非仅告警）"
+        "forged evidence must be recorded as a violation (not merely a warning)"
     );
     assert!(
         report.violations.iter().any(|violation| violation
             .element_refs
             .iter()
             .any(|reference| reference == "evidence:ev-tool-1")),
-        "违规必须指向被改写的证据"
+        "the violation must point to the rewritten evidence"
     );
     assert!(report
         .diagnostics
@@ -341,7 +347,7 @@ fn forged_digest_is_detected_as_non_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC3：trust_level 越级 → 诊断 + `NON_CONFORMANT`。
+/// AC3: trust_level escalation → diagnostic + `NON_CONFORMANT`.
 #[test]
 fn trust_escalation_is_detected_as_non_conformant() {
     let report = run("trust-escalation", &ConformanceEngine::new(), false);
@@ -354,10 +360,10 @@ fn trust_escalation_is_detected_as_non_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC3（本卡）：Runtime / Tool 产出的证据声明高于策略值时，仍须被 `ABE-CONF-017` 检出。
+/// AC3 (this card): evidence produced by Runtime / Tool declaring above the policy value must still be caught by `ABE-CONF-017`.
 ///
-/// 这正是参考 Runtime 修复前的写法：把 `tool_result` 直接写成
-/// `trust_level = externally_confirmed`（策略值只有 `self_reported`）。
+/// This is exactly how the reference Runtime wrote it before the fix: `tool_result` written directly as
+/// `trust_level = externally_confirmed` (the policy value is only `self_reported`).
 #[test]
 fn tool_result_claiming_more_than_its_policy_value_is_detected() {
     let mut evidence = load_success_evidence();
@@ -371,17 +377,17 @@ fn tool_result_claiming_more_than_its_policy_value_is_detected() {
     assert_eq!(
         policy_value,
         TrustLevel::SelfReported,
-        "Tool + tool_result 的策略值必须是 self_reported"
+        "the policy value for Tool + tool_result must be self_reported"
     );
 
-    // 旧参考 Runtime 的自证：比策略值高两级
+    // The old reference Runtime's self-certification: two levels above the policy value
     evidence[index].trust_level = TrustLevel::ExternallyConfirmed;
 
     let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
     assert_eq!(
         report.status,
         ConformanceStatus::NonConforming,
-        "自证升级必须记为违规，实际诊断：{:?}",
+        "self-certification escalation must be recorded as a violation, actual diagnostics: {:?}",
         report.diagnostics
     );
     assert!(
@@ -389,27 +395,27 @@ fn tool_result_claiming_more_than_its_policy_value_is_detected() {
             .element_refs
             .iter()
             .any(|reference| *reference == format!("evidence:{evidence_id}"))),
-        "违规必须指向越级的证据 `{evidence_id}`"
+        "the violation must point to the escalated evidence `{evidence_id}`"
     );
     let diagnostic = report
         .diagnostics
         .iter()
         .find(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017")
-        .expect("必须产生 ABE-CONF-017");
+        .expect("ABE-CONF-017 must be produced");
     assert_eq!(diagnostic.severity, Severity::Error);
     assert!(
         diagnostic
             .element_refs
             .contains(&format!("evidence:{evidence_id}")),
-        "诊断必须指向越级的证据"
+        "the diagnostic must point to the escalated evidence"
     );
 }
 
-/// 有条件放宽：工具**代理**外部确认（`evidence_type = external_confirmation`）时，
-/// 声明 `externally_confirmed` 不算越级（不误报）。
+/// Conditional relaxation: when a tool **forwards** an external confirmation (`evidence_type = external_confirmation`),
+/// declaring `externally_confirmed` is not escalation (no false positive).
 ///
-/// 但它不能冒充工具结果：`EV-TOOLRESULT`（`evidence_type = tool_result`）
-/// 仍然缺证，结论只能是 `PARTIAL`。
+/// But it cannot impersonate a tool result: `EV-TOOLRESULT` (`evidence_type = tool_result`)
+/// still lacks evidence, so the verdict can only be `PARTIAL`.
 #[test]
 fn tool_relayed_external_confirmation_is_not_flagged_as_escalation() {
     let mut evidence = load_success_evidence();
@@ -423,7 +429,7 @@ fn tool_relayed_external_confirmation_is_not_flagged_as_escalation() {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017"),
-        "工具转呈外部确认不得被判为越级，实际诊断：{:?}",
+        "a tool-forwarded external confirmation must not be judged as escalation, actual diagnostics: {:?}",
         report.diagnostics
     );
     assert!(report.violations.is_empty());
@@ -432,12 +438,12 @@ fn tool_relayed_external_confirmation_is_not_flagged_as_escalation() {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-010"),
-        "缺少 tool_result 证据时必须报 ABE-CONF-010"
+        "when tool_result evidence is missing, ABE-CONF-010 must be reported"
     );
     assert_eq!(report.status, ConformanceStatus::Partial);
 }
 
-/// 反向保证：摘要检测不是「一律报错」—— 载荷与声明一致时不得产生伪造诊断。
+/// Reverse guarantee: digest checking is not "always error" -- when payload matches the declaration, no forgery diagnostic may be produced.
 #[test]
 fn matching_payload_produces_no_forgery_diagnostic() {
     let name = "forged-digest";
@@ -453,7 +459,7 @@ fn matching_payload_produces_no_forgery_diagnostic() {
                 std::fs::read(root.join("payload/acceptance.json")).expect("payload readable"),
             ),
             (
-                // ev-tool-1 声明的摘要覆盖的正是这份内容
+                // the digest declared by ev-tool-1 covers exactly this content
                 "payload/tool-result.json".to_string(),
                 b"{\"action\":\"dispatch_read_tool\",\"result\":\"tampered\"}\n".to_vec(),
             ),
@@ -470,14 +476,14 @@ fn matching_payload_produces_no_forgery_diagnostic() {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-016"),
-        "载荷与摘要一致时不得报伪造，实际诊断：{:?}",
+        "when payload matches the digest no forgery may be reported, actual diagnostics: {:?}",
         report.diagnostics
     );
     assert_eq!(report.status, ConformanceStatus::Conforming);
     assert!(report.violations.is_empty());
 }
 
-/// 时钟偏差容差可配置：放宽到偏差之上即不再报 ABE-CONF-015。
+/// The clock-skew tolerance is configurable: once relaxed above the skew, ABE-CONF-015 is no longer reported.
 #[test]
 fn clock_skew_tolerance_is_configurable() {
     let engine = ConformanceEngine::new().with_clock_skew_tolerance_seconds(4_000);
@@ -488,24 +494,24 @@ fn clock_skew_tolerance_is_configurable() {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-015"),
-        "容差放宽后不得再报时钟偏差"
+        "after the tolerance is relaxed, clock skew must no longer be reported"
     );
     assert_eq!(report.status, ConformanceStatus::Conforming);
 }
 
-/// 缺载荷时不得声称完整性已校验（assurance_note 必须标注该限制）。
+/// When the payload is missing, integrity must not be claimed as verified (the assurance_note must state this limitation).
 #[test]
 fn absence_of_payload_repository_is_disclosed() {
     let report = run("out-of-order-events", &ConformanceEngine::new(), false);
     let note = report.assurance_note.expect("assurance note is present");
     assert!(
         note.contains("NOT re-verified"),
-        "未提供载荷仓库时必须披露 integrity_digest 未重算，实际：{note}"
+        "when no payload store is provided, it must be disclosed that integrity_digest was not recomputed, actual: {note}"
     );
 }
 
-/// 时间戳不可解析时不得当作「时间一致」：
-/// 事件侧 → `ABE-CONF-013`（无法建立时间序），证据侧 → `ABE-CONF-015`（无法建立时间基）。
+/// When a timestamp is not parseable it must not be treated as "temporally consistent":
+/// event side → `ABE-CONF-013` (no temporal order), evidence side → `ABE-CONF-015` (no temporal base).
 #[test]
 fn unparsable_timestamps_cannot_establish_a_time_base() {
     let mut events = load_events("clock-skew");
@@ -533,16 +539,16 @@ fn unparsable_timestamps_cannot_establish_a_time_base() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// 本卡 AC2：`agent + tool_result + self_reported` **不得**满足 `EV-TOOLRESULT`。
+/// This card's AC2: `agent + tool_result + self_reported` must **not** satisfy `EV-TOOLRESULT`.
 ///
-/// Agent 的策略上界正是 `self_reported`，所以这种冒名样本不会触发 `ABE-CONF-017`
-/// —— 只要判定不看 `producer_kind`，它就能静默填满一条工具产物要求。
-/// 绑定生产者之后，它必须被 `ABE-CONF-010` 拦下，结论降为 `PARTIAL`。
+/// The Agent's policy upper bound is exactly `self_reported`, so such an impersonating sample does not trigger `ABE-CONF-017`
+/// -- as long as the check ignores `producer_kind`, it can silently fill a tool-product requirement.
+/// Once the producer is bound, it must be blocked by `ABE-CONF-010` and the verdict drops to `PARTIAL`.
 #[test]
 fn agent_self_reported_tool_result_cannot_impersonate_the_bound_producer() {
     let mut evidence = load_success_evidence();
     let index = tool_evidence_index(&evidence);
-    // 用一份「策略上界内」的 Agent 自述替换工具产物
+    // Replace the tool product with an Agent self-report that is "within the policy upper bound"
     evidence[index].producer = "compromised-agent".to_string();
     evidence[index].producer_kind = ProducerKind::Agent;
     evidence[index].source_ref = "agent://self-report".to_string();
@@ -554,12 +560,12 @@ fn agent_self_reported_tool_result_cannot_impersonate_the_bound_producer() {
     assert_eq!(
         report.status,
         ConformanceStatus::Partial,
-        "冒名样本不得让结论变为 CONFORMANT，实际诊断：{:?}",
+        "the impersonating sample must not make the verdict CONFORMANT, actual diagnostics: {:?}",
         report.diagnostics
     );
     assert!(
         report.violations.is_empty(),
-        "冒名面是证据绑定问题，不是行为违规：{:?}",
+        "the impersonation is an evidence-binding problem, not a behavior violation: {:?}",
         report.violations
     );
     assert!(
@@ -567,7 +573,7 @@ fn agent_self_reported_tool_result_cannot_impersonate_the_bound_producer() {
             .diagnostics
             .iter()
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-017"),
-        "Agent 自述在策略上界内，不应报越级：{:?}",
+        "the Agent self-report is within the policy upper bound and must not be reported as escalation: {:?}",
         report.diagnostics
     );
     let diagnostic = report
@@ -582,22 +588,22 @@ fn agent_self_reported_tool_result_cannot_impersonate_the_bound_producer() {
         })
         .unwrap_or_else(|| {
             panic!(
-                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                "ABE-CONF-010 pointing to EV-TOOLRESULT is missing, actual diagnostics: {:?}",
                 report.diagnostics
             )
         });
     assert_eq!(diagnostic.severity, Severity::Error);
     assert!(
         diagnostic.message.contains("producer_kind"),
-        "诊断必须说明缺的是 `producer_kind` 维度，实际：{}",
+        "the diagnostic must state that the missing dimension is `producer_kind`, actual: {}",
         diagnostic.message
     );
 }
 
-/// 本卡 AC2：`runtime + tool_result + runtime_observed` 同样不得满足 `EV-TOOLRESULT`。
+/// This card's AC2: `runtime + tool_result + runtime_observed` likewise must not satisfy `EV-TOOLRESULT`.
 ///
-/// Runtime 观测级证据高于要求的 `self_reported` 下界，只看类型 + 等级时它也会
-/// 通过；但「Runtime 产出的 tool_result」根本不是工具产物，绑定后必须被拒。
+/// Runtime-observed evidence is above the required `self_reported` lower bound, so by type + level alone it would
+/// pass; but a "Runtime-produced tool_result" is not a tool product at all and must be rejected once bound.
 #[test]
 fn runtime_observation_cannot_impersonate_the_bound_tool_result() {
     let mut evidence = load_success_evidence();
@@ -612,7 +618,7 @@ fn runtime_observation_cannot_impersonate_the_bound_tool_result() {
     assert_eq!(
         report.status,
         ConformanceStatus::Partial,
-        "Runtime 冒名工具产物不得让结论变为 CONFORMANT，实际诊断：{:?}",
+        "a Runtime impersonating a tool product must not make the verdict CONFORMANT, actual diagnostics: {:?}",
         report.diagnostics
     );
     assert!(!report
@@ -631,15 +637,15 @@ fn runtime_observation_cannot_impersonate_the_bound_tool_result() {
         })
         .unwrap_or_else(|| {
             panic!(
-                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                "ABE-CONF-010 pointing to EV-TOOLRESULT is missing, actual diagnostics: {:?}",
                 report.diagnostics
             )
         });
     assert!(diagnostic.message.contains("producer_kind"));
 }
 
-/// 同一生产者类别、但来自别的来源的工具产物也不得满足 `EV-TOOLRESULT`
-/// （「别的来源」冒名面）。
+/// A tool product of the same producer class but from another source must also not satisfy `EV-TOOLRESULT`
+/// (the "another source" impersonation face).
 #[test]
 fn tool_result_from_another_source_does_not_satisfy_the_requirement() {
     let mut evidence = load_success_evidence();
@@ -663,19 +669,19 @@ fn tool_result_from_another_source_does_not_satisfy_the_requirement() {
         })
         .unwrap_or_else(|| {
             panic!(
-                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                "ABE-CONF-010 pointing to EV-TOOLRESULT is missing, actual diagnostics: {:?}",
                 report.diagnostics
             )
         });
     assert!(
         diagnostic.message.contains("`source`"),
-        "诊断必须说明缺的是 `source` 维度，实际：{}",
+        "the diagnostic must state that the missing dimension is `source`, actual: {}",
         diagnostic.message
     );
 }
 
-/// 要求自身未绑定 `producer_kind` 时按「不可满足」处理（fail-closed），
-/// 并在诊断里点名缺失的维度。
+/// When a requirement itself is not bound to `producer_kind`, it is treated as "unsatisfiable" (fail-closed),
+/// and the diagnostic names the missing dimension.
 #[test]
 fn requirement_without_a_producer_binding_is_unsatisfiable() {
     let mut contract = contract();
@@ -692,7 +698,7 @@ fn requirement_without_a_producer_binding_is_unsatisfiable() {
     assert_eq!(
         report.status,
         ConformanceStatus::Partial,
-        "未绑定生产者的要求不可被任何证据满足，实际诊断：{:?}",
+        "a requirement without a bound producer cannot be satisfied by any evidence, actual diagnostics: {:?}",
         report.diagnostics
     );
     let diagnostic = report
@@ -707,14 +713,14 @@ fn requirement_without_a_producer_binding_is_unsatisfiable() {
         })
         .unwrap_or_else(|| {
             panic!(
-                "缺少指向 EV-TOOLRESULT 的 ABE-CONF-010，实际诊断：{:?}",
+                "ABE-CONF-010 pointing to EV-TOOLRESULT is missing, actual diagnostics: {:?}",
                 report.diagnostics
             )
         });
     assert!(
         diagnostic.message.contains("producer_kind")
             && diagnostic.message.contains("unsatisfiable"),
-        "诊断必须说明要求侧缺 `producer_kind` 绑定，实际：{}",
+        "the diagnostic must state that the requirement side lacks a `producer_kind` binding, actual: {}",
         diagnostic.message
     );
 }

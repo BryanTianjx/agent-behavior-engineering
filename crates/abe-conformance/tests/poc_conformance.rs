@@ -1,8 +1,8 @@
-//! PoC 符合性验收测试（ABE-ENG-001 §12.4）。
+//! PoC conformance acceptance tests (ABE-ENG-001 §12.4).
 //!
-//! 覆盖：POC-008 成功轨迹 → CONFORMANT；POC-009 禁止行为 → NON_CONFORMANT；
-//! POC-010 缺少必需证据 → 不得判定完整符合；POC-011 事件无法关联 IR 元素 →
-//! PARTIAL / INCONCLUSIVE；POC-012 重复 Evidence ID → 幂等处理。
+//! Covers: POC-008 successful trajectory → CONFORMANT; POC-009 forbidden behavior → NON_CONFORMANT;
+//! POC-010 missing mandatory evidence → must not be judged fully conformant; POC-011 event cannot be linked to an IR element →
+//! PARTIAL / INCONCLUSIVE; POC-012 duplicate Evidence ID → idempotent handling.
 
 use abe_conformance::{ConformanceEngine, ConformanceStatus};
 use abe_contract::RuntimeContract;
@@ -25,7 +25,7 @@ fn evidence(path: &std::path::Path) -> Vec<EvidenceEnvelope> {
     serde_json::from_str(&raw).expect("fixture parses")
 }
 
-/// 仓库根目录（由 Cargo 注入，测试运行时的工作目录无关）。
+/// The repository root (injected by Cargo; independent of the working directory at test runtime).
 fn repo_root() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -72,7 +72,7 @@ fn poc_010_missing_evidence_is_not_fully_conforming() {
     assert_ne!(
         report.status,
         ConformanceStatus::Conforming,
-        "缺少强制证据时不得判定为完整符合"
+        "when mandatory evidence is missing, it must not be judged fully conformant"
     );
     assert!(report
         .diagnostics
@@ -104,7 +104,7 @@ fn poc_012_duplicate_evidence_id_is_idempotent() {
         &events(&fixture("duplicate", "events.json")),
         &evidence(&fixture("duplicate", "evidence.json")),
     );
-    // 重复 Evidence ID 不重复计数
+    // Duplicate Evidence IDs are not counted twice
     assert_eq!(report.checked_evidence, 3);
     assert!(report
         .diagnostics
