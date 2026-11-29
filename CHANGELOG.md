@@ -615,14 +615,24 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
   过期项 / 结论不一致 / Markdown 缺字段一律失败）。
 - **报告**：`docs/specifications/ir-schema-compatibility-report.{json,md}` 由工具生成
   （当前 main 与分支 Schema 无结构差异，故三类清单为空，门禁通过）。
-- **CI**：`ir-schema-compatibility` 去掉 PR 标题条件、`fetch-depth: 0` 取 base 提交，
-  用工具重算实际差异后解析已提交报告逐项比对；`release-artifacts` 改为
-  `cargo cyclonedx --manifest-path crates/abe-cli/Cargo.toml --format json`
-  （该子命令没有 `--workspace` 参数，产物写在包目录），把 SBOM 收口到 `dist/`
-  并断言存在，`sha256sum -c` 现场校验二进制摘要，上传路径与产物路径一致。
-- **自测夹具**：`fixtures/schema-compatibility/next/canonical-ir.schema.json`
+- **CI 门禁**：`ir-schema-compatibility` 去掉 PR 标题条件（无条件执行）、`fetch-depth: 0`
+  取 base 提交，用工具重算实际差异后再解析已提交报告逐项比对；破坏性变更、
+  报告漏项 / 过期项 / 结论不一致一律失败。实测反证：把 Schema 的
+  `agent_definition.description` 真删掉后，该 job 的两条命令分别输出
+  `removed=1 breaking=true` 与 `::error::破坏性变更必须失败…`，退出码 1。
+- **发布产物**：`cargo cyclonedx` 没有 `--workspace` 子命令（实测
+  `error: unexpected argument '--workspace' found`，退出码 2），默认即按 workspace
+  逐包产出且落在**包目录**。CI 改为 `cargo cyclonedx --format json --spec-version 1.5`
+  → `crates/<pkg>/<pkg>.cdx.json`（实测 22 份，与 `cargo metadata` 的 22 个包一致），
+  收口到 `dist/` 后断言份数等于 workspace 包数、逐份校验 `bomFormat=CycloneDX`
+  与 `specVersion=1.5`；`sha256sum target/release/abe > dist/abe.sha256` 后
+  `sha256sum -c` 现场回验，`upload-artifact` 的 `target/release/abe` + `dist/`
+  与产物路径一致。
+- **自测夹具与报告样本**：`fixtures/schema-compatibility/next/canonical-ir.schema.json`
   （假想 v0.2，同时含新增 / 删除 / 兼容变更 / 破坏性变更）让三类清单都有真实内容；
-  确定性由「同一对 Schema 两次运行逐字节一致」的单元 + CLI 测试钉住。
+  `expected-report.{json,md}` 是工具对其产出的**逐字节样本**（新增 1 / 删除 1 /
+  变更 2、`breaking=true`），由测试重新生成并比对，样本过期即失败。确定性另由
+  「同一对 Schema 两次运行输出逐字节一致」的单元 + CLI 测试钉住。
 
 ### 已知限制
 
@@ -663,4 +673,3 @@ ABE-CV-02 基线暴露的 10 条未声明缺口逐条变成**已修复**或**显
 - `fixtures/{invalid,warnings,cross-model}` 下的 IR 样例尚未声明
   `evidence_requirements[].producer_kind`；这些样例不参与符合性证据匹配，
   若被 `abe conformance` 使用，其证据要求按「不可满足」处理（fail-closed）。
-
