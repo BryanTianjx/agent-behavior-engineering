@@ -486,3 +486,39 @@ fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
         );
     }
 }
+
+/// QA 探针 `quoted-guard-odd(1 quote)` 的输入逐字节是 `guard("say \"hi\")`：
+/// 连收尾的**结构引号**也被转义，字符串永不闭合（`escape_quoted` 对守卫 `say "hi`
+/// 的产物是 `guard("say \"hi")`，由上一条用例覆盖）。
+///
+/// 这种不平衡输入不能"修好"——切分器必须退化为**一条 warning 且不 panic**，
+/// 既不得把半截后缀当成合法效果，也不得把转换整行丢掉。
+#[test]
+fn boundary_unterminated_guard_quote_degrades_to_warning() {
+    let backend = SdlBackend::new();
+    let document = backend
+        .parse(
+            &artifact(
+                "STATESPACE\n  state CREATED INITIAL\n  state RUNNING NORMAL\n  \
+                 transition TR-001 CREATED -> RUNNING : go [guard(\"say \\\"hi\\\"), action(do_work)]\n\
+                 END_STATESPACE;",
+            ),
+            &ParseOptions::default(),
+        )
+        .expect("未闭合引号不是阻断级诊断");
+
+    assert_eq!(document.ast.transitions.len(), 1, "整行转换不得被丢弃");
+    let transition = &document.ast.transitions[0];
+    assert_eq!(transition.trigger, "go", "触发器在效果后缀之前解析");
+    assert_eq!(transition.guard, None);
+    assert!(transition.action_refs.is_empty());
+    assert_eq!(document.diagnostics.len(), 1, "{:?}", document.diagnostics);
+    assert_eq!(document.diagnostics[0].severity, Severity::Warning);
+    assert!(
+        document.diagnostics[0]
+            .message
+            .contains("unknown SDL effect"),
+        "{:?}",
+        document.diagnostics[0]
+    );
+}
