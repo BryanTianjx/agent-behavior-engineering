@@ -562,18 +562,18 @@ Issue 是执行任务的唯一状态入口；本文件是跨任务的计划、�
 
 | Task ID | GitHub Issue | 状态 | 负责人 |
 |---|---|---|---|
-| ABE-001 | 待创建 | Open | 待分配 |
-| ABE-002 | 待创建 | Open | 待分配 |
-| ABE-003 | 待创建 | Open | 待分配 |
-| ABE-004 | 待创建 | Open | 待分配 |
-| ABE-005 | 待创建 | Open | 待分配 |
-| ABE-006 | 待创建 | Open | 待分配 |
-| ABE-007 | 待创建 | Open | 待分配 |
-| ABE-008 | 待创建 | Open | 待分配 |
-| ABE-009 | 待创建 | Open | 待分配 |
-| ABE-010 | 待创建 | Open | 待分配 |
-| ABE-011 | 待创建 | Open | 待分配 |
-| ABE-012 | 待创建 | Open | 待分配 |
+| ABE-001 | [#4](https://github.com/BryanTianjx/agent-behavior-engineering/issues/4) | Open | 待分配 |
+| ABE-002 | [#5](https://github.com/BryanTianjx/agent-behavior-engineering/issues/5) | Open | 待分配 |
+| ABE-003 | [#6](https://github.com/BryanTianjx/agent-behavior-engineering/issues/6) | Open | 待分配 |
+| ABE-004 | [#7](https://github.com/BryanTianjx/agent-behavior-engineering/issues/7) | Open | 待分配 |
+| ABE-005 | [#8](https://github.com/BryanTianjx/agent-behavior-engineering/issues/8) | Open | 待分配 |
+| ABE-006 | [#9](https://github.com/BryanTianjx/agent-behavior-engineering/issues/9) | Open | 待分配 |
+| ABE-007 | [#10](https://github.com/BryanTianjx/agent-behavior-engineering/issues/10) | Open | 待分配 |
+| ABE-008 | [#11](https://github.com/BryanTianjx/agent-behavior-engineering/issues/11) | Open | 待分配 |
+| ABE-009 | [#12](https://github.com/BryanTianjx/agent-behavior-engineering/issues/12) | Open | 待分配 |
+| ABE-010 | [#13](https://github.com/BryanTianjx/agent-behavior-engineering/issues/13) | Open | 待分配 |
+| ABE-011 | [#14](https://github.com/BryanTianjx/agent-behavior-engineering/issues/14) | Open | 待分配 |
+| ABE-012 | [#15](https://github.com/BryanTianjx/agent-behavior-engineering/issues/15) | Open | 待分配 |
 
 ## 8. 完成标准
 
