@@ -232,6 +232,7 @@ fn drain(pipe: &mut impl Read, limit: usize) -> Captured {
 }
 
 /// Terminate the child (and its process group). Returns whether a signal was successfully sent to the whole group.
+#[cfg_attr(not(unix), allow(unused_variables))]
 fn terminate(child: &mut std::process::Child, process_group: bool) -> bool {
     #[cfg(unix)]
     {

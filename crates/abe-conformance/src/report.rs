@@ -322,7 +322,11 @@ impl ConformanceEngine {
                     });
                 } else if let Some(constraint) = contract.action_constraint(action_id.as_str()) {
                     if !constraint.allowed_in_states.is_empty() {
-                        if let Some(active_state) = event.source_state.as_deref().or(tracked_state)
+                        if let Some(active_state) = event
+                            .source_state
+                            .as_ref()
+                            .map(|s| s.as_str())
+                            .or(tracked_state)
                         {
                             let permitted = constraint
                                 .allowed_in_states
@@ -948,6 +952,59 @@ mod tests {
             .violations
             .iter()
             .any(|v| v.kind == ViolationKind::UnauthorizedAction));
+        assert!(report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-021"));
+    }
+
+    #[test]
+    fn action_in_a_state_its_transition_does_not_touch_is_non_conformant() {
+        // ABE-ADR-013: `allowed_in_states` lists every state the action's own transition
+        // touches (source **and** target). The constraint must still reject a dispatch in a
+        // state that the transition does not touch at all — otherwise widening the set would
+        // have silently disabled `ABE-CONF-021`.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let constraint = contract
+            .action_constraints
+            .iter()
+            .find(|c| c.action_id.as_str() == "dispatch_read_tool")
+            .expect("dispatch_read_tool constraint");
+        let allowed: Vec<&str> = constraint
+            .allowed_in_states
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+        assert_eq!(
+            allowed,
+            vec!["WAITING_TOOL", "RUNNING"],
+            "the constraint lists both ends of TR-004 (WAITING_TOOL -> RUNNING)"
+        );
+
+        // A state outside that set must still be rejected.
+        let exec = abe_core::StableId::new("exec:unrelated-state").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:unrelated-state").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec,
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-unrelated").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("READY").expect("valid")),
+            target_state: Some(abe_core::StableId::new("READY").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let report = ConformanceEngine::new().check(&contract, &[event], &[]);
+        assert_eq!(report.status, ConformanceStatus::NonConforming);
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.kind == ViolationKind::UnauthorizedAction),
+            "an action dispatched in a state its transition does not touch must be a violation"
+        );
         assert!(report
             .diagnostics
             .iter()
