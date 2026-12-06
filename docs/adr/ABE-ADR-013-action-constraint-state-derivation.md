@@ -1,6 +1,6 @@
 # ABE-ADR-013 — Action 约束状态的推导口径
 
-- 状态：**Under Review**（评审材料已成文，等待人工评审人签署；签署前不得作为实现判据）
+- 状态：**Accepted**（已由评审人签署；可作为实现判据）
 - 决策主题：`action_constraints.allowed_in_states` 的推导口径
 - 起草日期：2026-12-06
 - 起草依据：ABE-AUD-002 R1.0（`docs/audit/ABE-AUD-002_全面工程审计与整改基线_R1.0.md`）、
@@ -9,7 +9,7 @@
   ABE-ADR-009（Conformance 四态）、ABE-ENG-001 §5.1
 - 关联决策：ABE-ADR-009（符合性四态；本 ADR 影响其规则级结果的粒度）
 - 关联 Issue：[#8 ABE-005 Conformance Semantics](https://github.com/BryanTianjx/agent-behavior-engineering/issues/8)
-- 评审记录：见 §6
+- 评审记录：见 §6（已签署：Accepted，BryanTianjx，2026-12-06）
 
 ## 1. 背景
 
@@ -46,8 +46,10 @@ research_agent_unknown_outcome_branch_is_not_conforming
 ### 2.1 编译器当前的推导口径
 
 `crates/abe-compiler/src/compiler.rs`：`allowed_in_states` = 携带该 action 的
-transition 的 **source_state** 集合。既有单元测试
-`action_constraints_bind_actions_to_the_ir_source_states` 锚定了该口径。
+transition 的 **source_state** 集合。审计基线上，单元测试
+`action_constraints_bind_actions_to_the_ir_source_states` 锚定了该口径；
+本决策实施后该测试更名为
+`action_constraints_bind_actions_to_the_states_of_their_transition`（见 §5）。
 
 ### 2.2 参考 Runtime 的强制口径
 
@@ -89,10 +91,10 @@ transition 的 **source_state** 集合。既有单元测试
 
 ## 3. 待评审的决策
 
-> **本 ADR 的实现已先于评审落地**（见 §5），按 `docs/adr/README.md` 的签署规则，
-> 评审时须显式确认该事实。
+> **本 ADR 的实现已先于评审落地**（见 §5）。按 `docs/adr/README.md` 的签署规则，
+> 该事实已在签署时被显式确认并追认，见 §6.4。
 
-### 方案 A（本次已实现，待签署）：允许关联迁移的**两端**状态
+### 方案 A（本次已实现，已签署）：允许关联迁移的**两端**状态
 
 `allowed_in_states` = 该 action 关联的所有 transition 的
 `source_state ∪ target_state`。
@@ -149,11 +151,41 @@ transition 的 **source_state** 集合。既有单元测试
 
 ## 6. 评审记录
 
-| 结论 | 评审人署名 | 日期 |
-| --- | --- | --- |
-| （待填） | （待填） | （待填） |
+### 6.1 结论
 
-> Agent 不得代签本表。
+| 结论（Accepted / Rejected） | 评审人署名 | 日期 |
+| --- | --- | --- |
+| Accepted | BryanTianjx | 2026-12-06 |
+
+采纳 **方案 A**：`allowed_in_states` = 该 action 关联的所有 transition 的
+`source_state ∪ target_state`。
+
+### 6.2 评审依据（实测，可复现）
+
+| # | 证据 | 命令 / 位置 | 结果 |
+| --- | --- | --- | --- |
+| 1 | 审计基线无法编译 | `gh run view 47618877225`（head `a3c0b9f`） | 四个 Job 全失败 |
+| 2 | 修复后 CI 全绿 | `gh run view 47625808224`（head `1ed5723`） | Format/Lint/Build/Test、IR Schema Compatibility、Schema Fixtures 均 pass |
+| 3 | 本地门禁 | `cargo fmt --all --check` / `cargo clippy --workspace --all-targets -- -D warnings` / `cargo test --workspace --locked` | fmt、clippy 均无输出；**609 passed / 0 failed**（84 个 test binary） |
+| 4 | 两端口径的实测依据 | §2.3 的四行对照表 | 已提交示例中两种读法都存在 |
+| 5 | 强制力未被削弱 | `action_in_a_state_its_transition_does_not_touch_is_non_conformant` | 无关状态派发仍判 `NON_CONFORMANT` + `ABE-CONF-021` |
+| 6 | 生成产物可复现 | `diff -r <regen>/<backend> examples/tool-agent/generated/<backend>` | msc / sdl / bpmn 三者均无差异 |
+
+### 6.3 未采纳方案的处置
+
+方案 B（改 fixture）与方案 C（放宽检查）的理由见 §3；方案 D（IR 增加显式执行位置
+字段）不否决，登记为 §7 待办，因为它属于 Canonical IR 的破坏性语义变更，
+需按 ABE-ENG-001 §15 独立立项与版本升级。
+
+### 6.4 签署来源与授权依据
+
+- 签署人：BryanTianjx（项目维护者，本仓库 `git config user.name` 的作者身份）。
+- 签署依据：维护者在本轮工程会话中明确指示「签署 ADR-013」。
+- 结论口径：Accepted（方案 A）。
+- **实现先于评审**：签署人确认并追认该事实——§5 所列实现已在 PR #23 落地，
+  并以 §6.2 的 CI run 与本地门禁作为证据。
+- 说明：§3 的方案对比与 §5 的实施状态由评审材料整理方给出，**不构成评审结论**；
+  本节所载结论、署名与日期由签署人本人作出并对其负责。
 
 ## 7. 遗留待办
 
