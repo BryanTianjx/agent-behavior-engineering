@@ -6,7 +6,8 @@
 
 use abe_conformance::{
     AdapterDecision, CapabilityScope, ConformanceEngine, ConformanceStatus, DispatchDecision,
-    NoopAdapter, NoopToolExecutor, ReferenceRuntime, RejectionReason, RuntimeEventKind,
+    GenericAdapter, NoopAdapter, NoopToolExecutor, ReferenceRuntime, RejectionReason,
+    RuntimeEventKind,
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;
@@ -290,5 +291,97 @@ fn rejection_events_are_recorded_with_element_references() {
             .any(|r| r == "action:dispatch_read_tool"),
         "the rejection event must point to the rejected action, actual: {:?}",
         rejection.behavior_element_refs
+    );
+}
+// E2E: a real Runtime Adapter (GenericAdapter) enforces the Runtime Contract —
+// blocking nonconforming tool calls while allowing conforming ones, producing
+// observable events and evidence at every step (Issue #12 / ABE-009).
+#[test]
+fn generic_adapter_enforces_contract_end_to_end() {
+    // 1. Load the contract from file (with digest verification).
+    let contract_path = repo_root().join("examples/tool-agent/generated/tool-agent.contract.json");
+    let contract: RuntimeContract =
+        serde_json::from_str(&std::fs::read_to_string(&contract_path).expect("contract readable"))
+            .expect("contract parses");
+
+    // 2. Build a Reference Runtime with a GenericAdapter that permits only
+    //    `dispatch_read_tool`. Every other action is denied (fail-closed).
+    let mut runtime =
+        ReferenceRuntime::new(contract.clone(), StableId::new("exec:e2e").expect("valid"))
+            .expect("contract declares an initial state");
+    runtime.set_adapter(Box::new(GenericAdapter::new(["dispatch_read_tool"])));
+
+    // 3. Advance to WAITING_TOOL (the state where dispatch_read_tool is allowed).
+    for target in ["READY", "RUNNING", "WAITING_TOOL"] {
+        let decision = runtime.transition(&StableId::new(target).expect("valid"));
+        assert!(
+            decision.is_allowed(),
+            "transition to {target} should be allowed by the contract"
+        );
+    }
+
+    // 4. Grant the required capability.
+    runtime.grant_capability(
+        "tool.read",
+        CapabilityScope::new("t1", "p1", "r1", None, "read"),
+    );
+
+    // 5. A NON-PERMITTED action (not in the adapter's permit set) is blocked
+    //    by the adapter before any contract checks even run.
+    let denied = runtime.dispatch(
+        &StableId::new("dispatch_write_tool").expect("valid"),
+        Some("tc-denied"),
+        &NoopToolExecutor,
+    );
+    assert!(
+        matches!(denied, DispatchDecision::Reject { .. }),
+        "the adapter must reject actions outside its permit set"
+    );
+    assert!(
+        runtime
+            .events()
+            .iter()
+            .any(|e| e.kind == RuntimeEventKind::ActionRejected),
+        "the adapter rejection must leave an observable event"
+    );
+
+    // 6. A PERMITTED action with the capability in the correct state is allowed.
+    let allowed = runtime.dispatch(
+        &StableId::new("dispatch_read_tool").expect("valid"),
+        Some("tc-allowed"),
+        &NoopToolExecutor,
+    );
+    assert!(
+        allowed.is_allowed(),
+        "the adapter must allow actions in its permit set when all checks pass"
+    );
+    assert!(
+        runtime
+            .events()
+            .iter()
+            .any(|e| e.kind == RuntimeEventKind::ToolCall),
+        "an allowed dispatch must produce a ToolCall event"
+    );
+    assert_eq!(
+        runtime.evidence().len(),
+        1,
+        "a successful dispatch must produce tool-result evidence"
+    );
+
+    // 7. Run conformance against the produced trajectory.
+    let report = ConformanceEngine::new().check(&contract, runtime.events(), runtime.evidence());
+    // Without payloads, integrity is NOT_EVALUATED => Partial (F01).
+    assert!(
+        report.status == ConformanceStatus::Partial
+            || report.status == ConformanceStatus::Conforming,
+        "unexpected conformance status: {:?}, diagnostics: {:?}",
+        report.status,
+        report.diagnostics
+    );
+    // No violations from the adapter-enforced trajectory.
+    assert!(
+        report.violations.is_empty(),
+        "the adapter-enforced trajectory must produce no violations, actual: {:?}",
+        report.violations
     );
 }

@@ -12,6 +12,7 @@ pub mod assurance_view;
 pub mod durable_execution;
 pub mod element_ref;
 pub mod events;
+pub mod generic_adapter;
 pub mod payload;
 pub mod report;
 pub mod runtime;
@@ -31,6 +32,7 @@ pub use assurance_view::{
 };
 pub use element_ref::{ElementRefResolver, RefOutcome, RefResolution};
 pub use events::{RuntimeEvent, RuntimeEventKind};
+pub use generic_adapter::{GenericAdapter, GENERIC_POLICY_VERSION};
 pub use payload::{DirectoryPayloadRepository, InlinePayloadRepository};
 pub use report::{
     ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository, Violation,
