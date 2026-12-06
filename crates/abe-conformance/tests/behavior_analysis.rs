@@ -509,7 +509,10 @@ fn security_view_links_every_allowed_decision_to_its_execution_event() {
     );
 
     // The static basis only states what the contract requires.
-    assert_eq!(decision.basis.required_capabilities, vec!["tool.read"]);
+    assert_eq!(
+        decision.basis.required_capabilities,
+        vec!["tool.read (scope: t1:p1:r1:-:read)"]
+    );
     assert_eq!(
         decision.basis.allowed_in_states,
         vec!["WAITING_TOOL", "RUNNING"],
@@ -576,7 +579,10 @@ fn denied_decision_is_evidenced_by_the_rejection_event() {
         entry.kind(),
         abe_conformance::RuntimeEventKind::ActionRejected
     );
-    assert_eq!(decision.basis.required_capabilities, vec!["tool.read"]);
+    assert_eq!(
+        decision.basis.required_capabilities,
+        vec!["tool.read (scope: t1:p1:r1:-:read)"]
+    );
     let detail = decision.detail.as_deref().unwrap_or_default();
     assert!(
         detail.contains("requires the capability `tool.read`"),
