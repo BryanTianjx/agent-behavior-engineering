@@ -10,11 +10,15 @@ use abe_storage::TraceStore;
 fn event(id: &str, execution: &str, kind: RuntimeEventKind, observed_at: &str) -> RuntimeEvent {
     RuntimeEvent {
         event_id: StableId::new(id).expect("valid event id"),
+        seq: 0,
         kind,
         execution_id: StableId::new(execution).expect("valid execution id"),
         attempt_id: None,
         tool_call_id: None,
+        event_time: observed_at.to_string(),
         observed_at: observed_at.to_string(),
+        persisted_at: None,
+        clock_source: None,
         behavior_element_refs: vec!["state:CREATED".to_string()],
         source_state: None,
         target_state: None,

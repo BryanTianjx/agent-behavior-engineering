@@ -256,11 +256,15 @@ mod tests {
     fn event(id: &str, kind: RuntimeEventKind, refs: &[&str]) -> RuntimeEvent {
         RuntimeEvent {
             event_id: abe_core::StableId::new(id).expect("valid id"),
+            seq: 0,
             kind,
             execution_id: abe_core::StableId::new("exec:1").expect("valid id"),
             attempt_id: None,
             tool_call_id: None,
+            event_time: "2026-11-29T00:00:00Z".to_string(),
             observed_at: "2026-11-29T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
             behavior_element_refs: refs.iter().map(|r| (*r).to_string()).collect(),
             source_state: None,
             target_state: None,

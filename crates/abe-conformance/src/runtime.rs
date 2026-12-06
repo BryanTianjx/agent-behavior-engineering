@@ -479,14 +479,19 @@ impl ReferenceRuntime {
             .map(|s| s.terminal)
             .unwrap_or(false);
         let event_id = self.next_event_id();
+        let seq = self.event_seq;
         let observed_at = (self.clock)();
         self.emit(RuntimeEvent {
             event_id,
+            seq,
             kind: RuntimeEventKind::StateTransition,
             execution_id: self.execution_id.clone(),
             attempt_id: None,
             tool_call_id: None,
+            event_time: observed_at.clone(),
             observed_at,
+            persisted_at: None,
+            clock_source: None,
             behavior_element_refs: vec![
                 format!("state:{source_str}"),
                 format!("state:{target_str}"),
@@ -707,9 +712,11 @@ impl ReferenceRuntime {
 
         // All checks passed: dispatch
         let event_id = self.next_event_id();
+        let seq = self.event_seq;
         let observed_at = (self.clock)();
         self.emit(RuntimeEvent {
             event_id,
+            seq,
             kind: RuntimeEventKind::ToolCall,
             execution_id: self.execution_id.clone(),
             attempt_id: None,
@@ -717,7 +724,10 @@ impl ReferenceRuntime {
                 StableId::new(call_id.clone())
                     .unwrap_or_else(|_| StableId::new("tc:invalid").expect("static id is valid")),
             ),
+            event_time: observed_at.clone(),
             observed_at,
+            persisted_at: None,
+            clock_source: None,
             behavior_element_refs: vec![format!("action:{action_str}")],
             source_state: Some(self.state.current_state.clone()),
             target_state: Some(self.state.current_state.clone()),
@@ -866,14 +876,19 @@ impl ReferenceRuntime {
         // The rejection reason text also enters the observable facts, for later auditing
         let rejection_detail = format!("rejection_detail:{message}");
         let event_id = self.next_event_id();
+        let seq = self.event_seq;
         let observed_at = (self.clock)();
         self.emit(RuntimeEvent {
             event_id,
+            seq,
             kind: RuntimeEventKind::ActionRejected,
             execution_id: self.execution_id.clone(),
             attempt_id: None,
             tool_call_id: None,
+            event_time: observed_at.clone(),
             observed_at,
+            persisted_at: None,
+            clock_source: None,
             behavior_element_refs: {
                 refs.push(rejection_detail);
                 refs

@@ -1,5 +1,14 @@
 //! Runtime Event.
-
+//!
+//! Every event must be mappable to an Execution and the relevant IR elements (P6).
+//! Event provenance is captured through three distinct timestamps:
+//! - `event_time`: when the occurrence happened (the "real" time of the behavior);
+//! - `observed_at`: when the Runtime observed/recorded the event;
+//! - `persisted_at`: when the event was durably stored (may differ from observed_at
+//!   under batching, buffering, or offline collection).
+//!   A `seq` sequence number lets consumers detect gaps, duplicates, and
+//!   out-of-order delivery. `clock_source` names the clock that produced the
+//!   timestamps (e.g. `system`, `monotonic`, `external`).
 use serde::{Deserialize, Serialize};
 
 use abe_core::StableId;
@@ -39,10 +48,17 @@ impl RuntimeEventKind {
 /// Runtime event.
 ///
 /// Every event must be mappable to an Execution and the relevant IR elements (P6).
+/// Provenance fields (`seq`, `event_time`, `observed_at`, `persisted_at`,
+/// `clock_source`) allow consumers to detect loss, duplication, reordering,
+/// and clock skew.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeEvent {
     /// Event identifier.
     pub event_id: StableId,
+    /// Monotonic sequence number within the execution; consumers can use it to
+    /// detect gaps (missing seq) and duplicates (repeated seq).
+    #[serde(default)]
+    pub seq: u64,
     /// Event kind.
     pub kind: RuntimeEventKind,
     /// Owning execution.
@@ -53,8 +69,20 @@ pub struct RuntimeEvent {
     /// Owning tool call (optional).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_call_id: Option<StableId>,
-    /// Event timestamp (RFC 3339).
+    /// Time the occurrence happened (RFC 3339).
+    #[serde(default)]
+    pub event_time: String,
+    /// Time the Runtime observed/recorded the event (RFC 3339).
     pub observed_at: String,
+    /// Time the event was durably stored (RFC 3339, optional — may be absent
+    /// for in-memory-only collection).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persisted_at: Option<String>,
+    /// Clock source that produced the timestamps (e.g. `system`, `monotonic`,
+    /// `external`). Optional; when absent the consumer cannot verify clock
+    /// provenance and should treat timestamps as unverified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_source: Option<String>,
     /// Associated IR element references (may be empty — if no association is possible, must report PARTIAL / INCONCLUSIVE).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub behavior_element_refs: Vec<String>,
@@ -73,22 +101,143 @@ impl RuntimeEvent {
     /// Construct a state transition event.
     pub fn transition(
         event_id: StableId,
+        seq: u64,
         execution_id: StableId,
         source_state: StableId,
         target_state: StableId,
+        event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Self {
         Self {
             event_id,
+            seq,
             kind: RuntimeEventKind::StateTransition,
             execution_id,
             attempt_id: None,
             tool_call_id: None,
+            event_time: event_time.into(),
             observed_at: observed_at.into(),
+            persisted_at: None,
+            clock_source: None,
             behavior_element_refs: Vec::new(),
             source_state: Some(source_state),
             target_state: Some(target_state),
             action_id: None,
         }
+    }
+
+    /// Construct a tool call event.
+    pub fn tool_call(
+        event_id: StableId,
+        seq: u64,
+        execution_id: StableId,
+        tool_call_id: StableId,
+        action_id: StableId,
+        event_time: impl Into<String>,
+        observed_at: impl Into<String>,
+    ) -> Self {
+        Self {
+            event_id,
+            seq,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id,
+            attempt_id: None,
+            tool_call_id: Some(tool_call_id),
+            event_time: event_time.into(),
+            observed_at: observed_at.into(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: Some(action_id),
+        }
+    }
+
+    /// Construct an action rejection event.
+    pub fn rejection(
+        event_id: StableId,
+        seq: u64,
+        execution_id: StableId,
+        action_id: StableId,
+        event_time: impl Into<String>,
+        observed_at: impl Into<String>,
+    ) -> Self {
+        Self {
+            event_id,
+            seq,
+            kind: RuntimeEventKind::ActionRejected,
+            execution_id,
+            attempt_id: None,
+            tool_call_id: None,
+            event_time: event_time.into(),
+            observed_at: observed_at.into(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: Some(action_id),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn event_provenance_fields_are_present() {
+        let event = RuntimeEvent::transition(
+            StableId::new("evt-1").expect("valid"),
+            1,
+            StableId::new("exec-1").expect("valid"),
+            StableId::new("state-a").expect("valid"),
+            StableId::new("state-b").expect("valid"),
+            "2026-11-28T10:00:00Z",
+            "2026-11-28T10:00:01Z",
+        );
+        assert_eq!(event.seq, 1);
+        assert_eq!(event.event_time, "2026-11-28T10:00:00Z");
+        assert_eq!(event.observed_at, "2026-11-28T10:00:01Z");
+        assert!(event.persisted_at.is_none());
+        assert!(event.clock_source.is_none());
+    }
+
+    #[test]
+    fn event_roundtrips_through_json() {
+        let event = RuntimeEvent::tool_call(
+            StableId::new("evt-2").expect("valid"),
+            2,
+            StableId::new("exec-1").expect("valid"),
+            StableId::new("tc-1").expect("valid"),
+            StableId::new("action-1").expect("valid"),
+            "2026-11-28T10:00:00Z",
+            "2026-11-28T10:00:02Z",
+        );
+        let json = serde_json::to_string(&event).expect("serialize");
+        let back: RuntimeEvent = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(event, back);
+        assert_eq!(back.seq, 2);
+        assert_eq!(back.clock_source, None);
+    }
+
+    #[test]
+    fn persisted_at_and_clock_source_are_optional() {
+        let mut event = RuntimeEvent::transition(
+            StableId::new("evt-3").expect("valid"),
+            3,
+            StableId::new("exec-1").expect("valid"),
+            StableId::new("state-a").expect("valid"),
+            StableId::new("state-b").expect("valid"),
+            "2026-11-28T10:00:00Z",
+            "2026-11-28T10:00:01Z",
+        );
+        event.persisted_at = Some("2026-11-28T10:00:05Z".to_string());
+        event.clock_source = Some("system".to_string());
+        let json = serde_json::to_string(&event).expect("serialize");
+        let back: RuntimeEvent = serde_json::from_str(&json).expect("deserialize");
+        assert_eq!(back.persisted_at.as_deref(), Some("2026-11-28T10:00:05Z"));
+        assert_eq!(back.clock_source.as_deref(), Some("system"));
     }
 }

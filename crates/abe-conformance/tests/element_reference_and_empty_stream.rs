@@ -38,11 +38,15 @@ fn success_events() -> Vec<RuntimeEvent> {
     // Fall back to one valid observation constructed in-process (independent of optional fixtures).
     vec![RuntimeEvent {
         event_id: abe_core::StableId::new("ev-1").expect("valid id"),
+        seq: 1,
         kind: RuntimeEventKind::ActionDispatched,
         execution_id: abe_core::StableId::new("exec:1").expect("valid id"),
         attempt_id: None,
         tool_call_id: None,
+        event_time: "2026-11-29T00:00:00Z".to_string(),
         observed_at: "2026-11-29T00:00:00Z".to_string(),
+        persisted_at: None,
+        clock_source: None,
         behavior_element_refs: vec!["action:validate_request".to_string()],
         source_state: None,
         target_state: None,
