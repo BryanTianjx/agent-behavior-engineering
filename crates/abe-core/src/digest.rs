@@ -51,6 +51,15 @@ impl Digest {
     pub fn algorithm(&self) -> DigestAlgorithm {
         DigestAlgorithm::Sha256
     }
+
+    /// Create a digest from a raw hexadecimal string without recomputing it.
+    ///
+    /// This is primarily useful for tests and for deserializing digests from
+    /// untrusted sources; callers should validate the result with
+    /// [`IntegrityError`] checks before trusting it.
+    pub fn from_raw(hex: impl Into<String>) -> Self {
+        Self(hex.into())
+    }
 }
 
 impl fmt::Display for Digest {

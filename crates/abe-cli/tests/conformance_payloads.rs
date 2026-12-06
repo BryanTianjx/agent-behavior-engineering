@@ -60,8 +60,8 @@ fn forged_payload_is_non_conformant_with_a_payload_root() {
         "with a payload root the verdict should be NON_CONFORMANT, actual output:\n{text}"
     );
     assert!(
-        text.contains("ABE-CONF-016"),
-        "with a payload root it should report ABE-CONF-016, actual output:\n{text}"
+        text.contains("ABE-EVID-004"),
+        "with a payload root it should report ABE-EVID-004, actual output:\n{text}"
     );
 }
 

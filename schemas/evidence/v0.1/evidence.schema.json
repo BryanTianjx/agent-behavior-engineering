@@ -77,6 +77,16 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "digest_algorithm": {
+      "description": "Digest algorithm used to compute `integrity_digest` (e.g. `sha256`).",
+      "type": "string",
+      "enum": ["sha256"]
+    },
+    "digest_version": {
+      "description": "Canonical digest format version.",
+      "type": "integer",
+      "minimum": 1
+    },
     "trust_level": {
       "type": "string",
       "enum": [

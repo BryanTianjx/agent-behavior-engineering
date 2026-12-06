@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use abe_contract::RuntimeContract;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
-use abe_evidence::{EvidenceEnvelope, TrustPolicy};
+use abe_evidence::{EvidenceEnvelope, IntegrityError, TrustPolicy};
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 use crate::timeline;
@@ -30,6 +30,15 @@ const CONF_PROHIBITED_BEHAVIOR: u16 = 22;
 /// Producer identity not verified by the consumer: no authenticated identity, revoked key,
 /// expired key, or missing signature — trust cannot be established (ABE-AUD-002-F02).
 const CONF_TRUST_IDENTITY_UNVERIFIED: u16 = 23;
+
+/// Evidence envelope declares no integrity digest.
+const EVID_MISSING_DIGEST: u16 = 1;
+/// Declared integrity digest is malformed (not 64 lowercase hex characters).
+const EVID_MALFORMED_DIGEST: u16 = 2;
+/// Declared digest algorithm is not supported.
+const EVID_UNSUPPORTED_ALGORITHM: u16 = 3;
+/// Recomputed payload digest does not match the declared integrity digest.
+const EVID_DIGEST_MISMATCH: u16 = 4;
 
 /// Default clock skew tolerance (in seconds).
 ///
@@ -206,7 +215,7 @@ pub struct ConformanceReport {
 ///
 /// The negative test surface (ABE-ENG-001 §14) is carried by these diagnostic codes: `ABE-CONF-013` (out of order),
 /// `ABE-CONF-014` (missing), `ABE-CONF-015` (clock skew),
-/// `ABE-CONF-016` (digest mismatch), `ABE-CONF-017` (trust escalation).
+/// `ABE-EVID-004` (digest mismatch), `ABE-CONF-017` (trust escalation).
 #[derive(Clone, Copy, Debug)]
 pub struct ConformanceEngine {
     clock_skew_tolerance_seconds: u64,
@@ -732,10 +741,70 @@ impl ConformanceEngine {
                 }
                 match payloads.payload(&envelope.payload_ref) {
                     Some(payload) => match envelope.verify_integrity(&payload) {
-                        true => {
+                        Ok(()) => {
                             integrity_verified_count += 1;
                         }
-                        false => {
+                        Err(IntegrityError::MissingDigest) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Evidence,
+                                        EVID_MISSING_DIGEST,
+                                    ),
+                                    format!(
+                                        "evidence `{}` declares no integrity digest (payload_ref `{}`)",
+                                        envelope.evidence_id, envelope.payload_ref
+                                    ),
+                                )
+                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                .remediation(
+                                    "re-collect the evidence with a digest computed over the exact payload bytes",
+                                )
+                                .build(),
+                            );
+                            integrity_failed = true;
+                        }
+                        Err(IntegrityError::MalformedDigest) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Evidence,
+                                        EVID_MALFORMED_DIGEST,
+                                    ),
+                                    format!(
+                                        "evidence `{}` declares a malformed integrity digest `{}` (payload_ref `{}`)",
+                                        envelope.evidence_id, envelope.integrity_digest, envelope.payload_ref
+                                    ),
+                                )
+                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                .remediation(
+                                    "re-collect the evidence with a 64-character lowercase-hex SHA-256 digest",
+                                )
+                                .build(),
+                            );
+                            integrity_failed = true;
+                        }
+                        Err(IntegrityError::UnsupportedAlgorithm) => {
+                            diagnostics.push(
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Evidence,
+                                        EVID_UNSUPPORTED_ALGORITHM,
+                                    ),
+                                    format!(
+                                        "evidence `{}` uses an unsupported digest algorithm (payload_ref `{}`)",
+                                        envelope.evidence_id, envelope.payload_ref
+                                    ),
+                                )
+                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                .remediation(
+                                    "re-collect the evidence with a SHA-256 digest",
+                                )
+                                .build(),
+                            );
+                            integrity_failed = true;
+                        }
+                        Err(IntegrityError::Mismatch { declared, actual }) => {
                             violations.push(Violation {
                                 kind: ViolationKind::PayloadIntegrity,
                                 description: format!(
@@ -750,24 +819,24 @@ impl ConformanceEngine {
                                 )],
                             });
                             diagnostics.push(
-                                        Diagnostic::error(
-                                            DiagnosticCode::new(
-                                                DiagnosticCategory::Conformance,
-                                                CONF_FORGED_DIGEST,
-                                            ),
-                                            format!(
-                                                "evidence `{}` payload digest does not match the declared \
-                                                 integrity_digest `{}` — the payload was altered after \
-                                                 the envelope was produced",
-                                                envelope.evidence_id, envelope.integrity_digest
-                                            ),
-                                        )
-                                        .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
-                                        .remediation(
-                                            "re-collect the evidence with a digest computed over the exact payload bytes",
-                                        )
-                                        .build(),
-                                    );
+                                Diagnostic::error(
+                                    DiagnosticCode::new(
+                                        DiagnosticCategory::Evidence,
+                                        EVID_DIGEST_MISMATCH,
+                                    ),
+                                    format!(
+                                        "evidence `{}` payload digest does not match the declared \
+                                         integrity_digest `{}` (recomputed `{}`) — the payload was altered after \
+                                         the envelope was produced",
+                                        envelope.evidence_id, declared, actual
+                                    ),
+                                )
+                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                .remediation(
+                                    "re-collect the evidence with a digest computed over the exact payload bytes",
+                                )
+                                .build(),
+                            );
                             integrity_failed = true;
                         }
                     },

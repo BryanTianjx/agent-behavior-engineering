@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use abe_core::{Digest, StableId};
 
+use crate::integrity::IntegrityError;
 use crate::trust::TrustLevel;
 
 /// Evidence type.
@@ -202,8 +203,13 @@ impl EvidenceEnvelope {
     ///
     /// The envelope itself does not prove the payload is authentic — only by obtaining the payload bytes and recomputing the digest
     /// can one determine whether the declaration matches the content (ABE-ENG-001 §7.3, §11).
-    pub fn verify_integrity(&self, payload: &[u8]) -> bool {
-        Digest::of_bytes(payload) == self.integrity_digest
+    ///
+    /// Returns `Ok(())` when the recomputed digest matches the declaration,
+    /// or an [`IntegrityError`] describing the specific failure (missing,
+    /// malformed, unsupported-algorithm, or mismatch). This lets consumers
+    /// distinguish error types rather than collapsing everything to a boolean.
+    pub fn verify_integrity(&self, payload: &[u8]) -> Result<(), IntegrityError> {
+        crate::integrity::verify_integrity(self, payload)
     }
 }
 
@@ -229,12 +235,14 @@ mod tests {
     fn matching_payload_passes_integrity_check() {
         let payload = br#"{"result":"ok"}"#;
         let envelope = envelope(Digest::of_bytes(payload));
-        assert!(envelope.verify_integrity(payload));
+        assert!(envelope.verify_integrity(payload).is_ok());
     }
 
     #[test]
     fn tampered_payload_fails_integrity_check() {
         let envelope = envelope(Digest::of_str(r#"{"result":"ok"}"#));
-        assert!(!envelope.verify_integrity(br#"{"result":"tampered"}"#));
+        assert!(envelope
+            .verify_integrity(br#"{"result":"tampered"}"#)
+            .is_err());
     }
 }

@@ -4,9 +4,9 @@
   "expected_status": "NON_CONFORMANT",
   "expected_diagnostics": [
     {
-      "code": "ABE-CONF-016",
+      "code": "ABE-EVID-004",
       "severity": "error",
-      "category": "conformance",
+      "category": "evidence",
       "element_refs": [
         "evidence:ev-tool-1"
       ]
