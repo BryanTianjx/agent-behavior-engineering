@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use abe_core::{Digest, StableId, Version};
+use abe_core::{CapabilityScope, Digest, StableId, Version};
 
 use crate::compatibility::RuntimeCompatibility;
 
@@ -73,9 +73,11 @@ pub struct CapabilityRequirement {
     pub action_id: StableId,
     /// Required capability name.
     pub capability: String,
-    /// Required scope description.
+    /// Required scope (structured). `None` means no scope is declared — the
+    /// consumer must treat this as **unsupported / fail closed**, never as
+    /// unrestricted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
+    pub scope: Option<CapabilityScope>,
 }
 
 /// Retry and timeout policy.

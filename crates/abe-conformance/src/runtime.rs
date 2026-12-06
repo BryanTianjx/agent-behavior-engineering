@@ -15,7 +15,7 @@
 //! - This module does **not** perform real external side effects — tool execution is the responsibility of the injected `ToolExecutor`.
 
 use abe_contract::RuntimeContract;
-use abe_core::{Digest, StableId, Version};
+use abe_core::{CapabilityScope, Digest, StableId, Version};
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
 use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustPolicy, VerificationStatus};
 use serde::{Deserialize, Serialize};
@@ -143,93 +143,7 @@ pub struct RuntimeState {
     pub terminated: bool,
 }
 
-/// Capability scope: the resource dimensions a capability applies to.
-///
-/// A capability is granted for a specific scope; authorization requires
-/// **full scope matching** — the required scope must be contained within
-/// the granted scope. Wildcard or parent scopes must not unintentionally
-/// widen authorization.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct CapabilityScope {
-    /// Tenant identifier.
-    pub tenant: String,
-    /// Project identifier within the tenant.
-    pub project: String,
-    /// Resource identifier within the project.
-    pub resource: String,
-    /// Object identifier within the resource.
-    pub object: Option<String>,
-    /// Action permitted on the object.
-    pub action: String,
-}
-
-impl CapabilityScope {
-    /// Construct a new scope.
-    pub fn new(
-        tenant: impl Into<String>,
-        project: impl Into<String>,
-        resource: impl Into<String>,
-        object: Option<String>,
-        action: impl Into<String>,
-    ) -> Self {
-        Self {
-            tenant: tenant.into(),
-            project: project.into(),
-            resource: resource.into(),
-            object,
-            action: action.into(),
-        }
-    }
-
-    /// Parse a scope from a string of the form
-    /// `tenant:project:resource:object:action`, where `object` may be `-` to mean absent.
-    pub fn parse(raw: &str) -> Option<Self> {
-        let parts: Vec<&str> = raw.split(':').collect();
-        if parts.len() != 5 {
-            return None;
-        }
-        let tenant = parts[0];
-        let project = parts[1];
-        let resource = parts[2];
-        let object = match parts[3] {
-            "-" => None,
-            o if !o.is_empty() => Some(o.to_string()),
-            _ => None,
-        };
-        let action = parts[4];
-        if tenant.is_empty() || project.is_empty() || resource.is_empty() || action.is_empty() {
-            return None;
-        }
-        Some(Self {
-            tenant: tenant.to_string(),
-            project: project.to_string(),
-            resource: resource.to_string(),
-            object,
-            action: action.to_string(),
-        })
-    }
-
-    /// Whether `self` (granted scope) contains `required` (required scope).
-    ///
-    /// Fail-closed: every non-`None` field in `required` must match the
-    /// corresponding field in `self`. A granted scope without an `object`
-    /// cannot satisfy a requirement that names an object.
-    pub fn contains(&self, required: &CapabilityScope) -> bool {
-        self.tenant == required.tenant
-            && self.project == required.project
-            && self.resource == required.resource
-            && match (&self.object, &required.object) {
-                // Required names an object: grant must name the same object.
-                (_, Some(req_obj)) => self.object.as_deref() == Some(req_obj.as_str()),
-                // Required does not name an object: any grant object is acceptable.
-                (_, None) => true,
-            }
-            && self.action == required.action
-    }
-}
-
-/// Reference Runtime.
+/// Reference Runtime:
 ///
 /// Consumes the Runtime Contract, re-checking before each dispatch
 /// **state**, **action authorization**, and **Capability**.
@@ -660,7 +574,7 @@ impl ReferenceRuntime {
             .iter()
             .filter(|r| r.action_id == *action_id);
         for requirement in required {
-            let Some(required_scope_str) = &requirement.scope else {
+            let Some(required_scope) = &requirement.scope else {
                 let message = format!(
                     "action `{action_str}` requires the capability `{}` but declares no scope — scope is mandatory",
                     requirement.capability
@@ -676,25 +590,9 @@ impl ReferenceRuntime {
                     message,
                 };
             };
-            let Some(required_scope) = CapabilityScope::parse(required_scope_str) else {
+            if !self.has_capability(&requirement.capability, required_scope) {
                 let message = format!(
-                    "action `{action_str}` requires the capability `{}` with invalid scope `{required_scope_str}`",
-                    requirement.capability
-                );
-                self.record_rejection(
-                    RejectionReason::MissingCapability,
-                    &message,
-                    &[],
-                    Some(action_id.clone()),
-                );
-                return DispatchDecision::Reject {
-                    reason: RejectionReason::MissingCapability,
-                    message,
-                };
-            };
-            if !self.has_capability(&requirement.capability, &required_scope) {
-                let message = format!(
-                    "action `{action_str}` requires the capability `{}` with scope `{required_scope_str}` which has not been granted",
+                    "action `{action_str}` requires the capability `{}` with scope `{required_scope}` which has not been granted",
                     requirement.capability
                 );
                 self.record_rejection(
@@ -1401,7 +1299,7 @@ mod tests {
             capability_requirements: vec![abe_contract::CapabilityRequirement {
                 action_id: StableId::new("dispatch_read_tool").unwrap(),
                 capability: "tool.read".to_string(),
-                scope: Some("t1:p1:r1:-:read".to_string()),
+                scope: Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap()),
             }],
             retry_and_timeout_policies: Vec::new(),
             evidence_requirements: Vec::new(),
@@ -1748,7 +1646,8 @@ mod tests {
     #[test]
     fn capability_scope_different_resource_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:-:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:1").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted for r2, required for r1 -> must reject
@@ -1781,7 +1680,8 @@ mod tests {
     #[test]
     fn capability_scope_different_tenant_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:-:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:2").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted for t2, required for t1 -> must reject
@@ -1814,7 +1714,8 @@ mod tests {
     #[test]
     fn capability_scope_different_project_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:-:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:3").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted for p2, required for p1 -> must reject
@@ -1847,7 +1748,8 @@ mod tests {
     #[test]
     fn capability_scope_different_object_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:o1:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:o1:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:4").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted for o2, required for o1 -> must reject
@@ -1880,7 +1782,8 @@ mod tests {
     #[test]
     fn capability_scope_different_action_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:-:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:5").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted for write, required for read -> must reject
@@ -1946,7 +1849,7 @@ mod tests {
     #[test]
     fn capability_scope_invalid_format_is_rejected() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("not-a-valid-scope".to_string());
+        c.capability_requirements[0].scope = None;
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:7").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         runtime.grant_capability(
@@ -1978,7 +1881,8 @@ mod tests {
     #[test]
     fn capability_scope_grant_without_object_cannot_satisfy_object_requirement() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:o1:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:o1:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:8").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted without object, required with object -> must reject
@@ -2011,7 +1915,8 @@ mod tests {
     #[test]
     fn capability_scope_grant_without_object_satisfies_requirement_without_object() {
         let mut c = contract();
-        c.capability_requirements[0].scope = Some("t1:p1:r1:-:read".to_string());
+        c.capability_requirements[0].scope =
+            Some(CapabilityScope::parse("t1:p1:r1:-:read").unwrap());
         let mut runtime = ReferenceRuntime::new(c, StableId::new("exec:9").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Granted without object, required without object -> must allow

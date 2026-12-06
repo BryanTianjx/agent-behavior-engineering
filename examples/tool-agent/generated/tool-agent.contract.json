@@ -206,12 +206,32 @@
     {
       "action_id": "authorize_read_tool",
       "capability": "tool.read",
-      "scope": "t1:p1:r1:-:read"
+      "scope": {
+        "tenant": "t1",
+        "project": "p1",
+        "resource": "r1",
+        "object": null,
+        "action": "read",
+        "expires_at": null,
+        "revoked": false,
+        "delegation": false,
+        "requires_approval": false
+      }
     },
     {
       "action_id": "dispatch_read_tool",
       "capability": "tool.read",
-      "scope": "t1:p1:r1:-:read"
+      "scope": {
+        "tenant": "t1",
+        "project": "p1",
+        "resource": "r1",
+        "object": null,
+        "action": "read",
+        "expires_at": null,
+        "revoked": false,
+        "delegation": false,
+        "requires_approval": false
+      }
     }
   ],
   "retry_and_timeout_policies": [

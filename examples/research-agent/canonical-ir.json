@@ -177,7 +177,7 @@
       "risk_class": "medium",
       "timeout_policy": {
         "timeout_ms": 30000,
-        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch — never retry automatically"
+        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch \u2014 never retry automatically"
       },
       "retry_class": "idempotent_only",
       "evidence_requirements": [
@@ -205,7 +205,7 @@
       "risk_class": "medium",
       "timeout_policy": {
         "timeout_ms": 30000,
-        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch — never retry automatically"
+        "on_timeout": "record UNKNOWN_OUTCOME for this branch and continue with the remaining branch \u2014 never retry automatically"
       },
       "retry_class": "idempotent_only",
       "evidence_requirements": [

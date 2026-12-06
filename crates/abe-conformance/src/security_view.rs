@@ -290,8 +290,8 @@ fn basis_for(contract: &RuntimeContract, action_id: &str) -> AuthorizationBasis 
         .iter()
         .filter(|requirement| requirement.action_id.as_str() == action_id)
         .map(|requirement| match &requirement.scope {
-            Some(scope) if !scope.trim().is_empty() => {
-                format!("{} (scope: {})", requirement.capability, scope.trim())
+            Some(scope) if !scope.to_string().trim().is_empty() => {
+                format!("{} (scope: {})", requirement.capability, scope)
             }
             _ => requirement.capability.clone(),
         })
