@@ -37,8 +37,10 @@ pub use report::{
     ViolationKind,
 };
 pub use runtime::{
-    CapabilityScope, DispatchDecision, NoopToolExecutor, ReferenceRuntime, RejectionReason,
-    RuntimeState, ToolExecutor,
+    AdapterDecision, AdapterEventCollector, AdapterHealth, CapabilityScope, DispatchDecision,
+    ExecutionOutcome, ExecutionReconciler, InterceptionResult, NoopAdapter, NoopToolExecutor,
+    ReferenceRuntime, RejectionReason, RuntimeAdapter, RuntimeState, ToolExecutor,
+    ADAPTER_PROTOCOL_VERSION,
 };
 pub use security_view::{
     security_view, AuthorizationBasis, AuthorizationDecision, AuthorizationVerdict, SecurityView,

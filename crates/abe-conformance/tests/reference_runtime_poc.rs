@@ -5,8 +5,8 @@
 //! and the rejection itself must leave observable evidence.
 
 use abe_conformance::{
-    CapabilityScope, ConformanceEngine, ConformanceStatus, DispatchDecision, NoopToolExecutor,
-    ReferenceRuntime, RejectionReason, RuntimeEventKind,
+    AdapterDecision, CapabilityScope, ConformanceEngine, ConformanceStatus, DispatchDecision,
+    NoopAdapter, NoopToolExecutor, ReferenceRuntime, RejectionReason, RuntimeEventKind,
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;
@@ -26,8 +26,13 @@ fn contract() -> RuntimeContract {
 }
 
 fn runtime() -> ReferenceRuntime {
-    ReferenceRuntime::new(contract(), StableId::new("exec:poc").expect("valid"))
-        .expect("contract declares an initial state")
+    let mut rt = ReferenceRuntime::new(contract(), StableId::new("exec:poc").expect("valid"))
+        .expect("contract declares an initial state");
+    rt.set_adapter(Box::new(NoopAdapter {
+        decision: AdapterDecision::Allow,
+        healthy: true,
+    }));
+    rt
 }
 
 /// Advances to the `WAITING_TOOL` state.

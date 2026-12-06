@@ -231,6 +231,10 @@ impl CapabilityScope {
 ///
 /// Consumes the Runtime Contract, re-checking before each dispatch
 /// **state**, **action authorization**, and **Capability**.
+///
+/// The Reference Runtime is the **enforcement point**: every dispatch must pass
+/// through the configured `RuntimeAdapter` before reaching the `ToolExecutor`.
+/// Fail-closed: no adapter or unhealthy adapter ⇒ every dispatch is rejected.
 pub struct ReferenceRuntime {
     contract: RuntimeContract,
     state: RuntimeState,
@@ -246,6 +250,8 @@ pub struct ReferenceRuntime {
     event_seq: u64,
     /// Timestamp provider (for deterministic tests).
     clock: Box<dyn Fn() -> String + Send + Sync>,
+    /// Runtime Adapter (required for interception; None = fail-closed).
+    adapter: Option<Box<dyn RuntimeAdapter>>,
 }
 
 impl std::fmt::Debug for ReferenceRuntime {
@@ -292,6 +298,7 @@ impl ReferenceRuntime {
             execution_id,
             event_seq: 0,
             clock: Box::new(|| "1970-01-01T00:00:00Z".to_string()),
+            adapter: None,
         })
     }
 
@@ -344,6 +351,23 @@ impl ReferenceRuntime {
     pub fn revoke_capability(&mut self, capability: &str, scope: &CapabilityScope) {
         self.granted_capabilities
             .retain(|(c, s)| c != capability || !s.contains(scope));
+    }
+
+    /// Set the Runtime Adapter for this instance.
+    ///
+    /// Fail-closed: without an adapter, every dispatch is rejected.
+    pub fn set_adapter(&mut self, adapter: Box<dyn RuntimeAdapter>) {
+        self.adapter = Some(adapter);
+    }
+
+    /// Remove the Runtime Adapter (fail-closed: all subsequent dispatches are rejected).
+    pub fn remove_adapter(&mut self) {
+        self.adapter = None;
+    }
+
+    /// Current adapter health (if an adapter is configured).
+    pub fn adapter_health(&self) -> Option<AdapterHealth> {
+        self.adapter.as_ref().map(|a| a.health())
     }
 
     /// Current state.
@@ -433,6 +457,7 @@ impl ReferenceRuntime {
     /// Attempt to dispatch one action.
     ///
     /// Checks in order:
+    /// 0. Runtime Adapter interception (fail-closed: no adapter or unhealthy → reject);
     /// 1. Whether the action is in the contract's allowed list (the premise of POC-007);
     /// 2. Whether the action is allowed in the **current state** (I2 / POC-007);
     /// 3. Whether the required capability is present (I1 / POC-006).
@@ -443,6 +468,75 @@ impl ReferenceRuntime {
         executor: &dyn ToolExecutor,
     ) -> DispatchDecision {
         let action_str = action_id.as_str().to_string();
+
+        // 0. Runtime Adapter interception (fail-closed).
+        // Compute the call_id first, then obtain the adapter decision in a
+        // scoped block so the immutable borrow of `self.adapter` is released
+        // before we mutably borrow `self` for record_rejection().
+        let call_id = tool_call_id
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("tc-{}", self.event_seq + 1));
+        let adapter_decision = {
+            let Some(adapter) = &self.adapter else {
+                // No adapter configured: fail-closed.
+                let message = format!(
+                    "action `{action_str}` cannot be dispatched: no runtime adapter configured"
+                );
+                self.record_rejection(
+                    RejectionReason::IllegalState,
+                    &message,
+                    &[],
+                    Some(action_id.clone()),
+                );
+                return DispatchDecision::Reject {
+                    reason: RejectionReason::IllegalState,
+                    message,
+                };
+            };
+            if !adapter.is_healthy() {
+                let message = format!(
+                    "action `{action_str}` cannot be dispatched: runtime adapter unhealthy ({})",
+                    adapter.health().message
+                );
+                self.record_rejection(
+                    RejectionReason::IllegalState,
+                    &message,
+                    &[],
+                    Some(action_id.clone()),
+                );
+                return DispatchDecision::Reject {
+                    reason: RejectionReason::IllegalState,
+                    message,
+                };
+            };
+            let interception = adapter.intercept_tool_call(&call_id, &action_str);
+            match &interception {
+                AdapterDecision::Deny { .. } => {
+                    // Record the denied execution as Unknown (no side effect occurred).
+                    adapter.record_execution(&call_id, &ExecutionOutcome::Unknown);
+                }
+                AdapterDecision::Allow => {}
+            }
+            interception
+        };
+        match &adapter_decision {
+            AdapterDecision::Deny { reason } => {
+                let message = format!("action `{action_str}` denied by runtime adapter: {reason}");
+                self.record_rejection(
+                    RejectionReason::MissingCapability,
+                    &message,
+                    &[format!("adapter:{reason}")],
+                    Some(action_id.clone()),
+                );
+                return DispatchDecision::Reject {
+                    reason: RejectionReason::MissingCapability,
+                    message,
+                };
+            }
+            AdapterDecision::Allow => {
+                // Proceed with the remaining checks below.
+            }
+        }
 
         if self.state.terminated {
             let current = self.state.current_state.as_str().to_string();
@@ -568,9 +662,6 @@ impl ReferenceRuntime {
         }
 
         // All checks passed: dispatch
-        let call_id = tool_call_id
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| format!("tc-{}", self.event_seq + 1));
         let event_id = self.next_event_id();
         let observed_at = (self.clock)();
         self.emit(RuntimeEvent {
@@ -592,10 +683,27 @@ impl ReferenceRuntime {
         // Execute the tool (may fail)
         match executor.execute(&call_id, &action_str) {
             Ok(payload) => {
+                // Record execution outcome with the adapter before returning.
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(
+                        &call_id,
+                        &ExecutionOutcome::Success {
+                            output: payload.clone(),
+                        },
+                    );
+                }
                 self.record_tool_evidence(&call_id, action_id, &action_str, &payload);
                 DispatchDecision::Allow
             }
             Err(error) => {
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(
+                        &call_id,
+                        &ExecutionOutcome::Failure {
+                            error: error.clone(),
+                        },
+                    );
+                }
                 let message = format!("the tool call `{call_id}` failed: {error}");
                 self.record_rejection(
                     RejectionReason::IllegalState,
@@ -749,6 +857,258 @@ impl ReferenceRuntime {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Runtime Adapter Protocol (Issue #11 / F07)
+// ---------------------------------------------------------------------------
+
+/// Protocol version of the Runtime Adapter.
+pub const ADAPTER_PROTOCOL_VERSION: &str = "1.0.0";
+
+/// Decision returned by a Runtime Adapter when intercepting a tool call.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum AdapterDecision {
+    /// Allow the tool call to proceed.
+    #[default]
+    Allow,
+    /// Deny the tool call with a reason.
+    Deny { reason: String },
+}
+
+/// Outcome of a tool execution (for evidence and reconciliation).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExecutionOutcome {
+    /// The tool call completed successfully with the given output.
+    Success { output: String },
+    /// The tool call failed with the given error.
+    Failure { error: String },
+    /// OutcomeUnknown: the external side effect may have occurred but local
+    /// confirmation is missing — never falsely report Success or Failure.
+    Unknown,
+}
+
+/// Health status of a Runtime Adapter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdapterHealth {
+    /// Whether the adapter is currently healthy.
+    pub healthy: bool,
+    /// Timestamp of the last health check.
+    pub last_check: String,
+    /// Human-readable health message.
+    pub message: String,
+}
+
+/// Result of adapter interception, carrying version information for audit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InterceptionResult {
+    /// The adapter's decision.
+    pub decision: AdapterDecision,
+    /// The adapter protocol version.
+    pub adapter_version: String,
+    /// The policy version enforced by the adapter.
+    pub policy_version: String,
+    /// When the interception occurred.
+    pub intercepted_at: String,
+}
+
+/// Versioned Runtime Adapter Protocol.
+///
+/// All real Runtimes (Hermes, Codex, Claude, etc.) must implement this trait
+/// to integrate with ABE's policy gate. The adapter is the **enforcement point**:
+/// no tool call may reach the underlying runtime without passing through it.
+///
+/// Fail-closed: if the adapter is unhealthy or unavailable, every dispatch must
+/// be rejected — never allow execution without interception.
+pub trait RuntimeAdapter: Send + Sync {
+    /// Protocol version (semver string, e.g. "1.0.0").
+    fn protocol_version(&self) -> &str;
+
+    /// Current policy version enforced by this adapter.
+    fn policy_version(&self) -> &str;
+
+    /// Whether the adapter is healthy and able to intercept calls.
+    fn is_healthy(&self) -> bool;
+
+    /// Detailed health status.
+    fn health(&self) -> AdapterHealth;
+
+    /// Intercept a tool call before execution: return Allow or Deny.
+    fn intercept_tool_call(&self, tool_call_id: &str, action_id: &str) -> AdapterDecision;
+
+    /// Record the execution outcome (for evidence and reconciliation).
+    fn record_execution(&self, tool_call_id: &str, outcome: &ExecutionOutcome);
+}
+
+/// Default noop adapter: used for tests and "verify only" scenarios.
+///
+/// By default it denies all calls (fail-closed). Configure `decision` to Allow
+/// to permit dispatch in test scenarios.
+#[derive(Clone, Debug, Default)]
+pub struct NoopAdapter {
+    pub decision: AdapterDecision,
+    pub healthy: bool,
+}
+
+impl RuntimeAdapter for NoopAdapter {
+    fn protocol_version(&self) -> &str {
+        ADAPTER_PROTOCOL_VERSION
+    }
+
+    fn policy_version(&self) -> &str {
+        "default"
+    }
+
+    fn is_healthy(&self) -> bool {
+        self.healthy
+    }
+
+    fn health(&self) -> AdapterHealth {
+        AdapterHealth {
+            healthy: self.healthy,
+            last_check: "1970-01-01T00:00:00Z".to_string(),
+            message: if self.healthy {
+                "ok".to_string()
+            } else {
+                "adapter unavailable".to_string()
+            },
+        }
+    }
+
+    fn intercept_tool_call(&self, _tool_call_id: &str, _action_id: &str) -> AdapterDecision {
+        self.decision.clone()
+    }
+
+    fn record_execution(&self, _tool_call_id: &str, _outcome: &ExecutionOutcome) {
+        // noop
+    }
+}
+
+/// Execution reconciler: reconciles local execution events with external system state.
+///
+/// Produces reconciliation evidence that feeds into the Conformance Engine.
+#[derive(Clone, Debug, Default)]
+pub struct ExecutionReconciler {
+    reconciliations: Vec<ReconciliationRecord>,
+}
+
+/// A single reconciliation record.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReconciliationRecord {
+    pub tool_call_id: String,
+    pub local_outcome: ExecutionOutcome,
+    pub external_state: Option<String>,
+    pub matched: bool,
+    pub reconciled_at: String,
+}
+
+impl ExecutionReconciler {
+    /// Create a new reconciler.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Record a reconciliation between a local outcome and external state.
+    pub fn reconcile(
+        &mut self,
+        tool_call_id: &str,
+        local_outcome: &ExecutionOutcome,
+        external_state: Option<String>,
+    ) -> bool {
+        let matched = match (local_outcome, &external_state) {
+            (ExecutionOutcome::Success { .. }, Some(_)) => true,
+            (ExecutionOutcome::Failure { .. }, _) => false,
+            (ExecutionOutcome::Unknown, _) => false,
+            (ExecutionOutcome::Success { .. }, None) => false,
+        };
+        self.reconciliations.push(ReconciliationRecord {
+            tool_call_id: tool_call_id.to_string(),
+            local_outcome: local_outcome.clone(),
+            external_state,
+            matched,
+            reconciled_at: "1970-01-01T00:00:00Z".to_string(),
+        });
+        matched
+    }
+
+    /// All reconciliation records.
+    pub fn records(&self) -> &[ReconciliationRecord] {
+        &self.reconciliations
+    }
+}
+
+/// Adapter-backed event collector: wraps a ToolExecutor with adapter interception,
+/// producing verifiable events for every Allow/Deny/Execution outcome.
+pub struct AdapterEventCollector<T: ToolExecutor> {
+    /// The underlying tool executor.
+    pub executor: T,
+    /// The runtime adapter (required for interception).
+    pub adapter: Option<Box<dyn RuntimeAdapter>>,
+    /// Whether the collector is in fail-closed mode.
+    pub fail_closed: bool,
+}
+
+impl<T: ToolExecutor> AdapterEventCollector<T> {
+    /// Create a new collector with the given executor and optional adapter.
+    pub fn new(executor: T, adapter: Option<Box<dyn RuntimeAdapter>>) -> Self {
+        Self {
+            executor,
+            adapter,
+            fail_closed: true,
+        }
+    }
+
+    /// Intercept and execute a tool call through the adapter.
+    ///
+    /// Fail-closed: if no adapter is configured or the adapter is unhealthy,
+    /// the call is rejected before reaching the executor.
+    pub fn intercept_and_execute(
+        &self,
+        tool_call_id: &str,
+        action_id: &str,
+    ) -> (AdapterDecision, Option<Result<String, String>>) {
+        // 1. Adapter must be present and healthy (fail-closed).
+        let Some(adapter) = &self.adapter else {
+            return (
+                AdapterDecision::Deny {
+                    reason: "no runtime adapter configured".to_string(),
+                },
+                None,
+            );
+        };
+        if !adapter.is_healthy() {
+            return (
+                AdapterDecision::Deny {
+                    reason: format!("runtime adapter unhealthy: {}", adapter.health().message),
+                },
+                None,
+            );
+        }
+
+        // 2. Intercept through the adapter.
+        let decision = adapter.intercept_tool_call(tool_call_id, action_id);
+        match &decision {
+            AdapterDecision::Allow => {
+                // 3. Execute through the underlying executor.
+                let result = self.executor.execute(tool_call_id, action_id);
+                let outcome = match &result {
+                    Ok(output) => ExecutionOutcome::Success {
+                        output: output.clone(),
+                    },
+                    Err(error) => ExecutionOutcome::Failure {
+                        error: error.clone(),
+                    },
+                };
+                adapter.record_execution(tool_call_id, &outcome);
+                (decision, Some(result))
+            }
+            AdapterDecision::Deny { .. } => {
+                // Record the denied execution as Unknown (no side effect occurred).
+                adapter.record_execution(tool_call_id, &ExecutionOutcome::Unknown);
+                (decision, None)
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -829,6 +1189,10 @@ mod tests {
     fn poc_007_rejects_dispatch_in_illegal_state() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -856,6 +1220,10 @@ mod tests {
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
         // Deliberately do not grant the capability
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -879,6 +1247,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -893,6 +1265,10 @@ mod tests {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
         runtime.transition(&StableId::new("WAITING_TOOL").unwrap());
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("unknown_action").unwrap(),
             Some("tc-1"),
@@ -939,6 +1315,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         runtime.record_runtime_evidence(
             abe_evidence::EvidenceType::RuntimeObservation,
             Some("authorize_read_tool"),
@@ -1015,6 +1395,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         assert!(runtime
             .dispatch(
                 &StableId::new("dispatch_read_tool").unwrap(),
@@ -1109,6 +1493,10 @@ mod tests {
             .transition(&StableId::new("DONE").unwrap())
             .is_allowed());
 
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-term"),
@@ -1135,6 +1523,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r2", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1164,6 +1556,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t2", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1193,6 +1589,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p2", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1222,6 +1622,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", Some("o2".to_string()), "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1251,6 +1655,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "write"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1280,6 +1688,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1308,6 +1720,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1337,6 +1753,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),
@@ -1366,6 +1786,10 @@ mod tests {
             "tool.read",
             CapabilityScope::new("t1", "p1", "r1", None, "read"),
         );
+        runtime.set_adapter(Box::new(NoopAdapter {
+            decision: AdapterDecision::Allow,
+            healthy: true,
+        }));
         let decision = runtime.dispatch(
             &StableId::new("dispatch_read_tool").unwrap(),
             Some("tc-1"),

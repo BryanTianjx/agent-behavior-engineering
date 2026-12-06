@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 use abe_conformance::{
     reconstruct_execution_timelines, reconstruct_with_engine_and_payloads, render_runtime_views,
-    CapabilityScope, CollectedEvent, ConformanceEngine, ConformanceStatus, NoopToolExecutor,
-    PayloadRepository, ReferenceRuntime, ReferenceRuntimeSource, RuntimeEventCollector,
-    RuntimeViewKind,
+    AdapterDecision, CapabilityScope, CollectedEvent, ConformanceEngine, ConformanceStatus,
+    NoopAdapter, NoopToolExecutor, PayloadRepository, ReferenceRuntime, ReferenceRuntimeSource,
+    RuntimeEventCollector, RuntimeViewKind,
 };
 use abe_contract::RuntimeContract;
 use abe_core::{Severity, StableId};
@@ -112,6 +112,10 @@ fn timeline_is_reconstructed_from_real_runtime_events() {
         "tool.read",
         CapabilityScope::new("t1", "p1", "r1", None, "read"),
     );
+    runtime.set_adapter(Box::new(NoopAdapter {
+        decision: AdapterDecision::Allow,
+        healthy: true,
+    }));
     let dispatch = runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid action"),
         Some("tc-1"),

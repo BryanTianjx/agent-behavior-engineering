@@ -120,6 +120,10 @@ fn transition_only_timeline() -> ExecutionTimeline {
 fn denied_dispatch_timeline() -> ExecutionTimeline {
     let mut runtime = ReferenceRuntime::new(contract(), StableId::new("exec:denied").unwrap())
         .expect("contract declares an initial state");
+    runtime.set_adapter(Box::new(abe_conformance::NoopAdapter {
+        decision: abe_conformance::AdapterDecision::Allow,
+        healthy: true,
+    }));
     for state in ["READY", "RUNNING", "WAITING_TOOL"] {
         assert!(
             runtime
