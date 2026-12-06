@@ -232,7 +232,7 @@ impl FileStore {
                 },
             )?;
         }
-        for node in package.artifact_graph.nodes() {
+        for node in package.artifact_graph.nodes.values() {
             index.upsert(
                 project_id,
                 &IndexRow {
