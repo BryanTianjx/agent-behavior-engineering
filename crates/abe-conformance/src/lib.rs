@@ -36,8 +36,8 @@ pub use report::{
     ViolationKind,
 };
 pub use runtime::{
-    DispatchDecision, NoopToolExecutor, ReferenceRuntime, RejectionReason, RuntimeState,
-    ToolExecutor,
+    CapabilityScope, DispatchDecision, NoopToolExecutor, ReferenceRuntime, RejectionReason,
+    RuntimeState, ToolExecutor,
 };
 pub use security_view::{
     security_view, AuthorizationBasis, AuthorizationDecision, AuthorizationVerdict, SecurityView,

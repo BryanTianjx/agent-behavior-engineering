@@ -5,8 +5,8 @@
 //! and the rejection itself must leave observable evidence.
 
 use abe_conformance::{
-    ConformanceEngine, ConformanceStatus, DispatchDecision, NoopToolExecutor, ReferenceRuntime,
-    RejectionReason, RuntimeEventKind,
+    CapabilityScope, ConformanceEngine, ConformanceStatus, DispatchDecision, NoopToolExecutor,
+    ReferenceRuntime, RejectionReason, RuntimeEventKind,
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;
@@ -116,7 +116,10 @@ fn poc_007_runtime_rejects_toolcall_in_illegal_state() {
 fn granting_capability_unblocks_the_dispatch() {
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
-    runtime.grant_capability("tool.read", None);
+    runtime.grant_capability(
+        "tool.read",
+        CapabilityScope::new("t1", "p1", "r1", None, "read"),
+    );
 
     let decision = runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
@@ -140,8 +143,9 @@ fn granting_capability_unblocks_the_dispatch() {
 fn revoking_capability_re_blocks_the_dispatch() {
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
-    runtime.grant_capability("tool.read", None);
-    runtime.revoke_capability("tool.read");
+    let scope = CapabilityScope::new("t1", "p1", "r1", None, "read");
+    runtime.grant_capability("tool.read", scope.clone());
+    runtime.revoke_capability("tool.read", &scope);
 
     let decision = runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
@@ -188,7 +192,10 @@ fn runtime_generated_events_are_conformant_against_the_contract() {
     // This is exactly the "must not be judged fully conformant when mandatory evidence is missing" requirement.
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
-    runtime.grant_capability("tool.read", None);
+    runtime.grant_capability(
+        "tool.read",
+        CapabilityScope::new("t1", "p1", "r1", None, "read"),
+    );
 
     // The capability observation evidence for authorize_read_tool (EV-CAP)
     runtime.record_runtime_evidence(
@@ -226,7 +233,10 @@ fn missing_mandatory_evidence_yields_partial_not_conformant() {
     // Reverse guarantee: incomplete evidence must not be judged fully conformant
     let mut runtime = runtime();
     drive_to_waiting_tool(&mut runtime);
-    runtime.grant_capability("tool.read", None);
+    runtime.grant_capability(
+        "tool.read",
+        CapabilityScope::new("t1", "p1", "r1", None, "read"),
+    );
     runtime.dispatch(
         &StableId::new("dispatch_read_tool").expect("valid"),
         Some("tc-1"),

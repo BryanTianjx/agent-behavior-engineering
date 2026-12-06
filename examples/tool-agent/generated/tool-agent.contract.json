@@ -205,11 +205,13 @@
   "capability_requirements": [
     {
       "action_id": "authorize_read_tool",
-      "capability": "tool.read"
+      "capability": "tool.read",
+      "scope": "t1:p1:r1:-:read"
     },
     {
       "action_id": "dispatch_read_tool",
-      "capability": "tool.read"
+      "capability": "tool.read",
+      "scope": "t1:p1:r1:-:read"
     }
   ],
   "retry_and_timeout_policies": [

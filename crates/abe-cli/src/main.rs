@@ -10,7 +10,7 @@ use abe_backend_bpmn::BpmnBackend;
 use abe_backend_msc::MscBackend;
 use abe_backend_sdl::SdlBackend;
 use abe_compiler::{CompilationGate, Compiler};
-use abe_conformance::{ConformanceEngine, DirectoryPayloadRepository};
+use abe_conformance::{CapabilityScope, ConformanceEngine, DirectoryPayloadRepository};
 use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{StableId, Version};
 use abe_diagnostics::Diagnostic;
@@ -1493,7 +1493,10 @@ fn run_reference_runtime(
         .map_err(|e| format!("cannot start the reference runtime: {e}"))?;
 
     if let Some(capability) = &args.grant_capability {
-        runtime.grant_capability(capability.clone(), None);
+        runtime.grant_capability(
+            capability.clone(),
+            CapabilityScope::new("t1", "p1", "r1", None, "read"),
+        );
         println!("granted capability `{capability}`");
     }
 
