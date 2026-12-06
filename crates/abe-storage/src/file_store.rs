@@ -3,19 +3,27 @@
 //! Write discipline (audit ABE-014): artifacts and manifests must be **atomically replaced** when persisted to disk.
 //! In an assurance system, a "half-written report" is more dangerous than "no report" -- a partial file will be
 //! read later as a complete but different piece of evidence. Therefore everything goes through
-//! [`FileStore::atomic_write`]: temporary file in the same directory -> write fully + `sync_all` -> `rename`
+//! [`ConfinedResolver::atomic_write`]: temporary file in the same directory -> write fully + `sync_all` -> `rename`
 //! -> directory fsync. Any failure cleans up the temporary file, so the target path holds either the old content or the
 //! new content, never an intermediate state.
+//!
+//! Path confinement (audit ABE-AUD-002-F08, Issue #22): every operation that touches a project package resolves its
+//! target **relative to an opened project-directory handle**, so the resolved path is guaranteed to stay inside the
+//! project root. See [`crate::confined`] for the policy and the rationale.
 
 use std::io::Write;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Digest, Error, Result, StableId};
 use abe_project::{ArtifactNode, ProjectManifest, ProjectPackage};
 
+use crate::confined::ConfinedResolver;
 use crate::sqlite_index::{IndexRow, SqliteIndex};
+
+/// The manifest file name inside a project package.
+const MANIFEST_FILE_NAME: &str = "abe.project.yaml";
 
 /// Stored project record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,7 +58,21 @@ impl FileStore {
         self.root.join(project_id)
     }
 
-    /// Atomic write:
+    /// The confined path resolver for this store.
+    ///
+    /// Every project-file operation goes through this resolver, so read,
+    /// write, delete, rename and index paths share one confinement policy.
+    pub fn resolver(&self) -> ConfinedResolver {
+        ConfinedResolver::new(self.root.clone())
+    }
+
+    /// Atomic write to an arbitrary path.
+    ///
+    /// This entry point is **not** confined: it exists for callers that own
+    /// the target path themselves (for example a CLI writing an output file
+    /// outside any project package). Operations that touch a project package
+    /// must use [`ConfinedResolver::atomic_write`] instead, so that the
+    /// resolved target is guaranteed to stay inside the project root.
     ///
     /// 1. Create a temporary file in the same directory as the target (only the same directory guarantees `rename` stays on the same filesystem;
     ///    a cross-device `rename` would degrade to a copy and lose atomicity);
@@ -122,27 +144,46 @@ impl FileStore {
     }
 
     /// Write a project package.
+    ///
+    /// The manifest is written into the project directory through a confined
+    /// handle, so the resolved target is guaranteed to stay inside the project
+    /// root.
     pub fn save_package(&self, package: &ProjectPackage) -> Result<StoredProject> {
-        let dir = self.project_dir(package.manifest.id.as_str());
-        let path = dir.join("abe.project.yaml");
+        let project_id = package.manifest.id.as_str();
         let yaml = package
             .manifest
             .to_yaml()
             .map_err(|e| Error::Serialization(e.to_string()))?;
         let digest = Digest::of_str(&yaml);
-        Self::atomic_write(&path, yaml.as_bytes())?;
+
+        let resolver = self.resolver();
+        let dir = resolver.create_project(project_id)?;
+        ConfinedResolver::atomic_write(&dir, MANIFEST_FILE_NAME, yaml.as_bytes())?;
+
         Ok(StoredProject {
             manifest: package.manifest.clone(),
-            package_path: path.to_string_lossy().to_string(),
+            package_path: self
+                .project_dir(project_id)
+                .join(MANIFEST_FILE_NAME)
+                .to_string_lossy()
+                .to_string(),
             digest,
         })
     }
 
     /// Read the project manifest.
+    ///
+    /// A missing project directory and a missing manifest are reported the
+    /// same way ("cannot read ..."), which is the contract the REST layer
+    /// relies on to map the failure to `404 Not Found`.
     pub fn load_manifest(&self, project_id: &str) -> Result<ProjectManifest> {
-        let path = self.project_dir(project_id).join("abe.project.yaml");
-        let raw = std::fs::read_to_string(&path)
-            .map_err(|e| Error::Io(format!("cannot read {}: {e}", path.display())))?;
+        let manifest_path = self.project_dir(project_id).join(MANIFEST_FILE_NAME);
+        let dir = self
+            .resolver()
+            .open_project(project_id)
+            .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+        let raw = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME)
+            .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
 
@@ -154,7 +195,7 @@ impl FileStore {
             Err(_) => return Ok(out),
         };
         for entry in entries.flatten() {
-            if entry.path().join("abe.project.yaml").is_file() {
+            if entry.path().join(MANIFEST_FILE_NAME).is_file() {
                 if let Some(name) = entry.file_name().to_str() {
                     out.push(name.to_string());
                 }
@@ -165,6 +206,10 @@ impl FileStore {
     }
 
     /// Write an artifact file and register it in the artifact graph.
+    ///
+    /// The artifact path is resolved through the confined resolver, so a
+    /// traversal attempt or a symlink escape is refused before anything is
+    /// written.
     pub fn write_artifact(
         &self,
         package: &mut ProjectPackage,
@@ -175,10 +220,16 @@ impl FileStore {
         derived_from: Vec<StableId>,
     ) -> Result<ArtifactNode> {
         let relative_path = relative_path.into();
-        let full = self
-            .project_dir(package.manifest.id.as_str())
-            .join(&relative_path);
-        Self::atomic_write(&full, content.as_bytes())?;
+        let project_id = package.manifest.id.as_str();
+
+        // The lexical gate runs first: an invalid path is rejected before any
+        // directory is created, so a rejected write has no side effect at all.
+        ConfinedResolver::validate_relative_path(&relative_path)?;
+
+        let resolver = self.resolver();
+        let dir = resolver.create_project(project_id)?;
+        ConfinedResolver::atomic_write(&dir, &relative_path, content.as_bytes())?;
+
         let node = ArtifactNode {
             artifact_id,
             artifact_kind: artifact_kind.into(),
@@ -191,43 +242,65 @@ impl FileStore {
     }
 
     /// Read an artifact file within a project package, rejecting path-traversal attempts.
+    ///
+    /// The read is performed through the confined project handle, so the
+    /// resolved target is guaranteed to stay inside the project root.
     pub fn read_artifact(&self, project_id: &str, relative_path: &str) -> Result<String> {
-        let rel = Path::new(relative_path);
-        if rel.is_absolute()
-            || rel.components().any(|component| {
-                matches!(
-                    component,
-                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
-                )
-            })
-        {
-            return Err(Error::Other(format!(
-                "invalid relative artifact path `{relative_path}`: must remain inside project package"
-            )));
-        }
-        let full = self.project_dir(project_id).join(rel);
-        std::fs::read_to_string(&full)
-            .map_err(|e| Error::Io(format!("cannot read {}: {e}", full.display())))
+        // The lexical gate runs first, so an invalid path is reported as
+        // invalid regardless of whether the project directory exists.
+        ConfinedResolver::validate_relative_path(relative_path)?;
+        let dir = self.resolver().open_project(project_id)?;
+        ConfinedResolver::read_to_string(&dir, relative_path)
+    }
+
+    /// Remove an artifact file within a project package.
+    ///
+    /// Removing a symlink removes the link, never the file it points at.
+    pub fn remove_artifact(&self, project_id: &str, relative_path: &str) -> Result<()> {
+        ConfinedResolver::validate_relative_path(relative_path)?;
+        let dir = self.resolver().open_project(project_id)?;
+        ConfinedResolver::remove_file(&dir, relative_path)
+    }
+
+    /// Rename an artifact file within a project package.
+    ///
+    /// Both the source and the destination are resolved relative to the same
+    /// confined project handle.
+    pub fn rename_artifact(
+        &self,
+        project_id: &str,
+        from_relative_path: &str,
+        to_relative_path: &str,
+    ) -> Result<()> {
+        let dir = self.resolver().open_project(project_id)?;
+        ConfinedResolver::rename(&dir, from_relative_path, to_relative_path)
     }
 
     /// Synchronize a project's manifest and artifact graph into the SQLite index.
     ///
     /// The index stores only location and digest metadata (ABE-ADR-003); files remain the source of truth.
+    ///
+    /// The manifest is read through the confined project handle, so a project
+    /// directory that has been replaced by a symlink cannot make the index
+    /// record bytes from outside the project root.
     pub fn sync_index(&self, index: &SqliteIndex, package: &ProjectPackage) -> Result<()> {
         let project_id = &package.manifest.id;
-        let manifest_path = self
-            .project_dir(project_id.as_str())
-            .join("abe.project.yaml");
-        if manifest_path.is_file() {
-            let yaml = std::fs::read_to_string(&manifest_path)
-                .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+
+        let dir = match self.resolver().open_project(project_id.as_str()) {
+            Ok(dir) => dir,
+            // A project that has not been written to disk yet has no manifest
+            // to index; that is not an error.
+            Err(_) => return Ok(()),
+        };
+
+        if let Ok(yaml) = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME) {
             index.upsert(
                 project_id,
                 &IndexRow {
                     project_id: project_id.as_str().to_string(),
                     artifact_id: "artifact:manifest".to_string(),
                     artifact_kind: "project_manifest".to_string(),
-                    relative_path: "abe.project.yaml".to_string(),
+                    relative_path: MANIFEST_FILE_NAME.to_string(),
                     digest: Digest::of_str(&yaml).as_str().to_string(),
                 },
             )?;

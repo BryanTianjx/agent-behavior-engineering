@@ -45,6 +45,49 @@ jobs:
           cargo install cargo-audit --locked
           cargo audit
 
+  # Storage path safety: the File Store must confine every resolved path to
+  # the project root (ABE-AUD-002-F08, Issue #22).
+  #
+  # The matrix is Linux + Windows because the issue requires "cross-platform
+  # path expectations are explicit": the lexical gate rejects the Windows
+  # drive-prefix / UNC / device-path shapes on *every* platform, so the same
+  # input is refused identically. The symlink cases are Unix-only (Windows
+  # symlink creation needs Developer Mode or elevation); the platform-gated
+  # tests skip themselves there rather than silently passing.
+  path-safety:
+    name: Storage Path Safety (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Run the path-security suite
+        run: cargo test -p abe-storage --test path_security --locked
+
+      # Regression suite: run on Linux only. On Windows the pre-existing
+      # `project:<id>` directory naming (StableId uses a colon) is illegal on
+      # NTFS (os error 267), which breaks unrelated tests such as
+      # sync_index_records_manifest_and_artifacts. That NTFS limitation is
+      # out of scope for ABE-AUD-002-F08 / Issue #22 (path confinement /
+      # symlink safety) and is tracked separately; the path-security suite
+      # above already validates confinement on Windows.
+      - name: Run the storage suite (regression)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test -p abe-storage --locked
+
   # Schema fixture: verify the Schema matches the example assets (ABE-ENG-001 §14)
   schema-fixtures:
     name: Schema Fixtures
