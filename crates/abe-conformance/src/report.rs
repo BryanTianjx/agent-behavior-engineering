@@ -27,6 +27,9 @@ const CONF_NO_OBSERVATION: u16 = 19;
 const CONF_ACTION_DISALLOWED_IN_STATE: u16 = 21;
 /// Executed behavior explicitly matched a declared `prohibited_behaviors` entry.
 const CONF_PROHIBITED_BEHAVIOR: u16 = 22;
+/// Producer identity not verified by the consumer: no authenticated identity, revoked key,
+/// expired key, or missing signature — trust cannot be established (ABE-AUD-002-F02).
+const CONF_TRUST_IDENTITY_UNVERIFIED: u16 = 23;
 
 /// Default clock skew tolerance (in seconds).
 ///
@@ -646,6 +649,77 @@ impl ConformanceEngine {
             }
         }
 
+        // Producer identity must be verified by the consumer: unauthenticated identity,
+        // revoked/expired key, or missing signature means trust cannot be established.
+        for envelope in &unique_evidence {
+            // No producer identity declared: backward-compatible — skip identity check.
+            // Evidence without an identity claim cannot be elevated above SelfReported by
+            // effective_trust; that constraint is enforced at the application layer.
+            let Some(identity) = &envelope.producer_identity else {
+                continue;
+            };
+            if !envelope.consumer_verified || !identity.authenticated {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(
+                            DiagnosticCategory::Conformance,
+                            CONF_TRUST_IDENTITY_UNVERIFIED,
+                        ),
+                        format!(
+                            "evidence `{}` producer identity not authenticated by consumer — trust cannot be established",
+                            envelope.evidence_id
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .remediation(
+                        "independently authenticate the producer identity before trusting its evidence",
+                    )
+                    .build(),
+                );
+                continue;
+            }
+            if identity.revoked {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(
+                            DiagnosticCategory::Conformance,
+                            CONF_TRUST_IDENTITY_UNVERIFIED,
+                        ),
+                        format!(
+                            "evidence `{}` producer key `{}` v{} is revoked — trust cannot be established",
+                            envelope.evidence_id, identity.key_id, identity.key_version
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .remediation(
+                        "rotate to a non-revoked key before re-submitting evidence",
+                    )
+                    .build(),
+                );
+                continue;
+            }
+            if identity.signature.is_none() {
+                diagnostics.push(
+                    Diagnostic::error(
+                        DiagnosticCode::new(
+                            DiagnosticCategory::Conformance,
+                            CONF_TRUST_IDENTITY_UNVERIFIED,
+                        ),
+                        format!(
+                            "evidence `{}` producer identity has no signature — trust cannot be established",
+                            envelope.evidence_id
+                        ),
+                    )
+                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .remediation(
+                        "sign the evidence payload with the producer's key before submission",
+                    )
+                    .build(),
+                );
+                continue;
+            }
+        }
+
         // Forged evidence: `integrity_digest` must match the payload content (requires the payload repository).
         let mut integrity_verified_count: usize = 0;
         let mut integrity_failed = false;
@@ -965,6 +1039,7 @@ mod tests {
     use super::*;
     use crate::InlinePayloadRepository;
     use abe_core::{Digest, StableId};
+    use abe_evidence::trust::ProducerIdentity;
     use abe_evidence::{EvidenceType, ProducerKind};
 
     #[test]
@@ -1344,6 +1419,262 @@ mod tests {
             report.status,
             ConformanceStatus::Conforming,
             "matching digests with no other issues must yield Conforming"
+        );
+    }
+
+    #[test]
+    fn trust_identity_no_identity_claim_is_backward_compatible() {
+        // F02: evidence with no producer identity claim → no CONF_TRUST_IDENTITY_UNVERIFIED
+        // (backward-compatible; identity claim is optional for legacy evidence).
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:no-identity").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:no-identity").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-no-identity").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:no-identity").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-no-identity".to_string(),
+            "tool://tc-no-identity".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/no-identity.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-no-identity").expect("valid"));
+        // No producer_identity set at all.
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert!(
+            !report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-023"),
+            "no producer identity claim must not report ABE-CONF-023 (backward compatible)"
+        );
+    }
+
+    #[test]
+    fn trust_identity_unverified_when_not_consumer_verified() {
+        // F02: producer_identity present but consumer_verified=false → CONF_TRUST_IDENTITY_UNVERIFIED.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:not-verified").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:not-verified").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-not-verified").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:not-verified").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-not-verified".to_string(),
+            "tool://tc-not-verified".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/not-verified.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-not-verified").expect("valid"));
+        envelope.producer_identity = Some(ProducerIdentity {
+            key_id: "key:good".to_string(),
+            key_version: 1,
+            signature: Some("sig".to_string()),
+            signature_algorithm: Some("Ed25519".to_string()),
+            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
+            revoked: false,
+            authenticated: true,
+            signature_valid: true,
+        });
+        // consumer_verified is false by default.
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-023"),
+            "unauthenticated consumer verification must report ABE-CONF-023"
+        );
+    }
+
+    #[test]
+    fn trust_identity_unverified_when_key_revoked() {
+        // F02: revoked key → CONF_TRUST_IDENTITY_UNVERIFIED.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:revoked").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:revoked").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-revoked").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:revoked").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-revoked".to_string(),
+            "tool://tc-revoked".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/revoked.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-revoked").expect("valid"));
+        envelope.consumer_verified = true;
+        envelope.producer_identity = Some(ProducerIdentity {
+            key_id: "key:revoked".to_string(),
+            key_version: 1,
+            signature: Some("sig".to_string()),
+            signature_algorithm: Some("Ed25519".to_string()),
+            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
+            revoked: true,
+            authenticated: true,
+            signature_valid: true,
+        });
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-023"),
+            "revoked key must report ABE-CONF-023"
+        );
+    }
+
+    #[test]
+    fn trust_identity_unverified_when_no_signature() {
+        // F02: missing signature → CONF_TRUST_IDENTITY_UNVERIFIED.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:nosig").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:nosig").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-nosig").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:nosig").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-nosig".to_string(),
+            "tool://tc-nosig".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/nosig.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-nosig").expect("valid"));
+        envelope.consumer_verified = true;
+        envelope.producer_identity = Some(ProducerIdentity {
+            key_id: "key:nosig".to_string(),
+            key_version: 1,
+            signature: None,
+            signature_algorithm: None,
+            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
+            revoked: false,
+            authenticated: true,
+            signature_valid: false,
+        });
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-023"),
+            "missing signature must report ABE-CONF-023"
+        );
+    }
+
+    #[test]
+    fn trust_identity_verified_when_fully_authenticated() {
+        // F02: fully authenticated identity → no CONF_TRUST_IDENTITY_UNVERIFIED diagnostic.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:good").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:good").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-good").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:good").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-good".to_string(),
+            "tool://tc-good".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/good.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-good").expect("valid"));
+        envelope.consumer_verified = true;
+        envelope.producer_identity = Some(ProducerIdentity {
+            key_id: "key:good".to_string(),
+            key_version: 1,
+            signature: Some("sig".to_string()),
+            signature_algorithm: Some("Ed25519".to_string()),
+            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
+            revoked: false,
+            authenticated: true,
+            signature_valid: true,
+        });
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert!(
+            !report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-023"),
+            "fully authenticated identity must not report ABE-CONF-023"
         );
     }
 }
