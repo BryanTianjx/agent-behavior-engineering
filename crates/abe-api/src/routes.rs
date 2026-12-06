@@ -1002,7 +1002,7 @@ mod tests {
         let (status, response) = conformance_report(&request());
         assert_eq!(status, StatusCode::OK);
         assert!(
-            !codes(&response).iter().any(|code| code == "ABE-CONF-016"),
+            !codes(&response).iter().any(|code| code == "ABE-EVID-004"),
             "With no payload supplied, a digest mismatch must not be reported; actual diagnostics: {:?}",
             codes(&response)
         );
@@ -1029,7 +1029,7 @@ mod tests {
         let (status, response) = conformance_report(&body);
         assert_eq!(status, StatusCode::OK);
         assert!(
-            !codes(&response).iter().any(|code| code == "ABE-CONF-016"),
+            !codes(&response).iter().any(|code| code == "ABE-EVID-004"),
             "When payloads match the declared digest, forgery must not be reported; actual diagnostics: {:?}",
             codes(&response)
         );
