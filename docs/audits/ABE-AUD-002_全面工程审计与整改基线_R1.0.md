@@ -580,6 +580,9 @@ Frontend Workflow 包含：
 - 最新主分支 Rust CI：审计时仍在进行中。
 - Frontend Workflow：审计时已成功。
 - 因此不得将主分支描述为“所有 CI 全绿”。
+- **审计后复核（2026-12-06）**：该次 Rust CI 最终结果为 **failure**——四个 Job
+  （`Format / Lint / Build / Test`、`IR Schema Compatibility`、`Schema Fixtures`、
+  `Release Artifacts`）全部失败，基线 `a3c0b9f` **无法编译**。详见附录 C。
 - 以上是审计时观察到的状态，后续应以 GitHub Actions 页面实时结果为准：<https://github.com/BryanTianjx/agent-behavior-engineering/actions>。
 
 ### 6.3 必须新增或明确的门禁
@@ -748,3 +751,53 @@ ABE 的总体技术方向值得保留：以 Canonical IR 为语义核心，以�
 | Accepted Risk | 经授权责任人书面接受的剩余风险 |
 
 **不得将 Observed、Partially Implemented 或 Not Demonstrated 自动转换为 Verified。**
+
+---
+
+## 附录 C — 审计后追记（2026-12-06）
+
+本附录记录审计完成后、由整改工作反查出来的事实。它**不修改** §1–§7 的静态审查结论，
+只补充「报告写成后又实测到什么」，避免后续读者把「审计时未验证」误读成「已验证通过」。
+
+### C.1 基线不可编译（审计未捕获）
+
+- 事实：基线 `a3c0b9f` 的 Rust CI run
+  [`47618877225`](https://github.com/BryanTianjx/agent-behavior-engineering/actions/runs/47618877225)
+  四个 Job 全部 `failure`，`main` **无法编译**。仅改文档的 PR #21 亦同等失败
+  （run `47620619012`）。
+- 未捕获原因：§2.3 已声明本次审计没有在独立环境重新执行 `cargo test` / `cargo clippy`；
+  静态审查下无法发现编译错误。
+- 具体 5 处编译错误：`as_deref` 用在 `Option<StableId>`（`StableId` 未实现 `Deref`）、
+  `ArtifactGraph::nodes()` 已不存在、非 unix 目标的未使用变量、
+  集成测试缺 `use axum::http::StatusCode;`、runtime 测试用了未导入的
+  `ContractState` / `ContractTransition`。
+
+### C.2 修复与验证
+
+- 修复 PR #23（已合并，合并后 `main` = `8fdfca1`），CI run
+  `47626706567` 全绿：`Format / Lint / Build / Test`、`IR Schema Compatibility`、
+  `Schema Fixtures` 均 pass。
+- 本地门禁（独占 `CARGO_TARGET_DIR`）：`cargo fmt --all --check` 与
+  `cargo clippy --workspace --all-targets -- -D warnings` 无输出；
+  `cargo test --workspace --locked` **609 passed / 0 failed**（84 个 test binary）。
+
+### C.3 顺带修正的两处既有漂移
+
+1. **`allowed_in_states` 推导口径**：`a3c0b9f` 首次真正执行该约束（`ABE-CONF-021`）
+   却未同步示例轨迹，5 个 `example_packs` 用例失败。实测证明 Canonical IR 未规定动作
+   发生在迁移之前还是之后（已提交示例两种读法都存在），故改为关联迁移的
+   `source ∪ target`。决策记录为 **ABE-ADR-013**（已签署 `Accepted`，2026-12-06）。
+2. **生成产物与源 IR 脱节**：`examples/tool-agent/generated/` 下的 contract、manifest、
+   MSC、SDL 均携带过期的 `source_ir_digest`（`0a742c99…`，实际 `9cf553f4…`）。
+   已重新生成，三个 backend 现在与入库产物逐字节一致。
+
+### C.4 与本报告 §5 对照表的差异
+
+- §5 的 `ABE-AUD-002-F08`（File Store 路径边界）在本报告写就时**尚无专属 Issue**，
+  已补建 **[#22](https://github.com/BryanTianjx/agent-behavior-engineering/issues/22)**。
+
+### C.5 本附录的证据边界
+
+- 以上结论均来自可复现的 CI run 与本地命令输出，未使用推测。
+- `TLA+` / `Alloy` / `Fuzz` / `Mutation` / Runtime 故障注入 **仍未执行**，
+  §4 中相应条目的状态不受本附录影响。
