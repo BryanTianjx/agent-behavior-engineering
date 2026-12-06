@@ -337,3 +337,82 @@ jobs:
             /tmp/abe-alloy-ci-forward/
             /tmp/abe-alloy-ci-negative/
           if-no-files-found: warn
+
+  # License / SBOM consistency (ABE-AUD-002 F10, Issue #13)
+  license-sbom-consistency:
+    name: License / SBOM Consistency
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Verify LICENSE file exists and is Apache-2.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f LICENSE ]; then
+            echo "::error::LICENSE file is missing"
+            exit 1
+          fi
+          if ! grep -q "Apache License" LICENSE; then
+            echo "::error::LICENSE does not contain Apache License text"
+            exit 1
+          fi
+          if ! grep -q "Version 2.0" LICENSE; then
+            echo "::error::LICENSE is not Apache License 2.0"
+            exit 1
+          fi
+          echo "LICENSE: Apache-2.0 confirmed"
+
+      - name: Verify NOTICE file exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f NOTICE ]; then
+            echo "::error::NOTICE file is missing"
+            exit 1
+          fi
+          echo "NOTICE: present"
+
+      - name: Verify Cargo.toml license matches LICENSE
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -q '^license = "Apache-2.0"$' Cargo.toml; then
+            echo "::error::Cargo.toml license is not Apache-2.0"
+            exit 1
+          fi
+          if ! grep -q '^license-file = "LICENSE"$' Cargo.toml; then
+            echo "::error::Cargo.toml license-file does not point to LICENSE"
+            exit 1
+          fi
+          echo "Cargo.toml: license + license-file consistent with LICENSE"
+
+      - name: Verify SBOM license expressions (if SBOM artifacts exist)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sbom_count=$(find . -maxdepth 3 -type f -name '*.cdx.json' 2>/dev/null | wc -l || true)
+          if [ "$sbom_count" -eq 0 ]; then
+            echo "No SBOM artifacts found locally (SBOM is generated in release-artifacts job); skipping SBOM license check"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, pathlib, sys
+          files = sorted(pathlib.Path(".").rglob("*.cdx.json"))
+          if not files:
+              sys.exit(0)
+          for path in files:
+              doc = json.loads(path.read_text(encoding="utf-8"))
+              components = doc.get("components", [])
+              for comp in components:
+                  lic = comp.get("licenses", [])
+                  if not lic:
+                      print(f"WARNING: {path}:{comp.get('name','?')} has no license expression")
+                  for l in lic:
+                      expr = l.get("license", {}).get("id", "")
+                      if expr and expr not in ("Apache-2.0", "MIT", "BSD-3-Clause", "ISC", "Unlicense", "0BSD"):
+                          print(f"WARNING: {path}:{comp.get('name','?')} license={expr} not in allowlist")
+          print(f"SBOM license expressions checked for {len(files)} file(s)")
+          PY
