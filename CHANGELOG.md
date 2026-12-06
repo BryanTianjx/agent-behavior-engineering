@@ -5,6 +5,43 @@
 
 ## [Unreleased]
 
+### F08 File Store 路径边界与符号链接安全（Issue #22，ABE-AUD-002-F08）
+
+> 整改基线：ABE-AUD-002 R1.0 §`ABE-AUD-002-F08`（审计基线 `a3c0b9f`）。
+> 该项此前**没有**专属 Issue，已按 AUD-002 附录 C.4 补建 [#22]。
+
+- **统一的项目根目录约束解析层**（新增 `crates/abe-storage/src/confined.rs`）：
+  所有触及项目包的文件系统操作（读、写、删、改名、索引）都改为**相对于已打开的
+  目录句柄**解析目标，而不是「先拼路径、再打开」。Linux 上由内核
+  `openat2(RESOLVE_BENEATH)` 完成「约束判定 + 打开」的**单次**系统调用，
+  不存在「检查」与「使用」之间的窗口；其他平台由 `cap-std` 逐段解析并逐段复检。
+  这直接落实了 AUD-002 F08 整改任务 4（TOCTOU：采用目录句柄相对操作）。
+- **符号链接一律不穿越**：任一路径分段是符号链接即拒绝（无论它指向项目根内还是
+  根外）。根外的链接由内核拒绝；根内的链接由本层显式拒绝，使「记录的相对路径」
+  与「实际写入的字节」始终一致。
+- **项目目录本身也受约束**：项目目录经由根句柄解析，因此被替换成符号链接的
+  项目目录无法把读写重定向到存储根之外。
+- **跨平台路径预期显式化**：Windows 驱动器前缀（`C:\`）、UNC（`\\server\share`）
+  与设备路径（`\\?\`、`\\.\`）在**所有平台**上一律按词法拒绝（`ABE-STOR-001`），
+  不依赖宿主 OS；空路径、`.`、`..`、绝对路径同样拒绝。拒绝发生在任何文件系统
+  访问之前，因此被拒绝的路径**不产生任何副作用**。
+- **稳定诊断码**：`ABE-STOR-001`（非法相对路径）、`ABE-STOR-002`（解析越界 /
+  穿越符号链接）、`ABE-STOR-003`（路径无法解析）。
+- **原子写纪律保持不变**（ABE-014）：同目录临时文件 → 写满 + `sync_all` →
+  `rename` → 目录 `fsync`；任一步失败清理临时文件，目标文件只会是旧内容或新
+  内容，不会出现中间态。
+- **新增依赖** `cap-std 4.0.3`（Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT，
+  及其传递依赖均为 Apache-2.0 / MIT 系），`cargo audit` 无新增告警。
+- **CI**：新增 `path-safety` Job，矩阵为 Linux + Windows，运行路径安全套件与
+  `abe-storage` 回归套件。
+- **负向测试**（新增 `crates/abe-storage/tests/path_security.rs`，19 条）：`../`
+  穿越、绝对路径、指向根外的符号链接、多级符号链接链、写入时的符号链接替换
+  竞态、Windows 驱动器/UNC/设备路径、Unicode 与控制字符路径、并发读写、写入
+  中断与临时文件残留、改名越界、删除符号链接不触碰其目标。
+- **门禁实测**（独占 `CARGO_TARGET_DIR`）：`cargo fmt --all --check` 通过；
+  `cargo clippy --workspace --all-targets -- -D warnings` 通过；
+  `cargo test --workspace --locked` **688 passed / 0 failed**（基线 669，新增 19）。
+
 ### 本轮修复（审计基线 `a3c0b9f` 构建阻断与 `allowed_in_states` 推导口径）
 
 > 依据 ABE-AUD-002 R1.0（`docs/audit/`，审计基线 `a3c0b9f0897889e4b4bd705176b02151947f1934`）。
