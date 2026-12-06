@@ -30,6 +30,10 @@ pub use assurance_view::{
     assurance_view, AssuranceConclusion, AssuranceEvidenceItem, AssuranceInputs,
     AssuranceRequirementStatus, AssuranceView, FormalCheckResult, ASSURANCE_VIEW_RULE_SET_VERSION,
 };
+pub use durable_execution::{
+    Attempt, AttemptStatus, Checkpoint, DurableEngine, DurableViolation, ExecutionInstance,
+    ExternalEffect, ReconciliationResult,
+};
 pub use element_ref::{ElementRefResolver, RefOutcome, RefResolution};
 pub use events::{RuntimeEvent, RuntimeEventKind};
 pub use generic_adapter::{GenericAdapter, GENERIC_POLICY_VERSION};
