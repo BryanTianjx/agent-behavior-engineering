@@ -30,8 +30,10 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.85"
 license = "Apache-2.0"
+license-file = "LICENSE"
 repository = "https://github.com/BryanTianjx/agent-behavior-engineering"
 authors = ["ABE Project Team"]
+readme = "README.md"
 
 [workspace.dependencies]
 abe-core = { path = "crates/abe-core", version = "0.1.0" }
