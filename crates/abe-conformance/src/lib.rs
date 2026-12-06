@@ -9,6 +9,7 @@
 
 pub mod analysis;
 pub mod assurance_view;
+pub mod durable_execution;
 pub mod element_ref;
 pub mod events;
 pub mod payload;
