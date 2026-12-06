@@ -1,5 +1,10 @@
 # ABE-PLAN-001 — ABE-001 至 ABE-012 整改实施计划 R1.0
 
+> **状态：历史计划，已被取代。** 本计划基于 [ABE-AUD-001](../audits/ABE-AUD-001-agent-behavior-engineering-audit-report-r1.0.md)
+> （基线 `a82a74a`）。当前整改基线为
+> **[ABE-AUD-002](../audits/ABE-AUD-002_全面工程审计与整改基线_R1.0.md)**（基线 `a3c0b9f`），
+> 其 §7 路线图取代本计划的阶段划分。本文件保留用于追溯 Issue #4–#15 的原始拆分依据。
+
 | 字段 | 值 |
 |---|---|
 | 文档编号 | ABE-PLAN-001 |
