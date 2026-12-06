@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use abe_api::dto::{diagnostic_to_dto, parse_project_id, CreateProjectRequest};
 use abe_api::{router, ApiState};
+use axum::http::StatusCode;
 use serde_json::{json, Value};
 
 fn repo_root() -> PathBuf {
@@ -289,6 +290,38 @@ async fn negative_validate_requires_canonical_ir_and_well_formed_body() {
     .await;
     assert_eq!(status, 400, "Structurally incomplete IR must yield 400");
     assert!(body.contains("invalid canonical ir"), "Actual: {body}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn empty_request_body_is_treated_as_not_supplied_not_as_malformed() {
+    // An empty body must reach the "canonical_ir was not supplied" path, not be rejected as
+    // malformed JSON. `Option<Json<T>>` would reject it with 400 ("EOF while parsing a value")
+    // because axum 0.8 still parses the body whenever a Content-Type header is present.
+    let addr = spawn_server().await;
+
+    let (status, body) = call(addr, "POST", "/v1/projects/tool-agent/validate", None).await;
+    assert_eq!(
+        status, 400,
+        "No stored project and no body -> canonical_ir is required, not a JSON parse error: {body}"
+    );
+    assert!(
+        body.contains("canonical_ir is required"),
+        "An empty body must be read as 'not supplied', not as malformed JSON: {body}"
+    );
+    assert!(
+        !body.contains("failed to parse the request body as JSON"),
+        "An empty body must never be reported as a JSON parse failure: {body}"
+    );
+
+    let (status, body) = call(addr, "POST", "/v1/projects/tool-agent/contracts", None).await;
+    assert_eq!(
+        status, 400,
+        "No stored project and no body -> canonical_ir is required, not a JSON parse error: {body}"
+    );
+    assert!(
+        body.contains("canonical_ir is required"),
+        "An empty body must be read as 'not supplied', not as malformed JSON: {body}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

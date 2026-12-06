@@ -957,20 +957,21 @@ mod tests {
     #[test]
     fn dispatch_after_reaching_terminal_state_is_rejected() {
         let mut c = contract();
-        c.allowed_states.push(ContractState {
+        c.allowed_states.push(abe_contract::ContractState {
             state_id: StableId::new("DONE").unwrap(),
             initial: false,
             terminal: true,
             ir_element_ref: "state:DONE".to_string(),
         });
-        c.allowed_transitions.push(ContractTransition {
-            transition_id: StableId::new("TR-DONE").unwrap(),
-            source_state: StableId::new("INIT").unwrap(),
-            target_state: StableId::new("DONE").unwrap(),
-            trigger: "finish".to_string(),
-            guard: None,
-            ir_element_ref: "transition:TR-DONE".to_string(),
-        });
+        c.allowed_transitions
+            .push(abe_contract::ContractTransition {
+                transition_id: StableId::new("TR-DONE").unwrap(),
+                source_state: StableId::new("CREATED").unwrap(),
+                target_state: StableId::new("DONE").unwrap(),
+                trigger: "finish".to_string(),
+                guard: None,
+                ir_element_ref: "transition:TR-DONE".to_string(),
+            });
 
         let mut runtime =
             ReferenceRuntime::new(c, StableId::new("exec:term").unwrap()).expect("starts");

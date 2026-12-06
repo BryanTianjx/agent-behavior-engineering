@@ -27,6 +27,7 @@ use abe_validator::Validator;
 use crate::dto::{
     diagnostic_to_dto, CreateProjectRequest, DiagnosticDto, JobResponse, ValidationJobResponse,
 };
+use crate::extract::OptionalJson;
 
 /// Shared API state.
 #[derive(Clone, Default)]
@@ -440,11 +441,11 @@ fn resolve_canonical_ir(
 async fn validate_project(
     State(state): State<ApiState>,
     Path(id): Path<String>,
-    body: Option<Json<serde_json::Value>>,
+    body: OptionalJson<serde_json::Value>,
 ) -> (StatusCode, Json<serde_json::Value>) {
     let job_id = format!("job:validate:{id}");
     state.register_job(job_id.clone());
-    let body_value = body.map(|Json(v)| v);
+    let body_value = body.0;
     let ir_value = match resolve_canonical_ir(&state, &id, body_value.as_ref()) {
         Ok(v) => v,
         Err(err_resp) => {
@@ -490,11 +491,11 @@ async fn validate_project(
 async fn create_contract(
     State(state): State<ApiState>,
     Path(id): Path<String>,
-    body: Option<Json<serde_json::Value>>,
+    body: OptionalJson<serde_json::Value>,
 ) -> (StatusCode, Json<serde_json::Value>) {
     let job_id = format!("job:contract:{id}");
     state.register_job(job_id.clone());
-    let body_value = body.map(|Json(v)| v);
+    let body_value = body.0;
     let ir_value = match resolve_canonical_ir(&state, &id, body_value.as_ref()) {
         Ok(v) => v,
         Err(err_resp) => {
