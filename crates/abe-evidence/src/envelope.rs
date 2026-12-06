@@ -146,6 +146,15 @@ pub struct EvidenceEnvelope {
     pub trust_level: TrustLevel,
     /// Verification status.
     pub verification_status: VerificationStatus,
+    /// Producer identity claimed by the producer and verified (or not) by the consumer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub producer_identity: Option<crate::trust::ProducerIdentity>,
+    /// Whether the consumer has independently authenticated this producer identity.
+    #[serde(default)]
+    pub consumer_verified: bool,
+    /// Effective trust level decided by the consumer (TrustPolicy::effective_trust).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effective_trust_level: Option<TrustLevel>,
     /// Payload media type.
     pub payload_media_type: String,
     /// Payload reference.
@@ -181,6 +190,9 @@ impl EvidenceEnvelope {
             integrity_digest,
             trust_level: TrustLevel::Unverified,
             verification_status: VerificationStatus::Unverified,
+            producer_identity: None,
+            consumer_verified: false,
+            effective_trust_level: None,
             payload_media_type: "application/json".to_string(),
             payload_ref: String::new(),
         }
