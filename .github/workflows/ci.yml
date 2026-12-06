@@ -459,3 +459,17 @@ jobs:
                           print(f"WARNING: {path}:{comp.get('name','?')} license={expr} not in allowlist")
           print(f"SBOM license expressions checked for {len(files)} file(s)")
           PY
+
+  # ADR consistency gate (Issue #15 / ABE-AUD-002): all ADRs must carry
+  # implementation-status evidence (code_path/commit, test_path/ci_run,
+  # verification_report, release) and the README index must match each ADR's
+  # highest lifecycle state.
+  adr-consistency:
+    name: ADR Consistency Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run ADR consistency check
+        run: python3 scripts/check_adr_consistency.py

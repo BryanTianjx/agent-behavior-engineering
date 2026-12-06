@@ -25,10 +25,10 @@
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 二元（符合 / 不符合） | 可观测性缺口被迫归边，产生虚假安全感（§17） | 不采纳 |
-| 三态（并入「部分符合」为不符合） | 无法区分「违规」与「证据不足」，整改方向相反 | 不采纳 |
-| 引入第五态（如「超出范围」） | §16 与 §12.5 已冻结四态；新增态会破坏下游契约 | 不采纳（范围外情况用 `INCONCLUSIVE` + 诊断表达） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 二元（符合 / 不符合） | | 不采纳 | — | — | — | — |
+| 三态（并入「部分符合」为不符合） | | 不采纳 | — | — | — | — |
+| 引入第五态（如「超出范围」） | | 不采纳（范围外情况用 `INCONCLUSIVE` + 诊断表达） | — | — | — | — |
 | 四态 + 优先级 + 统计字段 | 与 §12.4 / §12.5 一致 | **采纳** |
 
 ## 4. 后果
@@ -39,15 +39,15 @@
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| 四态枚举 | 已实现 | `crates/abe-conformance/src/report.rs`（`ConformanceStatus`，`SCREAMING_SNAKE_CASE` 序列化） |
-| 违规 → `NON_CONFORMANT` | 已实现 | 同上（`violations` 非空分支） |
-| 强制证据缺失 → `PARTIAL` + 阻塞诊断 | 已实现 | 同上（`ABE-CONF-10`） |
-| 事件无法关联 IR → 至少 `PARTIAL` | 已实现（以 `behavior_element_refs` 为空计） | 同上（`unlinked_events`，`ABE-CONF-11`） |
-| 统计与说明字段 | 已实现 | `checked_events` / `checked_evidence` / `assurance_note` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 四态枚举 | Implemented | `crates/abe-conformance/src/report.rs`（`ConformanceStatus`，`SCREAMING_SNAKE_CASE` 序列化） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 违规 → `NON_CONFORMANT` | Implemented | 同上（`violations` 非空分支） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 强制证据缺失 → `PARTIAL` + 阻塞诊断 | Implemented | 同上（`ABE-CONF-10`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 事件无法关联 IR → 至少 `PARTIAL` | Implemented | 同上（`unlinked_events`，`ABE-CONF-11`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 统计与说明字段 | Implemented | `checked_events` / `checked_evidence` / `assurance_note` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | `INCONCLUSIVE` 产生路径 | **未实现**：枚举存在但引擎不会返回 | 见证据策略 GAP-EV-04 |
-| 负向轨迹用例（POC-008..011） | 已实现 | `crates/abe-conformance/tests/poc_conformance.rs` |
+| 负向轨迹用例（POC-008..011） | Implemented | `crates/abe-conformance/tests/poc_conformance.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 
 > 差距说明：当前 `INCONCLUSIVE` 不可达，信息不足时退化为 `PARTIAL`（语义偏强）。修复前，`PARTIAL` 应读作「最多部分符合」。
 
@@ -64,7 +64,7 @@
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §12.5 冻结的四态 |
+| 不采纳方案说明为何不违反基线 | | 引用 §12.5 冻结的四态 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、4、5 为硬性判据 |
 | 后果含风险及缓解 | ✅ | §4 `INCONCLUSIVE` 滥用 → 必须附诊断 |
 

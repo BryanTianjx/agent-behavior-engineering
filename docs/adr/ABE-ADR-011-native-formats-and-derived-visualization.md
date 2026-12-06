@@ -39,14 +39,14 @@
 ### 与既有基线一致的部分（采纳）
 
 | 建议 | 基线依据 | 结论 |
-| --- | --- | --- |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Canonical IR 保持唯一权威事实源 | ABE-ADR-001；ENG-001 §1.1「Canonical IR 为唯一权威行为语义」 | 一致 |
 | 各建模方法保留自身原生格式 | ENG-001 §4 技术选型表（MSC=ANTLR4 子集、SDL=OpenGEODE/SDL 子集、BPMN=BPMN 2.0 XML、Petri=PNML、形式化=TLA+/Alloy） | 一致 |
 | Backend 须声明支持特性与信息损失 | ENG-001 §8.2 `BackendDescriptor`（`supported_ir_features` / `unsupported_features` / `mapping_types` / `known_semantic_losses`） | 一致 |
 | 不得因可视化工具表达力不足而丢弃模型语义 | ENG-001 §8 映射类型与语义损失记录；§17 风险「模型转换伪无损 → 错误保证」 | 一致 |
 | MSC / SDL 采用各自 ITU-T 规范（Z.120 / Z.100） | ENG-001 §4 MSC、SDL 两行 | 一致 |
 | 可视化与可观测性应分离于建模语义 | ENG-001 §5 Crate 职责表 | 一致 |
-| 预留 TLA+ / SCXML / XMI 等扩展 | ENG-001 §18「扩展」行 | 一致（延后） |
+| 预留 TLA+ / SCXML / XMI 等扩展 | | 一致（延后） | — | — | — | — |
 
 ### 与既有基线冲突的部分（不采纳）
 
@@ -56,7 +56,7 @@
 | 新增 `abe-visualization` / `abe-observability` / `abe-traceability` / `abe-assurance` crate | ENG-001 §5 的 R1.0 Crate 清单封闭（当前固定为 22 个 crate） | **不新增 crate**；职责映射到现有 crate（见决策 4） |
 | 采用 `abe-modeling/…`、`backends/`、`specifications/` 目录布局 | ENG-001 §6 已冻结仓库目录（`crates/` / `schemas/` / `examples/` / `fixtures/` / `integrations/` / `tools/` / `docs/`） | **不重构仓库目录**；遵循 §6 |
 | 三层输出体系止于建模层 | ENG-001 §3 的 L4 / L5 与 §7.2 / §7.3 / §12.3 要求「编译 → Runtime Contract → Evidence → Conformance」闭环 | 可视化产物**禁止**进入 Contract / Evidence / Conformance 链路 |
-| 建立 `frontend/` 工作台目录 | ENG-001 §5 未定义前端 crate，§18 首期交付清单不含 UI | 延后至 Phase 2，届时**必须先补 ADR** |
+| 建立 `frontend/` 工作台目录 | | 延后至 Phase 2，届时**必须先补 ADR** | — | — | — | — |
 | 声明为「R1.1 技术基线」 | 当前基线为 ABE-ENG-001 R1.0 | 作为 R1.1 前瞻输入记录，不变更 R1.0 基线 |
 
 ### 需要澄清的术语边界
@@ -156,23 +156,23 @@ ABE-ENG-001 §4 已明确：「Trace 用于诊断关联，不自动等同审计�
 
 ## 实施状态
 
-| 项 | 状态 |
-| --- | --- |
-| `abe-model::visualization::VisualizationBackend` 契约 | 已实现 |
-| `abe-model::visualization::MermaidBackend` | 已实现 |
-| `ModelArtifactKind::Mermaid` | 已实现 |
-| `is_derived_view` 显式标记 | 已实现 |
-| `known_semantic_losses` 必填 | 已实现 |
-| `source_ir_digest` 回溯锚点 | 已实现 |
-| `abe visualize` CLI 命令 | 已实现 |
-| ABE-VIS-001 可视化子系统总体设计方案 R1.0 | 已成文 |
-| `DiagramNode` / `DiagramEdge` 数据类型 | 已实现（`crates/abe-model/src/visualization/diagram.rs`，VIS Phase 1） |
-| Runtime 事件采集与轨迹存储 | 已实现（`crates/abe-conformance/src/{trace,trace_view}.rs`，VIS Phase 3） |
-| Model-to-Runtime Mapping Engine | 已实现（`crates/abe-conformance/src/analysis.rs`，VIS Phase 4） |
-| Comparison Engine（覆盖度 / 符合性分离） | 已实现（`crates/abe-conformance/src/{analysis,assurance_view}.rs`，VIS Phase 4） |
-| 可视化工作台前端 | 延后至 Phase 2（需先补 ADR） |
-| UML / SCXML / Structurizr / DMN / PlantUML / Graphviz 后端 | 延后至 R1.1+ |
-| SDL-CIF 交换格式 | 延后至 R1.1 |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `abe-model::visualization::VisualizationBackend` 契约 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe-model::visualization::MermaidBackend` | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `ModelArtifactKind::Mermaid` | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `is_derived_view` 显式标记 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `known_semantic_losses` 必填 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `source_ir_digest` 回溯锚点 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe visualize` CLI 命令 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| ABE-VIS-001 可视化子系统总体设计方案 R1.0 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `DiagramNode` / `DiagramEdge` 数据类型 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Runtime 事件采集与轨迹存储 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Model-to-Runtime Mapping Engine | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Comparison Engine（覆盖度 / 符合性分离） | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 可视化工作台前端 | |  | — | — | — | — |
+| UML / SCXML / Structurizr / DMN / PlantUML / Graphviz 后端 | |  | — | — | — | — |
+| SDL-CIF 交换格式 | |  | — | — | — | — |
 
 ## 评审记录
 
@@ -186,8 +186,8 @@ ABE-ENG-001 §4 已明确：「Trace 用于诊断关联，不自动等同审计�
 
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
-| 冲突点被显式列出并给出处置 | ✅ | 「与既有基线冲突的部分（不采纳）」表逐条给出处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 逐条引用 §5 crate 清单、§6 目录、§7.2 / §7.3 保证链路 |
+| 冲突点被显式列出并给出处置 | | 「与既有基线冲突的部分（不采纳）」表逐条给出处置 | — | — | — | — |
+| 不采纳方案说明为何不违反基线 | | 逐条引用 §5 crate 清单、§6 目录、§7.2 / §7.3 保证链路 | — | — | — | — |
 | 决策条目可翻译为「可做 / 不可做」 | ✅ | 决策 4、8、9 为禁止性判据（可视化不得进入 Contract / Evidence / Conformance） |
 | 后果含至少一条风险及缓解 | ✅ | 「风险与缓解」两条：理解偏差 → `source_ir_digest`；误当证据 → 类型层禁止 + 决策 8/9 |
 

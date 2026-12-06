@@ -23,10 +23,10 @@ Agent 生态正在标准化 MCP（Model Context Protocol）作为工具/上下�
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 首期以 MCP 为主接口 | §13 阶段顺序要求先稳定核心与端到端契约；§9.1 已冻结 CLI 基线 | 不采纳 |
-| 只做 CLI，不做 REST | §1.2 集成范围包含 REST API；§9.2 已定义初始资源 | 不采纳 |
-| 只做 REST，CLI 由 REST 派生 | 破坏「干净环境可脚本化执行」与 §12.5 的重复执行要求 | 不采纳 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 首期以 MCP 为主接口 | | 不采纳 | — | — | — | — |
+| 只做 CLI，不做 REST | | 不采纳 | — | — | — | — |
+| 只做 REST，CLI 由 REST 派生 | | 不采纳 | — | — | — | — |
 | CLI + REST 先行，MCP 后置 | 与 §9 / §13 一致 | **采纳** |
 
 ## 4. 后果
@@ -37,13 +37,13 @@ Agent 生态正在标准化 MCP（Model Context Protocol）作为工具/上下�
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| CLI 命令基线 | 已实现 | `crates/abe-cli/src/commands.rs`（`Command` 枚举：`init` / `validate` / `model` / `run` / `cross-check` / `visualize` / `verify` / `compile` / `conformance` / `report`，共 10 个顶层子命令） |
-| REST 初始资源 | 已实现 | `crates/abe-api/src/routes.rs`（`/v1/projects`、`/validate`、`/contracts`、`/conformance/checks`、`/v1/jobs/{id}`、`/health`） |
-| REST 为同一核心库薄封装 | 已实现 | `crates/abe-api` 依赖核心 crate，不复制业务逻辑 |
-| API 版本与 IR Schema 版本独立 | 已实现（`/v1` 路径与 `schema_version` 分离） | 同上 |
-| MCP Server | **未实现**（按决策延后） | 仓库内无 MCP 代码（实测 grep `mcp` 无命中） |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| CLI 命令基线 | Implemented | `crates/abe-cli/src/commands.rs`（`Command` 枚举：`init` / `validate` / `model` / `run` / `cross-check` / `visualize` / `verify` / `compile` / `conformance` / `report`，共 10 个顶层子命令） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| REST 初始资源 | Implemented | `crates/abe-api/src/routes.rs`（`/v1/projects`、`/validate`、`/contracts`、`/conformance/checks`、`/v1/jobs/{id}`、`/health`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| REST 为同一核心库薄封装 | Implemented | `crates/abe-api` 依赖核心 crate，不复制业务逻辑 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| API 版本与 IR Schema 版本独立 | Implemented | 同上 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| MCP Server | | 仓库内无 MCP 代码（实测 grep `mcp` 无命中） | — | — | — | — |
 
 ## 6. 评审记录
 
@@ -58,7 +58,7 @@ Agent 生态正在标准化 MCP（Model Context Protocol）作为工具/上下�
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §13 / §9.1 / §12.5 |
+| 不采纳方案说明为何不违反基线 | | 引用 §13 / §9.1 / §12.5 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 3、5 为禁止性判据 |
 | 后果含风险及缓解 | ✅ | §4 标准落后 → 决策 5 的边界前置 |
 

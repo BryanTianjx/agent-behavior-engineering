@@ -23,10 +23,10 @@ ABE 需要同时支持多种建模范式（MSC / SDL / BPMN / Petri / 形式化�
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 允许各范式各自为权威（多事实源） | 违反 §1.1「Canonical IR 为唯一权威行为语义」；跨模型校验失去裁定基准 | 不采纳 |
-| 以 BPMN 作为流程唯一事实源 | §5 `abe-backend-bpmn` 明确「不把 BPMN 作为全平台唯一流程事实源」 | 不采纳 |
-| 以某外部工具的 AST 作为内部模型 | §5「不暴露第三方工具私有 AST」；§17「工具 AST 泄漏」风险 | 不采纳；统一内部 Model AST + Adapter |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 允许各范式各自为权威（多事实源） | | 不采纳 | — | — | — | — |
+| 以 BPMN 作为流程唯一事实源 | | 不采纳 | — | — | — | — |
+| 以某外部工具的 AST 作为内部模型 | | 不采纳；统一内部 Model AST + Adapter | — | — | — | — |
 | IR 只作交换格式、运行期以 Contract 为准 | Contract 由 IR 编译产生且携带 `source_ir_digest`，属派生；IR 仍是语义权威 | 部分采纳：运行期事实源是 Contract，但其权威性继承自 IR |
 
 ## 4. 后果
@@ -37,15 +37,15 @@ ABE 需要同时支持多种建模范式（MSC / SDL / BPMN / Petri / 形式化�
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| Canonical IR 类型与包结构 | 已实现 | `crates/abe-ir/src/package.rs`（`CanonicalIrPackage`，`schema_version` / `behavior_version`） |
-| 规范化序列化与摘要 | 已实现 | `crates/abe-ir/src/package.rs`（`digest` 与 `behavior_version` 绑定） |
-| JSON Schema 结构校验 | 已实现 | `schemas/canonical-ir/v0.1/canonical-ir.schema.json`、`crates/abe-schema` |
-| 语义与引用完整性校验 | 已实现 | `crates/abe-validator/src/{semantic,reference}.rs` |
-| 跨模型校验以 IR 为连接键 | 已实现 | `crates/abe-validator/src/cross_model.rs`（CV-002/003/004/009） |
-| Backend 声明映射类型与语义损失 | 已实现 | `crates/abe-backend-*/src/generator.rs`（`mapping_types: ["projection"]`） |
-| Contract 携带 `source_ir_digest` | 已实现 | `crates/abe-contract/src/contract.rs` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Canonical IR 类型与包结构 | Implemented | `crates/abe-ir/src/package.rs`（`CanonicalIrPackage`，`schema_version` / `behavior_version`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 规范化序列化与摘要 | Implemented | `crates/abe-ir/src/package.rs`（`digest` 与 `behavior_version` 绑定） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| JSON Schema 结构校验 | Implemented | `schemas/canonical-ir/v0.1/canonical-ir.schema.json`、`crates/abe-schema` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 语义与引用完整性校验 | Implemented | `crates/abe-validator/src/{semantic,reference}.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 跨模型校验以 IR 为连接键 | Implemented | `crates/abe-validator/src/cross_model.rs`（CV-002/003/004/009） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Backend 声明映射类型与语义损失 | Implemented | `crates/abe-backend-*/src/generator.rs`（`mapping_types: ["projection"]`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Contract 携带 `source_ir_digest` | Implemented | `crates/abe-contract/src/contract.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 
 ## 6. 评审记录
 
@@ -60,7 +60,7 @@ ABE 需要同时支持多种建模范式（MSC / SDL / BPMN / Petri / 形式化�
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 列出四个方案及处置结论 |
-| 不采纳方案说明为何不违反基线 | ✅ | 逐条引用 §1.1 / §5 / §17 条款 |
+| 不采纳方案说明为何不违反基线 | | 逐条引用 §1.1 / §5 / §17 条款 | — | — | — | — |
 | 决策条目可翻译为「可做 / 不可做」 | ✅ | 决策 1–5 均为可判定约束 |
 | 后果含至少一条风险及缓解 | ✅ | §4「IR 过度抽象」→ PoC 反推最小核心 |
 

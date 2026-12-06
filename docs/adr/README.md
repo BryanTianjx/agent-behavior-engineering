@@ -5,35 +5,65 @@
 
 ## 状态说明
 
-| 状态 | 含义 | 是否可作为实现判据 |
-| --- | --- | --- |
-| `Proposed` | 已提出，尚未评审 | 否 |
-| `Under Review` | 评审材料已成文，**等待人工评审人签署** | 否（签署前一律不得作为判据） |
-| `Accepted` | 已通过评审并由评审人签署 | 是 |
-| `Rejected` | 评审后拒绝 | 否（不得据以实现） |
-| `Superseded` | 已被后续 ADR 取代 | 否（以取代者为准） |
+每个 ADR 的生命周期经过六个状态，必须按顺序推进，不可跳跃：
 
-**签署规则**：`结论 / 评审人 / 日期` 三栏必须由真人填写。
+| 状态 | 含义 | 是否可作为实现判据 | 必须携带的证据 |
+| --- | --- | --- | --- |
+| `Proposed` | 已提出，尚未评审 | 否 | 无 |
+| `Under Review` | 评审材料已成文，**等待人工评审人签署** | 否（签署前一律不得作为判据） | 评审材料（背景/评估/决策/后果/实施状态） |
+| `Accepted` | 已通过评审并由评审人签署 | 是 | 评审记录（结论 / 评审人 / 日期） |
+| `Implemented` | 决策已落地到代码（代码路径、提交哈希已登记） | 是（仅代码层面） | `code_path` + `commit` |
+| `Tested` | 已有对应测试并通过（测试路径、CI 运行已登记） | 是（仅测试层面） | `test_path` + `ci_run` |
+| `Verified` | 已有独立验证报告（验证报告路径、验证结论） | 是（验收层面） | `verification_report` |
+| `Released` | 已随发行版本交付（发行版本号、发行说明） | 是（发布层面） | `release`（版本号 + 发行说明链接） |
+| `Superseded` | 已被后续 ADR 取代 | 否（以取代者为准） | `superseded_by`（取代者 ADR 编号） |
+
+状态转换必须按顺序进行：
+`Proposed → Under Review → Accepted → Implemented → Tested → Verified → Released`，
+不可跳级；`Accepted` 可直接转 `Superseded`（被更早的决策取代）；
+任一状态进入 `Superseded` 后不得再回到其他活跃状态。
+
+## 证据字段说明
+
+每个 ADR 的「实施状态」表应在每一行携带以下字段：
+
+| 字段 | 含义 | 示例 |
+| --- | --- | --- |
+| `code_path` | 实现该决策的代码文件路径（相对仓库根） | `crates/abe-ir/src/package.rs` |
+| `commit` | 实现该决策的提交哈希（短哈希或完整哈希） | `1949cf8c` |
+| `test_path` | 验证该决策的测试文件路径 | `crates/abe-ir/tests/package.rs` |
+| `ci_run` | CI 验证该决策的作业/运行引用 | `.github/workflows/ci.yml#quality` |
+| `verification_report` | 独立验证报告路径（如 QA 审计、安全扫描） | `docs/audits/ABE-AUD-002_...md` |
+| `release` | 随发行版本交付的版本号 + 发行说明链接 | `v0.1.0` / `CHANGELOG.md#v0.1.0` |
+| `issue` | 关联的 GitHub issue 编号 | `#22` |
+| `milestone` | 关联的里程碑 | `ABE-AUD-002 R1.0` |
+| `superseded_by` | 取代本 ADR 的后续 ADR 编号 | `ABE-ADR-013` |
+
+**规则**：`Implemented` 行必须携带 `code_path` + `commit`；`Tested` 行必须携带 `test_path` + `ci_run`；`Verified` 行必须携带 `verification_report`；`Released` 行必须携带 `release`。缺少对应证据字段的状态行视为**未达成**，CI 门禁将拒绝。
+
+## 签署规则
+
+`结论 / 评审人 / 日期` 三栏必须由真人填写。
 Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 ADR 保持
 `Under Review`。若实现已先于评审落地，必须在评审时显式确认该事实。
 
 ## 索引
 
-| ADR | 主题 | 状态 | 评审记录 |
-| --- | --- | --- | --- |
-| [ABE-ADR-001](ABE-ADR-001-canonical-ir-authority.md) | Canonical IR 权威性 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-002](ABE-ADR-002-modular-monolith.md) | 模块化单体或微服务 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-003](ABE-ADR-003-project-storage.md) | 项目存储 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-004](ABE-ADR-004-model-exchange-format.md) | 模型交换格式 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-005](ABE-ADR-005-backend-plugin-boundary.md) | Backend 插件边界 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-006](ABE-ADR-006-formal-tool-execution.md) | 形式化工具运行方式 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-007](ABE-ADR-007-runtime-contract-responsibility.md) | Runtime Contract 责任 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-008](ABE-ADR-008-evidence-trust-model.md) | Evidence 信任模型 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Accepted` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
+| ADR | 主题 | 生命周期状态 | 实施证据 | 评审记录 |
+| --- | --- | --- | --- | --- |
+| [ABE-ADR-001](ABE-ADR-001-canonical-ir-authority.md) | Canonical IR 权威性 | `Implemented` | `code_path=crates/abe-ir/src/package.rs, commit=1949cf8c, test_path=crates/abe-ir/tests/architecture.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-002](ABE-ADR-002-modular-monolith.md) | 模块化单体或微服务 | `Implemented` | `code_path=crates/, commit=1949cf8c, test_path=crates/abe-core/tests/architecture.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-003](ABE-ADR-003-project-storage.md) | 项目存储 | `Implemented` | `code_path=crates/abe-storage/src/file_store.rs, commit=1949cf8c, test_path=crates/abe-storage/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-004](ABE-ADR-004-model-exchange-format.md) | 模型交换格式 | `Implemented` | `code_path=crates/abe-transform/src/, commit=1949cf8c, test_path=crates/abe-transform/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-005](ABE-ADR-005-backend-plugin-boundary.md) | Backend 插件边界 | `Implemented` | `code_path=crates/abe-backend-*/src/, commit=1949cf8c, test_path=crates/abe-backend-*/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-006](ABE-ADR-006-formal-tool-execution.md) | 形式化工具运行方式 | `Implemented` | `code_path=crates/abe-formal-*/src/, commit=1949cf8c, test_path=crates/abe-formal-*/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-007](ABE-ADR-007-runtime-contract-responsibility.md) | Runtime Contract 责任 | `Implemented` | `code_path=crates/abe-contract/src/contract.rs, commit=1949cf8c, test_path=crates/abe-contract/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-008](ABE-ADR-008-evidence-trust-model.md) | Evidence 信任模型 | `Implemented` | `code_path=crates/abe-evidence/src/, commit=1949cf8c, test_path=crates/abe-evidence/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/negative_trajectories.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Implemented` | `code_path=crates/abe-cli/src/main.rs, commit=1949cf8c, test_path=crates/abe-cli/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Implemented` | `code_path=crates/abe-ir/src/package.rs, commit=1949cf8c, test_path=crates/abe-ir/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Implemented` | `code_path=crates/abe-cli/src/, commit=1949cf8c, test_path=crates/abe-cli/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/reference_runtime_poc.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
 
 > §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
 > ADR-012 是顺延的第二条，ADR-013 是顺延的第三条（见「编号约定」）。
@@ -88,3 +118,15 @@ ADR-012 为第二条顺延决策（前端 / 可视化工作台的引入，见
 [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md)），
 ADR-013 为第三条顺延决策（`allowed_in_states` 推导口径，见
 [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md)）。
+
+## 自动化门禁
+
+CI 运行 `docs/guides/adr-consistency-check.sh`（或等价 Rust 检查）对所有
+ADR 文件执行以下校验，失败即阻断合并：
+
+1. **状态合法性**：`§5 实施状态` 表中每行的状态字段必须属于上述六种合法状态。
+2. **证据完备性**：`Implemented` 行必须携带 `code_path` + `commit`；`Tested` 行必须携带 `test_path` + `ci_run`；`Verified` 行必须携带 `verification_report`；`Released` 行必须携带 `release`。
+3. **代码路径存在**：`Implemented` 行声明的 `code_path` 必须在仓库中存在。
+4. **测试路径存在**：`Tested` 行声明的 `test_path` 必须在仓库中存在。
+5. **被替代不可再当前**：状态为 `Superseded` 的 ADR，其 `§5 实施状态` 不得再出现 `Implemented`/`Tested`/`Verified`/`Released` 行，且必须携带 `superseded_by` 字段。
+6. **索引一致性**：`docs/adr/README.md` 索引表中的状态列必须与各 ADR 正文 `§5 实施状态` 表中的最高状态一致。

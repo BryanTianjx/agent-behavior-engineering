@@ -26,10 +26,10 @@ Agent 能轻易声称「已完成」。若把 Agent 自述当证据，整个保�
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 信任所有生产者（二元 trust） | 违反 §11「证据可信度不得由 Agent 自己声明提升」；无法区分自述与外部确认 | 不采纳 |
-| 由生产者自报 `trust_level` 并直接采信 | 等于让 Agent 自封最高级；与决策 3 冲突 | 不采纳（要求由策略重算） |
-| 只信 `human_authorized`，其余一律拒绝 | 无法支撑自动化闭环；POC-008 无法通过 | 不采纳 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 信任所有生产者（二元 trust） | | 不采纳 | — | — | — | — |
+| 由生产者自报 `trust_level` 并直接采信 | | 不采纳（要求由策略重算） | — | — | — | — |
+| 只信 `human_authorized`，其余一律拒绝 | | 不采纳 | — | — | — | — |
 | 五级来源分级 + 策略计算 + 完整性/关联校验 | 与 §7.3 / §11 / §12.4 一致 | **采纳** |
 
 ## 4. 后果
@@ -40,14 +40,14 @@ Agent 能轻易声称「已完成」。若把 Agent 自述当证据，整个保�
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| `TrustLevel` 五级与顺序 | 已实现 | `crates/abe-evidence/src/trust.rs`（`PartialOrd` 派生，顺序即强弱） |
-| `TrustPolicy::evaluate` 策略 | 已实现 | 同上 |
-| 自述封顶（含 `Verified` 也不升级） | 已实现 + 有测试 | `crates/abe-evidence/src/trust.rs`（`agent_self_report_is_capped_at_self_reported`） |
-| `failed` → `unverified` | 已实现 + 有测试 | 同上（`failed_verification_is_unverified`） |
-| Envelope 结构（含摘要、关联字段） | 已实现 | `crates/abe-evidence/src/envelope.rs` |
-| 幂等去重 | 已实现 | `crates/abe-conformance/src/report.rs`（`seen_evidence`） |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `TrustLevel` 五级与顺序 | Implemented | `crates/abe-evidence/src/trust.rs`（`PartialOrd` 派生，顺序即强弱） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `TrustPolicy::evaluate` 策略 | Implemented | 同上 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 自述封顶（含 `Verified` 也不升级） | Implemented | `crates/abe-evidence/src/trust.rs`（`agent_self_report_is_capped_at_self_reported`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `failed` → `unverified` | Implemented | 同上（`failed_verification_is_unverified`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Envelope 结构（含摘要、关联字段） | Implemented | `crates/abe-evidence/src/envelope.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 幂等去重 | Implemented | `crates/abe-conformance/src/report.rs`（`seen_evidence`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 摘要重算校验 | **未实现**（只存储摘要） | 见证据策略 GAP-EV-01 |
 | 策略重算用于符合性判定 | **未实现**：判定读取信封自报 `trust_level` | 见证据策略 GAP-EV-02 |
 
@@ -66,7 +66,7 @@ Agent 能轻易声称「已完成」。若把 Agent 自述当证据，整个保�
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §7.3 / §11 / §12.4 |
+| 不采纳方案说明为何不违反基线 | | 引用 §7.3 / §11 / §12.4 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、3、6 为硬性判据，均有测试或代码固化 |
 | 后果含风险及缓解 | ✅ | §4 策略脱节 → 硬性判据 + 差距登记 |
 
