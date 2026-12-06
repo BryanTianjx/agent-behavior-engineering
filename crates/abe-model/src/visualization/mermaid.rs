@@ -397,7 +397,12 @@ fn action_node(action: &BehaviorAction) -> DiagramNode {
     .with_attribute("retry_class", action.retry_class.as_str())
     .with_attribute(
         "capability_requirements",
-        action.capability_requirements.join(","),
+        action
+            .capability_requirements
+            .iter()
+            .map(|c| c.as_str())
+            .collect::<Vec<_>>()
+            .join(","),
     )
     .with_attribute("preconditions", action.preconditions.join("; "))
     .with_attribute("effects", action.effects.join("; "))

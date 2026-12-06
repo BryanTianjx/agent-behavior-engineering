@@ -21,6 +21,7 @@ pub mod timeline;
 pub mod trace;
 pub mod trace_view;
 
+pub use abe_core::CapabilityScope;
 pub use analysis::{
     analyze, compare_executions, AnalysisFinding, AnalysisOutcome, BehaviorAnalysis, CoverageGap,
     CoverageMetric, CoverageMetricReport, CoverageReport, DesignRuntimeComparison, OutcomeCounts,
@@ -43,7 +44,7 @@ pub use report::{
     ViolationKind,
 };
 pub use runtime::{
-    AdapterContractBinding, AdapterDecision, AdapterEventCollector, AdapterHealth, CapabilityScope,
+    AdapterContractBinding, AdapterDecision, AdapterEventCollector, AdapterHealth,
     ContractVerificationEvidence, ContractVerifier, DispatchDecision, ExecutionOutcome,
     ExecutionReconciler, InterceptionResult, NoopAdapter, NoopToolExecutor, ReferenceRuntime,
     RejectionReason, RuntimeAdapter, RuntimeState, ToolExecutor, ADAPTER_PROTOCOL_VERSION,

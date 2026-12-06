@@ -174,7 +174,7 @@
       "risk_class": "high",
       "timeout_policy": {
         "timeout_ms": 30000,
-        "on_timeout": "record UNKNOWN_OUTCOME and enter reconciliation — never retry automatically"
+        "on_timeout": "record UNKNOWN_OUTCOME and enter reconciliation \u2014 never retry automatically"
       },
       "retry_class": "unknown_outcome",
       "evidence_requirements": [

@@ -1171,8 +1171,8 @@ impl CrossModelRule for Cv006Rule {
                         cross_model(
                             6,
                             format!(
-                                "the decision rule `{}` allows `{action_id}` without the required capability `{required}`",
-                                rule.rule_id
+                                "the decision rule `{}` allows `{action_id}` without the required capability `{}`",
+                                rule.rule_id, required
                             ),
                         )
                         .element_ref(format!("action:{action_id}"))

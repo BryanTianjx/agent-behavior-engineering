@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod architecture;
+pub mod capability_scope;
 pub mod digest;
 pub mod error;
 pub mod feature;
@@ -20,6 +21,7 @@ pub use architecture::{
     layer_of, ArchitectureFacts, CrateFacts, CRATE_LAYERS, FORBIDDEN_IN_DOMAIN,
     WORKSPACE_CRATE_COUNT,
 };
+pub use capability_scope::CapabilityScope;
 pub use digest::{Digest, DigestAlgorithm};
 pub use error::{Error, Result};
 pub use feature::FeatureSet;
