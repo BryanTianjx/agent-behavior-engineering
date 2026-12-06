@@ -46,7 +46,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use cap_std::fs::{Dir, OpenOptions};
+use cap_std::fs::Dir;
 
 use abe_core::{Error, Result};
 
@@ -426,19 +426,22 @@ impl ConfinedResolver {
     /// Open a directory relative to `dir` as a confined handle.
     ///
     /// An empty relative path means "the handle itself".
+    ///
+    /// The subdirectory is opened with [`Dir::open_dir`], **not** with
+    /// `open_with(read)`: on Windows a directory can only be opened with
+    /// `FILE_FLAG_BACKUP_SEMANTICS`, which `open_with` does not set, so a
+    /// plain read-open of a directory fails with `Access is denied`.
+    /// `open_dir` uses the platform's directory-open options, so it works
+    /// identically on Linux and Windows while keeping the same confinement
+    /// guarantee (the resolution is still relative to `dir`).
     fn open_dir_handle(dir: &Dir, relative: &Path, original: &str) -> Result<Dir> {
         if relative.as_os_str().is_empty() {
             return dir
                 .try_clone()
                 .map_err(|e| Error::Io(format!("cannot duplicate the project handle: {e}")));
         }
-        // `open_with(read)` on a directory yields a readable handle; the
-        // confinement property comes from the resolution itself, not from the
-        // open mode.
-        let file = dir
-            .open_with(relative, OpenOptions::new().read(true))
-            .map_err(|e| Self::map_io_error("open the parent directory of", original, e))?;
-        Ok(Dir::from_std_file(file.into_std()))
+        dir.open_dir(relative)
+            .map_err(|e| Self::map_io_error("open the parent directory of", original, e))
     }
 
     /// Map an I/O error from opening the project directory to a diagnostic.
