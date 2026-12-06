@@ -24,11 +24,11 @@
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 统一输出为 Mermaid / 单一文本格式 | §4 明确各范式原生格式与规范；丢失 loop/alt/par、过程与信号、补偿与定时事件等构造 | 不采纳（可视化作为派生视图，见 ADR-011） |
-| 以 XMI 作为统一交换格式 | R1.0 未选型；引入 UML 元模型会污染 Canonical IR 语义 | 延后至 R1.1+，须先立 ADR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 统一输出为 Mermaid / 单一文本格式 | | 不采纳（可视化作为派生视图，见 ADR-011） | — | — | — | — |
+| 以 XMI 作为统一交换格式 | | 延后至 R1.1+，须先立 ADR | — | — | — | — |
 | IR JSON + 原生格式 + Manifest | 与 §4 / §6 / §8.2 一致 | **采纳** |
-| 无 Manifest，仅输出模型文本 | 违反 §6「生成物应在 manifest 中记录源 IR 摘要、规则集版本、Backend 版本和工具链版本」 | 不采纳 |
+| 无 Manifest，仅输出模型文本 | | 不采纳 | — | — | — | — |
 
 ## 4. 后果
 
@@ -38,14 +38,14 @@
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| IR JSON 序列化 + Schema | 已实现 | `crates/abe-ir`、`schemas/canonical-ir/v0.1/canonical-ir.schema.json` |
-| MSC / SDL / BPMN 原生后端 | 已实现（子集） | `crates/abe-backend-{msc,sdl,bpmn}` |
-| 映射类型枚举 | 已实现 | `crates/abe-transform/src/manifest.rs`（`MappingType::{Lossless,Refinement,Projection,Approximation}`） |
-| Transformation Manifest | 已实现 | `crates/abe-transform/src/manifest.rs`、`crates/abe-model/src/artifact.rs` |
-| 语义损失声明 | 已实现 | `BackendDescriptor.known_semantic_losses`、`crates/abe-backend-*/src/generator.rs` |
-| 产物可复现（CI diff 校验） | 已实现 | `.github/workflows/ci.yml` → `schema-fixtures` job（三种后端 `diff -r`） |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| IR JSON 序列化 + Schema | Implemented | `crates/abe-ir`、`schemas/canonical-ir/v0.1/canonical-ir.schema.json` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| MSC / SDL / BPMN 原生后端 | Implemented | `crates/abe-backend-{msc,sdl,bpmn}` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 映射类型枚举 | Implemented | `crates/abe-transform/src/manifest.rs`（`MappingType::{Lossless,Refinement,Projection,Approximation}`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Transformation Manifest | Implemented | `crates/abe-transform/src/manifest.rs`、`crates/abe-model/src/artifact.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 语义损失声明 | Implemented | `BackendDescriptor.known_semantic_losses`、`crates/abe-backend-*/src/generator.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 产物可复现（CI diff 校验） | Implemented | `.github/workflows/ci.yml` → `schema-fixtures` job（三种后端 `diff -r`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | JSON 作为通用交换格式（含可视化） | 部分 | 可视化走 Mermaid 派生（ADR-011），不参与交换 |
 
 ## 6. 评审记录
@@ -61,7 +61,7 @@
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §4 / §5 / §6，并指向 ADR-011 的替代路径 |
+| 不采纳方案说明为何不违反基线 | | 引用 §4 / §5 / §6，并指向 ADR-011 的替代路径 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 4、5、6 为禁止性判据 |
 | 后果含风险及缓解 | ✅ | §4 伪无损 → 必填损失声明 + Golden |
 

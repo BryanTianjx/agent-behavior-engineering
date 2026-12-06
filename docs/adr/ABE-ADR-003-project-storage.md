@@ -23,10 +23,10 @@ ABE 项目包要能在 Git 中评审、能被人直接阅读、能在无服务�
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 以 SQLite 为唯一存储（含 IR 与产物正文） | 不可 diff、不可人工评审；与 §6「规范文档 / Schema / 示例 / Fixture 纳入版本控制」冲突 | 不采纳 |
-| 纯文件、无索引 | 大项目检索成本线性增长；API 无法按 `artifact_id` 定位 | 不采纳（索引作为派生） |
-| 首期直接上 PostgreSQL | §4「先文件化、可 Git diff；多人协作再评估 PostgreSQL」 | 延后 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 以 SQLite 为唯一存储（含 IR 与产物正文） | | 不采纳 | — | — | — | — |
+| 纯文件、无索引 | | 不采纳（索引作为派生） | — | — | — | — |
+| 首期直接上 PostgreSQL | | 延后 | — | — | — | — |
 | 文件包 + SQLite 索引（索引可重建） | 与 §4 / §5 一致 | **采纳** |
 
 ## 4. 后果
@@ -37,14 +37,14 @@ ABE 项目包要能在 Git 中评审、能被人直接阅读、能在无服务�
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| 文件包存储（manifest + 摘要） | 已实现 | `crates/abe-storage/src/file_store.rs`（`FileStore`、`StoredProject`） |
-| SQLite 本地索引 | 已实现 | `crates/abe-storage/src/sqlite_index.rs`（`SqliteIndex`、`IndexRow`） |
-| 「索引非事实源」声明 | 已实现（文档 + 模块注释） | `crates/abe-storage/src/sqlite_index.rs` 模块文档 |
-| 项目 manifest / 包结构 | 已实现 | `crates/abe-project/src/{manifest,package}.rs` |
-| 产物追溯图 | 已实现 | `crates/abe-project`（`ArtifactGraph` / `ArtifactNode`） |
-| 服务端数据库（PostgreSQL） | 未实施（按决策延后） | — |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 文件包存储（manifest + 摘要） | Implemented | `crates/abe-storage/src/file_store.rs`（`FileStore`、`StoredProject`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| SQLite 本地索引 | Implemented | `crates/abe-storage/src/sqlite_index.rs`（`SqliteIndex`、`IndexRow`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 「索引非事实源」声明 | Implemented | `crates/abe-storage/src/sqlite_index.rs` 模块文档 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 项目 manifest / 包结构 | Implemented | `crates/abe-project/src/{manifest,package}.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 产物追溯图 | Implemented | `crates/abe-project`（`ArtifactGraph` / `ArtifactNode`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 服务端数据库（PostgreSQL） | | — | — | — | — | — |
 
 ## 6. 评审记录
 
@@ -59,7 +59,7 @@ ABE 项目包要能在 Git 中评审、能被人直接阅读、能在无服务�
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §4 / §5 / §6 |
+| 不采纳方案说明为何不违反基线 | | 引用 §4 / §5 / §6 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、3 为禁止性判据 |
 | 后果含风险及缓解 | ✅ | §4 索引漂移 → digest 比对 |
 

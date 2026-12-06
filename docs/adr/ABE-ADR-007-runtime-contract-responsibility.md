@@ -24,11 +24,11 @@
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| ABE 内嵌参考执行器作为唯一 Runtime | §1.3 非目标：不实现 Agent Loop；ABE 会成为执行主体 | 不采纳（参考 Runtime 仅作 PoC 强制力证明） |
-| Contract 仅为文档，由接入方自行解释 | §17「Runtime 不执行 Contract → ABE 变成文档系统」 | 不采纳 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ABE 内嵌参考执行器作为唯一 Runtime | | 不采纳（参考 Runtime 仅作 PoC 强制力证明） | — | — | — | — |
+| Contract 仅为文档，由接入方自行解释 | | 不采纳 | — | — | — | — |
 | ABE 生成 + 接入方强制 + 参考 Runtime 示范 | 与 §2 / §7.2 / §12.4 一致 | **采纳** |
-| Contract 携带短期 Capability Token 便于强制 | §7.2 / §11 明确禁止携带可直接使用的密钥或 Token | 不采纳 |
+| Contract 携带短期 Capability Token 便于强制 | | 不采纳 | — | — | — | — |
 
 ## 4. 后果
 
@@ -38,15 +38,15 @@
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| Contract 类型与必填溯源字段 | 已实现 | `crates/abe-contract/src/contract.rs`（`contract_version`、`source_ir_digest`、`profile_version`） |
-| 编译门禁（fail-closed） | 已实现 | `crates/abe-compiler/src/compiler.rs`（`CompilationGate` / `GateDecision`） |
-| Contract 不含凭据 | 已实现 | 类型中无密钥 / Token 字段；`crates/abe-contract/tests/contract_safety.rs` |
-| Runtime 兼容区间声明 | 已实现 | `crates/abe-contract/src/compatibility.rs`（`RuntimeCompatibility`、`accepts_version`） |
-| 参考 Runtime 强制执行（状态 → 动作 → Capability） | 已实现 | `crates/abe-conformance/src/runtime.rs`（`ReferenceRuntime::dispatch`） |
-| 缺初始状态拒绝启动（fail-closed） | 已实现 | 同上（`ReferenceRuntime::new`） |
-| POC-006 / POC-007 拒绝路径 | 已实现 | `crates/abe-conformance/tests/{poc_conformance,reference_runtime_poc}.rs` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Contract 类型与必填溯源字段 | Implemented | `crates/abe-contract/src/contract.rs`（`contract_version`、`source_ir_digest`、`profile_version`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 编译门禁（fail-closed） | Implemented | `crates/abe-compiler/src/compiler.rs`（`CompilationGate` / `GateDecision`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Contract 不含凭据 | Implemented | 类型中无密钥 / Token 字段；`crates/abe-contract/tests/contract_safety.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Runtime 兼容区间声明 | Implemented | `crates/abe-contract/src/compatibility.rs`（`RuntimeCompatibility`、`accepts_version`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 参考 Runtime 强制执行（状态 → 动作 → Capability） | Implemented | `crates/abe-conformance/src/runtime.rs`（`ReferenceRuntime::dispatch`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 缺初始状态拒绝启动（fail-closed） | Implemented | 同上（`ReferenceRuntime::new`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| POC-006 / POC-007 拒绝路径 | Implemented | `crates/abe-conformance/tests/{poc_conformance,reference_runtime_poc}.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 真实接入方 Runtime 实现 | 不在仓库范围（集成方负责） | `integrations/` 目录为契约与样例 |
 
 ## 6. 评审记录
@@ -62,7 +62,7 @@
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §1.3 / §7.2 / §11 / §17 |
+| 不采纳方案说明为何不违反基线 | | 引用 §1.3 / §7.2 / §11 / §17 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 3、4 为禁止性判据 |
 | 后果含风险及缓解 | ✅ | §4 声明与实做不一致 → 显式记录为可观测性缺口 |
 

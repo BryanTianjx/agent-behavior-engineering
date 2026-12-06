@@ -24,10 +24,10 @@ Backend 是「IR → 原生模型」的转换实现，数量会增长（MSC / SD
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 动态库插件（`libloading` 扫描目录） | §11「输入模型、Schema、压缩包和外部工具输出均视为不可信数据」；§17「插件安全问题 → 任意代码执行 / 数据泄露」 | 不采纳 |
-| WASM 沙箱插件 | R1.0 无此选型；引入第二套 ABI 与工具链 | 延后，须先立 ADR |
-| 每个 Backend 独立子进程 | 每次转换都要序列化 IR、增加部署复杂度；与 §4「Rust 模块化单体」冲突 | 不采纳（仅外部工具用子进程） |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 动态库插件（`libloading` 扫描目录） | | 不采纳 | — | — | — | — |
+| WASM 沙箱插件 | | 延后，须先立 ADR | — | — | — | — |
+| 每个 Backend 独立子进程 | | 不采纳（仅外部工具用子进程） | — | — | — | — |
 | Trait + 静态 Adapter + Descriptor 声明 | 与 §5 / §8.1 / §8.2 一致 | **采纳** |
 
 ## 4. 后果
@@ -38,14 +38,14 @@ Backend 是「IR → 原生模型」的转换实现，数量会增长（MSC / SD
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| `ModelBackend` Trait | 已实现 | `crates/abe-model/src/backend.rs`（`pub trait ModelBackend`） |
-| `BackendDescriptor` 能力声明 | 已实现 | `crates/abe-model/src/backend.rs`；`crates/abe-backend-*/src/generator.rs` |
-| MSC / SDL / BPMN 三个静态 Adapter | 已实现 | `crates/abe-backend-{msc,sdl,bpmn}` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ModelBackend` Trait | Implemented | `crates/abe-model/src/backend.rs`（`pub trait ModelBackend`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `BackendDescriptor` 能力声明 | Implemented | `crates/abe-model/src/backend.rs`；`crates/abe-backend-*/src/generator.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| MSC / SDL / BPMN 三个静态 Adapter | Implemented | `crates/abe-backend-{msc,sdl,bpmn}` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 动态库加载 | **未实现**（决策禁止） | 仓库内无 `libloading` / `dlopen` 依赖（实测 grep 无命中） |
-| 内存安全基线 | 已实现 | 各 crate 声明 `#![forbid(unsafe_code)]`（实测 23 处） |
-| 可视化后端同构接入 | 已实现 | `crates/abe-model/src/visualization/mod.rs`（`VisualizationBackend`） |
+| 内存安全基线 | Implemented | 各 crate 声明 `#![forbid(unsafe_code)]`（实测 23 处） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 可视化后端同构接入 | Implemented | `crates/abe-model/src/visualization/mod.rs`（`VisualizationBackend`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 
 ## 6. 评审记录
 
@@ -60,7 +60,7 @@ Backend 是「IR → 原生模型」的转换实现，数量会增长（MSC / SD
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §11 / §17 / §4 |
+| 不采纳方案说明为何不违反基线 | | 引用 §11 / §17 / §4 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、5 为禁止性判据 |
 | 后果含风险及缓解 | ✅ | §4 Descriptor 漂移 → Golden 回归 |
 

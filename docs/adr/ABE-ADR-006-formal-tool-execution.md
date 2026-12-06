@@ -25,10 +25,10 @@ TLA+ / TLC 与 Alloy Analyzer 是外部可执行工具，且不属于 ABE 可信
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 进程内链接 TLC / Alloy 库 | 工具非 ABE 可信代码；§11 要求受限执行 | 不采纳 |
-| shell 拼接命令字符串 | 注入风险；参数无法结构化校验 | 不采纳（以结构化参数 + 固定路径调用） |
-| 工具缺失时跳过并视为通过 | 违反 §17「禁止 UNKNOWN 当 PASS」；违反 POC-013 增强门禁含义 | 不采纳 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 进程内链接 TLC / Alloy 库 | | 不采纳 | — | — | — | — |
+| shell 拼接命令字符串 | | 不采纳（以结构化参数 + 固定路径调用） | — | — | — | — |
+| 工具缺失时跳过并视为通过 | | 不采纳 | — | — | — | — |
 | 受限子进程 + 版本锁定 + 六态归一 | 与 §4 / §8.3 / §11 一致 | **采纳** |
 
 ## 4. 后果
@@ -39,16 +39,16 @@ TLA+ / TLC 与 Alloy Analyzer 是外部可执行工具，且不属于 ABE 可信
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| TLA+ 受限子进程运行器 | 已实现 | `crates/abe-formal-tla/src/runner.rs`（`TlcRunner`，`TlcOutcome` 六态） |
-| Alloy 受限子进程运行器 | 已实现 | `crates/abe-formal-alloy/src/runner.rs`（`AlloyRunner`） |
-| 工具不可用 → 全部性质 `Unknown` + 错误诊断 | 已实现 | `crates/abe-formal-tla/src/verifier.rs`（`is_available()` 分支） |
-| 只有 `Verified` 算通过 | 已实现 | `crates/abe-model/src/verifier.rs`（`VerificationOutcome::is_verified`） |
-| 版本锁定 | 已实现 | `VerifierDescriptor.external_tool_version` / `tools/*/tool.lock.json` |
-| 墙钟超时（ABE 子进程监督） | 已实现 | `abe-model::process::supervise`：并发排空 stdout/stderr + `process_group(0)` 进程组终止 |
-| JVM 堆上限 `-Xmx<heap>M`（ABE-010） | 已实现（**仅堆**） | `tools/{tla,alloy}/tool.lock.json` 的 `invocation` + runner `command_argv`；生效值来自 `VerificationLimits.memory_limit_mb`，与报告同源。`-Xmx` 约束 JVM 堆，**不是**进程 RSS 硬上限（元空间/直接缓冲区/线程栈不在内）；硬上限需 cgroup v2，GitHub Actions runner 无此权限 |
-| 假设与模型边界回显 | 已实现 | `VerificationReport.assumptions` / `model_boundary` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| TLA+ 受限子进程运行器 | Implemented | `crates/abe-formal-tla/src/runner.rs`（`TlcRunner`，`TlcOutcome` 六态） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Alloy 受限子进程运行器 | Implemented | `crates/abe-formal-alloy/src/runner.rs`（`AlloyRunner`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 工具不可用 → 全部性质 `Unknown` + 错误诊断 | Implemented | `crates/abe-formal-tla/src/verifier.rs`（`is_available()` 分支） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 只有 `Verified` 算通过 | Implemented | `crates/abe-model/src/verifier.rs`（`VerificationOutcome::is_verified`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 版本锁定 | Implemented | `VerifierDescriptor.external_tool_version` / `tools/*/tool.lock.json` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 墙钟超时（ABE 子进程监督） | Implemented | `abe-model::process::supervise`：并发排空 stdout/stderr + `process_group(0)` 进程组终止 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| JVM 堆上限 `-Xmx<heap>M`（ABE-010） | Implemented | `tools/{tla,alloy}/tool.lock.json` 的 `invocation` + runner `command_argv`；生效值来自 `VerificationLimits.memory_limit_mb`，与报告同源。`-Xmx` 约束 JVM 堆，**不是**进程 RSS 硬上限（元空间/直接缓冲区/线程栈不在内）；硬上限需 cgroup v2，GitHub Actions runner 无此权限 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 假设与模型边界回显 | Implemented | `VerificationReport.assumptions` / `model_boundary` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 网络隔离的实际强制 | **部分**：由运行环境负责，仓库内无独立沙箱证明 | `crates/abe-formal-*/src/runner.rs` |
 
 ## 6. 评审记录
@@ -64,7 +64,7 @@ TLA+ / TLC 与 Alloy Analyzer 是外部可执行工具，且不属于 ABE 可信
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §11 / §17 |
+| 不采纳方案说明为何不违反基线 | | 引用 §11 / §17 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 3、4 为硬性判据，已由代码固化 |
 | 后果含风险及缓解 | ✅ | §4 解析漂移 → 版本锁定 + TOOL_ERROR |
 

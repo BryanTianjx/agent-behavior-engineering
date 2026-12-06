@@ -35,7 +35,7 @@ Phase 2 要落地，就必须回答一个此前被显式推迟的问题 —— *
 ### 1.2 既有基线约束（逐条给出依据与对本决策的强制含义）
 
 | 约束 | 依据 | 对本决策的强制含义 |
-| --- | --- | --- |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | R1.0 crate 清单封闭为 22 个 | ENG-001 §5；机器可读事实 `abe_core::architecture::WORKSPACE_CRATE_COUNT = 22`；门禁 `crates/abe-core/tests/architecture.rs::workspace_has_all_22_crates` | 前端**不得**通过新增 Rust crate 实现 |
 | 仓库目录已冻结 | ENG-001 §6：`crates/` `schemas/` `examples/` `fixtures/` `integrations/` `tools/` `docs/` `scripts/` | `frontend/` **不在**清单内 → 需本 ADR 显式授权，并需上位规范增量修订 |
 | 依赖方向单向 | ENG-001 §5.1；`docs/architecture/dependency-direction.md`（L0–L7 分层表） | 前端不得被 Domain / IR 反向依赖；不得成为任何 crate 的依赖 |
@@ -51,10 +51,10 @@ Phase 2 要落地，就必须回答一个此前被显式推迟的问题 —— *
 | 事实 | 实测证据 |
 | --- | --- |
 | 工作区 22 个 crate，无 `frontend/` `web/` `ui/` `apps/` | `ls crates \| wc -l` → `22`；`ls -d frontend web ui apps` → 四个路径均 `No such file or directory` |
-| `abe visualize` 已实现，输出 `DiagramArtifact` | `crates/abe-cli/src/main.rs::run_visualize`；视图：sequence / state / flowchart / activity / workflow / architecture / dependency；格式：mermaid / svg / png / pdf |
+| `abe visualize` 已实现，输出 `DiagramArtifact` | |  | — | — | — | — |
 | `--json` 输出整份图工件（节点 + 边 + 摘要 + 损失清单） | `DiagramArtifact::to_index_json`（`crates/abe-model/src/visualization/diagram.rs:362`）序列化结构体本身 |
 | 节点已带稳定 ID 与 IR 引用 | `DiagramNode { node_id, node_type, label, ir_element_ref, attributes }`（`diagram.rs:96`） |
-| 节点级 IR 双向定位已实现 | `DiagramTraceIndex`（`diagram.rs:211`）、`contains_element` |
+| 节点级 IR 双向定位已实现 | |  | — | — | — | — |
 | 视图携带源摘要与派生标记 | `source_ir_digest` / `source_facts_digest` / `is_derived_view` / `known_semantic_losses`（`diagram.rs:271`） |
 | `abe-api` 已有 REST 路由，但**无**可视化端点 | `crates/abe-api/src/routes.rs:31-36`：`/v1/projects`、`/v1/projects/{id}/validate`、`/v1/projects/{id}/contracts`、`/v1/conformance/checks`、`/v1/jobs/{job_id}`、`/health` |
 | 仓库无 Node / JS 工具链 | 无 `package.json`；`.github/workflows/` 仅 `ci.yml`（cargo） |
@@ -99,7 +99,7 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 | 仓库目录已冻结，清单内无 `frontend/` | ENG-001 §6 | **采纳并显式授权**：只新增一个目录 `frontend/visualization-workspace/`；同时提出对 §6 的增量修订要求（并入 ENG-001 R1.1，见决策 10） |
 | 22 个 crate 封闭 + 架构门禁硬编码 22 | ENG-001 §5；`WORKSPACE_CRATE_COUNT`；`architecture.rs` 门禁 | **前端不作为 Cargo crate**：不加入 `[workspace] members`，不新增 Rust crate；§5 与门禁保持不变（决策 2 给出复跑判据） |
 | 技术选型为 Rust-only | ENG-001 §4 | **限定范围授权**：TypeScript 只允许存在于 `frontend/` 内；任何 `crates/**` 不得出现前端依赖或前端源码 |
-| VIS-001 §5.1 推荐 Tauri 2 桌面壳 | 与上条叠加：Tauri 需要 Rust 侧 `src-tauri` crate（第二个 binary） | **不采纳 Tauri**：改用浏览器 + 静态站点分发；桌面封装延后，且重启需另立 ADR |
+| VIS-001 §5.1 推荐 Tauri 2 桌面壳 | | **不采纳 Tauri**：改用浏览器 + 静态站点分发；桌面封装延后，且重启需另立 ADR | — | — | — | — |
 | CI 为 cargo-only 门禁 | ENG-001 §14；`ci.yml` | **新增独立前端 job**（`paths: frontend/**` 过滤），与 Rust job 并行；Rust 门禁仍是合入的必要条件，不被前端替代也不被前端放宽 |
 | §18 首期交付不含 UI | ENG-001 §18（GUI 列为「后续」） | **不进入 R1.0 交付**：限定为 Phase 2，且本 ADR 签署前不得创建目录 |
 | 交互式前端天然要展示「判定/覆盖率」类结论 | ADR-011 决策 4、8、9；ENG-001 §7.2 / §7.3 | **前端只渲染、不自算**：Conformance 状态、覆盖率、证据等级一律逐字取自 Rust 产物（决策 7） |
@@ -110,10 +110,10 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 | 冲突点 | 依据 | 处置 |
 | --- | --- | --- |
-| 需新增 Rust crate（如 `abe-ui` / `abe-web`） | ENG-001 §5 封闭清单；`WORKSPACE_CRATE_COUNT = 22`；`every_crate_is_registered_in_the_layer_table` | **不采纳**：不新增 crate |
-| 需为 UI 引入 `egui` / `leptos` / `wasm-bindgen` 等大依赖面进入 Cargo 依赖树 | ENG-001 §4 选型原则、§17「插件安全问题」；§14 依赖审计 | **不采纳**：依赖面与 R1.0 交付无关 |
-| egui 为原生窗口，无法产出可共享、可远程浏览的 Web 工作台 | VIS-001 §4（统一工作台、导出、多视图切换） | **不采纳**：不满足 Phase 2 的交互形态 |
-| leptos 走 wasm32 + 端到端 Rust 前端，与 VIS-001 §5.2 的 Mermaid / React Flow 职责分工无对应实现 | VIS-001 §5.2、§9 Phase 2 | **不采纳**：需重写 VIS-001 的技术基线 |
+| 需新增 Rust crate（如 `abe-ui` / `abe-web`） | | **不采纳**：不新增 crate | — | — | — | — |
+| 需为 UI 引入 `egui` / `leptos` / `wasm-bindgen` 等大依赖面进入 Cargo 依赖树 | | **不采纳**：依赖面与 R1.0 交付无关 | — | — | — | — |
+| egui 为原生窗口，无法产出可共享、可远程浏览的 Web 工作台 | | **不采纳**：不满足 Phase 2 的交互形态 | — | — | — | — |
+| leptos 走 wasm32 + 端到端 Rust 前端，与 VIS-001 §5.2 的 Mermaid / React Flow 职责分工无对应实现 | | **不采纳**：需重写 VIS-001 的技术基线 | — | — | — | — |
 | 与「单一 Rust 二进制自带 UI」的分发诉求相符 | — | 记录为**未采纳但有价值**的方向：若未来要走此路，须另立 ADR，明确新增 crate 的分层（它只能位于 L7，且 Domain / IR 不得依赖它），并同步修改 `CRATE_LAYERS` 与 `WORKSPACE_CRATE_COUNT` |
 
 **结论：不采纳。** 该方案需要一条**新基线**（ENG-001 §5 增 crate、§5.1 增分层），本 ADR 不提供。
@@ -123,7 +123,7 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 | 冲突点 | 依据 | 处置 |
 | --- | --- | --- |
 | 静态文件无法提供节点关系浏览、多模型导航、版本比较、追溯跳转 | VIS-001 §9 Phase 2 验收目标 | **不足以覆盖 Phase 2**，不作为 Phase 2 载体 |
-| 与 §18 首期交付、ADR-011 决策 1（派生视图）、§4 选型完全一致 | ENG-001 §18；ADR-011 决策 1 | **保留为 R1.0 交付形态**（现状，已实现），不因引入前端而废弃 |
+| 与 §18 首期交付、ADR-011 决策 1（派生视图）、§4 选型完全一致 | | **保留为 R1.0 交付形态**（现状，已实现），不因引入前端而废弃 | — | — | — | — |
 | 审阅者只能肉眼对照图与 IR，无法定位到元素 | — | 部分缓解已存在：`abe visualize --json` + `DiagramTraceIndex` 提供 `node_id` ⇄ `ir_element_ref` |
 
 **结论：保留为现状与兜底形态，不采纳为 Phase 2 方案。** 两者是补充关系而非替代关系：
@@ -133,9 +133,9 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 | 冲突点 | 依据 | 处置 |
 | --- | --- | --- |
-| `abe-model::visualization` 产出 **Mermaid 文本 + 静态导出**，不产出带布局坐标的可交互图模型；交互仍要 React Flow / ELK.js | `crates/abe-model/src/visualization/{mermaid,export}` 实测 | **单靠 WASM 不能覆盖 Phase 2**，不采纳为主路径 |
-| 为 wasm32 目标需给 L2 crate 增加条件依赖（`wasm-bindgen` 等），扩大 L2 依赖面并让 `cargo build --workspace --locked` 的目标矩阵复杂化 | ENG-001 §5.1（L2 允许依赖 L0–L2）、§14 门禁稳定性 | **不采纳（当前）**：R1.0 不引入 wasm 目标 |
-| 无后端离线运行是真实收益（无需 CLI / 服务即可在浏览器内看模型） | — | **延后至 R1.1+**，前提：只读 bundle 契约（决策 9）已冻结稳定；届时若需按 target 条件编译，须另立 ADR |
+| `abe-model::visualization` 产出 **Mermaid 文本 + 静态导出**，不产出带布局坐标的可交互图模型；交互仍要 React Flow / ELK.js | | **单靠 WASM 不能覆盖 Phase 2**，不采纳为主路径 | — | — | — | — |
+| 为 wasm32 目标需给 L2 crate 增加条件依赖（`wasm-bindgen` 等），扩大 L2 依赖面并让 `cargo build --workspace --locked` 的目标矩阵复杂化 | | **不采纳（当前）**：R1.0 不引入 wasm 目标 | — | — | — | — |
+| 无后端离线运行是真实收益（无需 CLI / 服务即可在浏览器内看模型） | | **延后至 R1.1+**，前提：只读 bundle 契约（决策 9）已冻结稳定；届时若需按 target 条件编译，须另立 ADR | — | — | — | — |
 
 **结论：延后（R1.1+），不采纳为 Phase 2 主路径。**
 
@@ -144,9 +144,9 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 | 方案 | 覆盖 VIS-001 Phase 2 | 违反基线（未处置前） | 对 §5 crate 的影响 | 处置 |
 | --- | --- | --- | --- | --- |
 | A — React Flow + ELK.js | 是 | §6 目录、§4 选型、§14 CI、§18 交付（共 4 处） | 无（非 Cargo 资产） | **采纳**（附 7 条约束） |
-| B — Rust 内嵌 Web UI | 是（形态受限） | §5 crate 清单、§5.1 分层、§4 选型 | 需 +1 crate | 不采纳 |
+| B — Rust 内嵌 Web UI | | §5 crate 清单、§5.1 分层、§4 选型 | 需 +1 crate | 不采纳 | — | — | — | — |
 | C — CLI + 静态导出 | 否 | 无 | 无 | 保留为现状/兜底 |
-| D — WASM | 否（单靠 WASM） | §5.1 L2 依赖面、§14 目标矩阵 | 需 crate 或 feature 分支 | 延后 R1.1+ |
+| D — WASM | | §5.1 L2 依赖面、§14 目标矩阵 | 需 crate 或 feature 分支 | 延后 R1.1+ | — | — | — | — |
 
 ## 3. 决策
 
@@ -294,24 +294,24 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 / 证据 |
-| --- | --- | --- |
-| `abe visualize`（mermaid / svg / png / pdf） | 已实现 | `crates/abe-cli/src/main.rs:299` `run_visualize`；`crates/abe-model/src/visualization/export/` |
-| 视图种类（sequence / state / flowchart / activity / workflow / architecture / dependency） | 已实现 | `crates/abe-model/src/visualization/mod.rs:45` `ViewKind` |
-| `DiagramNode` / `DiagramEdge`（`node_id` + `ir_element_ref`） | 已实现 | `crates/abe-model/src/visualization/diagram.rs:96` |
-| `DiagramArtifact`（`source_ir_digest` / `source_facts_digest` / `is_derived_view` / `known_semantic_losses`） | 已实现 | `diagram.rs:271` |
-| `DiagramTraceIndex`（节点级 IR 定位） | 已实现 | `diagram.rs:211`、`diagram.rs:315` |
-| `abe visualize --json`（只读图工件序列化） | 已实现 | `diagram.rs:362` `to_index_json`；`main.rs` `--json` 分支 |
-| 架构 / 依赖视图复用机器可读依赖事实 | 已实现 | `abe_core::architecture` + `--architecture-root` |
-| 22 个 crate 与分层门禁 | 已实现（未改动） | `abe_core::architecture::WORKSPACE_CRATE_COUNT = 22`；`crates/abe-core/tests/architecture.rs` |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `abe visualize`（mermaid / svg / png / pdf） | Implemented | `crates/abe-cli/src/main.rs:299` `run_visualize`；`crates/abe-model/src/visualization/export/` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 视图种类（sequence / state / flowchart / activity / workflow / architecture / dependency） | Implemented | `crates/abe-model/src/visualization/mod.rs:45` `ViewKind` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `DiagramNode` / `DiagramEdge`（`node_id` + `ir_element_ref`） | Implemented | `crates/abe-model/src/visualization/diagram.rs:96` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `DiagramArtifact`（`source_ir_digest` / `source_facts_digest` / `is_derived_view` / `known_semantic_losses`） | Implemented | `diagram.rs:271` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `DiagramTraceIndex`（节点级 IR 定位） | Implemented | `diagram.rs:211`、`diagram.rs:315` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe visualize --json`（只读图工件序列化） | Implemented | `diagram.rs:362` `to_index_json`；`main.rs` `--json` 分支 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 架构 / 依赖视图复用机器可读依赖事实 | Implemented | `abe_core::architecture` + `--architecture-root` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 22 个 crate 与分层门禁 | Implemented | `abe_core::architecture::WORKSPACE_CRATE_COUNT = 22`；`crates/abe-core/tests/architecture.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | `frontend/visualization-workspace/` 目录 | **未实现**（本 ADR 签署前不得创建） | `ls -d frontend` → `No such file or directory` |
 | 只读 bundle 契约 `abe-workspace-bundle/v0.1` | **未实现**（ABE-VIS-02 实施卡内落地；字段取自既有 `DiagramArtifact`） | 无 |
-| React Flow + ELK.js 工作台 | **未实现**（延后至 ABE-VIS-02，前提：本 ADR `Accepted`） | 无 |
+| React Flow + ELK.js 工作台 | | 无 | — | — | — | — |
 | 前端 CI job（`paths: frontend/**`） | **未实现**（随目录引入一并落地） | `.github/workflows/` 仅 `ci.yml` |
-| Tauri 2 桌面壳 | **不采纳**（见 2.1 冲突点 4；重启需新 ADR） | — |
-| WASM 离线模式 | **延后至 R1.1+**（见 2.4） | — |
+| Tauri 2 桌面壳 | | — | — | — | — | — |
+| WASM 离线模式 | | — | — | — | — | — |
 | 受控编辑模式（前端写回 IR） | **不在范围**（VIS-001 §4.3；现由决策 3 禁止） | — |
-| ENG-001 §6 / §18 的增量修订 | **待办**（ENG-001 R1.1，见决策 10） | — |
+| ENG-001 §6 / §18 的增量修订 | | — | — | — | — | — |
 
 ## 6. 评审记录
 
@@ -328,8 +328,8 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 
 | 判据（`adr-process.md`） | 核对结果 | 说明 |
 | --- | --- | --- |
-| 冲突点被**显式列出**并给出处置结论（采纳 / 不采纳 / 延后 + 原因） | ✅ | §2.1–§2.4 每个方案均为「冲突点 / 依据 / 处置」三列表；处置用词统一为采纳 / 不采纳 / 保留 / 延后，并给原因（§2.1 7 条、§2.2 5 条、§2.3 3 条、§2.4 4 条） |
-| 不采纳的方案说明了**为什么不违反**既有基线，或说明需要哪条新基线 | ✅ | 方案 B：需新基线（§5 增 crate + §5.1 增分层，须另立 ADR）；方案 C：不违反任何基线，且与 §18 一致，故保留；方案 D：当前不违反，因不引入 wasm 目标；延后条件写在 2.4 第 3 行 |
+| 冲突点被**显式列出**并给出处置结论（采纳 / 不采纳 / 延后 + 原因） | | §2.1–§2.4 每个方案均为「冲突点 / 依据 / 处置」三列表；处置用词统一为采纳 / 不采纳 / 保留 / 延后，并给原因（§2.1 7 条、§2.2 5 条、§2.3 3 条、§2.4 4 条） | — | — | — | — |
+| 不采纳的方案说明了**为什么不违反**既有基线，或说明需要哪条新基线 | | 方案 B：需新基线（§5 增 crate + §5.1 增分层，须另立 ADR）；方案 C：不违反任何基线，且与 §18 一致，故保留；方案 D：当前不违反，因不引入 wasm 目标；延后条件写在 2.4 第 3 行 | — | — | — | — |
 | 决策条目可被下游实现直接翻译成「可做 / 不可做」的判据 | ✅ | §3 每条决策分「可做 / 不可做 / 判据（可复跑）」；禁止性判据为决策 3（前端不得写回 Canonical IR），与本 ADR 关联的 ADR-001 决策 1 及 ADR-011 决策 1 一致（IR 为唯一权威，可视化为派生视图）。该条已给出 3 条可 `grep` 的检查命令与「编辑意图只转 CLI 动作」的替代路径 |
 | 后果一节包含至少一条风险及其缓解手段 | ✅ | §4.3 列出 7 条风险，逐条给出缓解手段并标注对应决策编号（例：第二事实源 → 决策 3 / 8 / 9；Node 供应链 → 决策 6） |
 

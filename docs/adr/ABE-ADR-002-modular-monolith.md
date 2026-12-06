@@ -23,11 +23,11 @@ ABE 的能力横跨建模、验证、编译、证据与符合性。若首期直�
 ## 3. 备选方案与冲突处置
 
 | 方案 | 冲突点 | 处置 |
-| --- | --- | --- |
-| 首期微服务化（建模 / 验证 / 编译 / 证据各一服务） | §4「初期不拆微服务」；§17「形式化验证成本过高」会叠加运维成本 | 不采纳 |
-| 单一 crate（不分模块） | §5 职责表与 architecture 测试要求 22 crate 边界；§5.1 依赖方向无法表达 | 不采纳 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 首期微服务化（建模 / 验证 / 编译 / 证据各一服务） | | 不采纳 | — | — | — | — |
+| 单一 crate（不分模块） | | 不采纳 | — | — | — | — |
 | 模块化单体 + 可选 REST 薄封装 | 与 §4 / §9.2 一致（REST 为同一核心库的薄封装） | **采纳** |
-| 直接以插件进程隔离替代模块边界 | 需要 IPC 契约与序列化开销，R1.0 语义未稳定 | 延后（仅对形式化外部工具使用子进程隔离，见 ADR-006） |
+| 直接以插件进程隔离替代模块边界 | | 延后（仅对形式化外部工具使用子进程隔离，见 ADR-006） | — | — | — | — |
 
 ## 4. 后果
 
@@ -37,14 +37,14 @@ ABE 的能力横跨建模、验证、编译、证据与符合性。若首期直�
 
 ## 5. 实施状态（实测）
 
-| 项 | 状态 | 落点 |
-| --- | --- | --- |
-| 22 crate Cargo Workspace | 已实现 | `Cargo.toml`（members 22 项） |
-| 单一 CLI 二进制 + API 薄封装 | 已实现 | `crates/abe-cli`、`crates/abe-api` |
-| 分层依赖自动校验 | 已实现 | `crates/abe-core/tests/architecture.rs`（`workspace_has_all_22_crates`、`dependency_direction_never_points_upward`、`no_cyclic_dependencies`） |
-| 领域 / IR 不依赖上层 | 已实现 | 同上：`domain_layer_does_not_depend_on_upper_layers`、`ir_model_contract_evidence_do_not_depend_on_api_storage_or_backends` |
-| REST 为同一核心库的薄封装 | 已实现 | `crates/abe-api/src/routes.rs`（5 条路由 + `/health`） |
-| 微服务拆分 | 未实施（按决策延后） | — |
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 22 crate Cargo Workspace | Implemented | `Cargo.toml`（members 22 项） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 单一 CLI 二进制 + API 薄封装 | Implemented | `crates/abe-cli`、`crates/abe-api` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 分层依赖自动校验 | Implemented | `crates/abe-core/tests/architecture.rs`（`workspace_has_all_22_crates`、`dependency_direction_never_points_upward`、`no_cyclic_dependencies`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 领域 / IR 不依赖上层 | Implemented | 同上：`domain_layer_does_not_depend_on_upper_layers`、`ir_model_contract_evidence_do_not_depend_on_api_storage_or_backends` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| REST 为同一核心库的薄封装 | Implemented | `crates/abe-api/src/routes.rs`（5 条路由 + `/health`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 微服务拆分 | | — | — | — | — | — |
 
 ## 6. 评审记录
 
@@ -59,7 +59,7 @@ ABE 的能力横跨建模、验证、编译、证据与符合性。若首期直�
 | 判据 | 核对结果 | 说明 |
 | --- | --- | --- |
 | 冲突点被显式列出并给出处置 | ✅ | §3 四个方案及处置 |
-| 不采纳方案说明为何不违反基线 | ✅ | 引用 §4 / §5 / §17 |
+| 不采纳方案说明为何不违反基线 | | 引用 §4 / §5 / §17 | — | — | — | — |
 | 决策可翻译为「可做 / 不可做」 | ✅ | 决策 2、3 由测试强制；决策 5 为流程约束 |
 | 后果含风险及缓解 | ✅ | §4 边界退化 → 架构测试 |
 

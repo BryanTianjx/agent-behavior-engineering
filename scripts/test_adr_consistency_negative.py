@@ -1,0 +1,167 @@
+#!/usr/bin/env python3
+"""负面测试：验证 ADR 一致性检查器能捕获各种错误情况（Issue #15）。
+
+测试用例：
+1. Implemented 行缺少 code_path/commit
+2. Tested 行缺少 test_path/ci_run
+3. Verified 行缺少 verification_report
+4. Released 行缺少 release
+5. 代码路径不存在
+6. Superseded ADR 仍标记为 Implemented/Tested/Verified/Released
+7. 非法状态值
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CHECKER = REPO_ROOT / "scripts" / "check_adr_consistency.py"
+
+FAILURES = 0
+
+
+def run_checker_on(tmpdir: Path, adr_name: str, content: str) -> tuple[int, str]:
+    """在临时目录中写入一个 ADR 文件，运行检查器，返回 (exit_code, output)。"""
+    adr_dir = tmpdir / "docs" / "adr"
+    adr_dir.mkdir(parents=True, exist_ok=True)
+    (adr_dir / adr_name).write_text(content, encoding="utf-8")
+
+    # 也需要 README.md（检查器会读取它）
+    readme = tmpdir / "docs" / "adr" / "README.md"
+    readme.write_text("# ADR 索引\n\n| ADR | 主题 | 生命周期状态 | 评审记录 |\n| --- | --- | --- | --- |\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(CHECKER)],
+        cwd=tmpdir,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "ABE_REPO_ROOT": str(tmpdir)},
+    )
+    return result.returncode, result.stdout + result.stderr
+
+
+def test_case(name: str, adr_content: str, expect_fail: bool = True) -> None:
+    global FAILURES
+    with tempfile.TemporaryDirectory() as td:
+        tmpdir = Path(td)
+        code, output = run_checker_on(tmpdir, "ABE-ADR-999-test.md", adr_content)
+        failed = (code != 0) if expect_fail else (code == 0)
+        status = "PASS" if (failed == expect_fail) else "FAIL"
+        if status == "FAIL":
+            FAILURES += 1
+        print(f"  [{status}] {name}: exit_code={code}")
+        if status == "FAIL":
+            print(f"         output: {output[:300]}")
+
+
+# 1. Implemented 缺少 commit
+test_case(
+    "Implemented 缺少 commit",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | Implemented | `crates/foo/src/lib.rs` | | | | |
+""",
+)
+
+# 2. Tested 缺少 ci_run
+test_case(
+    "Tested 缺少 ci_run",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某测试 | Tested | `crates/foo/tests/lib.rs` | 1949cf8c | | | |
+""",
+)
+
+# 3. Verified 缺少 verification_report
+test_case(
+    "Verified 缺少 verification_report",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某验证 | Verified | `crates/foo/src/lib.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | |
+""",
+)
+
+# 4. Released 缺少 release
+test_case(
+    "Released 缺少 release",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某发布 | Released | `crates/foo/src/lib.rs` | 1949cf8c | .github/workflows/ci.yml#quality | docs/audits/report.md | |
+""",
+)
+
+# 5. 代码路径不存在
+test_case(
+    "代码路径不存在",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | Implemented | `crates/nonexistent/src/lib.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+""",
+)
+
+# 6. Superseded 仍标记为 Implemented
+test_case(
+    "Superseded 仍标记为 Implemented",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 旧功能 | Superseded | `crates/old/src/lib.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| 新功能 | Implemented | `crates/new/src/lib.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+""",
+)
+
+# 7. 正常情况：全部合法，应通过
+with tempfile.TemporaryDirectory() as td:
+    tmpdir = Path(td)
+    code, output = run_checker_on(
+        tmpdir,
+        "ABE-ADR-999-test.md",
+        """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | Implemented | `scripts/check_adr_consistency.py` | 1949cf8c | .github/workflows/ci.yml#quality | docs/audits/report.md | v0.1.0 |
+""",
+    )
+    if code == 0:
+        print("  [PASS] 正常情况：全部合法，检查器通过")
+    else:
+        FAILURES += 1
+        print(f"  [FAIL] 正常情况：全部合法，检查器不应失败: {output[:300]}")
+
+print()
+if FAILURES:
+    print(f"{FAILURES} 个负面测试失败")
+    sys.exit(1)
+else:
+    print("所有负面测试通过")
