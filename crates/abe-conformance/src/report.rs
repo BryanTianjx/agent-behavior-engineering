@@ -725,6 +725,11 @@ impl ConformanceEngine {
         let mut integrity_failed = false;
         if let Some(payloads) = payloads {
             for envelope in &unique_evidence {
+                // Envelopes without a payload_ref don't claim an integrity-digest-protected
+                // payload — skip them rather than treating the absence as a failure.
+                if envelope.payload_ref.is_empty() {
+                    continue;
+                }
                 match payloads.payload(&envelope.payload_ref) {
                     Some(payload) => match envelope.verify_integrity(&payload) {
                         true => {
@@ -1419,6 +1424,80 @@ mod tests {
             report.status,
             ConformanceStatus::Conforming,
             "matching digests with no other issues must yield Conforming"
+        );
+    }
+
+    #[test]
+    fn evidence_integrity_unknown_when_some_envelopes_lack_payload_ref() {
+        // F01/F08: when some envelopes carry a verifiable payload_ref and others do not,
+        // integrity cannot be established for the whole evidence set → Unknown.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let mut contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        contract.evidence_requirements = vec![];
+        let exec = StableId::new("exec:unknown").expect("valid");
+        let payload_bytes = b"{\"result\":\"ok\"}";
+
+        // Envelope 1: verifiable payload, digest matches
+        let mut envelope_verified = EvidenceEnvelope::new(
+            StableId::new("ev:verified").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-1".to_string(),
+            "tool://tc-1".to_string(),
+            Digest::of_bytes(payload_bytes),
+        );
+        envelope_verified.payload_ref = "payload/match.json".to_string();
+        envelope_verified.tool_call_id = Some(StableId::new("tc-1").expect("valid"));
+
+        // Envelope 2: no payload_ref — cannot be integrity-checked
+        let mut envelope_skip = EvidenceEnvelope::new(
+            StableId::new("ev:skip").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-2".to_string(),
+            "tool://tc-2".to_string(),
+            Digest::of_str("some-payload"),
+        );
+        // payload_ref left empty intentionally
+        envelope_skip.tool_call_id = Some(StableId::new("tc-2").expect("valid"));
+
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:unknown").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-1").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+
+        let mut repository = InlinePayloadRepository::new();
+        repository.insert("payload/match.json", payload_bytes.to_vec());
+
+        let report = ConformanceEngine::new().check_with_payloads(
+            &contract,
+            &[event],
+            &[envelope_verified, envelope_skip],
+            &repository,
+        );
+        assert_eq!(
+            report.evidence_integrity_status,
+            EvidenceIntegrityStatus::Unknown,
+            "one verifiable + one uncheckable envelope must yield Unknown"
+        );
+        assert_eq!(
+            report.status,
+            ConformanceStatus::Partial,
+            "Unknown integrity must not be judged Conforming"
         );
     }
 
