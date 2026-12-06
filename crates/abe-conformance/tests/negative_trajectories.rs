@@ -496,7 +496,11 @@ fn clock_skew_tolerance_is_configurable() {
             .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-015"),
         "after the tolerance is relaxed, clock skew must no longer be reported"
     );
-    assert_eq!(report.status, ConformanceStatus::Conforming);
+    assert_eq!(
+        report.status,
+        ConformanceStatus::Partial,
+        "no payloads supplied => evidence_integrity_status = NOT_EVALUATED => status downgraded to Partial (F01)"
+    );
 }
 
 /// When the payload is missing, integrity must not be claimed as verified (the assurance_note must state this limitation).
