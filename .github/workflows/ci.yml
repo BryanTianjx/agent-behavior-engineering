@@ -288,3 +288,52 @@ jobs:
             /tmp/abe-tla-ci-forward/
             /tmp/abe-tla-ci-negative/
           if-no-files-found: warn
+
+  # Formal verification: Alloy Analyzer model check (AUD-002-F03, P0)
+  # The external Analyzer runs as a restricted subprocess (pinned version 6.2.0, timeout, memory).
+  # PASS only when the Analyzer itself reports a definite verdict; UNKNOWN / TIMEOUT / TOOL_ERROR
+  # are never passes. The job fails if the tool is unavailable (fail-closed).
+  formal-alloy:
+    name: Alloy Model Check (Analyzer)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Download pinned Alloy artifact (org.alloytools.alloy.dist.jar 6.2.0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/alloy"
+          curl -fsSL -o "$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar" \
+            "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar"
+          echo "ALLOY_JAR=$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar" >> "$GITHUB_ENV"
+          echo "downloaded: $(wc -c < "$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar") bytes"
+
+      - name: Build abe-formal-alloy
+        run: cargo build -p abe-formal-alloy --locked
+
+      - name: Run Alloy integration tests (forward model verifies / negative model counterexamples)
+        run: cargo test -p abe-formal-alloy --test alloy_integration --locked
+
+      - name: Upload Alloy evidence (model, counterexample archives)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: formal-alloy-evidence
+          path: |
+            /tmp/abe-alloy-ci-forward/
+            /tmp/abe-alloy-ci-negative/
+          if-no-files-found: warn
