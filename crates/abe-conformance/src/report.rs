@@ -138,11 +138,46 @@ pub struct Violation {
     pub element_refs: Vec<String>,
 }
 
+/// Evidence integrity status: whether the `integrity_digest` of each evidence envelope
+/// was actually recomputed against the payload bytes.
+///
+/// This is independent of `ConformanceStatus`: an execution can be `CONFORMANT` in terms
+/// of event/state legality while its evidence integrity is `NOT_EVALUATED` (no payloads
+/// supplied) or `FAILED` (a payload digest did not match).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum EvidenceIntegrityStatus {
+    /// All payloads were supplied and every `integrity_digest` was recomputed and matched.
+    Verified,
+    /// No payload repository was supplied, so no `integrity_digest` was re-verified.
+    NotEvaluated,
+    /// At least one supplied payload could not be resolved or its digest did not match.
+    Failed,
+    /// The integrity status cannot be established.
+    Unknown,
+}
+
+impl EvidenceIntegrityStatus {
+    /// Machine-readable name.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EvidenceIntegrityStatus::Verified => "VERIFIED",
+            EvidenceIntegrityStatus::NotEvaluated => "NOT_EVALUATED",
+            EvidenceIntegrityStatus::Failed => "FAILED",
+            EvidenceIntegrityStatus::Unknown => "UNKNOWN",
+        }
+    }
+}
+
 /// Conformance report.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConformanceReport {
     /// Verdict.
     pub status: ConformanceStatus,
+    /// Whether each evidence envelope's `integrity_digest` was re-verified against payload bytes.
+    /// Independent of `status`: an execution may be `CONFORMANT` in event/state legality while
+    /// its evidence integrity is `NOT_EVALUATED` or `FAILED`.
+    pub evidence_integrity_status: EvidenceIntegrityStatus,
     /// Violations.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub violations: Vec<Violation>,
@@ -612,16 +647,21 @@ impl ConformanceEngine {
         }
 
         // Forged evidence: `integrity_digest` must match the payload content (requires the payload repository).
+        let mut integrity_verified_count: usize = 0;
+        let mut integrity_failed = false;
         if let Some(payloads) = payloads {
             for envelope in &unique_evidence {
                 match payloads.payload(&envelope.payload_ref) {
-                    Some(payload) => {
-                        if !envelope.verify_integrity(&payload) {
+                    Some(payload) => match envelope.verify_integrity(&payload) {
+                        true => {
+                            integrity_verified_count += 1;
+                        }
+                        false => {
                             violations.push(Violation {
                                 kind: ViolationKind::PayloadIntegrity,
                                 description: format!(
                                     "evidence `{}` payload does not match its declared \
-                                     integrity_digest (payload_ref `{}`)",
+                                             integrity_digest (payload_ref `{}`)",
                                     envelope.evidence_id, envelope.payload_ref
                                 ),
                                 event_id: None,
@@ -631,26 +671,27 @@ impl ConformanceEngine {
                                 )],
                             });
                             diagnostics.push(
-                                Diagnostic::error(
-                                    DiagnosticCode::new(
-                                        DiagnosticCategory::Conformance,
-                                        CONF_FORGED_DIGEST,
-                                    ),
-                                    format!(
-                                        "evidence `{}` payload digest does not match the declared \
-                                         integrity_digest `{}` — the payload was altered after \
-                                         the envelope was produced",
-                                        envelope.evidence_id, envelope.integrity_digest
-                                    ),
-                                )
-                                .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
-                                .remediation(
-                                    "re-collect the evidence with a digest computed over the exact payload bytes",
-                                )
-                                .build(),
-                            );
+                                        Diagnostic::error(
+                                            DiagnosticCode::new(
+                                                DiagnosticCategory::Conformance,
+                                                CONF_FORGED_DIGEST,
+                                            ),
+                                            format!(
+                                                "evidence `{}` payload digest does not match the declared \
+                                                 integrity_digest `{}` — the payload was altered after \
+                                                 the envelope was produced",
+                                                envelope.evidence_id, envelope.integrity_digest
+                                            ),
+                                        )
+                                        .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                                        .remediation(
+                                            "re-collect the evidence with a digest computed over the exact payload bytes",
+                                        )
+                                        .build(),
+                                    );
+                            integrity_failed = true;
                         }
-                    }
+                    },
                     None => {
                         diagnostics.push(
                             Diagnostic::error(
@@ -670,6 +711,7 @@ impl ConformanceEngine {
                             )
                             .build(),
                         );
+                        integrity_failed = true;
                     }
                 }
             }
@@ -777,14 +819,33 @@ impl ConformanceEngine {
             );
         }
 
+        let evidence_integrity_status = match payloads {
+            None => EvidenceIntegrityStatus::NotEvaluated,
+            Some(_) if unique_evidence.is_empty() => EvidenceIntegrityStatus::Verified,
+            Some(_) if integrity_failed => EvidenceIntegrityStatus::Failed,
+            Some(_) if integrity_verified_count == unique_evidence.len() => {
+                EvidenceIntegrityStatus::Verified
+            }
+            Some(_) => EvidenceIntegrityStatus::Unknown,
+        };
+
         let has_error = diagnostics.iter().any(|d| d.is_blocking());
         let status = if !violations.is_empty() {
             ConformanceStatus::NonConforming
         } else if events.is_empty() {
             // Missing observations take priority over "partial": with not a single observation, there is no "partial" to speak of
             ConformanceStatus::Inconclusive
-        } else if has_error || unlinked_events > 0 {
-            // With missing mandatory evidence, an untrustworthy temporal order, or events that cannot link to IR elements, only "partial" can be given
+        } else if evidence_integrity_status == EvidenceIntegrityStatus::Failed {
+            // Payload unavailable (digest mismatch would already be a PayloadIntegrity violation
+            // caught by the first branch above → NonConforming). Integrity cannot be verified,
+            // so conformance can only be Partial.
+            ConformanceStatus::Partial
+        } else if has_error
+            || unlinked_events > 0
+            || evidence_integrity_status != EvidenceIntegrityStatus::Verified
+        {
+            // With missing mandatory evidence, an untrustworthy temporal order, or events that cannot link to IR elements, only "partial" can be given.
+            // Also covers NOT_EVALUATED (no payloads supplied): must not pretend to be Conforming.
             ConformanceStatus::Partial
         } else {
             ConformanceStatus::Conforming
@@ -812,6 +873,7 @@ impl ConformanceEngine {
 
         ConformanceReport {
             status,
+            evidence_integrity_status,
             violations,
             diagnostics,
             checked_events: events.len(),
@@ -901,6 +963,9 @@ fn unmet_requirement_detail(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::InlinePayloadRepository;
+    use abe_core::{Digest, StableId};
+    use abe_evidence::{EvidenceType, ProducerKind};
 
     #[test]
     fn status_uses_the_documented_four_state_names() {
@@ -1062,5 +1127,223 @@ mod tests {
             .violations
             .iter()
             .any(|v| v.kind == ViolationKind::ProhibitedBehavior));
+    }
+
+    #[test]
+    fn evidence_integrity_not_evaluated_when_no_payloads() {
+        // F01: API must not report complete Evidence Integrity when payloads are not supplied.
+        // check() without payloads => evidence_integrity_status = NOT_EVALUATED, status != Conforming.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:no-payloads").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:no-payloads").expect("valid"),
+            kind: RuntimeEventKind::StateTransition,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: None,
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec![
+                "state:CREATED".to_string(),
+                "state:WAITING_TOOL".to_string(),
+            ],
+            source_state: Some(StableId::new("CREATED").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: None,
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:no-payloads").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-1".to_string(),
+            "tool://tc-1".to_string(),
+            Digest::of_str("payload"),
+        );
+        envelope.payload_ref = "payload/tool-result.json".to_string();
+        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        assert_eq!(
+            report.evidence_integrity_status,
+            EvidenceIntegrityStatus::NotEvaluated,
+            "without payloads, integrity must not be evaluated"
+        );
+        assert_ne!(
+            report.status,
+            ConformanceStatus::Conforming,
+            "must not be Conforming when evidence integrity was not re-verified"
+        );
+    }
+
+    #[test]
+    fn evidence_integrity_failed_when_payload_digest_mismatch() {
+        // F01: tampered payload (content changed, digest unchanged) => FAILED + NonConforming.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:mismatch").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:mismatch").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-mismatch").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:mismatch").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-mismatch".to_string(),
+            "tool://tc-mismatch".to_string(),
+            Digest::of_str("original-payload"), // digest claims original
+        );
+        envelope.payload_ref = "payload/mismatch.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-mismatch").expect("valid"));
+
+        // Actual payload is different from what the digest declares
+        let mut repository = InlinePayloadRepository::new();
+        repository.insert("payload/mismatch.json", b"tampered-payload".to_vec());
+
+        let report = ConformanceEngine::new().check_with_payloads(
+            &contract,
+            &[event],
+            &[envelope],
+            &repository,
+        );
+        assert_eq!(
+            report.evidence_integrity_status,
+            EvidenceIntegrityStatus::Failed,
+            "digest mismatch must yield Failed"
+        );
+        assert_eq!(
+            report.status,
+            ConformanceStatus::NonConforming,
+            "digest mismatch must yield NonConforming"
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.kind == ViolationKind::PayloadIntegrity),
+            "must report a PayloadIntegrity violation"
+        );
+    }
+
+    #[test]
+    fn evidence_integrity_failed_when_payload_unavailable() {
+        // F01: payload_ref that cannot be resolved => FAILED + NonConforming.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = StableId::new("exec:unavailable").expect("valid");
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:unavailable").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-unavailable").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:unavailable").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-unavailable".to_string(),
+            "tool://tc-unavailable".to_string(),
+            Digest::of_str("some-payload"),
+        );
+        envelope.payload_ref = "payload/missing.json".to_string(); // ref that does not exist in the repository
+        envelope.tool_call_id = Some(StableId::new("tc-unavailable").expect("valid"));
+
+        let repository = InlinePayloadRepository::new(); // empty - payload unavailable
+
+        let report = ConformanceEngine::new().check_with_payloads(
+            &contract,
+            &[event],
+            &[envelope],
+            &repository,
+        );
+        assert_eq!(
+            report.evidence_integrity_status,
+            EvidenceIntegrityStatus::Failed,
+            "unavailable payload must yield Failed"
+        );
+        assert_eq!(
+            report.status,
+            ConformanceStatus::Partial,
+            "unavailable payload must yield Partial (integrity cannot be verified, but no tampering detected)"
+        );
+    }
+
+    #[test]
+    fn evidence_integrity_verified_when_all_payloads_match() {
+        // F01: all payloads supplied and digests match => VERIFIED + Conforming.
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let mut contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        // No evidence requirements in this test: we only want to verify the integrity-status logic,
+        // not the evidence-requirement binding logic.
+        contract.evidence_requirements = vec![];
+        let exec = StableId::new("exec:match").expect("valid");
+        let payload_bytes = b"{\"result\":\"ok\"}";
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev:match").expect("valid"),
+            EvidenceType::ToolResult,
+            "reference-tool",
+            ProducerKind::Tool,
+            exec.clone(),
+            "2026-11-28T10:00:00Z".to_string(),
+            "tc-match".to_string(),
+            "tool://tc-match".to_string(),
+            Digest::of_bytes(payload_bytes), // digest matches payload
+        );
+        envelope.payload_ref = "payload/match.json".to_string();
+        envelope.tool_call_id = Some(StableId::new("tc-match").expect("valid"));
+
+        let event = RuntimeEvent {
+            event_id: StableId::new("evt:match").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-match").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
+            action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+        };
+
+        let mut repository = InlinePayloadRepository::new();
+        repository.insert("payload/match.json", payload_bytes.to_vec());
+
+        let report = ConformanceEngine::new().check_with_payloads(
+            &contract,
+            &[event],
+            &[envelope],
+            &repository,
+        );
+        assert_eq!(
+            report.evidence_integrity_status,
+            EvidenceIntegrityStatus::Verified,
+            "matching digests must yield Verified"
+        );
+        assert_eq!(
+            report.status,
+            ConformanceStatus::Conforming,
+            "matching digests with no other issues must yield Conforming"
+        );
     }
 }

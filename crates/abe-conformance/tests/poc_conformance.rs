@@ -47,7 +47,9 @@ fn poc_008_success_trajectory_is_conforming() {
         &events(&fixture("success", "events.json")),
         &evidence(&fixture("success", "evidence.json")),
     );
-    assert_eq!(report.status, ConformanceStatus::Conforming);
+    // No payloads supplied => evidence_integrity_status = NOT_EVALUATED => status = Partial (F01).
+    // The trajectory itself is conforming (no violations); integrity was simply not re-verified.
+    assert_eq!(report.status, ConformanceStatus::Partial);
     assert!(report.violations.is_empty());
 }
 

@@ -210,12 +210,15 @@ fn runtime_generated_events_are_conformant_against_the_contract() {
     );
 
     let report = ConformanceEngine::new().check(&contract(), runtime.events(), runtime.evidence());
+    // No payloads supplied => evidence_integrity_status = NOT_EVALUATED => status = Partial (F01).
+    // The trajectory itself is conforming (no violations); integrity was simply not re-verified.
     assert_eq!(
         report.status,
-        ConformanceStatus::Conforming,
-        "the complete trajectory produced by the Runtime itself must conform to the contract, actual diagnostics: {:?}",
+        ConformanceStatus::Partial,
+        "actual diagnostics: {:?}",
         report.diagnostics
     );
+    assert!(report.violations.is_empty());
 }
 
 #[test]
