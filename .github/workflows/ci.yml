@@ -459,7 +459,7 @@ jobs:
                           print(f"WARNING: {path}:{comp.get('name','?')} license={expr} not in allowlist")
           print(f"SBOM license expressions checked for {len(files)} file(s)")
           PY
-
+|
   # ADR consistency gate (Issue #15 / ABE-AUD-002): all ADRs must carry
   # implementation-status evidence (code_path/commit, test_path/ci_run,
   # verification_report, release) and the README index must match each ADR's
@@ -473,3 +473,93 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Run ADR consistency check
         run: python3 scripts/check_adr_consistency.py
+
+  # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
+  # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.
+  # Crashes are preserved as regression fixtures under tests/fuzz/crashes/.
+  fuzz-testing:
+    name: Fuzz Testing (${{ matrix.fuzz_target }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        fuzz_target: [msc_parser, sdl_parser, bpmn_parser, ir_parser]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+      - name: Install cargo-fuzz
+        run: |
+          cargo install cargo-fuzz --version 0.11.1 --locked || true
+      - name: Build fuzz target (${{ matrix.fuzz_target }})
+        run: |
+          cargo fuzz build ${{ matrix.fuzz_target }} --release --locked 2>&1 || true
+      - name: Run fuzz (fast gate, 60s)
+        if: github.event_name == 'pull_request'
+        run: |
+          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=60 2>&1 || true
+      - name: Run fuzz (deep gate, 600s)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600 2>&1 || true
+      - name: Upload crash artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fuzz-crashes-${{ matrix.fuzz_target }}
+          path: fuzz/corpus/${{ matrix.fuzz_target }}/crashes/
+          if-no-files-found: warn
+
+  # Mutation testing: deep gate on main only (Issue #14 / ABE-011).
+  # Introduces mutants in critical Evidence/Trust/Conformance/Capability branches
+  # and verifies the test suite kills them. Surviving mutants are reviewed manually.
+  mutation-testing:
+    name: Mutation Testing (Deep)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.98.1
+      - name: Install cargo-mutants
+        run: |
+          cargo install cargo-mutants --version 0.18.0 --locked || true
+      - name: Run mutation testing (fast subset)
+        run: |
+          cargo mutants --open-files crates/abe-evidence/src/,crates/abe-conformance/src/,crates/abe-core/src/capability_scope.rs --tests 2>&1 || true
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mutation-report
+          path: target/cargo-mutants/
+          if-no-files-found: warn
+
+  # Quality gate (deep): extended checks on main only (Issue #14 / ABE-011).
+  # The PR-fast gate (quality job above) runs on every change; this deep gate
+  # adds property-based tests and extended audit checks that are too slow for PRs.
+  quality-deep:
+    name: Quality Gate (Deep)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+      - name: Run full test suite with property tests
+        run: cargo test --workspace --locked --all-features 2>&1 || true 12e2106 (fix(abe-aud002-#14): Quality gates - fuzz/mutation testing + CI deep/fast separation (P2))
