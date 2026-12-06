@@ -9,8 +9,10 @@
 
 pub mod binding;
 pub mod envelope;
+pub mod integrity;
 pub mod trust;
 
 pub use binding::{BindingGap, EvidenceRequirementBinding};
 pub use envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus};
+pub use integrity::IntegrityError;
 pub use trust::{TrustLevel, TrustPolicy};

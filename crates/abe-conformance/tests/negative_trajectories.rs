@@ -7,7 +7,7 @@
 //! - Out-of-order events (`ABE-CONF-013`) → `PARTIAL`
 //! - Missing events (`ABE-CONF-014`) → `PARTIAL`
 //! - Clock skew (`ABE-CONF-015`) → `PARTIAL`
-//! - Forged evidence · digest mismatch (`ABE-CONF-016`) → `NON_CONFORMANT`
+//! - Forged evidence · digest mismatch (`ABE-EVID-004`) → `NON_CONFORMANT`
 //! - Forged evidence · trust escalation (`ABE-CONF-017`) → `NON_CONFORMANT`
 
 use std::path::{Path, PathBuf};
@@ -343,7 +343,7 @@ fn forged_digest_is_detected_as_non_conformant() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|diagnostic| diagnostic.code.to_string() == "ABE-CONF-016"
+        .any(|diagnostic| diagnostic.code.to_string() == "ABE-EVID-004"
             && diagnostic.severity == Severity::Error));
 }
 

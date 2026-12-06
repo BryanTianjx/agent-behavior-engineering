@@ -990,8 +990,8 @@ mod tests {
             Some("NON_CONFORMANT")
         );
         assert!(
-            codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "Altered payloads must report ABE-CONF-016; actual diagnostics: {:?}",
+            codes(&response).iter().any(|code| code == "ABE-EVID-004"),
+            "Altered payloads must report ABE-EVID-004; actual diagnostics: {:?}",
             codes(&response)
         );
     }
@@ -1104,8 +1104,8 @@ mod tests {
             Some("NON_CONFORMANT")
         );
         assert!(
-            codes(&response).iter().any(|code| code == "ABE-CONF-016"),
-            "The HTTP path must also report ABE-CONF-016; actual diagnostics: {:?}",
+            codes(&response).iter().any(|code| code == "ABE-EVID-004"),
+            "The HTTP path must also report ABE-EVID-004; actual diagnostics: {:?}",
             codes(&response)
         );
     }
