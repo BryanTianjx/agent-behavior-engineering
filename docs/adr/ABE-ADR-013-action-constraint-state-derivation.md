@@ -145,6 +145,7 @@ transition 的 **source_state** 集合。既有单元测试
 | 单元测试锚定新口径 | 已实现 | 同文件 `action_constraints_bind_actions_to_the_states_of_their_transition` |
 | 符合性检查继续执行 `ABE-CONF-021` | 已有（`a3c0b9f` 引入） | `crates/abe-conformance/src/report.rs` |
 | 负向测试：动作在无关状态派发仍被判违规 | 已实现 | 同文件 `action_in_a_state_its_transition_does_not_touch_is_non_conformant` |
+| 生成产物与源 IR 重新对齐 | 已实现 | `examples/tool-agent/generated/`（contract / manifest / msc / sdl） |
 
 ## 6. 评审记录
 

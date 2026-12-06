@@ -39,10 +39,12 @@
   状态派发，`research-agent` / `durable-toolcall` 在 target 状态派发）。因此
   `allowed_in_states` 改为该 action 关联 transition 的 **source ∪ target**；
   强制力未被削弱——在无关状态派发动作仍然是违规（`ABE-CONF-021` 继续生效）。
-- **生成产物与源 IR 重新对齐**：`examples/tool-agent/generated/tool-agent.contract.json`
-  的 `source_ir_digest` 此前已与当前 IR 脱节（`0a742c99…` vs 实际 `9cf553f4…`，
-  因契约生成后 IR 又被修改而未重新生成），本轮重新生成
-  `tool-agent.contract.json` 与 `tool-agent.manifest.json`。
+- **生成产物与源 IR 重新对齐**：`examples/tool-agent/generated/` 下的产物此前已与
+  当前 IR 脱节（`source_ir_digest` 仍为 `0a742c99…`，实际为 `9cf553f4…`——契约与
+  模型视图生成后 IR 又被修改而未重新生成），本轮重新生成
+  `tool-agent.contract.json`、`tool-agent.manifest.json`、`msc/msc.tool-agent` 与
+  `sdl/sdl.tool-agent`；三个 backend 的重新生成结果现与入库产物逐字节一致
+  （`diff -r` 无差异）。
 - **门禁实测**（独占 `CARGO_TARGET_DIR`，符合 `docs/guides/worktree-dispatch-discipline.md` §5）：
   `cargo fmt --all --check` 通过；`cargo clippy --workspace --all-targets -- -D warnings`
   通过；`cargo test --workspace --locked` **608 passed / 0 failed**（84 个 test suite 全绿）。
