@@ -32,7 +32,7 @@
   非空非法 JSON → `400`），两个端点改用它，并补充单元测试与集成测试
   `empty_request_body_is_treated_as_not_supplied_not_as_malformed`。
 - **`allowed_in_states` 推导口径**（见 [ABE-ADR-013](docs/adr/ABE-ADR-013-action-constraint-state-derivation.md)，
-  状态 `Under Review`，**未签署**）：`a3c0b9f` 首次真正执行该约束
+  状态 `Accepted`，2026-12-06 由维护者签署）：`a3c0b9f` 首次真正执行该约束
   （`ABE-CONF-021`），但未同步示例轨迹，导致 5 个 `example_packs` 用例失败。
   实测证明 Canonical IR 只声明动作「executed on trigger」，**未**规定动作发生在
   迁移之前还是之后，而仓库内已提交示例两种读法都存在（`tool-agent` 在 source

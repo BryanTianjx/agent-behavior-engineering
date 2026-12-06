@@ -33,7 +33,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Accepted` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Under Review` | **未签署**（2026-12-06 起草；实现先于评审落地，见 ADR §3） |
+| [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Accepted` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
 
 > §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
 > ADR-012 是顺延的第二条，ADR-013 是顺延的第三条（见「编号约定」）。
@@ -63,6 +63,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-012 | Accepted（附评审人裁定条件） | BryanTianjx | 2026-11-29 |
+| ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |
 
 ## 治理文档
 
