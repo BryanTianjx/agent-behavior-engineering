@@ -51,6 +51,7 @@ fn run(cli: Cli) -> Result<std::process::ExitCode, String> {
         Command::Workspace(command) => run_workspace(command),
         Command::Report(args) => run_report(args),
         Command::Schema(command) => run_schema(command),
+        Command::Serve(args) => run_serve(args),
     }
 }
 
@@ -1712,4 +1713,40 @@ fn parse_model(path: &str, backend: &str) -> Result<abe_model::ModelAst, String>
 fn load_ir(path: &str) -> Result<CanonicalIrPackage, String> {
     let raw = std::fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?;
     CanonicalIrPackage::from_json(&raw).map_err(|e| format!("invalid canonical ir json: {e}"))
+}
+
+fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCode, String> {
+    let mut state = abe_api::ApiState {
+        store: args.storage_root.as_ref().map(FileStore::new),
+        ..Default::default()
+    };
+    if let Some(index_path) = &args.index_db {
+        let index = abe_storage::SqliteIndex::open(Path::new(index_path))
+            .map_err(|e| format!("cannot open sqlite index `{index_path}`: {e}"))?;
+        state.index = Some(std::sync::Arc::new(std::sync::Mutex::new(index)));
+    }
+    if let Some(token) = args
+        .bearer_token
+        .or_else(|| std::env::var("ABE_API_TOKEN").ok())
+        .filter(|t| !t.is_empty())
+    {
+        state = state.with_bearer_token(token);
+    }
+
+    let rt = tokio::runtime::Runtime::new()
+        .map_err(|e| format!("cannot initialize async runtime: {e}"))?;
+    rt.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(&args.bind)
+            .await
+            .map_err(|e| format!("cannot bind {}: {e}", args.bind))?;
+        let local_addr = listener
+            .local_addr()
+            .map_err(|e| format!("cannot inspect bound address: {e}"))?;
+        println!("ABE REST API listening on http://{local_addr}");
+        abe_api::serve(listener, state)
+            .await
+            .map_err(|e| format!("server error: {e}"))
+    })?;
+
+    Ok(std::process::ExitCode::SUCCESS)
 }

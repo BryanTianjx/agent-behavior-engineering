@@ -8,12 +8,14 @@
 //! new content, never an intermediate state.
 
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use abe_core::{Digest, Error, Result, StableId};
 use abe_project::{ArtifactNode, ProjectManifest, ProjectPackage};
+
+use crate::sqlite_index::{IndexRow, SqliteIndex};
 
 /// Stored project record.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,6 +189,63 @@ impl FileStore {
         package.artifact_graph.insert(node.clone());
         Ok(node)
     }
+
+    /// Read an artifact file within a project package, rejecting path-traversal attempts.
+    pub fn read_artifact(&self, project_id: &str, relative_path: &str) -> Result<String> {
+        let rel = Path::new(relative_path);
+        if rel.is_absolute()
+            || rel.components().any(|component| {
+                matches!(
+                    component,
+                    Component::ParentDir | Component::RootDir | Component::Prefix(_)
+                )
+            })
+        {
+            return Err(Error::Other(format!(
+                "invalid relative artifact path `{relative_path}`: must remain inside project package"
+            )));
+        }
+        let full = self.project_dir(project_id).join(rel);
+        std::fs::read_to_string(&full)
+            .map_err(|e| Error::Io(format!("cannot read {}: {e}", full.display())))
+    }
+
+    /// Synchronize a project's manifest and artifact graph into the SQLite index.
+    ///
+    /// The index stores only location and digest metadata (ABE-ADR-003); files remain the source of truth.
+    pub fn sync_index(&self, index: &SqliteIndex, package: &ProjectPackage) -> Result<()> {
+        let project_id = &package.manifest.id;
+        let manifest_path = self
+            .project_dir(project_id.as_str())
+            .join("abe.project.yaml");
+        if manifest_path.is_file() {
+            let yaml = std::fs::read_to_string(&manifest_path)
+                .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+            index.upsert(
+                project_id,
+                &IndexRow {
+                    project_id: project_id.as_str().to_string(),
+                    artifact_id: "artifact:manifest".to_string(),
+                    artifact_kind: "project_manifest".to_string(),
+                    relative_path: "abe.project.yaml".to_string(),
+                    digest: Digest::of_str(&yaml).as_str().to_string(),
+                },
+            )?;
+        }
+        for node in package.artifact_graph.nodes() {
+            index.upsert(
+                project_id,
+                &IndexRow {
+                    project_id: project_id.as_str().to_string(),
+                    artifact_id: node.artifact_id.as_str().to_string(),
+                    artifact_kind: node.artifact_kind.clone(),
+                    relative_path: node.relative_path.clone(),
+                    digest: node.digest.as_str().to_string(),
+                },
+            )?;
+        }
+        Ok(())
+    }
 }
 
 /// In-process temporary file counter: concurrent writes to the same target cannot produce colliding temporary names.
@@ -194,4 +253,82 @@ fn next_temp_sequence() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     SEQUENCE.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use abe_core::Version;
+    use abe_project::{
+        ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ToolchainVersions,
+    };
+
+    #[test]
+    fn read_artifact_rejects_path_traversal() {
+        let store = FileStore::new(std::env::temp_dir().join("abe-read-artifact-test"));
+        let err = store
+            .read_artifact("project:demo", "../secret.txt")
+            .expect_err("parent directory traversal must be rejected");
+        assert!(err.to_string().contains("invalid relative artifact path"));
+    }
+
+    #[test]
+    fn sync_index_records_manifest_and_artifacts() {
+        let root = std::env::temp_dir().join(format!("abe-sync-index-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let store = FileStore::new(&root);
+        let id = StableId::new("project:sync-test").unwrap();
+        let mut package = ProjectPackage {
+            manifest: ProjectManifest {
+                id: id.clone(),
+                name: "Sync Test".to_string(),
+                project_version: Version::new(0, 1, 0),
+                ir_schema_version: Version::new(0, 1, 0),
+                behavior_profile: BehaviorProfileRef {
+                    id: "BP-01".to_string(),
+                    version: "0.1.0".to_string(),
+                },
+                artifacts: ArtifactPaths {
+                    canonical_ir: "models/canonical-ir.json".to_string(),
+                    requirements: "requirements/requirements.yaml".to_string(),
+                    msc: None,
+                    sdl: None,
+                    bpmn: None,
+                },
+                toolchain: ToolchainVersions {
+                    abe_version: "0.1.0".to_string(),
+                    backends: Default::default(),
+                },
+                assurance: AssurancePolicy {
+                    required_checks: Vec::new(),
+                },
+            },
+            artifact_graph: Default::default(),
+        };
+        store
+            .write_artifact(
+                &mut package,
+                StableId::new("artifact:canonical-ir").unwrap(),
+                "canonical_ir",
+                "models/canonical-ir.json",
+                "{\"ok\":true}",
+                Vec::new(),
+            )
+            .unwrap();
+        store.save_package(&package).unwrap();
+
+        let index = SqliteIndex::in_memory().unwrap();
+        store.sync_index(&index, &package).unwrap();
+
+        let rows = index.list(&id).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            store
+                .read_artifact(id.as_str(), "models/canonical-ir.json")
+                .unwrap(),
+            "{\"ok\":true}"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

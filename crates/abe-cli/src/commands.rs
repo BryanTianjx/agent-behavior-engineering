@@ -62,6 +62,25 @@ pub enum Command {
     /// Canonical IR Schema compatibility report and gate (ABE-GOV-02).
     #[command(subcommand)]
     Schema(SchemaCommand),
+    /// Start the ABE REST API HTTP server.
+    Serve(ServeArgs),
+}
+
+/// The `abe serve` arguments.
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    /// TCP socket address to bind.
+    #[arg(long, default_value = "127.0.0.1:8080")]
+    pub bind: String,
+    /// Optional root directory for persistent project packages (`FileStore`).
+    #[arg(long)]
+    pub storage_root: Option<String>,
+    /// Optional SQLite artifact index database path.
+    #[arg(long)]
+    pub index_db: Option<String>,
+    /// Optional bearer token protecting `/v1/*` routes (defaults to `ABE_API_TOKEN` if set).
+    #[arg(long)]
+    pub bearer_token: Option<String>,
 }
 
 /// The `abe workspace` subcommands.

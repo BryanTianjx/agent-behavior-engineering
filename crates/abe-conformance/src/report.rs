@@ -23,6 +23,10 @@ const CONF_TRUST_ESCALATION: u16 = 17;
 const CONF_UNRESOLVED_ELEMENT_REF: u16 = 18;
 /// No runtime observation at all: an empty event stream cannot serve as evidence of "conformant" (ABE-006).
 const CONF_NO_OBSERVATION: u16 = 19;
+/// Action dispatched or executed in a state forbidden by `action_constraints.allowed_in_states`.
+const CONF_ACTION_DISALLOWED_IN_STATE: u16 = 21;
+/// Executed behavior explicitly matched a declared `prohibited_behaviors` entry.
+const CONF_PROHIBITED_BEHAVIOR: u16 = 22;
 
 /// Default clock skew tolerance (in seconds).
 ///
@@ -101,6 +105,8 @@ pub enum ViolationKind {
     TrustEscalation,
     /// The evidence payload does not match the declared `integrity_digest` (or the payload is unavailable).
     PayloadIntegrity,
+    /// An executed event matched a declared prohibited behavior in the contract.
+    ProhibitedBehavior,
 }
 
 impl ViolationKind {
@@ -112,6 +118,7 @@ impl ViolationKind {
             ViolationKind::MalformedTransitionEvent => "malformed_transition_event",
             ViolationKind::TrustEscalation => "trust_escalation",
             ViolationKind::PayloadIntegrity => "payload_integrity",
+            ViolationKind::ProhibitedBehavior => "prohibited_behavior",
         }
     }
 }
@@ -279,8 +286,19 @@ impl ConformanceEngine {
             }
         }
 
-        // The action must be in the contract's allowed list
+        // The action must be in the contract's allowed list and respect `action_constraints.allowed_in_states`.
+        let mut tracked_state: Option<&str> = contract
+            .allowed_states
+            .iter()
+            .find(|s| s.initial)
+            .map(|s| s.state_id.as_str());
         for event in events {
+            if event.kind == RuntimeEventKind::StateTransition {
+                if let Some(target) = &event.target_state {
+                    tracked_state = Some(target.as_str());
+                }
+                continue;
+            }
             if !matches!(
                 event.kind,
                 RuntimeEventKind::ActionDispatched | RuntimeEventKind::ToolCall
@@ -302,6 +320,96 @@ impl ConformanceEngine {
                         event_id: Some(event.event_id.as_str().to_string()),
                         element_refs: event.behavior_element_refs.clone(),
                     });
+                } else if let Some(constraint) = contract.action_constraint(action_id.as_str()) {
+                    if !constraint.allowed_in_states.is_empty() {
+                        if let Some(active_state) = event.source_state.as_deref().or(tracked_state)
+                        {
+                            let permitted = constraint
+                                .allowed_in_states
+                                .iter()
+                                .any(|s| s.as_str() == active_state);
+                            if !permitted {
+                                violations.push(Violation {
+                                    kind: ViolationKind::UnauthorizedAction,
+                                    description: format!(
+                                        "action `{action_id}` is not allowed in state `{active_state}`"
+                                    ),
+                                    event_id: Some(event.event_id.as_str().to_string()),
+                                    element_refs: vec![
+                                        format!("action:{action_id}"),
+                                        format!("state:{active_state}"),
+                                    ],
+                                });
+                                diagnostics.push(
+                                    Diagnostic::error(
+                                        DiagnosticCode::new(
+                                            DiagnosticCategory::Conformance,
+                                            CONF_ACTION_DISALLOWED_IN_STATE,
+                                        ),
+                                        format!(
+                                            "event `{}` executed action `{action_id}` in disallowed state `{active_state}`",
+                                            event.event_id
+                                        ),
+                                    )
+                                    .element_ref(format!("action:{action_id}"))
+                                    .element_ref(format!("state:{active_state}"))
+                                    .remediation(
+                                        "only dispatch this action when the state machine is in one of its allowed_in_states",
+                                    )
+                                    .build(),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Prohibited behaviors: executed (non-rejected) events must not reference a declared prohibition.
+        for event in events {
+            if event.kind == RuntimeEventKind::ActionRejected {
+                continue;
+            }
+            for prohibited in &contract.prohibited_behaviors {
+                let id_str = prohibited.prohibition_id.as_str();
+                let constraint_ref = format!("constraint:{id_str}");
+                let prohibition_ref = format!("prohibition:{id_str}");
+                let matched = event.behavior_element_refs.iter().any(|r| {
+                    r == id_str
+                        || r == &constraint_ref
+                        || r == &prohibition_ref
+                        || prohibited.ir_element_ref.as_deref() == Some(r.as_str())
+                });
+                if matched {
+                    let elem_ref = prohibited
+                        .ir_element_ref
+                        .clone()
+                        .unwrap_or_else(|| constraint_ref.clone());
+                    violations.push(Violation {
+                        kind: ViolationKind::ProhibitedBehavior,
+                        description: format!(
+                            "executed event `{}` triggered prohibited behavior `{}` ({})",
+                            event.event_id, prohibited.prohibition_id, prohibited.description
+                        ),
+                        event_id: Some(event.event_id.as_str().to_string()),
+                        element_refs: vec![elem_ref.clone()],
+                    });
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(
+                                DiagnosticCategory::Conformance,
+                                CONF_PROHIBITED_BEHAVIOR,
+                            ),
+                            format!(
+                                "event `{}` violated prohibited behavior `{}`: {}",
+                                event.event_id, prohibited.prohibition_id, prohibited.description
+                            ),
+                        )
+                        .element_ref(elem_ref)
+                        .element_ref(format!("event:{}", event.event_id.as_str()))
+                        .remediation("prevent execution paths matching prohibited_behaviors")
+                        .build(),
+                    );
                 }
             }
         }
@@ -815,5 +923,87 @@ mod tests {
             ConformanceEngine::new().clock_skew_tolerance_seconds(),
             DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS
         );
+    }
+
+    #[test]
+    fn action_outside_allowed_states_is_non_conformant() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = abe_core::StableId::new("exec:bad-state").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:bad-action").expect("valid"),
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec,
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-bad").expect("valid")),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+        };
+        let report = ConformanceEngine::new().check(&contract, &[event], &[]);
+        assert_eq!(report.status, ConformanceStatus::NonConforming);
+        assert!(report
+            .violations
+            .iter()
+            .any(|v| v.kind == ViolationKind::UnauthorizedAction));
+        assert!(report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-021"));
+    }
+
+    #[test]
+    fn prohibited_behavior_ref_in_executed_event_is_non_conformant() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = abe_core::StableId::new("exec:prohibited").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:prohibited").expect("valid"),
+            kind: RuntimeEventKind::ActionDispatched,
+            execution_id: exec,
+            attempt_id: None,
+            tool_call_id: None,
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["constraint:CON-001".to_string()],
+            source_state: None,
+            target_state: None,
+            action_id: Some(abe_core::StableId::new("authorize_read_tool").expect("valid")),
+        };
+        let report = ConformanceEngine::new().check(&contract, &[event], &[]);
+        assert_eq!(report.status, ConformanceStatus::NonConforming);
+        assert!(report
+            .violations
+            .iter()
+            .any(|v| v.kind == ViolationKind::ProhibitedBehavior));
+        assert!(report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-022"));
+    }
+
+    #[test]
+    fn prohibited_behavior_ref_on_rejected_event_is_not_a_violation() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let exec = abe_core::StableId::new("exec:rejected").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:rejected").expect("valid"),
+            kind: RuntimeEventKind::ActionRejected,
+            execution_id: exec,
+            attempt_id: None,
+            tool_call_id: None,
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            behavior_element_refs: vec!["constraint:CON-001".to_string()],
+            source_state: None,
+            target_state: None,
+            action_id: None,
+        };
+        let report = ConformanceEngine::new().check(&contract, &[event], &[]);
+        assert!(!report
+            .violations
+            .iter()
+            .any(|v| v.kind == ViolationKind::ProhibitedBehavior));
     }
 }

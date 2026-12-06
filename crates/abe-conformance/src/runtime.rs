@@ -178,6 +178,13 @@ impl ReferenceRuntime {
     /// The initial state is the contract state marked `initial`;
     /// if the contract has no initial state, refuse to construct (fail-closed).
     pub fn new(contract: RuntimeContract, execution_id: StableId) -> Result<Self, String> {
+        let forbidden = contract.contains_forbidden_secrets();
+        if !forbidden.is_empty() {
+            return Err(format!(
+                "the Runtime Contract contains forbidden secret material ({}); refusing to start",
+                forbidden.join(", ")
+            ));
+        }
         let initial_state_id = contract
             .allowed_states
             .iter()
@@ -199,6 +206,40 @@ impl ReferenceRuntime {
             event_seq: 0,
             clock: Box::new(|| "1970-01-01T00:00:00Z".to_string()),
         })
+    }
+
+    /// Construct a Reference Runtime after verifying contract integrity digests (fail-closed).
+    ///
+    /// When `expected_contract_digest` or `expected_ir_digest` is provided, any mismatch causes
+    /// startup to be rejected before any action or transition can occur.
+    pub fn new_verified(
+        contract: RuntimeContract,
+        execution_id: StableId,
+        expected_contract_digest: Option<&Digest>,
+        expected_ir_digest: Option<&Digest>,
+    ) -> Result<Self, String> {
+        if let Some(expected) = expected_contract_digest {
+            let actual = contract.digest();
+            if &actual != expected {
+                return Err(format!(
+                    "Runtime Contract digest mismatch: expected `{expected}`, actual `{actual}`"
+                ));
+            }
+        }
+        if let Some(expected_ir) = expected_ir_digest {
+            if &contract.source_ir_digest != expected_ir {
+                return Err(format!(
+                    "Runtime Contract source_ir_digest mismatch: expected `{expected_ir}`, actual `{}`",
+                    contract.source_ir_digest
+                ));
+            }
+        }
+        Self::new(contract, execution_id)
+    }
+
+    /// Content digest of the loaded Runtime Contract.
+    pub fn contract_digest(&self) -> Digest {
+        self.contract.digest()
     }
 
     /// Use a custom clock (for deterministic tests).
@@ -314,6 +355,23 @@ impl ReferenceRuntime {
         executor: &dyn ToolExecutor,
     ) -> DispatchDecision {
         let action_str = action_id.as_str().to_string();
+
+        if self.state.terminated {
+            let current = self.state.current_state.as_str().to_string();
+            let message = format!(
+                "action `{action_str}` cannot be dispatched after reaching terminal state `{current}`"
+            );
+            self.record_rejection(
+                RejectionReason::IllegalState,
+                &message,
+                &[format!("state:{current}")],
+                Some(action_id.clone()),
+            );
+            return DispatchDecision::Reject {
+                reason: RejectionReason::IllegalState,
+                message,
+            };
+        }
 
         // 1. The action must be in the contract's allowed list
         let contract_action = self
@@ -854,5 +912,83 @@ mod tests {
             binding.is_satisfied_by(envelope),
             "evidence produced by the Reference Runtime itself must satisfy the contract requirements it consumes"
         );
+    }
+
+    #[test]
+    fn new_verified_rejects_mismatched_digests_and_accepts_matching_ones() {
+        let c = contract();
+        let contract_digest = c.digest();
+        let ir_digest = c.source_ir_digest.clone();
+        let exec = StableId::new("exec:verified").unwrap();
+
+        let ok = ReferenceRuntime::new_verified(
+            c.clone(),
+            exec.clone(),
+            Some(&contract_digest),
+            Some(&ir_digest),
+        );
+        assert!(ok.is_ok());
+
+        let bad_digest = Digest::of_str("tampered-contract");
+        let err_contract =
+            ReferenceRuntime::new_verified(c.clone(), exec.clone(), Some(&bad_digest), None)
+                .expect_err("contract digest mismatch must be rejected");
+        assert!(err_contract.contains("digest mismatch"));
+
+        let err_ir = ReferenceRuntime::new_verified(c, exec, None, Some(&bad_digest))
+            .expect_err("source_ir_digest mismatch must be rejected");
+        assert!(err_ir.contains("source_ir_digest mismatch"));
+    }
+
+    #[test]
+    fn new_rejects_contract_containing_forbidden_secret_markers() {
+        let mut c = contract();
+        c.prohibited_behaviors
+            .push(abe_contract::ProhibitedBehavior {
+                prohibition_id: StableId::new("CON-SECRET").unwrap(),
+                description: "leaked api_key=12345".to_string(),
+                ir_element_ref: None,
+            });
+        let err = ReferenceRuntime::new(c, StableId::new("exec:secret").unwrap())
+            .expect_err("contract carrying secret markers must be rejected");
+        assert!(err.contains("forbidden secret"));
+    }
+
+    #[test]
+    fn dispatch_after_reaching_terminal_state_is_rejected() {
+        let mut c = contract();
+        c.allowed_states.push(ContractState {
+            state_id: StableId::new("DONE").unwrap(),
+            initial: false,
+            terminal: true,
+            ir_element_ref: "state:DONE".to_string(),
+        });
+        c.allowed_transitions.push(ContractTransition {
+            transition_id: StableId::new("TR-DONE").unwrap(),
+            source_state: StableId::new("INIT").unwrap(),
+            target_state: StableId::new("DONE").unwrap(),
+            trigger: "finish".to_string(),
+            guard: None,
+            ir_element_ref: "transition:TR-DONE".to_string(),
+        });
+
+        let mut runtime =
+            ReferenceRuntime::new(c, StableId::new("exec:term").unwrap()).expect("starts");
+        assert!(runtime
+            .transition(&StableId::new("DONE").unwrap())
+            .is_allowed());
+
+        let decision = runtime.dispatch(
+            &StableId::new("dispatch_read_tool").unwrap(),
+            Some("tc-term"),
+            &NoopToolExecutor,
+        );
+        assert!(matches!(
+            decision,
+            DispatchDecision::Reject {
+                reason: RejectionReason::IllegalState,
+                ..
+            }
+        ));
     }
 }

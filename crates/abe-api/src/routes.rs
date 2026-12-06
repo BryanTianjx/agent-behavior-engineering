@@ -2,11 +2,13 @@
 //!
 //! The initial resource set is described in ABE-ENG-001 §9.2.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::extract::{Path, Request, State};
+use axum::http::{header::AUTHORIZATION, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde_json::json;
@@ -19,7 +21,7 @@ use abe_project::{
     ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ProjectPackage,
     ToolchainVersions,
 };
-use abe_storage::FileStore;
+use abe_storage::{FileStore, SqliteIndex};
 use abe_validator::Validator;
 
 use crate::dto::{
@@ -35,9 +37,28 @@ pub struct ApiState {
     pub jobs: Arc<std::sync::Mutex<HashMap<String, JobResponse>>>,
     /// Persistent project storage (audit ABE-012). `None` = in-memory only (tests, or no storage root configured).
     pub store: Option<FileStore>,
+    /// Optional SQLite artifact index (ABE-ADR-003).
+    pub index: Option<Arc<std::sync::Mutex<SqliteIndex>>>,
+    /// Optional bearer token protecting `/v1/*` routes (`None` = unauthenticated local mode).
+    pub bearer_token: Option<String>,
 }
 
 impl ApiState {
+    /// Construct API state backed by persistent file storage and SQLite index.
+    pub fn with_store_and_index(store: FileStore, index: SqliteIndex) -> Self {
+        Self {
+            store: Some(store),
+            index: Some(Arc::new(std::sync::Mutex::new(index))),
+            ..Default::default()
+        }
+    }
+
+    /// Require `Authorization: Bearer <token>` on `/v1/*` routes.
+    pub fn with_bearer_token(mut self, token: impl Into<String>) -> Self {
+        self.bearer_token = Some(token.into());
+        self
+    }
+
     /// Register a job (initially `running`).
     fn register_job(&self, job_id: String) {
         let mut jobs = self.jobs.lock().unwrap_or_else(|e| e.into_inner());
@@ -84,14 +105,67 @@ impl ApiState {
 
 /// Construct the API router.
 pub fn router(state: ApiState) -> Router {
-    Router::new()
-        .route("/v1/projects", post(create_project))
+    let protected = Router::new()
+        .route("/v1/projects", get(list_projects).post(create_project))
+        .route("/v1/projects/{id}/artifacts", get(list_project_artifacts))
         .route("/v1/projects/{id}/validate", post(validate_project))
         .route("/v1/projects/{id}/contracts", post(create_contract))
         .route("/v1/conformance/checks", post(conformance_check))
         .route("/v1/jobs/{job_id}", get(get_job))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            require_bearer_auth,
+        ));
+
+    Router::new()
+        .merge(protected)
         .route("/health", get(health))
         .with_state(state)
+}
+
+/// Start serving the ABE REST API on the bound TCP listener.
+pub async fn serve(listener: tokio::net::TcpListener, state: ApiState) -> std::io::Result<()> {
+    axum::serve(listener, router(state)).await
+}
+
+async fn require_bearer_auth(
+    State(state): State<ApiState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(expected) = &state.bearer_token else {
+        return next.run(request).await;
+    };
+    let provided = request
+        .headers()
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|raw| raw.strip_prefix("Bearer "));
+
+    let authorized = match provided {
+        Some(token) => constant_time_eq(token.as_bytes(), expected.as_bytes()),
+        None => false,
+    };
+    if authorized {
+        next.run(request).await
+    } else {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(json!({ "error": "unauthorized: missing or invalid bearer token" })),
+        )
+            .into_response()
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 async fn health() -> Json<serde_json::Value> {
@@ -157,6 +231,16 @@ async fn create_project(
                 );
             }
         };
+        if let Some(index) = &state.index {
+            let guard = index.lock().unwrap_or_else(|e| e.into_inner());
+            if let Err(e) = store.sync_index(&guard, &package) {
+                state.complete_job(job_id, "failed", None, Vec::new());
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("cannot update artifact index: {e}") })),
+                );
+            }
+        }
         let mut projects = state.projects.lock().unwrap_or_else(|e| e.into_inner());
         if !projects.iter().any(|p| p == project_id.as_str()) {
             projects.push(project_id.as_str().to_string());
@@ -186,6 +270,173 @@ async fn create_project(
     )
 }
 
+async fn list_projects(State(state): State<ApiState>) -> (StatusCode, Json<serde_json::Value>) {
+    let mut ids: BTreeSet<String> = state
+        .projects
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .collect();
+    if let Some(store) = &state.store {
+        if let Ok(stored) = store.list_projects() {
+            ids.extend(stored);
+        }
+    }
+    let list: Vec<String> = ids.into_iter().collect();
+    (StatusCode::OK, Json(json!({ "projects": list })))
+}
+
+async fn list_project_artifacts(
+    State(state): State<ApiState>,
+    Path(id): Path<String>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let project_id = match normalize_project_id(&id) {
+        Ok(pid) => pid,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": format!("invalid project id: {e}") })),
+            )
+        }
+    };
+
+    if let Some(index) = &state.index {
+        let guard = index.lock().unwrap_or_else(|e| e.into_inner());
+        match guard.list(&project_id) {
+            Ok(rows) => {
+                if rows.is_empty() {
+                    if let Some(store) = &state.store {
+                        if store.load_manifest(project_id.as_str()).is_err() {
+                            return (
+                                StatusCode::NOT_FOUND,
+                                Json(
+                                    json!({ "error": format!("project `{}` not found", project_id) }),
+                                ),
+                            );
+                        }
+                    }
+                }
+                let digest = guard
+                    .project_digest(&project_id)
+                    .map(|d| d.as_str().to_string())
+                    .ok();
+                let artifacts: Vec<serde_json::Value> = rows
+                    .into_iter()
+                    .map(|r| {
+                        json!({
+                            "artifact_id": r.artifact_id,
+                            "artifact_kind": r.artifact_kind,
+                            "relative_path": r.relative_path,
+                            "digest": r.digest,
+                        })
+                    })
+                    .collect();
+                return (
+                    StatusCode::OK,
+                    Json(json!({
+                        "project_id": project_id.as_str(),
+                        "project_digest": digest,
+                        "artifacts": artifacts,
+                    })),
+                );
+            }
+            Err(e) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": format!("cannot query artifact index: {e}") })),
+                )
+            }
+        }
+    }
+
+    if let Some(store) = &state.store {
+        match store.load_manifest(project_id.as_str()) {
+            Ok(manifest) => {
+                return (
+                    StatusCode::OK,
+                    Json(json!({
+                        "project_id": project_id.as_str(),
+                        "artifacts": [{
+                            "artifact_id": "artifact:canonical-ir",
+                            "artifact_kind": "canonical_ir",
+                            "relative_path": manifest.artifacts.canonical_ir,
+                        }],
+                    })),
+                );
+            }
+            Err(_) => {
+                return (
+                    StatusCode::NOT_FOUND,
+                    Json(json!({ "error": format!("project `{}` not found", project_id) })),
+                );
+            }
+        }
+    }
+
+    (
+        StatusCode::OK,
+        Json(json!({
+            "project_id": project_id.as_str(),
+            "artifacts": [],
+        })),
+    )
+}
+
+fn normalize_project_id(raw: &str) -> Result<StableId, String> {
+    if raw.starts_with("project:") {
+        StableId::new(raw).map_err(|e| e.to_string())
+    } else {
+        crate::dto::parse_project_id(raw)
+    }
+}
+
+fn resolve_canonical_ir(
+    state: &ApiState,
+    id: &str,
+    body_value: Option<&serde_json::Value>,
+) -> Result<serde_json::Value, (StatusCode, Json<serde_json::Value>)> {
+    if let Some(ir_value) = body_value.and_then(|v| v.get("canonical_ir")).cloned() {
+        return Ok(ir_value);
+    }
+
+    let Some(store) = &state.store else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": "canonical_ir is required" })),
+        ));
+    };
+
+    let project_id = normalize_project_id(id).map_err(|e| {
+        (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "error": format!("invalid project id: {e}") })),
+        )
+    })?;
+    let manifest = store.load_manifest(project_id.as_str()).map_err(|_| {
+        (
+            StatusCode::NOT_FOUND,
+            Json(json!({
+                "error": format!("project `{project_id}` not found in storage and canonical_ir was not supplied")
+            })),
+        )
+    })?;
+    let raw_ir = store
+        .read_artifact(project_id.as_str(), &manifest.artifacts.canonical_ir)
+        .map_err(|e| {
+            (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "error": format!("cannot read stored canonical_ir: {e}") })),
+            )
+        })?;
+    serde_json::from_str(&raw_ir).map_err(|e| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "error": format!("stored canonical_ir is invalid JSON: {e}") })),
+        )
+    })
+}
+
 async fn validate_project(
     State(state): State<ApiState>,
     Path(id): Path<String>,
@@ -193,14 +444,12 @@ async fn validate_project(
 ) -> (StatusCode, Json<serde_json::Value>) {
     let job_id = format!("job:validate:{id}");
     state.register_job(job_id.clone());
-    let ir_value = match body.and_then(|Json(v)| v.get("canonical_ir").cloned()) {
-        Some(v) => v,
-        None => {
+    let body_value = body.map(|Json(v)| v);
+    let ir_value = match resolve_canonical_ir(&state, &id, body_value.as_ref()) {
+        Ok(v) => v,
+        Err(err_resp) => {
             state.complete_job(job_id, "failed", None, Vec::new());
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "error": "canonical_ir is required" })),
-            );
+            return err_resp;
         }
     };
     let ir: abe_ir::CanonicalIrPackage = match serde_json::from_value(ir_value) {
@@ -245,14 +494,12 @@ async fn create_contract(
 ) -> (StatusCode, Json<serde_json::Value>) {
     let job_id = format!("job:contract:{id}");
     state.register_job(job_id.clone());
-    let ir_value = match body.and_then(|Json(v)| v.get("canonical_ir").cloned()) {
-        Some(v) => v,
-        None => {
+    let body_value = body.map(|Json(v)| v);
+    let ir_value = match resolve_canonical_ir(&state, &id, body_value.as_ref()) {
+        Ok(v) => v,
+        Err(err_resp) => {
             state.complete_job(job_id, "failed", None, Vec::new());
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(json!({ "error": "canonical_ir is required" })),
-            );
+            return err_resp;
         }
     };
     let ir: abe_ir::CanonicalIrPackage = match serde_json::from_value(ir_value) {
@@ -266,15 +513,37 @@ async fn create_contract(
         }
     };
 
+    let compatibility = match body_value
+        .as_ref()
+        .and_then(|v| v.get("runtime_compatibility"))
+    {
+        Some(compat_value) => {
+            match serde_json::from_value::<RuntimeCompatibility>(compat_value.clone()) {
+                Ok(compat) => compat,
+                Err(e) => {
+                    state.complete_job(job_id, "failed", None, Vec::new());
+                    return (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({ "error": format!("invalid runtime_compatibility: {e}") })),
+                    );
+                }
+            }
+        }
+        None => RuntimeCompatibility {
+            runtime_id: "reference".to_string(),
+            min_contract_version: Version::new(0, 1, 0),
+            max_contract_version: Version::new(0, 1, 0),
+            enforced_features: vec![
+                "state_machine".to_string(),
+                "action_authorization".to_string(),
+                "capability_check".to_string(),
+            ],
+            declared_unenforced_features: Vec::new(),
+        },
+    };
+
     let validation = Validator::builtin().validate(&ir);
     let passed = validation.passed();
-    let compatibility = RuntimeCompatibility {
-        runtime_id: "reference".to_string(),
-        min_contract_version: Version::new(0, 1, 0),
-        max_contract_version: Version::new(0, 1, 0),
-        enforced_features: vec!["state_machine".to_string()],
-        declared_unenforced_features: Vec::new(),
-    };
     let compiler = Compiler::new(
         CompilationGate::default(),
         "0.1.0",
@@ -285,6 +554,48 @@ async fn create_contract(
 
     match result.contract {
         Some(contract) => {
+            if let Some(store) = &state.store {
+                if let Ok(project_id) = normalize_project_id(&id) {
+                    if let Ok(manifest) = store.load_manifest(project_id.as_str()) {
+                        let mut package = ProjectPackage {
+                            manifest,
+                            artifact_graph: Default::default(),
+                        };
+                        let local = ir.project_id.local_part();
+                        if let (Ok(contract_id), Ok(contract_json)) = (
+                            StableId::new(format!("artifact:contract:{local}")),
+                            contract.to_canonical_json(),
+                        ) {
+                            let _ = store.write_artifact(
+                                &mut package,
+                                contract_id,
+                                "runtime_contract",
+                                format!("generated/{local}.contract.json"),
+                                &contract_json,
+                                Vec::new(),
+                            );
+                        }
+                        if let (Ok(manifest_id), Ok(manifest_json)) = (
+                            StableId::new(format!("artifact:manifest:{local}")),
+                            serde_json::to_string_pretty(&result.manifest),
+                        ) {
+                            let _ = store.write_artifact(
+                                &mut package,
+                                manifest_id,
+                                "mapping_manifest",
+                                format!("generated/{local}.manifest.json"),
+                                &manifest_json,
+                                Vec::new(),
+                            );
+                        }
+                        if let Some(index) = &state.index {
+                            let guard = index.lock().unwrap_or_else(|e| e.into_inner());
+                            let _ = store.sync_index(&guard, &package);
+                        }
+                    }
+                }
+            }
+
             state.complete_job(
                 job_id,
                 "succeeded",
