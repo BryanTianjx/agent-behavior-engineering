@@ -355,6 +355,12 @@ impl DurableEngine {
 
     /// Retry the latest attempt (creates a new attempt with incremented retry count).
     ///
+    /// Only `Failed` attempts may be retried. `Unknown` (OutcomeUnknown) attempts must
+    /// **not** be blindly retried — the external side effect may have already occurred,
+    /// and retrying risks a duplicate side effect. Callers must first reconcile with the
+    /// external system and only retry when reconciliation confirms the effect did not
+    /// take effect (ABE-AUD-002-F06).
+    ///
     /// Returns `None` if retries are exhausted or the instance is terminated.
     pub fn retry_attempt(
         &mut self,
@@ -363,7 +369,7 @@ impl DurableEngine {
     ) -> Option<Attempt> {
         let instance = self.instances.get_mut(instance_id)?;
         let last = instance.attempts.last()?;
-        if last.status != AttemptStatus::Failed && last.status != AttemptStatus::Unknown {
+        if last.status != AttemptStatus::Failed {
             return None;
         }
         if last.retry_count >= last.max_retries {
@@ -896,6 +902,124 @@ mod tests {
                 .iter()
                 .any(|v| matches!(v, DurableViolation::MissingInstance(_))),
             "missing instance must be a violation, got {violations:?}"
+        );
+    }
+
+    /// ABE-007: Crash before local ack — external effect applied before crash but
+    /// not confirmed locally → mark Unknown (justified), never falsely Success/Failure.
+    #[test]
+    fn crash_before_local_ack_produces_justified_unknown() {
+        let mut engine = DurableEngine::new();
+        engine.create_instance(instance_id(), contract_id(), initial_state());
+        engine
+            .start_attempt(&instance_id(), attempt_id(1), Some("key-crash"))
+            .expect("attempt starts");
+
+        // External side effect applied before the crash, but not confirmed locally.
+        engine
+            .record_external_effect(
+                &instance_id(),
+                StableId::new("eff:crash").expect("valid"),
+                "payment-system".to_string(),
+                b"charge-100".to_vec(),
+                true, // applied_before_crash
+            )
+            .expect("effect recorded");
+
+        // Mark Unknown — crash happened before local confirmation.
+        let attempt = engine
+            .mark_unknown(&instance_id(), "crash before local ack".to_string())
+            .expect("marked unknown");
+        assert_eq!(attempt.status, AttemptStatus::Unknown);
+
+        // Verification must pass: Unknown is justified by unconfirmed effect.
+        let violations = engine.verify_contract(&instance_id());
+        assert!(
+            violations.is_empty(),
+            "justified Unknown must not produce violations, got {violations:?}"
+        );
+    }
+
+    /// ABE-007: Blind retry of Unknown is prohibited — must reconcile first.
+    #[test]
+    fn retry_on_unknown_is_prohibited() {
+        let mut engine = DurableEngine::new();
+        engine.create_instance(instance_id(), contract_id(), initial_state());
+        engine
+            .start_attempt(&instance_id(), attempt_id(1), None)
+            .expect("attempt starts");
+
+        // Mark Unknown (external outcome unknowable).
+        engine
+            .mark_unknown(&instance_id(), "external system unreachable".to_string())
+            .expect("marked unknown");
+
+        // Retry must be rejected — Unknown cannot be blindly retried.
+        let result = engine.retry_attempt(&instance_id(), attempt_id(2));
+        assert!(
+            result.is_none(),
+            "blind retry of Unknown must be prohibited"
+        );
+    }
+
+    /// ABE-007: Duplicate dispatch after restart — same idempotency key rejected.
+    #[test]
+    fn duplicate_dispatch_after_restart_is_rejected() {
+        let mut engine = DurableEngine::new();
+        engine.create_instance(instance_id(), contract_id(), initial_state());
+
+        // First dispatch with idempotency key.
+        let first = engine
+            .start_attempt(&instance_id(), attempt_id(1), Some("key-restart"))
+            .expect("first attempt");
+        assert_eq!(first.idempotency_key.as_deref(), Some("key-restart"));
+
+        // Simulate restart: new attempt with the same idempotency key must be rejected
+        // (at-least-once + dedup — the key was already consumed).
+        let second = engine.start_attempt(&instance_id(), attempt_id(2), Some("key-restart"));
+        assert!(
+            second.is_none(),
+            "duplicate idempotency key after restart must be rejected"
+        );
+    }
+
+    /// ABE-007: Compensation after Unknown — reconcile with mismatch, then mark Unknown,
+    /// then record a compensating external effect.
+    #[test]
+    fn compensation_after_unknown_is_recorded() {
+        let mut engine = DurableEngine::new();
+        engine.create_instance(instance_id(), contract_id(), initial_state());
+        engine
+            .start_attempt(&instance_id(), attempt_id(1), None)
+            .expect("attempt starts");
+
+        // Reconcile with mismatch — local and external state diverged.
+        engine
+            .reconcile(&instance_id(), Some("diverged".to_string()), false)
+            .expect("reconcile");
+
+        // Mark Unknown — justified by unreconciled state.
+        let attempt = engine
+            .mark_unknown(&instance_id(), "state divergence".to_string())
+            .expect("marked unknown");
+        assert_eq!(attempt.status, AttemptStatus::Unknown);
+
+        // Record a compensating external effect (e.g. reversal).
+        engine
+            .record_external_effect(
+                &instance_id(),
+                StableId::new("eff:comp").expect("valid"),
+                "payment-system".to_string(),
+                b"reverse-100".to_vec(),
+                false,
+            )
+            .expect("compensation recorded");
+
+        // Verification passes: Unknown justified by unreconciled state.
+        let violations = engine.verify_contract(&instance_id());
+        assert!(
+            violations.is_empty(),
+            "Unknown with compensation must not violate, got {violations:?}"
         );
     }
 }
