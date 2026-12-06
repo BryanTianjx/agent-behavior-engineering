@@ -104,19 +104,36 @@ impl Compiler {
             })
             .collect();
 
-        // Action constraint: an action may appear only in its source state
+        // Action constraint: an action may appear only in the states of the transition that
+        // carries it.
+        //
+        // The Canonical IR models `action_refs` as "the action associated with this transition".
+        // It does **not** fix whether the action executes *before* the transition (in
+        // `source_state`) or *after* it (in `target_state`): both readings occur in the shipped
+        // examples (`tool-agent` dispatches in the source state, `research-agent` /
+        // `durable-toolcall` dispatch in the target state). Pinning the contract to a single end
+        // would therefore assert semantics the IR never declared, and would reject legitimate
+        // trajectories.
+        //
+        // The constraint is still meaningful: an action may only run in a state its own
+        // transition touches. Dispatching it in an unrelated state remains a violation.
         let mut action_constraints = Vec::new();
         for action in &ir.actions {
-            let allowed_in_states: Vec<StableId> = ir
-                .transitions
-                .iter()
-                .filter(|t| {
-                    t.action_refs
-                        .iter()
-                        .any(|r| r.id() == action.action_id.as_str())
-                })
-                .map(|t| t.source_state.clone())
-                .collect();
+            let mut allowed_in_states: Vec<StableId> = Vec::new();
+            for transition in &ir.transitions {
+                if !transition
+                    .action_refs
+                    .iter()
+                    .any(|r| r.id() == action.action_id.as_str())
+                {
+                    continue;
+                }
+                for state in [&transition.source_state, &transition.target_state] {
+                    if !allowed_in_states.iter().any(|s| s == state) {
+                        allowed_in_states.push(state.clone());
+                    }
+                }
+            }
             let requires_capability = !action.capability_requirements.is_empty();
             action_constraints.push(ActionConstraint {
                 action_id: action.action_id.clone(),
@@ -583,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn action_constraints_bind_actions_to_their_source_states() {
+    fn action_constraints_bind_actions_to_the_states_of_their_transition() {
         let ir = base_ir();
         let (contract, _) = approved_contract(&ir);
 
@@ -597,8 +614,8 @@ mod tests {
                 .iter()
                 .map(|s| s.as_str())
                 .collect::<Vec<_>>(),
-            vec!["IDLE", "WAITING"],
-            "An action may appear only in the source state of the transition that triggers it"
+            vec!["IDLE", "WORKING", "WAITING"],
+            "An action may only run in a state its own transition touches (source or target)"
         );
         assert!(read.requires_capability);
         assert_eq!(read.ir_element_ref, "action:read");

@@ -15,6 +15,7 @@ abe-ir = { path = "../abe-ir", version = "0.1.0" }
 abe-model = { path = "../abe-model", version = "0.1.0" }
 abe-project = { path = "../abe-project", version = "0.1.0" }
 abe-storage = { path = "../abe-storage", version = "0.1.0" }
+abe-api = { path = "../abe-api", version = "0.1.0" }
 abe-schema = { path = "../abe-schema", version = "0.1.0" }
 abe-validator = { path = "../abe-validator", version = "0.1.0" }
 abe-transform = { path = "../abe-transform", version = "0.1.0" }

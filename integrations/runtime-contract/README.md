@@ -100,9 +100,9 @@ ABE 的事件模型是 `abe_conformance::RuntimeEvent`（`crates/abe-conformance
 | `capability_check` | enforced | `dispatch` 检查 `capability_requirements` 对应的 capability 是否已授予，缺则 `MissingCapability` | 同上（POC-006） |
 | `retry_timeout_policies` | not-enforced | 契约字段存在，但参考 Runtime 未实现重试/超时执行 | `runtime.rs` 无对应分支 |
 | `evidence_requirements` | conditional | 由 ABE 侧 `ConformanceEngine` 判定（未满足 → error 诊断 → `PARTIAL`），参考 Runtime 自身不阻断 | `report.rs` 的 `unmet_evidence` |
-| `prohibited_behaviors` | not-enforced | 契约字段存在，但符合性引擎**尚未**实现该项检查（`report.rs` 无 `prohibited` 分支） | `grep -rn prohibited crates/abe-conformance/src/` 只命中测试构造 |
+| `prohibited_behaviors` | conditional | `ConformanceEngine` 检查已执行事件是否携带显式 `prohibited_behaviors` 元素引用（`ABE-CONF-022`）及 `action_constraints.allowed_in_states`（`ABE-CONF-021`）；自然语言 `description` 谓词仍不求值 | `report.rs` |
 | `ir_traceability` | conditional | 参考 Runtime 产出 `behavior_element_refs`；"必须可关联"由 ABE 侧判（空引用 → `ABE-CONF-011` → `PARTIAL`） | `report.rs` 的 `unlinked_events` |
-| `contract_integrity` | not-enforced | `ReferenceRuntime::new` 只要求契约声明初始状态，**不校验** `source_ir_digest` / 契约签名 | `runtime.rs:180` |
+| `contract_integrity` | conditional | `ReferenceRuntime::new` 拒绝含秘密标记的契约；`ReferenceRuntime::new_verified` 校验契约摘要与 `source_ir_digest`，默认 `new()` 不自持期望摘要 | `runtime.rs` |
 | `evidence_integrity` | conditional | 只有 `ConformanceEngine::check_with_payloads` 会重算摘要；`check()` 不重算，并在 `assurance_note` 写明 `NOT re-verified` | `report.rs` |
 | `trust_ceiling` | conditional | 由 ABE 侧 `TrustPolicy::is_trust_escalation` 判（`ABE-CONF-017`）；生产者自己不设防 | `trust.rs`、`report.rs` |
 
@@ -114,13 +114,10 @@ ABE 的事件模型是 `abe_conformance::RuntimeEvent`（`crates/abe-conformance
 
 ## 6. 已知限制
 
-1. `prohibited_behaviors` 与 `retry_and_timeout_policies` 目前**没有**任何强制执行点：
-   契约里有字段、诊断码有 §12.4 的语义描述，但 `report.rs` / `runtime.rs` 都未实现。
-   任何声称"参考 Runtime 已强制禁止行为"的结论都是错的。
+1. `retry_and_timeout_policies` 目前**没有**运行时执行强制点；`prohibited_behaviors` 仅支持显式 `ir_element_ref` 引用匹配与 `allowed_in_states` 约束，不解析自然语言 `description`。
 2. `ConformanceEngine::check()` 不重算 `integrity_digest`，只在 `assurance_note` 里标注
    `NOT re-verified`；要判 `evidence_integrity` 必须走 `check_with_payloads`。
-3. 参考 Runtime 不校验契约摘要，也不理解 `validation_report_refs`；
-   "契约不可篡改"依赖接入方在装载前自行校验 `source_ir_digest`。
+3. 默认 `ReferenceRuntime::new` 不持有外部期望摘要，需由接入方调用 `ReferenceRuntime::new_verified` 传入期望的契约摘要与 `source_ir_digest`。
 4. 载荷不可得（缺失/越界/软链接逃逸）只会给 error 诊断 → `PARTIAL`，不是 `NON_CONFORMANT`：
    "没有证据"与"证据冲突"是两件事，状态阶梯不同。
 5. 样例轨迹是**单次尝试**（`attempt_id = attempt:1`），不覆盖重试与并发。

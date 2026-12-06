@@ -2,7 +2,7 @@
   "contract_id": "contract:project:tool-agent",
   "contract_version": "0.1.0",
   "source_ir_id": "pkg:tool-agent",
-  "source_ir_digest": "0a742c99c254c825c25f411057ae32726ad6c48f387881b28a6192947ec58aa4",
+  "source_ir_digest": "9cf553f43982d33304f5847e14e1a4aa8c0a9ec730cc8f709752e669d2430465",
   "behavior_profile_id": "BP-01",
   "profile_version": "0.1.0",
   "runtime_compatibility": {
@@ -159,7 +159,8 @@
     {
       "action_id": "validate_request",
       "allowed_in_states": [
-        "CREATED"
+        "CREATED",
+        "READY"
       ],
       "requires_capability": false,
       "ir_element_ref": "action:validate_request"
@@ -167,7 +168,8 @@
     {
       "action_id": "authorize_read_tool",
       "allowed_in_states": [
-        "READY"
+        "READY",
+        "RUNNING"
       ],
       "requires_capability": true,
       "ir_element_ref": "action:authorize_read_tool"
@@ -175,7 +177,8 @@
     {
       "action_id": "dispatch_read_tool",
       "allowed_in_states": [
-        "WAITING_TOOL"
+        "WAITING_TOOL",
+        "RUNNING"
       ],
       "requires_capability": true,
       "ir_element_ref": "action:dispatch_read_tool"
@@ -183,7 +186,8 @@
     {
       "action_id": "collect_result",
       "allowed_in_states": [
-        "WAITING_TOOL"
+        "WAITING_TOOL",
+        "RUNNING"
       ],
       "requires_capability": false,
       "ir_element_ref": "action:collect_result"
@@ -191,7 +195,8 @@
     {
       "action_id": "evaluate_acceptance",
       "allowed_in_states": [
-        "RUNNING"
+        "RUNNING",
+        "COMPLETING"
       ],
       "requires_capability": false,
       "ir_element_ref": "action:evaluate_acceptance"

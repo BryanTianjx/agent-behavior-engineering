@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use abe_api::dto::{diagnostic_to_dto, parse_project_id, CreateProjectRequest};
 use abe_api::{router, ApiState};
+use axum::http::StatusCode;
 use serde_json::{json, Value};
 
 fn repo_root() -> PathBuf {
@@ -292,6 +293,38 @@ async fn negative_validate_requires_canonical_ir_and_well_formed_body() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn empty_request_body_is_treated_as_not_supplied_not_as_malformed() {
+    // An empty body must reach the "canonical_ir was not supplied" path, not be rejected as
+    // malformed JSON. `Option<Json<T>>` would reject it with 400 ("EOF while parsing a value")
+    // because axum 0.8 still parses the body whenever a Content-Type header is present.
+    let addr = spawn_server().await;
+
+    let (status, body) = call(addr, "POST", "/v1/projects/tool-agent/validate", None).await;
+    assert_eq!(
+        status, 400,
+        "No stored project and no body -> canonical_ir is required, not a JSON parse error: {body}"
+    );
+    assert!(
+        body.contains("canonical_ir is required"),
+        "An empty body must be read as 'not supplied', not as malformed JSON: {body}"
+    );
+    assert!(
+        !body.contains("failed to parse the request body as JSON"),
+        "An empty body must never be reported as a JSON parse failure: {body}"
+    );
+
+    let (status, body) = call(addr, "POST", "/v1/projects/tool-agent/contracts", None).await;
+    assert_eq!(
+        status, 400,
+        "No stored project and no body -> canonical_ir is required, not a JSON parse error: {body}"
+    );
+    assert!(
+        body.contains("canonical_ir is required"),
+        "An empty body must be read as 'not supplied', not as malformed JSON: {body}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn boundary_get_job_returns_unknown_instead_of_fabricating_success() {
     let addr = spawn_server().await;
 
@@ -387,4 +420,98 @@ fn negative_diagnostic_dto_preserves_code_and_refs() {
     assert_eq!(dto.element_refs, vec!["state:SUCCEEDED".to_string()]);
     let json = serde_json::to_value(&dto).expect("serialize dto");
     assert_eq!(json["code"], json!("ABE-SEM-002"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn persistent_store_and_index_support_validate_contract_and_artifacts() {
+    let root = std::env::temp_dir().join(format!("abe-api-store-flow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let store = abe_storage::FileStore::new(&root);
+    let index = abe_storage::SqliteIndex::in_memory().expect("in-memory sqlite");
+    let state = ApiState::with_store_and_index(store, index);
+    let addr = spawn_server_state(state).await;
+
+    let create_payload = json!({
+        "project_id": "tool-agent",
+        "name": "Tool Agent",
+        "canonical_ir": valid_ir(),
+    })
+    .to_string();
+    let (create_status, create_body) =
+        call(addr, "POST", "/v1/projects", Some(create_payload)).await;
+    assert_eq!(create_status, 201, "create failed: {create_body}");
+
+    // Validate without resending canonical_ir: resolved from stored project package
+    let (val_status, val_body) = call(addr, "POST", "/v1/projects/tool-agent/validate", None).await;
+    assert_eq!(val_status, 200, "validate failed: {val_body}");
+    let val_json: Value = serde_json::from_str(&val_body).expect("json");
+    assert_eq!(val_json["passed"], json!(true));
+
+    // Compile contract without resending canonical_ir; default enforced_features matches abe compile
+    let (contract_status, contract_body) =
+        call(addr, "POST", "/v1/projects/tool-agent/contracts", None).await;
+    assert_eq!(contract_status, 201, "contract failed: {contract_body}");
+    let contract_json: Value = serde_json::from_str(&contract_body).expect("json");
+    assert_eq!(
+        contract_json["contract"]["runtime_compatibility"]["enforced_features"],
+        json!(["state_machine", "action_authorization", "capability_check"])
+    );
+
+    // Query indexed artifacts (manifest + canonical_ir + contract + mapping_manifest)
+    let (art_status, art_body) = call(addr, "GET", "/v1/projects/tool-agent/artifacts", None).await;
+    assert_eq!(art_status, 200, "artifacts query failed: {art_body}");
+    let art_json: Value = serde_json::from_str(&art_body).expect("json");
+    let artifacts = art_json["artifacts"].as_array().expect("artifacts array");
+    assert!(
+        artifacts.len() >= 4,
+        "expected manifest, canonical_ir, contract, manifest_mapping in index; got {artifacts:?}"
+    );
+    assert!(art_json["project_digest"].as_str().is_some());
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn bearer_token_protects_v1_routes_while_health_stays_open() {
+    use tower::ServiceExt;
+
+    let app = router(ApiState::default().with_bearer_token("secret-token-123"));
+
+    // /health remains accessible without auth
+    let health_req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/health")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let health_resp = app.clone().oneshot(health_req).await.unwrap();
+    assert_eq!(health_resp.status(), StatusCode::OK);
+
+    // /v1/projects without token -> 401
+    let unauth_req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/v1/projects")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let unauth_resp = app.clone().oneshot(unauth_req).await.unwrap();
+    assert_eq!(unauth_resp.status(), StatusCode::UNAUTHORIZED);
+
+    // /v1/projects with wrong token -> 401
+    let bad_req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/v1/projects")
+        .header("authorization", "Bearer wrong-token")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let bad_resp = app.clone().oneshot(bad_req).await.unwrap();
+    assert_eq!(bad_resp.status(), StatusCode::UNAUTHORIZED);
+
+    // /v1/projects with valid token -> 200
+    let ok_req = axum::http::Request::builder()
+        .method("GET")
+        .uri("/v1/projects")
+        .header("authorization", "Bearer secret-token-123")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let ok_resp = app.oneshot(ok_req).await.unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
 }

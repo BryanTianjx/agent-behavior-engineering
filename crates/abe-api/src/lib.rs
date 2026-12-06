@@ -7,7 +7,9 @@
 #![forbid(unsafe_code)]
 
 pub mod dto;
+pub mod extract;
 pub mod routes;
 
 pub use dto::{CreateProjectRequest, JobResponse, ValidationJobResponse};
-pub use routes::{router, ApiState};
+pub use extract::{OptionalJson, OptionalJsonRejection};
+pub use routes::{router, serve, ApiState};

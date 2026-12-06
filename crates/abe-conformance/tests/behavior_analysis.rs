@@ -500,7 +500,11 @@ fn security_view_links_every_allowed_decision_to_its_execution_event() {
 
     // The static basis only states what the contract requires.
     assert_eq!(decision.basis.required_capabilities, vec!["tool.read"]);
-    assert_eq!(decision.basis.allowed_in_states, vec!["WAITING_TOOL"]);
+    assert_eq!(
+        decision.basis.allowed_in_states,
+        vec!["WAITING_TOOL", "RUNNING"],
+        "The contract lists every state the action's own transition touches (source and target)"
+    );
     assert!(decision.basis.state_restricted);
     assert!(decision.basis.declaration_note.contains("does not issue"));
     assert!(view.every_allowed_decision_has_an_execution_event());

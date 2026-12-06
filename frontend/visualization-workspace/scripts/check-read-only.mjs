@@ -129,8 +129,24 @@ if (!existsSync(readmePath)) {
   failures.push('README.md is missing: read-only constraints must be restated in documentation (Criterion 3)');
 } else {
   const readme = readFileSync(readmePath, 'utf8');
-  for (const needle of ['ABE-ADR-011 Decision 1', 'ABE-VIS-001 §3.2', 'abe-workspace-bundle/v0.1']) {
-    if (!readme.includes(needle)) failures.push(`README.md does not restate \`${needle}\``);
+  const requiredRestatements = [
+    {
+      label: 'ABE-ADR-011 Decision 1',
+      needles: ['ABE-ADR-011 Decision 1', 'ABE-ADR-011 决策 1'],
+    },
+    {
+      label: 'ABE-VIS-001 §3.2',
+      needles: ['ABE-VIS-001 §3.2'],
+    },
+    {
+      label: 'abe-workspace-bundle/v0.1',
+      needles: ['abe-workspace-bundle/v0.1'],
+    },
+  ];
+  for (const { label, needles } of requiredRestatements) {
+    if (!needles.some((needle) => readme.includes(needle))) {
+      failures.push(`README.md does not restate \`${label}\``);
+    }
   }
 }
 

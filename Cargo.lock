@@ -83,6 +83,7 @@ name = "abe-cli"
 version = "0.1.0"
 dependencies = [
  "abe-analysis-petri",
+ "abe-api",
  "abe-backend-bpmn",
  "abe-backend-msc",
  "abe-backend-sdl",

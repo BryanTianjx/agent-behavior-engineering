@@ -5,6 +5,50 @@
 
 ## [Unreleased]
 
+### 本轮修复（审计基线 `a3c0b9f` 构建阻断与 `allowed_in_states` 推导口径）
+
+> 依据 ABE-AUD-002 R1.0（`docs/audit/`，审计基线 `a3c0b9f0897889e4b4bd705176b02151947f1934`）。
+> 该基线提交**无法编译**，CI 四个 Job 全部失败（`Format / Lint / Build / Test`、
+> `IR Schema Compatibility`、`Schema Fixtures`、`Release Artifacts`）；AUD-002 §2.3
+> 声明本次审计未重新执行完整 `cargo test`，因此未捕获该缺口。本轮在审计基线上
+> 恢复构建，并把实测证据回写进 ADR-013。
+
+- **5 处编译阻断**（均由 `a3c0b9f` 引入，其 CI 从未跑通）：
+  - `crates/abe-conformance/src/report.rs`：`as_deref` 用在 `Option<StableId>`
+    （`StableId` 未实现 `Deref`）→ 改用 `.as_ref().map(|s| s.as_str())`。
+  - `crates/abe-storage/src/file_store.rs`：`artifact_graph.nodes()` API 已变更 →
+    改用 `nodes.values()`。
+  - `crates/abe-model/src/process.rs`：非 unix 目标存在未使用变量 →
+    `#[cfg_attr(not(unix), allow(unused_variables))]`。
+  - `crates/abe-api/tests/integration.rs`：新增测试缺少 `use axum::http::StatusCode;`。
+  - `crates/abe-conformance/src/runtime.rs`：新增测试使用裸名 `ContractState` /
+    `ContractTransition` → 改用全限定 `abe_contract::`（对齐文件既有风格）。
+- **REST API 契约缺陷：可选 body 被误判为格式错误**。axum 0.8 的
+  `Option<Json<T>>` 并**不**让请求体可选——只要存在 `Content-Type` 仍会解析，
+  空 body 直接返回 `400`（"EOF while parsing a value"）；而
+  `/v1/projects/{id}/validate` 与 `/v1/projects/{id}/contracts` 的契约是
+  「`canonical_ir` 可选，缺省时从已存储的项目包解析」。新增
+  `crates/abe-api/src/extract.rs` 的 `OptionalJson` extractor（空 body → `None`，
+  非空非法 JSON → `400`），两个端点改用它，并补充单元测试与集成测试
+  `empty_request_body_is_treated_as_not_supplied_not_as_malformed`。
+- **`allowed_in_states` 推导口径**（见 [ABE-ADR-013](docs/adr/ABE-ADR-013-action-constraint-state-derivation.md)，
+  状态 `Accepted`，2026-12-06 由维护者签署）：`a3c0b9f` 首次真正执行该约束
+  （`ABE-CONF-021`），但未同步示例轨迹，导致 5 个 `example_packs` 用例失败。
+  实测证明 Canonical IR 只声明动作「executed on trigger」，**未**规定动作发生在
+  迁移之前还是之后，而仓库内已提交示例两种读法都存在（`tool-agent` 在 source
+  状态派发，`research-agent` / `durable-toolcall` 在 target 状态派发）。因此
+  `allowed_in_states` 改为该 action 关联 transition 的 **source ∪ target**；
+  强制力未被削弱——在无关状态派发动作仍然是违规（`ABE-CONF-021` 继续生效）。
+- **生成产物与源 IR 重新对齐**：`examples/tool-agent/generated/` 下的产物此前已与
+  当前 IR 脱节（`source_ir_digest` 仍为 `0a742c99…`，实际为 `9cf553f4…`——契约与
+  模型视图生成后 IR 又被修改而未重新生成），本轮重新生成
+  `tool-agent.contract.json`、`tool-agent.manifest.json`、`msc/msc.tool-agent` 与
+  `sdl/sdl.tool-agent`；三个 backend 的重新生成结果现与入库产物逐字节一致
+  （`diff -r` 无差异）。
+- **门禁实测**（独占 `CARGO_TARGET_DIR`，符合 `docs/guides/worktree-dispatch-discipline.md` §5）：
+  `cargo fmt --all --check` 通过；`cargo clippy --workspace --all-targets -- -D warnings`
+  通过；`cargo test --workspace --locked` **608 passed / 0 failed**（84 个 test suite 全绿）。
+
 ### 已完成
 
 - **E0 Repo Bootstrap**：建立 22 crate 的 Cargo Workspace，冻结依赖方向分层
