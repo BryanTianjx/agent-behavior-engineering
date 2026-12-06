@@ -35,8 +35,8 @@ pub use events::{RuntimeEvent, RuntimeEventKind};
 pub use generic_adapter::{GenericAdapter, GENERIC_POLICY_VERSION};
 pub use payload::{DirectoryPayloadRepository, InlinePayloadRepository};
 pub use report::{
-    ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository, Violation,
-    ViolationKind,
+    ConformanceEngine, ConformanceReport, ConformanceStatus, EvidenceIntegrityStatus,
+    PayloadRepository, Violation, ViolationKind,
 };
 pub use runtime::{
     AdapterContractBinding, AdapterDecision, AdapterEventCollector, AdapterHealth, CapabilityScope,
