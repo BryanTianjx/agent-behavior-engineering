@@ -636,6 +636,35 @@ TASK-017, TASK-018, TASK-019, TASK-020 can independently form workflows, do not 
 
 ---
 
+
+## R-07 Detail: Add Immutable Safety Invariants to Gate B That Cannot Pass via Ordinary Risk Acceptance
+
+### Problem: Gate B Risk Acceptance Overly Broad
+
+Gate B allows P0 / P1 Finding to pass as an exit condition via formal risk acceptance record. This rule is overly broad.
+
+The roadmap Section 9.2 already stipulates: Verified errors, cross-Execution evidence confusion, unverified Producer identity etc. cannot pass as production safety guarantee via ordinary risk acceptance.
+
+However, Gate B does not explicitly write these limitations into Gate conditions.
+
+### Suggestion: Add Six Non-Exemptible Safety Invariants
+
+These invariants cannot be exempted via ordinary risk acceptance. Risk acceptance can be used to record non-core compatibility issues, non-critical tool coverage gaps etc., but must not change ABE's credible state semantics.
+
+1. **Consumer must not trust Producer's self-reported `signature_valid`, `consumer_verified`, or `trust_level`**
+2. **Producer without trusted Anchor verification must not receive trusted identity**
+3. **ToolCall / Evidence from different Executions must not be mutually bound**
+4. **Missing, contradictory, timeout and unknown states must not produce `VERIFIED`**
+5. **Uncertain external side effects must not be downgraded to `FailedNoEffect`**
+6. **Unverified evidence must not satisfy Mandatory Evidence Binding**
+
+### Gate B Impact
+
+These invariants are hard requirements for Gate B. Without them, Gate B's credibility is compromised and cannot guarantee production safety.
+
+**Risk acceptance can be used for**: recording non-core compatibility issues, non-critical tool coverage gaps.
+
+**Risk acceptance cannot change**: ABE's credible state semantics.
 ## 7. Final Review Decision
 
 ### Review Result: Request Changes
