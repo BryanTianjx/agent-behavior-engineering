@@ -71,6 +71,25 @@ def _summary_from_outcomes_v27(report: dict) -> dict:
     }
 
 
+def _normalise_status(raw: str) -> str:
+    """Map cargo-mutants status strings to killed / surviving / unviable.
+
+    cargo-mutants 27.x uses camel-case names like CaughtMutant / MissedMutant /
+    UnviableMutant / TimeoutMutant / CompileErrorMutant; older versions may use
+    plain words like killed / survived / timeout.  Normalise all to a stable set.
+    """
+    s = str(raw).strip().lower().removesuffix("mutant").replace("_", " ").replace("-", " ")
+    tokens = s.split()
+    first = tokens[0] if tokens else ""
+    if first in ("caught", "killed", "timeout", "compileerror", "compile_error"):
+        return "killed"
+    if first in ("missed", "survived", "surviving"):
+        return "surviving"
+    if first in ("unviable",):
+        return "unviable"
+    return first  # fall through; caller treats unknown as surviving
+
+
 def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
     """Extract mutant entries from cargo-mutants 27.x outcomes list."""
     mutants: list[dict] = []
@@ -84,7 +103,8 @@ def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
         m = scenario["Mutant"]
         if not isinstance(m, dict):
             continue
-        status = str(outcome.get("summary", "")).lower()
+        raw_status = str(outcome.get("summary", ""))
+        status = _normalise_status(raw_status)
         mutants.append({
             "id": m.get("name"),
             "file": m.get("file"),
@@ -241,9 +261,11 @@ def evaluate_gate(
     for m in mutants:
         if not isinstance(m, dict):
             continue
-        # A mutant is "surviving" if its status is not "killed".
+        # A mutant is "surviving" if its status is "surviving" only.
+        # "killed" means the test suite caught it; "unviable" means it
+        # couldn't be tested (neither killed nor surviving).
         status = str(m.get("status", "")).lower()
-        if status in ("killed", "timeout", "compile_error"):
+        if status in ("killed", "unviable"):
             continue
         mutant_id = m.get("id") or m.get("mutant_id") or m.get("mutation_id")
         has_exception = bool(mutant_id) and mutant_id in exception_mutant_ids
