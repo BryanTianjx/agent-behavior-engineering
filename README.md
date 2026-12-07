@@ -60,6 +60,8 @@ ABE 将这些问题拆分为可独立治理的工程阶段：
 | **Model-neutral** | IR 不绑定外部建模工具的 AST 或内部数据结构。 |
 | **Separation of Concerns** | 行为建模、验证、编译、Runtime 执行、证据采集和符合性判断具有明确边界。 |
 | **Evidence-driven** | 结论必须能够追溯到证据、来源、验证过程和适用假设。 |
+| **Consumer-verified Trust** | Evidence 的可信等级必须由 Consumer 根据 Producer 身份、签名、完整性、关联关系和 Trust Policy 独立验证；不得采信 Producer 自报等级。 |
+| **End-to-end Provenance** | IR、Contract、Execution、Runtime Event、Evidence 与 Conformance Verdict 必须保持可验证关联；链路缺失时降低结论，不得推断补齐。 |
 | **Fail-closed** | UNKNOWN、TIMEOUT、TOOL_ERROR、SKIPPED、NOT RUN 或证据缺失均不得被解释为 PASS / VERIFIED。 |
 | **Explicit Semantics** | 转换必须显式声明映射关系、假设和语义损失，不得静默丢弃行为语义。 |
 | **Capability-oriented** | 契约声明所需能力；实际授权和能力执行由外部 Runtime / Security 层负责。 |
@@ -253,6 +255,7 @@ tools/scripts/abe-gate.sh
 ├── rust-toolchain.toml
 ├── .cargo/
 ├── crates/                 # 22 个 Rust Workspace Crate
+├── frontend/               # 非 Cargo 前端资产（visualization-workspace）
 ├── schemas/                # IR、Profile、Contract、Evidence 等 Schema
 ├── examples/               # 可运行示例与行为模型
 ├── fixtures/               # 正向、负向、诊断和 Golden Fixtures
