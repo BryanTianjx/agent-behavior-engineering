@@ -263,7 +263,7 @@ pub struct NodeLabelChange {
 }
 
 /// Runtime / Assurance artifacts embedded verbatim (no semantic parsing, no rewriting).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EmbeddedArtifact {
     /// `runtime_trace` or `assurance`.
     pub kind: String,
@@ -273,6 +273,88 @@ pub struct EmbeddedArtifact {
     pub sha256: String,
     /// The verbatim JSON.
     pub payload: serde_json::Value,
+}
+
+/// A single runtime event artifact, read-only, with stable correlation IDs for
+/// end-to-end traceability (ABE-VIS-001 §6.2, Issue #67).
+///
+/// Fields align with [`crate::conformance::events::RuntimeEvent`] so the frontend
+/// can consume them verbatim without re-deriving semantics (ABE-ADR-012 decision 7).
+///
+/// # Language semantics
+///
+/// - **Sorting**: events are emitted in `seq` order within an execution; consumers
+///   must not re-sort by timestamp (clock skew across hosts invalidates timestamp order).
+/// - **Duplicates**: repeated `(execution_id, event_id)` pairs are duplicates; consumers
+///   must deduplicate by the pair, not treat them as distinct events.
+/// - **Out-of-order delivery**: `seq` gaps indicate missing events; consumers must report
+///   `Inconclusive` rather than fabricating missing events.
+/// - **Truncation**: if the collection was truncated, `truncated = true` and the consumer
+///   must not treat the visible prefix as complete.
+/// - **Missing time**: `event_time`/`observed_at` may be absent for in-memory-only
+///   collection; absence is explicit, never fabricated as the Unix epoch.
+/// - **Redaction**: `payload` may carry redacted fields; `redacted: true` marks that some
+///   sensitive content was withheld, never replaced with plausible-looking values.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeArtifact {
+    /// Artifact kind: `runtime_trace` or `assurance`.
+    pub kind: String,
+    /// Artifact format version (registry entry; see `RuntimeArtifactKind` registration).
+    pub version: String,
+    /// Source file path (read-only reference, not a write-back channel).
+    pub source_path: String,
+    /// File byte digest (traceably checkable).
+    pub sha256: String,
+    /// The verbatim JSON payload (an array of runtime events, or an assurance report).
+    pub payload: serde_json::Value,
+    /// Whether the collection was truncated (visible prefix is not complete).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub truncated: bool,
+    /// Whether sensitive payload fields were redacted (never replaced with fabricated values).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub redacted: bool,
+}
+
+/// Execution-scoped correlation for a single runtime event (Issue #67).
+///
+/// Mirrors the provenance fields of [`crate::conformance::events::RuntimeEvent`]
+/// so the frontend can render event order, timing, and parent/child span links
+/// without re-deriving semantics.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeEventRef {
+    /// Stable event identifier.
+    pub event_id: String,
+    /// Monotonic sequence number within the execution (gap/duplicate detection).
+    pub seq: u64,
+    /// Owning execution identifier.
+    pub execution_id: String,
+    /// Owning attempt (optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
+    /// Owning tool call (optional).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_call_id: Option<String>,
+    /// Time the occurrence happened (RFC 3339).
+    pub event_time: String,
+    /// Time the Runtime observed/recorded the event (RFC 3339).
+    pub observed_at: String,
+    /// Time the event was durably stored (optional; may be absent for in-memory collection).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub persisted_at: Option<String>,
+    /// Clock source that produced the timestamps (e.g. `system`, `monotonic`, `external`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clock_source: Option<String>,
+    /// Parent span identifier (for parent/child span links); absent for root spans.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_span_id: Option<String>,
+    /// Span identifier for this event's own span (optional; present when the event
+    /// opens or continues a span).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span_id: Option<String>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// Bundle build request.

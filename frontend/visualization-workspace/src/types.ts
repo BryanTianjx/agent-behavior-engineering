@@ -259,12 +259,53 @@ export interface ModelComparison {
   views: ViewDiff[];
 }
 
-/** Runtime / Assurance artifacts embedded verbatim. */
+/** Runtime / Assurance artifacts embedded verbatim (read-only, no semantic parsing). */
 export interface EmbeddedArtifact {
   kind: string;
   source_path: string;
   sha256: string;
   payload: unknown;
+}
+
+/** A single runtime event artifact with stable correlation IDs for end-to-end traceability (Issue #67).
+ *
+ * Fields mirror Rust-side `RuntimeArtifact` in `crates/abe-cli/src/workspace.rs` so the frontend
+ * consumes them verbatim without re-deriving semantics (ABE-ADR-012 decision 7).
+ *
+ * Language semantics:
+ * - Sorting: events are emitted in `seq` order within an execution; do not re-sort by timestamp.
+ * - Duplicates: repeated (execution_id, event_id) pairs are duplicates; deduplicate by the pair.
+ * - Out-of-order delivery: `seq` gaps indicate missing events; report Inconclusive, never fabricate.
+ * - Truncation: `truncated = true` means the visible prefix is not complete.
+ * - Missing time: timestamps may be absent; absence is explicit, never fabricated as the epoch.
+ * - Redaction: `redacted = true` means sensitive content was withheld, never replaced with fabrications.
+ */
+export interface RuntimeArtifact extends EmbeddedArtifact {
+  /** Artifact format version (registry entry). */
+  version: string;
+  /** Whether the collection was truncated (visible prefix is not complete). */
+  truncated: boolean;
+  /** Whether sensitive payload fields were redacted (never replaced with fabrications). */
+  redacted: boolean;
+}
+
+/** Execution-scoped correlation for a single runtime event (Issue #67).
+ *
+ * Mirrors Rust-side `RuntimeEventRef` in `crates/abe-cli/src/workspace.rs`, aligned with
+ * `crate::conformance::events::RuntimeEvent` provenance fields.
+ */
+export interface RuntimeEventRef {
+  event_id: string;
+  seq: number;
+  execution_id: string;
+  attempt_id?: string;
+  tool_call_id?: string;
+  event_time: string;
+  observed_at: string;
+  persisted_at?: string;
+  clock_source?: string;
+  parent_span_id?: string;
+  span_id?: string;
 }
 
 /** Root object of the bundle. */
@@ -274,5 +315,5 @@ export interface WorkspaceBundle {
   read_only: ReadOnlyContract;
   models: WorkspaceModel[];
   comparisons: ModelComparison[];
-  runtime_artifacts?: EmbeddedArtifact[];
+  runtime_artifacts?: RuntimeArtifact[];
 }
