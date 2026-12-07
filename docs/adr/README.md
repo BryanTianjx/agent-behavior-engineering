@@ -93,7 +93,8 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-012 | Accepted（附评审人裁定条件） | BryanTianjx | 2026-11-29 |
-| ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |\n| ABE-ADR-014 | 待人工评审 | — | — |
+| ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |
+| ABE-ADR-014 | 待人工评审 | — | — |
 
 ## 治理文档
 
@@ -102,7 +103,8 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [证据策略](../architecture/evidence-policy.md) | 证据等级、来源分级、完整性校验、完成判定边界 | 生效 |
 | [依赖方向约束](../architecture/dependency-direction.md) | 依赖只指向同层或更低层；分层表 + 架构测试强制；门禁与依赖视图同源 | 生效 |
 | [版本兼容与迁移策略](../architecture/versioning-and-migration-policy.md) | 八类版本对象的独立演进规则、执行期版本固定、迁移报告要求 | 生效 |
-| [ABE-ENG-001 R1.1 修订登记](../architecture/ABE-ENG-001-R1.1-revision-register.md) | 由 ABE-ADR-012 触发的规范修订登记：§5 / §6 / §14 / §18 四处条款的修订前后对照、处置方式、生效边界（R1.0 PDF 不改写）与完成判据；标识 `ABE-ENG-001-R1.1-REG` | 登记完成（R1.1 正文未修订） |\n| [ABE-DES-001 设计原则与架构边界](../architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 汇总 Canonical IR、Runtime 边界、Enforcement、Evidence Trust、Provenance、Fail-Closed 与 Conformance 判据；不替代上位规范或 ADR | 补充性设计基线（待评审） |
+| [ABE-ENG-001 R1.1 修订登记](../architecture/ABE-ENG-001-R1.1-revision-register.md) | 由 ABE-ADR-012 触发的规范修订登记：§5 / §6 / §14 / §18 四处条款的修订前后对照、处置方式、生效边界（R1.0 PDF 不改写）与完成判据；标识 `ABE-ENG-001-R1.1-REG` | 登记完成（R1.1 正文未修订） |
+| [ABE-DES-001 设计原则与架构边界](../architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 汇总 Canonical IR、Runtime 边界、Enforcement、Evidence Trust、Provenance、Fail-Closed 与 Conformance 判据；不替代上位规范或 ADR | 补充性设计基线（待评审） |
 
 ## 设计原则评审
 
@@ -116,7 +118,8 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 
 | 规范 | 内容 | 状态 |
 | --- | --- | --- |
-| [ABE-VIS-001](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 | 历史设计基线；§5.1 技术栈建议由 ADR-014 / VIS-005 取代 |\n| [ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口、Rust 统一后端、REST/SSE、事件总线与 SQLite 边界 | Proposed / Under Review |
+| [ABE-VIS-001](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 | 历史设计基线；§5.1 技术栈建议由 ADR-014 / VIS-005 取代 |
+| [ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口、Rust 统一后端、REST/SSE、事件总线与 SQLite 边界 | Proposed / Under Review |
 
 ## 编号约定
 
