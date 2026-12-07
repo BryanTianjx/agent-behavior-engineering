@@ -8,7 +8,7 @@
 | 状态 | Under Review；技术评审建议 Conditional Acceptance；待维护者签署及整改闭环 |
 | 适用范围 | ABE 核心架构、模型 Backend、Validator / Verifier、Compiler、Runtime Contract、Evidence、Conformance、Runtime Integration |
 | 上位依据 | ABE-ARCH-001 R1.0、ABE-ENG-001 R1.0、ABE-IMPL-001 R1.0 |
-| 关联依据 | ABE-ADR-001、007、008、009、011；ABE-AUD-003 R1.0；ABE Development & Release Roadmap R1.0 |
+| 关联依据 | ABE-ADR-001、007、008、009、011；ABE-AUD-003 R1.0；ABE Development & Release Roadmap R1.0 |\n| 评审记录 | [ABE-DES-001 Architecture Review R1.0](../reviews/ABE-DES-001_Architecture-Review_R1.0.md) |
 
 > **文档效力说明**：本文将既有架构规范和已签署 ADR 中分散的原则集中说明，便于设计评审、实现和审计使用。本文不替代、不修改 ABE-ARCH-001 / ABE-ENG-001 / ABE-IMPL-001 原始基线，不覆盖 ABE-AUD-002 / ABE-AUD-003 审计证据，也不自行改变任何已签署 ADR。若本文与上位规范或已签署 ADR 存在冲突，以既有正式基线为准，并通过 ADR 和规范修订流程处理。
 
