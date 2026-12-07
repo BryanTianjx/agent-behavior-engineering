@@ -490,20 +490,24 @@ jobs:
         with:
           toolchain: 1.98.1
           components: rustfmt, clippy
+      - name: Install nightly toolchain for fuzzing
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: nightly
       - name: Install cargo-fuzz
         run: |
           cargo install cargo-fuzz --version 0.11.1
       - name: Build fuzz target (${{ matrix.fuzz_target }})
         run: |
-          cargo fuzz build ${{ matrix.fuzz_target }} --release
+          cargo +nightly fuzz build ${{ matrix.fuzz_target }} --release
       - name: Run fuzz (fast gate, 60s)
         if: github.event_name == 'pull_request'
         run: |
-          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=60
+          cargo +nightly fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=60
       - name: Run fuzz (deep gate, 600s)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600
+          cargo +nightly fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600
       - name: Upload crash artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
