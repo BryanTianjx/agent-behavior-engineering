@@ -19,7 +19,7 @@
 
 本轮以当前 main 的 commit `506146941cf7342706c75caee1da08c8fd1c9550` 为唯一代码事实基线。与 ABE-AUD-004 的 main 基线相比，main 已前进 38 个 commits，上一轮多项 CI 缺陷已修复；本轮不把历史报告中的失败继续当作当前事实。
 
-**审计结论：NOT READY。** 最新 main CI Run #119（run ID `47782630783`）在本次审计快照中仍处于 `in_progress`，但 Mutation Testing job 已明确失败，Mutation Gate 步骤被跳过。主质量 job、Linux / Windows Storage、ADR Consistency、TLA+、Alloy、IR Schema Compatibility、Schema Fixtures、Release Artifacts 和 Deep Quality 均已完成并通过。四个 Fuzz target 已完成构建，600 秒深度运行仍在执行；前一轮已完成的 Run #115 中四个 target 的 build + deep run 全部通过。
+**审计结论：NOT READY。** 最新 main CI Run #119（run ID `47782630783`）最终结论为 `failure`（08:55:40Z 完成），失败原因是 Mutation Testing job 未能创建输出目录，Mutation Gate 步骤被跳过。主质量 job、Linux / Windows Storage、ADR Consistency、TLA+、Alloy、IR Schema Compatibility、Schema Fixtures、Release Artifacts 和 Deep Quality 均通过。四个 Fuzz target 的 build + 600 秒深度运行最终全部成功。
 
 本轮发现的主要风险并非只在 CI：
 - Storage 的文件读取在检查 symlink 后使用 ambient `std::fs::File::open`，没有使用传入的 `Dir` 句柄，也没有实际执行调用注释所称的 Unix `O_NOFOLLOW`。
@@ -108,7 +108,7 @@ GitHub main branch metadata：
 - Run：[47782630783](https://github.com/BryanTianjx/agent-behavior-engineering/actions/runs/47782630783)
 - Commit：`506146941cf7342706c75caee1da08c8fd1c9550`
 - 审计快照：2026-12-07 08:48Z
-- Run 状态：`in_progress`（审计快照时）
+- Run 状态：`failure`（最终结论；08:55:40Z 完成）
 - 已确定的失败：Mutation Testing (Deep)
 
 ### 4.2 Job 结果
@@ -127,7 +127,7 @@ GitHub main branch metadata：
 | Release Artifacts | **PASS** | 工件生成 job 成功；不等于 SBOM License Gate 已验证 |
 | License / SBOM Consistency | **PASS（不具备有效 SBOM 验证含义）** | 无本地 SBOM 时直接 skip + exit 0 |
 | Mutation Testing (Deep) | **FAIL** | cargo-mutants 无法创建输出目录；Mutation Gate 被跳过 |
-| Fuzz Testing × 4 | **IN PROGRESS** | 四个 target build 已成功，600s deep fuzz 尚未结束 |
+| Fuzz Testing × 4 | **PASS** | 四个 target build + 600s deep fuzz 全部成功 |
 
 ### 4.3 Mutation 失败证据
 
@@ -144,7 +144,7 @@ Run #119 的 Mutation job：
 ### 4.4 Fuzz 证据
 
 - Run #115：[47779172415](https://github.com/BryanTianjx/agent-behavior-engineering/actions/runs/47779172415)：MSC、SDL、BPMN、IR 四个 target 的 build 和 600s deep run 全部成功。
-- Run #119：四个 target 的 build 已成功，deep run 在本轮审计快照时仍处于执行中。
+- Run #119：四个 target 的 build + 600s deep run 均成功，四个 job 最终 conclusion 均为 success。
 
 因此 ABE-AUD-003 / ABE-AUD-004 中的 cargo-fuzz 参数不兼容与 target 缺失问题已有实质修复；但 #51 仍需核验 IR property tests、corpus、crash regression 和完整工件留存后才能关闭。
 
@@ -417,7 +417,7 @@ Run #119 的 Mutation job：
 - 审计索引：`docs/audits/README.md`
 - 报告分支：`audit-abe-aud-005-r1`
 - 基线：`main@506146941cf7342706c75caee1da08c8fd1c9550`
-- 当前 CI：Run #119；审计快照时仍 in progress，Mutation job 已失败。
+- 当前 CI：Run #119 最终 conclusion 为 failure；四个 Fuzz target 成功，Mutation job 失败。
 - 新增 Issues：#76–#80。
 - 已向 #45–#57 中相关 Issue 及 #74、#75 补充本轮复核证据。
 - main 未修改；未创建 PR；未 merge；未 release；未自动关闭任何 Issue。
