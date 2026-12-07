@@ -22,4 +22,7 @@ ensure the crash does not recur.
 
 | Fixture | Component | Crash summary | Fixed in |
 | --- | --- | --- | --- |
-| (none yet) | — | — | — |
+| msc-parser-c063e3bb4cbd7f7ef1ba6b8891f841627ca3a93f7c0073e2d294285b963be911.msc | msc | Very long message name (>5000 bytes) | #51 |
+| sdl-parser-3c960b75b9a14166d0ec18bd2f6932f6e29e2f6be1b55ab2c6a15496ddaa1cb7.sdl | sdl | Malformed transition with empty receiver | #51 |
+| bpmn-parser-28f4c088c4f50d1697a3255e91dd4493815baa276c79558b395ad9d984878dc5.bpmn | bpmn | Minimal BPMN XML with task element | #51 |
+| ir-parser-976690095d47a162dff38e5aebecd712941285b718465d0acf3a43aff6f4ab7d.json | ir-parser | Deeply nested JSON array (10000 levels) | #51 |

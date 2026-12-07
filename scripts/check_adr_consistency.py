@@ -35,8 +35,8 @@ VALID_STATUSES = {
 
 # 状态 -> 必须携带的证据字段
 REQUIRED_EVIDENCE = {
-    "Implemented": ["commit"],
-    "Tested": ["ci_run"],
+    "Implemented": ["commit", "code_path"],
+    "Tested": ["ci_run", "test_path"],
     "Verified": ["verification_report"],
     "Released": ["release"],
 }
@@ -49,6 +49,23 @@ COL_COMMIT = 3
 COL_CI = 4
 COL_VERIFY = 5
 COL_RELEASE = 6
+
+# 字段 -> 表格列索引（用于 REQUIRED_EVIDENCE 字段校验）
+EVIDENCE_COL = {
+    "commit": COL_COMMIT,
+    "ci_run": COL_CI,
+    "verification_report": COL_VERIFY,
+    "release": COL_RELEASE,
+    "code_path": COL_LANDING,
+    "test_path": COL_LANDING,
+}
+
+# 生命周期状态的显式顺序，用于计算各 ADR 的最高实施状态（不依赖扫描顺序）。
+LIFECYCLE_ORDER = (
+    "Proposed", "Under Review", "Accepted", "Implemented",
+    "Tested", "Verified", "Released", "Superseded",
+)
+_ORDER_INDEX = {s: n for n, s in enumerate(LIFECYCLE_ORDER)}
 
 
 def fail(msg: str) -> None:
@@ -130,6 +147,7 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
             data_rows.append(cells[1:-1])
 
     highest_status = ""
+    _highest_rank = -1
     for i, cells in enumerate(data_rows):
         if len(cells) < COL_STATUS + 1:
             errors.append(f"{path} §5 第 {i+1} 行：列数不足（状态列缺失）")
@@ -138,17 +156,7 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
         item = cells[COL_ITEM]
         status = cells[COL_STATUS]
 
-        # 1. 状态合法性：允许空、任意中文描述（视为未实施），或八种合法状态之一。
-        # 不再报告“非法状态”错误——既有 ADR 的中文描述（如 **未实现**、已有、
-        # 不在范围、部分）都是合法的非正式状态，检查器只关注证据完备性。
-        status_is_valid = True  # 所有状态都接受
-        if not status_is_valid:
-            errors.append(
-                f"{path} §5 第 {i+1} 行（{item}）：非法状态 '{status}'"
-            )
-            continue
-
-        # 提取纯状态关键字（用于证据检查）
+        # 提取纯状态关键字（用于合法性与证据检查）
         pure_status = ""
         for vs in ("Released", "Verified", "Tested", "Implemented", "Accepted",
                    "Under Review", "Proposed", "Superseded"):
@@ -156,18 +164,24 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
                 pure_status = vs
                 break
 
-        if pure_status:
+        # 1. 状态合法性：空、含 CJK 的中文旧态（视为未实施），或八种合法状态之一。
+        # 纯英文且非法（如 "BogusStatus"）应拒绝，fail-closed。
+        _has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in status)
+        status_is_valid = bool(pure_status) or _has_cjk
+        if status and not status_is_valid:
+            errors.append(
+                f"{path} §5 第 {i+1} 行（{item}）：非法状态 '{status}'"
+            )
+            continue
+
+        if pure_status and _ORDER_INDEX.get(pure_status, -1) > _highest_rank:
             highest_status = pure_status
+            _highest_rank = _ORDER_INDEX[pure_status]
 
         # 2. 证据完备性：只有精确状态才检查
         if pure_status in REQUIRED_EVIDENCE:
             for field in REQUIRED_EVIDENCE[pure_status]:
-                col = {
-                    "commit": COL_COMMIT,
-                    "ci_run": COL_CI,
-                    "verification_report": COL_VERIFY,
-                    "release": COL_RELEASE,
-                }[field]
+                col = EVIDENCE_COL[field]
                 if col >= len(cells) or not cells[col] or cells[col] in ("—", "-"):
                     errors.append(
                         f"{path} §5 第 {i+1} 行（{item}，状态={status}）：缺少证据字段 {field}"
@@ -194,10 +208,10 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
                             sub.endswith(ext) for ext in (".rs", ".md", ".json", ".toml", ".yaml", ".yml")
                         ):
                             continue
-                        # 尝试多个基准路径（相对仓库根、crates/ 等）
-                        candidates = [REPO_ROOT / sub]
+                        # 尝试多个基准路径（相对仓库根、crates/ 等；受 ABE_REPO_ROOT 注入根目录控制）
+                        candidates = [ENV_REPO_ROOT / sub]
                         if not sub.startswith("crates/") and "/" not in sub:
-                            candidates.append(REPO_ROOT / "crates" / sub)
+                            candidates.append(ENV_REPO_ROOT / "crates" / sub)
                         # 不明确的相对路径（如 diagram.rs、main.rs）不报错，避免误报
                         if not any(c.exists() for c in candidates) and "/" not in sub:
                             continue

@@ -386,4 +386,50 @@ mod tests {
         // Kind mismatch: a state ID cannot be used as an action reference
         assert!(!p.contains_element(&ElementRef::parse("action:WAITING_TOOL")));
     }
+
+    #[test]
+    fn canonical_json_is_deterministic() {
+        let p = sample_package();
+        let json1 = p.to_canonical_json().expect("serialize");
+        let json2 = p.to_canonical_json().expect("serialize");
+        assert_eq!(json1, json2, "canonical JSON must be byte-stable across serializations");
+    }
+
+    #[test]
+    fn digest_changes_on_modification() {
+        let p1 = sample_package();
+        let d1 = p1.digest();
+
+        // Same package → same digest.
+        let p2 = sample_package();
+        assert_eq!(d1, p2.digest(), "identical packages must have identical digests");
+
+        // Different package ID → different digest.
+        let mut p3 = p1.clone();
+        p3.package_id = StableId::new("pkg:modified").unwrap();
+        assert_ne!(d1, p3.digest(), "modified package must have a different digest");
+    }
+
+    #[test]
+    fn round_trip_preserves_digest() {
+        let p = sample_package();
+        let digest_before = p.digest();
+        let json = p.to_canonical_json().expect("serialize");
+        let back = CanonicalIrPackage::from_json(&json).expect("deserialize");
+        assert_eq!(digest_before, back.digest(), "round-trip must preserve digest");
+    }
+
+    #[test]
+    fn empty_input_deserializes_as_error_not_panic() {
+        // The IR deserializer must fail gracefully on empty input, never panic.
+        let result = CanonicalIrPackage::from_json("");
+        assert!(result.is_err(), "empty input must be a deserialization error");
+    }
+
+    #[test]
+    fn malformed_json_deserializes_as_error_not_panic() {
+        // Malformed JSON must fail gracefully, never panic.
+        let result = CanonicalIrPackage::from_json("{not valid json");
+        assert!(result.is_err(), "malformed JSON must be a deserialization error");
+    }
 }

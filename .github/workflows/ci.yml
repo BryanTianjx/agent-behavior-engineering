@@ -77,15 +77,13 @@ jobs:
       - name: Run the path-security suite
         run: cargo test -p abe-storage --test path_security --locked
 
-      # Regression suite: run on Linux only. On Windows the pre-existing
-      # `project:<id>` directory naming (StableId uses a colon) is illegal on
-      # NTFS (os error 267), which breaks unrelated tests such as
-      # sync_index_records_manifest_and_artifacts. That NTFS limitation is
-      # out of scope for ABE-AUD-002-F08 / Issue #22 (path confinement /
-      # symlink safety) and is tracked separately; the path-security suite
-      # above already validates confinement on Windows.
+      # Regression suite: run on Linux and Windows. Project identifiers are
+      # encoded into platform-safe physical directory names at the storage
+      # boundary (see `crate::confined::physical_project_dir_name`), so the
+      # NTFS-illegal colon in `project:<id>` no longer breaks Windows. The
+      # full suite runs identically on both platforms; path-security cases
+      # that are Unix-only (symlinks) gate themselves.
       - name: Run the storage suite (regression)
-        if: matrix.os == 'ubuntu-latest'
         run: cargo test -p abe-storage --locked
 
   # Schema fixture: verify the Schema matches the example assets (ABE-ENG-001 §14)
@@ -459,7 +457,6 @@ jobs:
                           print(f"WARNING: {path}:{comp.get('name','?')} license={expr} not in allowlist")
           print(f"SBOM license expressions checked for {len(files)} file(s)")
           PY
-|
   # ADR consistency gate (Issue #15 / ABE-AUD-002): all ADRs must carry
   # implementation-status evidence (code_path/commit, test_path/ci_run,
   # verification_report, release) and the README index must match each ADR's
@@ -495,18 +492,18 @@ jobs:
           components: rustfmt, clippy
       - name: Install cargo-fuzz
         run: |
-          cargo install cargo-fuzz --version 0.11.1 --locked || true
+          cargo install cargo-fuzz --version 0.11.1 --locked
       - name: Build fuzz target (${{ matrix.fuzz_target }})
         run: |
-          cargo fuzz build ${{ matrix.fuzz_target }} --release --locked 2>&1 || true
+          cargo fuzz build ${{ matrix.fuzz_target }} --release --locked
       - name: Run fuzz (fast gate, 60s)
         if: github.event_name == 'pull_request'
         run: |
-          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=60 2>&1 || true
+          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=60
       - name: Run fuzz (deep gate, 600s)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600 2>&1 || true
+          cargo fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600
       - name: Upload crash artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -532,10 +529,13 @@ jobs:
           toolchain: 1.98.1
       - name: Install cargo-mutants
         run: |
-          cargo install cargo-mutants --version 0.18.0 --locked || true
+          cargo install cargo-mutants --version 0.18.0 --locked
       - name: Run mutation testing (fast subset)
         run: |
-          cargo mutants --open-files crates/abe-evidence/src/,crates/abe-conformance/src/,crates/abe-core/src/capability_scope.rs --tests 2>&1 || true
+          cargo mutants --open-files crates/abe-evidence/src/,crates/abe-conformance/src/,crates/abe-core/src/capability_scope.rs --tests --report-format json
+      - name: Enforce mutation quality gate
+        run: |
+          python3 scripts/mutation_gate.py --report target/cargo-mutants/results.json --exceptions config/mutation-exceptions.json --min-score 80
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -562,4 +562,4 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Run full test suite with property tests
-        run: cargo test --workspace --locked --all-features 2>&1 || true 12e2106 (fix(abe-aud002-#14): Quality gates - fuzz/mutation testing + CI deep/fast separation (P2))
+        run: cargo test --workspace --locked --all-features

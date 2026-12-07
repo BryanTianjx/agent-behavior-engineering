@@ -16,6 +16,7 @@
 | --- | --- |
 | `check-dispatch-baseline.sh` | 派发前基线门禁：主树干净、`.worktrees/` 已放行、`git add -A` 不卷入 worktree（ABE-GOV-03） |
 | `abe-gate.sh` | 构建门禁包装：为本 checkout 解析独占 `CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<task-id>`），打印 worktree / HEAD / target dir，跑 fmt + clippy + test 并审计产物归属（ABE-BUG-02） |
+| `abe-cleanup-build.sh` | 收尾回收：删除**已完结卡**的独占 `CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<card-id>`）。回收资格由卡片状态判定（`done`/`archived` 才删，在途卡一律保留），不看 mtime、不看进程。门禁期间不清理（见纪律文档 §5.6） |
 
 ## 版本登记（tool lock manifest）
 

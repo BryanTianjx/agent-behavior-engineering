@@ -1,0 +1,34 @@
+{
+  "package_id": "pkg:tool-agent",
+  "schema_version": "0.1.0",
+  "behavior_version": "0.1.0",
+  "project_id": "project:tool-agent",
+  "agent_definition": {
+    "agent_id": "agent:tool-agent",
+    "name": "Tool Agent",
+    "kind": "SimpleTool",
+    "version": "0.1.0"
+  },
+  "requirements": [],
+  "actors": [],
+  "goals": [],
+  "tasks": [],
+  "actions": [],
+  "states": [
+    {
+      "state_id": "WAITING_TOOL",
+      "name": "WAITING_TOOL",
+      "kind": "Waiting",
+      "requirement_refs": []
+    }
+  ],
+  "transitions": [],
+  "interactions": [],
+  "workflows": [],
+  "constraints": [],
+  "evidence_requirements": [],
+  "resources": [],
+  "messages": [],
+  "trace_links": [],
+  "extensions": {}
+}
