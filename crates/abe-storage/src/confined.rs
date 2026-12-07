@@ -363,28 +363,41 @@ impl ConfinedResolver {
     /// The caller has already applied the lexical gate (`refuse_symlink_components`)
     /// which rejects symlinks in every path component via cap-std's handle-relative
     /// confinement. This function opens the file and then verifies via
-    /// `symlink_metadata` that the resolved path is not a symlink, providing
-    /// defense in depth against a symlink swapped in after the lexical check.
-    /// On Unix, `O_NOFOLLOW` cannot be used portably via `OpenOptions::custom_flags`
-    /// because `O_NOFOLLOW` and `O_DIRECTORY` share the same flag bit (0o200000)
-    /// on Linux x86_64, which would cause `ENOTDIR` for regular files.
+    /// `read_link` that the path is not a symlink, providing defense in depth
+    /// against a symlink swapped in after the lexical check. `read_link` does
+    /// not follow the symlink, so a link whose target does not exist is still
+    /// detected — unlike `symlink_metadata`, which may fail on some hosts (e.g.
+    /// WSL) when the symlink target is missing.
     fn open_file_no_follow(
         project_path: &Path,
         _dir: &Dir,
         relative_path: &str,
     ) -> Result<std::fs::File> {
         let full_path = project_path.join(relative_path);
+        // Detect a symlink without following it, so a link whose target does not
+        // exist is still refused with a clear message rather than a confusing
+        // "No such file or directory" from the open attempt.
+        match std::fs::read_link(&full_path) {
+            Ok(_) => {
+                return Err(reject(
+                    CODE_ESCAPES_PROJECT_ROOT,
+                    relative_path,
+                    "the path resolves through a symbolic link",
+                ));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
+                // Not a symlink, proceed to open.
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                // Path does not exist at all; fall through to open which will
+                // report the missing file.
+            }
+            Err(e) => {
+                return Err(Self::map_io_error("readlink", relative_path, e));
+            }
+        }
         let file = std::fs::File::open(&full_path)
             .map_err(|e| Self::map_io_error("open", relative_path, e))?;
-        let metadata = std::fs::symlink_metadata(&full_path)
-            .map_err(|e| Self::map_io_error("stat", relative_path, e))?;
-        if metadata.file_type().is_symlink() {
-            return Err(reject(
-                CODE_ESCAPES_PROJECT_ROOT,
-                relative_path,
-                "the path resolves through a symbolic link",
-            ));
-        }
         #[cfg(not(unix))]
         let _ = _dir;
         Ok(file)
