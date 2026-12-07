@@ -52,17 +52,8 @@ export interface DiagramArtifact {
   source_facts_digest?: string;
   is_derived_view: boolean;
   is_native_artifact: boolean;
-  known_semantic_losses: SemanticLoss[];
-}
-
-/** A single declared semantic loss, with enough attributes to be displayed in full. */
-export interface SemanticLoss {
-  /** Stable reference to the IR element or mapping this loss concerns. */
-  ref: string;
-  /** Human-readable description of what was lost and why. */
-  description: string;
-  /** Optional mapping rule or backend limitation responsible. */
-  mapping_rule?: string | null;
+  /** Declared semantic losses (Rust-side `Vec<String>`; each entry is a loss description). */
+  known_semantic_losses: string[];
 }
 
 /** Bidirectional traceability index. */

@@ -227,11 +227,11 @@ export function GraphView({
         ) : (
           <ul className="losses-list">
             {view.artifact.known_semantic_losses.map((loss, index) => (
-              <li key={loss.ref ?? index} className="loss-item">
-                <div className="loss__ref">{loss.ref}</div>
+              <li key={loss ?? index} className="loss-item">
+                <div className="loss__ref">IR element mapping</div>
                 <div className="loss__description">
-                  <span className="loss__text">{loss.description}</span>
-                  {loss.description.length > 120 ? (
+                  <span className="loss__text">{loss}</span>
+                  {loss.length > 120 ? (
                     <button
                       className="loss__toggle"
                       onClick={(e) => {
@@ -249,9 +249,6 @@ export function GraphView({
                     </button>
                   ) : null}
                 </div>
-                {loss.mapping_rule ? (
-                  <div className="loss__rule">{loss.mapping_rule}</div>
-                ) : null}
               </li>
             ))}
           </ul>

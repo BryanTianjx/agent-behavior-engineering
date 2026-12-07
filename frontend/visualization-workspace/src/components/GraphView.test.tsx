@@ -26,16 +26,8 @@ function makeBundleView(
       is_derived_view: true,
       is_native_artifact: isNativeArtifact,
       known_semantic_losses: [
-        {
-          ref: 'ir:element:1',
-          description: 'Action output type not preserved in Mermaid.',
-          mapping_rule: 'action→message',
-        },
-        {
-          ref: 'ir:element:2',
-          description: 'Guard condition dropped.',
-          mapping_rule: null,
-        },
+        'Action output type not preserved in Mermaid.',
+        'Guard condition dropped.',
       ],
     },
     trace_index: { node_to_element: {}, element_to_nodes: {} },
