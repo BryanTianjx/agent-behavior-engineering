@@ -268,6 +268,170 @@ Gate D should not become "all tasks have been checked off" summary gate, but sho
 - Positive and negative cryptographic test vectors
 - Independent security design review
 
+
+## R-01 Detail: TASK-010 Three-Phase Implementation Gate Dependencies
+
+## R-02 Detail: TASK-010 & TASK-013 Clock Dependency Adjustment
+
+### Inverted Clock Responsibility Resolution
+
+**Problem**: TASK-010 scope included complete RFC3339 timestamp parsing, Clock injection, and Key expiry checks. TASK-013's responsibility was to establish Trusted Clock, unify time source and timestamp semantics, and TASK-013 depended on TASK-010.
+
+**Implication**:
+- TASK-010's acceptance required a trusted Clock abstraction
+- TASK-013 was responsible for establishing trusted Clock abstraction
+- Two tasks' implementation boundaries could wait for each other, or two implementers could define incompatible time semantics
+
+### Suggested Adjustment
+
+| Task | Responsible Content |
+| ---- | ------------------------ |
+| **TASK-013** | Clock Provider, time source classification, clock failure semantics, timestamp field semantics |
+| **TASK-010** | Use unified Clock to complete Key expiry, signature validity and time judgement |
+
+### Design Contract First
+
+TASK-013's Clock interface and timestamp semantics should form a design contract first, then TASK-010 uses that contract. The two tasks can proceed in parallel on design, but should not maintain this ambiguous implementation dependency.
+
+### Revised Dependency Structure (Second Condition: Trust & Runtime Semantics)
+
+**Trust**
+- TASK-011 Trust Anchor
+- TASK-010 Signature Verification
+
+**Runtime**
+- TASK-012 Outcome
+- TASK-013 Clock
+
+**Correlation**
+- TASK-014 Correlation
+
+**Provenance & Integration**
+- TASK-015 Consumer-verified Provenance
+
+## R-03 Detail: TASK-011 Trust Anchor and TASK-010 Key Resolver Common Trust Contract
+
+### Shared Contract Design Problem
+
+TASK-010 (Signature Verification, Key Resolver) and TASK-011 (Trust Anchor source, Verified Loading) do not have a simple predecessor relationship. The genuine dependency requires:
+
+1. First defining who can become a Trust Anchor
+2. Clarifying how Trust Anchor parses trusted Key / Producer Identity
+3. Clarifying how Consumer verifies signatures and evidence
+4. Only then can `VerifiedEvidence` or `VerificationReceipt` constructs that cannot be forged be generated
+
+### Common Consumer Trust Contract
+
+First establish a common **Consumer Trust Contract**, clarifying:
+- Trust Anchor's trusted source
+- Key Resolver's trust boundary
+- Producer Identity binding method
+- Signature coverage scope
+- Verification Receipt construction permission
+- Verification failure state semantics
+
+Then split TASK-010 and TASK-011 into tasks that can share the contract, implement independently, and test independently. Do not simply assume TASK-010 goes first because its number is lower.
+
+### Revised Dependency Structure (Second Condition: Trust & Runtime Semantics - Common Contract Design)
+
+**Trust**
+- TASK-011 Trust Anchor
+- TASK-010 Signature Verification
+
+**Runtime**
+- TASK-012 Outcome
+- TASK-013 Clock
+
+**Correlation**
+- TASK-014 Correlation
+
+**Provenance & Integration**
+- TASK-015 Consumer-verified Provenance
+- TASK-021 Real Runtime Collector
+
+After both are completed, enter TASK-022 E2E Consumer Verification.
+
+**Parallel Assurance Work**
+- TASK-016 / TASK-017 Storage
+- TASK-018 Formal Tool Integrity
+- TASK-019 Fuzz / IR Properties
+- TASK-020 Frontend Dependency Audit
+
+TASK-021 can synchronously conduct Runtime observability investigation and Hook prototype, but true Runtime Conformance acceptance must wait for stable basic event semantics.
+- TASK-021 Real Runtime Collector
+
+After both are completed, enter TASK-022 E2E Consumer Verification.
+
+### 010-A Gate A Prerequisite
+- 010-A (Trust Contract) must complete before Gate A can be closed
+- Acceptance criteria for Gate A include: Trust Anchor definition, Key Resolver contract, Producer Identity binding
+- 010-A deliverables serve as the Trust foundation for subsequent gates
+
+### 010-B Gate B Transition
+- 010-B (Cryptographic Verification) enables Gate B's safety invariants
+- Mandatory Evidence Binding requires 010-B verified results
+- Without 010-B, Gate B cannot verify signature validity or key expiry claims
+
+### 010-C Gate C Integration
+- 010-C (VerifiedEvidence API) integrates with Runtime Integration (Gate C)
+- enforced_features must derive from verified evidence, not Adapter static declaration
+- 010-C completion permits third-party Runtime Hook coverage assessment
+
+### Cross-Phase Dependencies
+
+## R-04 Detail: TASK-014 Split into Design/Test Phase and Implementation Phase (Depends on TASK-012)
+
+### Problem: TASK-014's Implementation Depends on TASK-012
+
+TASK-014 depends on TASK-012 being reasonable. TASK-012 needs to clearly define: NotStarted / Rejected, FailedNoEffect, Started, Succeeded, Indeterminate, Lost Response, Durable Recovery, and retry and reconciliation for non-idempotent operations. TASK-014 is responsible for binding ToolCall requests to the same Execution's terminal event.
+
+**Risk if TASK-014 is implemented first**: Pending may be incorrectly cleared; terminal events may be regenerated; Execution recovery may lose associated relationships; the same ToolCall may produce incorrect terminal states between different Executions.
+
+### Suggestion: Split TASK-014 into Two Phases
+
+- **TASK-014A**: Correlation Contract and negative test design, can start immediately
+- **TASK-014B**: Collector implementation and state migration integration, completes after TASK-012's Outcome contract is stable
+
+### Revised Dependency Relationship
+
+- **Code implementation dependency**: The previous task must complete before the following task can be properly implemented
+- **Acceptance evidence dependency**: The following task's final result requires certain trustworthy evidence
+
+TASK-018 primarily verifies TLA+, Alloy etc. formal tool artifacts' download integrity. It should not become a pre-condition for TASK-015's Consumer Verification implementation, nor should it block TASK-021's early Runtime Hook observability verification.
+
+**Suggestion**:
+- TASK-015 and TASK-018 proceed in parallel
+- TASK-021 can complete Runtime observability Spike and Collector prototype in advance
+- Gate B still requires Formal Tool Integrity to standard
+- Gate C's final acceptance still requires trustworthy Evidence, but does not require TASK-018 as a hard dependency for Collector development
+
+This can reduce unnecessary serial waiting.
+
+### Integration with Revised Dependency Structure
+
+**First Condition: Engineering Baseline**
+1. TASK-001 — CI Workflow
+2. TASK-002 — Fail-closed Gates
+3. TASK-003 / TASK-005 — Mutation, SBOM
+4. TASK-004 — Branch Protection
+
+**Second Condition: Trust & Runtime Semantics — Common Contract Design** (unchanged from R-03)
+
+**Third Condition: Provenance & Integration**
+- TASK-012 Outcome stable → TASK-014-B Collector fix
+- TASK-015 enters full integration after Trust & Runtime semantics contracts are stable
+
+TASK-016, TASK-018, TASK-019, TASK-020 can independently form workflows, do not need to block the above workflows.
+
+TASK-021 can synchronously conduct Runtime observability investigation and Hook prototype, but true Runtime Conformance acceptance must wait for stable basic event semantics.
+
+### First-Phase Implementation Impact
+
+TASK-014 can form a runnable code fix earlier than TASK-010, but cannot bypass TASK-012's Outcome and side effect semantics definition.首轮先完成：复合键设计；Collector 状态迁移设计；五类核心负向测试；并发测试；TASK-012 与 TASK-014 的事件语义对齐。然后再修改 `ToolCallCollector` 的实现。
+- 010-A must precede 010-B (Trust before Crypto implementation)
+- 010-B must precede 010-C (Verification before API construction)
+- Parallel work allowed: 010-A design can proceed while 011 Trust Anchor design is in parallel
+- All three phases must complete before TASK-022 E2E Consumer Verification
 After completing these, enter 010-B, 010-C.
 
 **Especially need to emphasize**:
@@ -279,6 +443,33 @@ After completing these, enter 010-B, 010-C.
 
 **First-phase delivery suggestions** (API concepts, not required exact types):
 ```rust
+
+## R-05 Detail: Remove TASK-018's Unnecessary Hard Dependency on TASK-015, TASK-021
+
+### Problem: TASK-018 as Hard Dependency Blocking
+
+TASK-018 primarily verifies TLA+, Alloy etc. formal tool artifacts' download integrity. It should not become a pre-condition for TASK-015's Consumer Verification implementation, nor should it block TASK-021's early Runtime Hook observability verification.
+
+**The Issue**: If TASK-018 is set as a hard dependency:
+- TASK-015 cannot begin Consumer Verification implementation until TASK-018 completes
+- TASK-021 cannot complete Runtime Hook可观测性 prototype until TASK-018 finishes
+- This creates unnecessary serial waiting that delays overall progress
+
+### Suggestion: Parallel Proceed with Weaker Conditions
+
+- **TASK-015 and TASK-018 proceed in parallel**: TASK-015 can design Consumer Verification while TASK-018 verifies tool artifact integrity
+- **TASK-021 completes Runtime observability Spike and Collector prototype in advance**: Early work can proceed without waiting for TASK-018
+- **Gate B still requires Formal Tool Integrity to standard**: The gate condition remains, but TASK-018 is not the gate's sole gatekeeper
+- **Gate C's final acceptance still requires trustworthy Evidence**: But TASK-018 is not a hard dependency for Collector development
+
+### Revised Dependency Structure Impact
+
+This adjustment reduces unnecessary serial waiting and allows:
+- TASK-015 to proceed with Provenance design while TASK-018 does its integrity verification
+- TASK-021 to complete early Runtime Hook work without TASK-018 blocking
+- Overall project acceleration while maintaining quality gates
+
+**Result**: TASK-015 and TASK-018 can advance in parallel; TASK-021's early work completes ahead of the full integration point; Gate B and Gate C standards are maintained without TASK-018 as a hard dependency.
 pub struct VerificationContext {
     pub trust_anchor: TrustAnchorId,
     pub key_resolver: KeyResolver,
@@ -445,6 +636,104 @@ TASK-017, TASK-018, TASK-019, TASK-020 can independently form workflows, do not 
 
 ---
 
+
+## R-07 Detail: Add Immutable Safety Invariants to Gate B That Cannot Pass via Ordinary Risk Acceptance
+
+### Problem: Gate B Risk Acceptance Overly Broad
+
+Gate B allows P0 / P1 Finding to pass as an exit condition via formal risk acceptance record. This rule is overly broad.
+
+The roadmap Section 9.2 already stipulates: Verified errors, cross-Execution evidence confusion, unverified Producer identity etc. cannot pass as production safety guarantee via ordinary risk acceptance.
+
+However, Gate B does not explicitly write these limitations into Gate conditions.
+
+### Suggestion: Add Six Non-Exemptible Safety Invariants
+
+These invariants cannot be exempted via ordinary risk acceptance. Risk acceptance can be used to record non-core compatibility issues, non-critical tool coverage gaps etc., but must not change ABE's credible state semantics.
+
+1. **Consumer must not trust Producer's self-reported `signature_valid`, `consumer_verified`, or `trust_level`**
+2. **Producer without trusted Anchor verification must not receive trusted identity**
+3. **ToolCall / Evidence from different Executions must not be mutually bound**
+4. **Missing, contradictory, timeout and unknown states must not produce `VERIFIED`**
+5. **Uncertain external side effects must not be downgraded to `FailedNoEffect`**
+6. **Unverified evidence must not satisfy Mandatory Evidence Binding**
+
+### Gate B Impact
+
+These invariants are hard requirements for Gate B. Without them, Gate B's credibility is compromised and cannot guarantee production safety.
+
+**Risk acceptance can be used for**: recording non-core compatibility issues, non-critical tool coverage gaps.
+
+**Risk acceptance cannot change**: ABE's credible state semantics.
+
+## R-08 Detail: Clarify Gate D Independent Reviewer Qualifications and Original Evidence Re-verification Requirements
+
+### Problem: Independent Review Definition Not Strict Enough
+
+Gate D's direction is correct, but the definition of independent review is not strict enough.
+
+### Suggestion: Clarify Five Requirements
+
+## R-09 Detail: Fix Dependency Graph to Make It Completely Consistent with task Dependencies Field
+
+### Problem: Dependency Graph Inconsistency
+
+The dependency graph in the roadmap must be completely consistent with the task Dependencies field. Currently, there may be discrepancies between the visualized dependency structure and the actual task dependency definitions.
+
+### Suggestion: Align Dependency Graph with Task Dependencies
+
+**Alignment Requirements**:
+1. Every arrow in the dependency graph must correspond to a defined Dependencies field in the task tracking system
+2. No dependency in the Dependencies field should be missing from the graph
+3. No dependency in the graph should exist without corresponding Dependencies field entry
+4. Dependency directions and types must match between graph and field definitions
+
+**Specific Adjustments**:
+- Review all 22 task dependencies against the roadmap's dependency graph
+- Fix any arrows that reference tasks without proper Dependencies field entries
+- Add missing dependency arrows for tasks that have defined prerequisites
+- Ensure dependency types (technical, gate, data) are consistently labeled
+- Verify that the dependency graph's root tasks (TASK-001, TASK-002, etc.) are correctly identified
+
+### Revised Dependency Graph Structure
+
+The dependency graph should reflect the exact dependency relationships defined in each task's Dependencies field, with no orphan dependencies or missing links. This ensures that:
+- Task sequencing is predictable and verifiable
+- Gate conditions can be traced to specific task dependencies
+- Project scheduling respects all technical prerequisites
+- The roadmap and task tracking system remain in sync
+
+### Verification Method
+
+To verify consistency:
+1. Extract all task Dependencies fields from the task tracking system
+2. Compare against the roadmap's dependency graph structure
+3. Identify and resolve any discrepancies
+4. Document the alignment for future reference
+
+**Result**: The dependency graph and task Dependencies field are fully aligned, providing a single source of truth for task ordering and prerequisites.
+
+1. **Independent Reviewer must not be the sole implementer of this improvement task**
+2. **Critical Trust / Security Findings must have independent review records**
+3. **Review must be bound to specific commit SHA and CI Run**
+4. **Reviewer must be able to re-derive conclusions from original Evidence, not just read the implementer's summary**
+5. **Unclosed Findings must record risk impact, mitigation measures, responsible person and re-review time**
+
+### Gate D Should Not Become "All Tasks Checked Off"
+
+Gate D should not become "all tasks have been checked off" summary gate, but should be a true independent engineering audit.
+
+### Gate D Structure
+
+- **Independent Reviewer**: Not the sole implementer, must have independent credentials
+- **Review Records**: Critical Trust/Security findings require independent review documentation
+- **Evidence Re-verification**: Reviewer re-derives from original Evidence, not implementer's summary
+- **Binding to Commit/CI**: Review tied to specific SHA and CI run for auditability
+- **Unclosed Findings Tracking**: Risk impact, mitigation, responsible person, re-review time all documented
+
+### Gate D Not a Summary Gate
+
+Gate D is a true independent engineering audit, not a "all tasks checked off" summary. This ensures genuine quality assurance rather than just marking completion.
 ## 7. Final Review Decision
 
 ### Review Result: Request Changes
@@ -472,6 +761,34 @@ PR #83's automatic CI is still running. This review has not submitted a formal R
 
 ---
 
+
+## R-06 Detail: Clarify Gate A's Blocking Rules for TASK-008, TASK-009
+
+### Problem: Gate A Scope Ambiguity
+
+TASK-008 is explicitly marked as Gate A; TASK-009 is marked as Gate A / D; Gate A's summary conditions do not explicitly list these two items; Gate A exit standard is written as "all Phase 0 blocking items VERIFIED."
+
+**This may cause executors to be uncertain whether TASK-008, TASK-009 are Gate A's mandatory blocking tasks.**
+
+### Suggestion: Clearly Distinguish Three Categories
+
+- **Gate A Blocking Tasks**: TASK-001 to TASK-007
+- **Gate A Closure Hygiene**: TASK-008
+- **Gate A Governance Evidence**: TASK-009
+
+**If TASK-008 or TASK-009 are not completed, whether they block Gate A should be written directly in the roadmap, rather than relying on the imprecise "Phase 0 blocking items" expression.**
+
+### Additional Gate A Requirements
+
+Gate A must prove that Required Checks actually take effect, not just that the Ruleset configuration exists. Must preserve genuine rejection operations and bypass strategy evidence.
+
+### Revised Gate A Structure
+
+| Category | Tasks | Purpose |
+| -------- | ----- | ------- |
+| **Gate A Blocking Tasks** | TASK-001 ~ TASK-007 | Core engineering baseline, gate cannot close without these |
+| **Gate A Closure Hygiene** | TASK-008 | Ensures completeness of phase 0 items, documented exit condition |
+| **Gate A Governance Evidence** | TASK-009 | Provides audit trail and governance documentation for the gate |
 ## 8. Audit Finding Mapping (All 12 ABE-AUD-005 Findings)
 
 | Finding | Corresponding Issue | Corresponding Task | Gate | Status |
