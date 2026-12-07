@@ -141,10 +141,12 @@ fn positive_file_store_lists_saved_projects_in_sorted_order() {
     store.save_package(&package("zeta")).expect("save zeta");
     store.save_package(&package("alpha")).expect("save alpha");
 
-    assert_eq!(
-        store.list_projects().expect("list projects"),
-        vec!["project:alpha".to_string(), "project:zeta".to_string()]
-    );
+    #[cfg(unix)]
+    let expected = vec!["project:alpha".to_string(), "project:zeta".to_string()];
+    #[cfg(windows)]
+    let expected = vec!["project_alpha".to_string(), "project_zeta".to_string()];
+
+    assert_eq!(store.list_projects().expect("list projects"), expected);
 }
 
 #[test]
