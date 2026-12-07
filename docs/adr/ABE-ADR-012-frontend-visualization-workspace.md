@@ -304,10 +304,10 @@ test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 | `abe visualize --json`（只读图工件序列化） | Implemented | `diagram.rs:362` `to_index_json`；`main.rs` `--json` 分支 | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 架构 / 依赖视图复用机器可读依赖事实 | Implemented | `abe_core::architecture` + `--architecture-root` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 22 个 crate 与分层门禁 | Implemented | `abe_core::architecture::WORKSPACE_CRATE_COUNT = 22`；`crates/abe-core/tests/architecture.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `frontend/visualization-workspace/` 目录 | **未实现**（本 ADR 签署前不得创建） | `ls -d frontend` → `No such file or directory` |
-| 只读 bundle 契约 `abe-workspace-bundle/v0.1` | **未实现**（ABE-VIS-02 实施卡内落地；字段取自既有 `DiagramArtifact`） | 无 |
-| React Flow + ELK.js 工作台 | | 无 | — | — | — | — |
-| 前端 CI job（`paths: frontend/**`） | **未实现**（随目录引入一并落地） | `.github/workflows/` 仅 `ci.yml` |
+| `frontend/visualization-workspace/` 目录 | Implemented | `frontend/visualization-workspace/`（React Flow + ELK.js 工作台） | 5c955a5 | — | — | — |
+| 只读 bundle 契约 `abe-workspace-bundle/v0.1` | Implemented | `crates/abe-cli/src/workspace.rs:24` `BUNDLE_SCHEMA_VERSION` | 5c955a5 | — | — | — |
+| React Flow + ELK.js 工作台 | Implemented | `frontend/visualization-workspace/src/`（App.tsx、bundle.ts、types.ts、layout.ts、components/） | 5c955a5 | — | — | — |
+| 前端 CI job（`paths: frontend/**`） | Implemented | `.github/workflows/frontend.yml`（typecheck / test / check:read-only / vite build / npm audit） | 5c955a5 | .github/workflows/frontend.yml | — | — |
 | Tauri 2 桌面壳 | | — | — | — | — | — |
 | WASM 离线模式 | | — | — | — | — | — |
 | 受控编辑模式（前端写回 IR） | **不在范围**（VIS-001 §4.3；现由决策 3 禁止） | — |

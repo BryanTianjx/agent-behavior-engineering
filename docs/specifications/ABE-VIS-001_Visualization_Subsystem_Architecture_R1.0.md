@@ -745,7 +745,7 @@ ABE-ENG-001 §5 的 crate 清单与 §18 的首期交付清单对 R1.0 是封闭
 | Comparison Engine（五种分析结果） | ⬜ Phase 4 |
 | 可视化工作台前端 | ⬜ Phase 2（需先补 ADR） |
 | UML / Security Model 视图 | ⬜ R1.1+ |
-| 其余四份配套规范 | ⬜ 待编写 |
+| 其余四份配套规范 | ✅ 已实现（ABE-VIS-002 Renderer 接口、ABE-VIS-003 Runtime Event/Trace、ABE-VIS-004 Design/Runtime Trace 映射分析、ABE-VIS-005 Workspace UI/UX） |
 
 ---
 
