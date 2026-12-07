@@ -663,6 +663,34 @@ PR #83's automatic CI is still running. This review has not submitted a formal R
 
 ---
 
+
+## R-06 Detail: Clarify Gate A's Blocking Rules for TASK-008, TASK-009
+
+### Problem: Gate A Scope Ambiguity
+
+TASK-008 is explicitly marked as Gate A; TASK-009 is marked as Gate A / D; Gate A's summary conditions do not explicitly list these two items; Gate A exit standard is written as "all Phase 0 blocking items VERIFIED."
+
+**This may cause executors to be uncertain whether TASK-008, TASK-009 are Gate A's mandatory blocking tasks.**
+
+### Suggestion: Clearly Distinguish Three Categories
+
+- **Gate A Blocking Tasks**: TASK-001 to TASK-007
+- **Gate A Closure Hygiene**: TASK-008
+- **Gate A Governance Evidence**: TASK-009
+
+**If TASK-008 or TASK-009 are not completed, whether they block Gate A should be written directly in the roadmap, rather than relying on the imprecise "Phase 0 blocking items" expression.**
+
+### Additional Gate A Requirements
+
+Gate A must prove that Required Checks actually take effect, not just that the Ruleset configuration exists. Must preserve genuine rejection operations and bypass strategy evidence.
+
+### Revised Gate A Structure
+
+| Category | Tasks | Purpose |
+| -------- | ----- | ------- |
+| **Gate A Blocking Tasks** | TASK-001 ~ TASK-007 | Core engineering baseline, gate cannot close without these |
+| **Gate A Closure Hygiene** | TASK-008 | Ensures completeness of phase 0 items, documented exit condition |
+| **Gate A Governance Evidence** | TASK-009 | Provides audit trail and governance documentation for the gate |
 ## 8. Audit Finding Mapping (All 12 ABE-AUD-005 Findings)
 
 | Finding | Corresponding Issue | Corresponding Task | Gate | Status |
