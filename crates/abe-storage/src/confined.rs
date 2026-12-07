@@ -614,6 +614,9 @@ mod tests {
     use super::ConfinedResolver;
 
     #[cfg(unix)]
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[cfg(unix)]
     #[test]
     fn logical_identity_is_preserved_on_unix() {
         // On Unix `:` is a legal file-name byte, so the physical name equals
@@ -657,7 +660,11 @@ mod tests {
     fn read_rejects_symlink_pointing_outside_project_root() {
         use std::os::unix::fs::symlink;
 
-        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let _guard = TempDirGuard(&root);
 
@@ -687,7 +694,11 @@ mod tests {
     fn read_rejects_symlink_swapped_in_after_metadata_check() {
         use std::os::unix::fs::symlink;
 
-        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let _guard = TempDirGuard(&root);
 
@@ -714,7 +725,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn read_allows_regular_file_inside_project() {
-        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
         let _guard = TempDirGuard(&root);
 
