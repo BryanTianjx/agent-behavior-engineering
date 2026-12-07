@@ -318,6 +318,7 @@ ABE 将测试结果、CI 状态和安全结论视为工程证据，而不是文�
 | [Development & Release Roadmap](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) | 能力路线与发布里程碑 |
 | [Architecture Decision Records](docs/adr/) | 架构决策及其演进记录 |
 | [Engineering Audit Reports](docs/audits/) | 工程审计、风险发现与整改证据 |
+| [ABE-ENG-001 R1.1 修订登记](docs/architecture/ABE-ENG-001-R1.1-revision-register.md) | 规范修订登记（`ABE-ENG-001-R1.1-REG`）：§5/§6/§14/§18 修订前后对照与生效边界。**R1.1 正文未修订、未发布，当前主线规范仍为 R1.0** |
 
 ## 参与贡献
 
