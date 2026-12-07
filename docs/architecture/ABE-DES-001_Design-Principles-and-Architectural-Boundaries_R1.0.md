@@ -5,7 +5,7 @@
 | 文档编号 / 版本 | ABE-DES-001 / R1.0 |
 | 文档类型 | 设计原则与架构边界汇总规范 |
 | 日期 | 2026-12-07 |
-| 状态 | 补充性设计基线；待维护者评审 |
+| 状态 | Under Review；技术评审建议 Conditional Acceptance；待维护者签署及整改闭环 |
 | 适用范围 | ABE 核心架构、模型 Backend、Validator / Verifier、Compiler、Runtime Contract、Evidence、Conformance、Runtime Integration |
 | 上位依据 | ABE-ARCH-001 R1.0、ABE-ENG-001 R1.0、ABE-IMPL-001 R1.0 |
 | 关联依据 | ABE-ADR-001、007、008、009、011；ABE-AUD-003 R1.0；ABE Development & Release Roadmap R1.0 |
@@ -59,9 +59,9 @@ ABE 的主链路分为不同责任域：
 2. Validation / Verification：检查规范结构、语义、不变量和可形式化性质；
 3. Compilation：将合格的 IR 编译为版本化 Runtime Contract 和 Mapping Manifest；
 4. Enforcement / Execution：接入 Runtime 消费 Contract，并在动作派发前执行授权和行为约束；
-5. Evidence / Assurance：采集执行事实，并独立检查其与 Contract 的符合性。
+5. Runtime / Adapter：在真实执行边界采集并输出执行事件与证据；\n6. Evidence / Assurance：ABE 接收、校验和关联提交的事件 / 证据，并独立检查其与 Contract 的符合性。
 
-任何层不得以自己的成功状态代替下一层的成功证据。模型生成成功不代表模型已验证；编译成功不代表 Runtime 已执行；Runtime 返回成功不代表业务目标已完成；Conformance 通过也不自动代表外部业务结果正确。
+任何层不得以自己的成功状态代替下一层的成功证据。模型生成成功不代表模型已验证；编译成功不代表 Runtime 已执行；Runtime 返回成功不代表业务目标已完成；Conformance 通过也不自动代表外部业务结果正确。执行事件的产生与采集由 Runtime / Adapter / Collector 负责，ABE 不应被描述为真实执行事实的原始采集者；ABE 负责消费、校验、关联和判定。
 
 **依据**：ABE-ADR-007、ABE-ADR-009、ABE-ENG-001。
 
@@ -102,7 +102,7 @@ ABE 的主链路分为不同责任域：
 
 `Requirement → Canonical IR → Runtime Contract → Runtime Binding → ToolCall → Runtime Event → Evidence Envelope → Consumer Verification → Conformance Result`
 
-每一跳必须定义稳定标识、版本 / digest、Producer、关联关系和信任边界。Consumer 应能够独立验证关键关联，而不是仅相信 Adapter 或 Agent 的汇总声明。
+每一跳必须定义稳定标识、版本 / digest、Producer、关联关系和信任边界。Consumer 应能够独立验证关键关联，而不是仅相信 Adapter 或 Agent 的汇总声明。该链路在本文件中是目标架构与验收要求，不表示当前仓库已实现完整链路；在真实 Runtime Collector、Contract Trust Anchor、密码学 Producer Verification 和跨对象绑定完成前，不得宣称端到端 Provenance Verified。
 
 至少应能检测或拒绝：
 - IR / Contract digest 不匹配；
@@ -114,6 +114,24 @@ ABE 的主链路分为不同责任域：
 - 关键证据链断裂或来源无法确认。
 
 **原则**：Evidence 完整性、Producer 身份真实性、事件观测真实性、事件完整性和行为符合性是不同属性，必须分别表达，不能用单一 `verified` 布尔值掩盖。
+
+### P03 / P05 / P06 / P07 当前实现状态（评审校准）
+
+以下状态以当前 main 分支实现、ABE-AUD-003 R1.0 及关联开放 Issue 为依据。**原则作为目标约束成立，不代表实现已达成。**
+
+| 原则 | 架构 / ADR 一致性 | 当前实现证据 | 评审状态 |
+|---|---|---|---|
+| P03 分层保证链 | 与 ADR-007、ADR-009、ENG-001 分层责任一致 | Compiler 可生成 Contract；Reference Runtime 可执行局部约束；Conformance 可消费事件 / 证据。但真实 Runtime 采集与集成仍缺失（#56），Contract Trust Anchor 仍有缺口（#48） | 原则通过；实现部分 |
+| P05 Verification ≠ Enforcement | 与 ADR-007 一致：ABE 生成，Runtime 派发前强制 | `ReferenceRuntime::dispatch` 存在动作 / 状态 / Capability 检查及拒绝测试；这不是第三方 Runtime 的真实 Hook。真实 Runtime Adapter Issue #56 仍开放 | 原则通过；仅参考实现得到证明 |
+| P06 Evidence Trust | 与 ADR-008 的来源分级、自述封顶、策略计算和完整性要求一致 | `verify_integrity` / `check_with_payloads` 已提供载荷摘要重算；但 #47 仍指出 `signature_valid` 未被实际消费、过期判断仅按年份、缺少真实 Consumer 验签 / Key Resolution。ADR-008 的 GAP-EV-01/02 与 Evidence Policy §5.6/§7 需同步复核 | 原则通过；实现未通过 |
+| P07 Provenance | 与 ADR-007 / ADR-008 / ADR-009 的 Contract、Evidence 和 Conformance 边界一致 | Event / Envelope 已有部分 execution、tool_call、element refs、sequence、timestamp、digest 字段；但真实 Runtime 到 Event / Evidence 的一对一绑定、Contract / IR / Runtime Binding 信任锚点及独立 Consumer 验证仍缺失。#48、#56、#57 开放 | 目标架构通过；端到端实现未通过 |
+
+补充限制：
+
+- P06 的 `TrustPolicy::effective_trust` 不得因存在签名字符串就视为验签成功；`signature_valid`、签名算法、Key ID / Version、撤销状态、完整过期时间及验证者来源必须形成实际验证链。
+- Conformance 的 `check()` 不提供 payload bytes 时，摘要完整性属于 `NOT_EVALUATED`；这不能支持 EV-3 / EV-5 或任何已验证完整性的声明。
+- P07 当前的字段存在不等于字段间关系已被验证。仅有 `execution_id` / `tool_call_id` / `behavior_element_refs` 字符串，不构成完整 Provenance。
+- P03 的 Evidence / Assurance 责任应表述为 ABE 消费和验证 Runtime 提供的事实；原始执行事实由 Runtime / Adapter / Collector 产生。
 
 ### P08 — Fail-Closed 与结论强度边界
 
