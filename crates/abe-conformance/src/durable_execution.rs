@@ -28,8 +28,8 @@
 //! - Recovery boundaries are derived from `attempt_id` changes only.
 //! - Lease/fencing rules prevent stale workers from submitting after lease expiry.
 
-use abe_core::{Digest, StableId};
 use crate::timeline::ClockUnavailable;
+use abe_core::{Digest, StableId};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};

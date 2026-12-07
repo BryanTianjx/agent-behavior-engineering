@@ -6,8 +6,8 @@
 //! are recorded faithfully — executor call counts and side-effect counts agree.
 
 use abe_conformance::{
-    AdapterDecision, DispatchDecision, ExecutionOutcome, NoopAdapter,
-    ReferenceRuntime, RejectionReason, RuntimeAdapter,
+    AdapterDecision, DispatchDecision, ExecutionOutcome, NoopAdapter, ReferenceRuntime,
+    RejectionReason, RuntimeAdapter,
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;

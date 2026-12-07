@@ -330,9 +330,7 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
     let days_from_civil = era * 146097 + doe - 719468;
 
-    let secs =
-        days_from_civil * 86400 + hour * 3600 + minute * 60 + second
-            - offset_secs;
+    let secs = days_from_civil * 86400 + hour * 3600 + minute * 60 + second - offset_secs;
     Some(secs)
 }
 
