@@ -665,6 +665,36 @@ These invariants are hard requirements for Gate B. Without them, Gate B's credib
 **Risk acceptance can be used for**: recording non-core compatibility issues, non-critical tool coverage gaps.
 
 **Risk acceptance cannot change**: ABE's credible state semantics.
+
+## R-08 Detail: Clarify Gate D Independent Reviewer Qualifications and Original Evidence Re-verification Requirements
+
+### Problem: Independent Review Definition Not Strict Enough
+
+Gate D's direction is correct, but the definition of independent review is not strict enough.
+
+### Suggestion: Clarify Five Requirements
+
+1. **Independent Reviewer must not be the sole implementer of this improvement task**
+2. **Critical Trust / Security Findings must have independent review records**
+3. **Review must be bound to specific commit SHA and CI Run**
+4. **Reviewer must be able to re-derive conclusions from original Evidence, not just read the implementer's summary**
+5. **Unclosed Findings must record risk impact, mitigation measures, responsible person and re-review time**
+
+### Gate D Should Not Become "All Tasks Checked Off"
+
+Gate D should not become "all tasks have been checked off" summary gate, but should be a true independent engineering audit.
+
+### Gate D Structure
+
+- **Independent Reviewer**: Not the sole implementer, must have independent credentials
+- **Review Records**: Critical Trust/Security findings require independent review documentation
+- **Evidence Re-verification**: Reviewer re-derives from original Evidence, not implementer's summary
+- **Binding to Commit/CI**: Review tied to specific SHA and CI run for auditability
+- **Unclosed Findings Tracking**: Risk impact, mitigation, responsible person, re-review time all documented
+
+### Gate D Not a Summary Gate
+
+Gate D is a true independent engineering audit, not a "all tasks checked off" summary. This ensures genuine quality assurance rather than just marking completion.
 ## 7. Final Review Decision
 
 ### Review Result: Request Changes
