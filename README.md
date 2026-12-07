@@ -14,6 +14,7 @@
 | [ABE-ARCH-001](docs/specifications/ABE-ARCH-001_Agent_Behavior_Engineering_Assurance_Architecture_R1.0.pdf) | 总体架构设计与最终方案 R1.0 |
 | [ABE-ENG-001](docs/specifications/ABE-ENG-001_Independent_Project_Architecture_Technology_Engineering_Spec_R1.0.pdf) | 独立项目总体架构、技术选型与工程实施规范 R1.0 |
 | [ABE-IMPL-001](docs/specifications/ABE-IMPL-001_Agent_Behavior_Engineering_Assurance_Implementation_R1.0.pdf) | 实施路线图、工程分解与验收方案 R1.0 |
+| [ABE Development & Release Roadmap R1.0](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) | E0–E6 能力路线与 R0–R3 发布里程碑、依赖顺序和 Release Gate |
 | [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 |
 
 ## 核心原则
