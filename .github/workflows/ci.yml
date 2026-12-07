@@ -42,7 +42,7 @@ jobs:
 
       - name: Dependency audit
         run: |
-          cargo install cargo-audit --locked
+          cargo install cargo-audit
           cargo audit
 
   # Storage path safety: the File Store must confine every resolved path to
@@ -216,7 +216,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          cargo install cargo-cyclonedx --version 0.5.10
           cargo cyclonedx --format json --spec-version 1.5
           expected=$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["packages"]))')
