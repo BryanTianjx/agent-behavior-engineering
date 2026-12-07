@@ -9,6 +9,10 @@
 
 ## 依据文档
 
+| 审计报告 | 内容 |
+| --- | --- |
+| [工程审计报告索引](docs/audits/README.md) | ABE-AUD-001 至 ABE-AUD-005 审计报告、基线与整改 Issue 索引 |
+
 | 文档 | 内容 |
 | --- | --- |
 | [ABE-ARCH-001](docs/specifications/ABE-ARCH-001_Agent_Behavior_Engineering_Assurance_Architecture_R1.0.pdf) | 总体架构设计与最终方案 R1.0 |
