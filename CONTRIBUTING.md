@@ -1,76 +1,157 @@
-# 贡献指南
+# Contributing Guide
 
-## 开发前置
+Thank you for contributing to Agent Behavior Engineering (ABE). This guide defines the minimum engineering, architecture, testing, and review requirements for changes submitted to this repository.
 
-```bash
-rustup show           # 确认工具链版本与 rust-toolchain.toml 一致
-cargo build --workspace
-cargo test --workspace
-```
+## 1. Contribution principles
 
-## 提交前质量门禁（必须全绿）
+All contributions MUST preserve the project's governing boundaries:
 
-```bash
-cargo fmt --all --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo build --workspace
-cargo test --workspace
-```
+1. **Canonical IR is authoritative.** MSC, SDL, BPMN, visualization bundles, Runtime Contracts, and other outputs are derived artifacts. A backend or view MUST NOT redefine IR semantics.
+2. **Layering is enforced.** Domain and IR crates MUST NOT depend on API, Storage, concrete backends, or external command-line tools.
+3. **Runtime independence is mandatory.** ABE models, validates, compiles contracts, and evaluates evidence. A connected Runtime owns execution and enforcement; adapters or collectors own event capture.
+4. **No implicit semantic loss.** Transformations MUST declare mapping kinds, assumptions, unsupported constructs, and semantic losses.
+5. **Fail closed.** Missing reports, invalid evidence, unsupported states, UNKNOWN, TIMEOUT, and tool errors MUST NOT be treated as success.
+6. **Trust is independently evaluated.** Producer-asserted trust levels are not proof. Consumer-side verification and the applicable Trust Policy determine effective trust.
+7. **Architecture changes are governed.** Changes to frozen boundaries or normative semantics require an ADR and review before implementation.
 
-在派发 worktree 里（`.worktrees/<task-id>`）不要直接跑上面的裸命令：多个 worktree 共享同一个
-`target/` 时会串用构建产物，门禁结论不可信。改用包装脚本，它会给本 checkout 分配独占的
-`CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<task-id>`）并审计产物归属：
+Normative specifications and accepted ADRs take precedence over explanatory examples in this guide. If documents conflict, stop and raise the discrepancy rather than silently choosing an interpretation.
 
-```bash
-tools/scripts/abe-gate.sh
-```
+## 2. Development environment
 
-规则与判定见 [docs/guides/worktree-dispatch-discipline.md](docs/guides/worktree-dispatch-discipline.md) §5。
+The repository pins its Rust toolchain in rust-toolchain.toml.
 
-## 收尾：回收本卡的构建目录
+    rustup show
+    rustc --version
+    cargo --version
 
-每张卡都会留下一个独占的 `CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<card-id>`，
-单卡 3–8 GB）。`cargo clean` 扫不到它们 —— 它们不是工作区的 `target/`。卡完成后请回收：
+Install the pinned toolchain and the components declared by the toolchain file (currently rustfmt and clippy) before running the quality gates.
 
-```bash
-tools/scripts/abe-cleanup-build.sh --dry-run   # 先看清单，不删
-tools/scripts/abe-cleanup-build.sh             # 执行回收
-```
+For a local checkout:
 
-脚本按**卡片状态**决定回收资格：`done` / `archived` 的卡才回收，在途卡一律保留
-（不看 mtime、不看进程）。判定规则与安全闸门见纪律文档 §5.6。
+    cargo build --workspace
+    cargo test --workspace
 
-## 架构约束
+The repository also contains a non-Cargo frontend under frontend/. When a change touches frontend assets, inspect the relevant package scripts and CI workflow and run the corresponding frontend checks; Rust tests alone do not validate frontend changes.
 
-这些约束由规范冻结，**修改前必须先走 ADR**：
+## 3. Build isolation and quality gates
 
-1. **依赖方向单向**（ABE-ENG-001 §5.1）。Domain / IR 不得依赖 API、Storage、
-   具体 Backend 或第三方 CLI。违反会破坏「Model-neutral」与「Runtime-independent」原则。
-2. **Canonical IR 是唯一权威行为语义来源**（ABE-ADR-001）。
-   Backend 只能产出派生视图，不得反向定义 IR 语义。
-3. **外部工具必须经 Adapter 接入**，锁定版本，声明 capability、timeout、
-   resource limit、diagnostics normalization 与 reproducibility metadata。
-4. **禁止执行模型文件中的脚本、宏、任意命令或生成代码**（ABE-ENG-001 §11）。
-5. **UNKNOWN / TIMEOUT / TOOL_ERROR 不得映射为通过**。
-   缺失验证报告时门禁必须 fail-closed。
-6. **转换必须声明映射类型、假设与语义损失**，不得隐式丢弃语义。
-7. **证据可信度不得由 Agent 自行声明提升**；信任等级由验证策略决定。
+### 3.1 Worktree isolation is mandatory
 
-## 提交信息
+When working in parallel Git worktrees, every checkout MUST use its own CARGO_TARGET_DIR. Do not share the repository's target/ directory or another worktree's build cache. Shared Cargo artifacts can cause a gate to execute binaries built from a different checkout.
 
-```
-<type>(<scope>): <summary>
-```
+Use the repository wrapper for local engineering gates:
 
-`type`：`feat` / `fix` / `docs` / `test` / `refactor` / `chore` / `perf`。
+    tools/scripts/abe-gate.sh
 
-## 版本化
+The wrapper performs formatting, Clippy, tests, and build-artifact ownership/isolation checks. Its supported options are documented in the script:
 
-- IR Schema 版本、Behavior 版本、Profile 版本、Backend 版本、Rule Set 版本、
-  Contract 版本各自独立演进（ABE-ENG-001 §15）。
-- 破坏性语义变更升级主版本，并提供迁移说明与差异报告。
-- 历史项目不得自动使用最新 Schema 重新解释。
+    tools/scripts/abe-gate.sh --help
+    tools/scripts/abe-gate.sh --print-env
 
-## ADR
+The governing procedure is Worktree Dispatch Discipline (docs/guides/worktree-dispatch-discipline.md). Do not use a bare Cargo command as acceptance evidence from a parallel worktree unless the checkout has first been assigned and verified an exclusive target directory.
 
-重大设计决策必须先写 ADR（见 [docs/adr/](docs/adr/)），评审通过后才动代码。
+### 3.2 Required checks
+
+For Rust changes, the expected local checks are:
+
+    cargo fmt --all --check
+    cargo clippy --workspace --all-targets -- -D warnings
+    cargo build --workspace
+    cargo test --workspace
+
+Run them through the isolated wrapper where worktrees or concurrent builds are involved. If a check cannot be run, record the exact command, reason, and affected scope in the PR. Never report a skipped or unexecuted check as PASS.
+
+For changes involving formal verification, fuzzing, mutation testing, SBOMs, generated artifacts, or frontend assets, run the corresponding project-specific checks and retain their outputs. A successful job that skipped its substantive validation step is not validation evidence.
+
+### 3.3 Build artifact cleanup
+
+Dedicated build directories are not necessarily removed by cargo clean. Reclaim them only through the repository cleanup procedure and only after confirming the associated task is terminal:
+
+    tools/scripts/abe-cleanup-build.sh --dry-run
+    tools/scripts/abe-cleanup-build.sh
+
+The cleanup script uses task status and provenance; do not manually delete an in-flight task's build directory.
+
+## 4. Architecture and behavior changes
+
+Before changing architecture or normative behavior:
+
+1. Identify the affected specification, ADR, crate boundary, schema, and compatibility surface.
+2. Determine whether the change is additive, behavior-preserving, or semantically breaking.
+3. Create or update an ADR for a material architecture decision.
+4. Update Canonical IR schemas, validators, backends, mappings, fixtures, and documentation as one coherent change where applicable.
+5. Add positive, negative, boundary, and regression tests.
+6. Document unsupported behavior and semantic loss explicitly.
+
+The following rules are particularly important:
+
+- Do not add execution of scripts, macros, shell commands, or generated code from model inputs.
+- External tools MUST be invoked through a versioned adapter with explicit capabilities, resource limits, timeouts, normalized diagnostics, and reproducibility metadata.
+- Do not collapse distinct failure or uncertainty states into a successful verdict.
+- Do not treat a Reference Runtime test as proof of integration with a third-party Runtime.
+- Do not treat an Evidence digest as proof of Producer identity or signature authenticity.
+- Do not update historical projects by silently reinterpreting them with the newest schema.
+
+Relevant normative material is maintained under docs/specifications/, docs/architecture/, and docs/adr/.
+
+## 5. Tests, fixtures, and generated artifacts
+
+A contribution SHOULD include the tests needed to demonstrate its behavior:
+
+- Unit tests for local semantics and error handling.
+- Integration tests for crate and API boundaries.
+- Positive and negative fixtures for model and schema validation.
+- Golden tests for deterministic generation and serialization.
+- Cross-model tests for mapping completeness and consistency.
+- Security tests for untrusted input, path confinement, and fail-closed behavior.
+- Reproducible tool outputs for formal verification and other external-tool checks.
+
+Generated artifacts MUST be reproducible from their declared source inputs and tool versions. If a generated artifact changes, include the corresponding source change or explain why the artifact is intentionally regenerated.
+
+## 6. Pull request requirements
+
+A Pull Request SHOULD contain:
+
+- A concise statement of the problem and intended result.
+- Scope and affected crates, schemas, specifications, or interfaces.
+- The design decision and relevant ADR references.
+- Tests and exact validation commands with outcomes.
+- Known limitations, skipped checks, migration notes, and semantic-loss disclosures.
+- Changelog updates for material user-visible or developer-visible changes.
+
+Keep PRs focused. Separate unrelated refactoring from behavior changes where practical. Do not include build output, local worktrees, secrets, credentials, or machine-specific paths.
+
+CI status is evidence, not a substitute for review. A green workflow does not waive architecture review, required evidence, or maintainer approval.
+
+## 7. Commit and versioning conventions
+
+Use the following commit message format:
+
+    <type>(<scope>): <summary>
+
+Common types: feat, fix, docs, test, refactor, chore, and perf.
+
+The project versions independently evolving contracts and artifacts, including IR Schema, Behavior, Profile, Backend, Rule Set, and Runtime Contract. A breaking semantic change requires an explicit compatibility and migration plan; do not assume that a crate version alone captures every contract version.
+
+Follow CHANGELOG.md for user-visible change recording and the project's versioning policy.
+
+## 8. Review, merge, and release governance
+
+- Architecture and behavior changes require review by the responsible maintainer.
+- ADR acceptance must follow the repository's ADR governance; an agent-generated review report is not a maintainer signature.
+- CI passing, a task being marked complete, or a PR being ready does not by itself authorize merge.
+- Push, merge, and release actions require explicit maintainer authorization.
+- Do not add automation that bypasses review or performs an implicit merge or release.
+
+## 9. Security
+
+Do not publish secrets, private credentials, exploitable vulnerability details, or sensitive production data in Issues or Pull Requests. Follow SECURITY.md for vulnerability reporting.
+
+## 10. Project documents
+
+- README.md — project scope, architecture, capabilities, and current maturity.
+- SECURITY.md — security boundaries and vulnerability reporting.
+- CHANGELOG.md — notable changes.
+- LICENSE and NOTICE — legal terms and notices.
+- docs/audits/ — engineering audit findings and remediation baselines.
+- docs/adr/ — architecture decisions.
