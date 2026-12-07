@@ -2,9 +2,9 @@
 
 ABE-VIS-001 §9 的 **Phase 2 载体**：React Flow + ELK.js 的只读模型工作台。
 授权依据是 [`docs/adr/ABE-ADR-012-frontend-visualization-workspace.md`](../../docs/adr/ABE-ADR-012-frontend-visualization-workspace.md)
-（`Accepted`，2026-11-29，BryanTianjx 签署）。
+（`Accepted`，2026-11-29，BryanTianjx 签署）。双入口架构提案见\n[`ABE-ADR-014`](../../docs/adr/ABE-ADR-014-web-tui-visualization-architecture.md) 与\n[`ABE-VIS-005`](../../docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md)。
 
-## 1. 只读约束（强制，非建议）
+本目录仅包含浏览器 Web UI，不是桌面客户端，也不包含 TUI。拟议架构为 Web UI 与独立 Rust TUI 共享 Rust 后端及版本化 API；TUI 的设计与实施不属于本目录。ABE-ADR-014 当前为 Under Review，签署前该方向仍是设计提案。\n\n## 1. 只读约束（强制，非建议）
 
 **可视化产物不是事实来源。** 本工作台**没有**、也不得有写回 Canonical IR 的通道：
 
@@ -107,4 +107,4 @@ frontend/visualization-workspace/
 ```
 
 前端**不是** Cargo crate，不在 `[workspace] members` 内（`ls crates | wc -l` 仍为 22），
-也不引入 Tauri / Electron 等桌面运行时（ABE-ADR-012 决策 2、4）。
+也不引入 Tauri / Electron 等桌面运行时（ABE-ADR-012 决策 2、4）；本目录只负责 Web 客户端。
