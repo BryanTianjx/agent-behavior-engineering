@@ -320,6 +320,7 @@ mod tests {
             source_ir_digest: Some(Digest::of_str("ir")),
             source_facts_digest: None,
             is_derived_view: true,
+            is_native_artifact: false,
             known_semantic_losses: vec!["test".to_string()],
         }
     }

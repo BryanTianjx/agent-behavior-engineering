@@ -280,6 +280,7 @@ impl MermaidBackend {
             source_ir_digest,
             source_facts_digest,
             is_derived_view: true,
+            is_native_artifact: false,
             known_semantic_losses: losses,
         })
     }

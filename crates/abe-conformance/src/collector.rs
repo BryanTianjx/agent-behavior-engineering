@@ -120,7 +120,9 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self.pending.get(&(execution_id.clone(), tool_call_id.clone()))?;
+        let state = self
+            .pending
+            .get(&(execution_id.clone(), tool_call_id.clone()))?;
         if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
             return None; // already resolved — idempotent ignore
         }
@@ -148,8 +150,10 @@ impl ToolCallCollector {
             },
         };
 
-        self.pending
-            .insert((execution_id.clone(), tool_call_id.clone()), ToolCallState::Completed);
+        self.pending.insert(
+            (execution_id.clone(), tool_call_id.clone()),
+            ToolCallState::Completed,
+        );
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -166,7 +170,9 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self.pending.get(&(execution_id.clone(), tool_call_id.clone()))?;
+        let state = self
+            .pending
+            .get(&(execution_id.clone(), tool_call_id.clone()))?;
         if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
             return None;
         }
