@@ -271,6 +271,97 @@ Gate D should not become "all tasks have been checked off" summary gate, but sho
 
 ## R-01 Detail: TASK-010 Three-Phase Implementation Gate Dependencies
 
+## R-02 Detail: TASK-010 & TASK-013 Clock Dependency Adjustment
+
+### Inverted Clock Responsibility Resolution
+
+**Problem**: TASK-010 scope included complete RFC3339 timestamp parsing, Clock injection, and Key expiry checks. TASK-013's responsibility was to establish Trusted Clock, unify time source and timestamp semantics, and TASK-013 depended on TASK-010.
+
+**Implication**:
+- TASK-010's acceptance required a trusted Clock abstraction
+- TASK-013 was responsible for establishing trusted Clock abstraction
+- Two tasks' implementation boundaries could wait for each other, or two implementers could define incompatible time semantics
+
+### Suggested Adjustment
+
+| Task | Responsible Content |
+| ---- | ------------------------ |
+| **TASK-013** | Clock Provider, time source classification, clock failure semantics, timestamp field semantics |
+| **TASK-010** | Use unified Clock to complete Key expiry, signature validity and time judgement |
+
+### Design Contract First
+
+TASK-013's Clock interface and timestamp semantics should form a design contract first, then TASK-010 uses that contract. The two tasks can proceed in parallel on design, but should not maintain this ambiguous implementation dependency.
+
+### Revised Dependency Structure (Second Condition: Trust & Runtime Semantics)
+
+**Trust**
+- TASK-011 Trust Anchor
+- TASK-010 Signature Verification
+
+**Runtime**
+- TASK-012 Outcome
+- TASK-013 Clock
+
+**Correlation**
+- TASK-014 Correlation
+
+**Provenance & Integration**
+- TASK-015 Consumer-verified Provenance
+
+## R-03 Detail: TASK-011 Trust Anchor and TASK-010 Key Resolver Common Trust Contract
+
+### Shared Contract Design Problem
+
+TASK-010 (Signature Verification, Key Resolver) and TASK-011 (Trust Anchor source, Verified Loading) do not have a simple predecessor relationship. The genuine dependency requires:
+
+1. First defining who can become a Trust Anchor
+2. Clarifying how Trust Anchor parses trusted Key / Producer Identity
+3. Clarifying how Consumer verifies signatures and evidence
+4. Only then can `VerifiedEvidence` or `VerificationReceipt` constructs that cannot be forged be generated
+
+### Common Consumer Trust Contract
+
+First establish a common **Consumer Trust Contract**, clarifying:
+- Trust Anchor's trusted source
+- Key Resolver's trust boundary
+- Producer Identity binding method
+- Signature coverage scope
+- Verification Receipt construction permission
+- Verification failure state semantics
+
+Then split TASK-010 and TASK-011 into tasks that can share the contract, implement independently, and test independently. Do not simply assume TASK-010 goes first because its number is lower.
+
+### Revised Dependency Structure (Second Condition: Trust & Runtime Semantics - Common Contract Design)
+
+**Trust**
+- TASK-011 Trust Anchor
+- TASK-010 Signature Verification
+
+**Runtime**
+- TASK-012 Outcome
+- TASK-013 Clock
+
+**Correlation**
+- TASK-014 Correlation
+
+**Provenance & Integration**
+- TASK-015 Consumer-verified Provenance
+- TASK-021 Real Runtime Collector
+
+After both are completed, enter TASK-022 E2E Consumer Verification.
+
+**Parallel Assurance Work**
+- TASK-016 / TASK-017 Storage
+- TASK-018 Formal Tool Integrity
+- TASK-019 Fuzz / IR Properties
+- TASK-020 Frontend Dependency Audit
+
+TASK-021 can synchronously conduct Runtime observability investigation and Hook prototype, but true Runtime Conformance acceptance must wait for stable basic event semantics.
+- TASK-021 Real Runtime Collector
+
+After both are completed, enter TASK-022 E2E Consumer Verification.
+
 ### 010-A Gate A Prerequisite
 - 010-A (Trust Contract) must complete before Gate A can be closed
 - Acceptance criteria for Gate A include: Trust Anchor definition, Key Resolver contract, Producer Identity binding
