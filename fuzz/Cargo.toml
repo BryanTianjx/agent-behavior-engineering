@@ -16,5 +16,21 @@ libfuzzer-sys = "0.4"
 [package.metadata]
 cargo-fuzz = true
 
+[[bin]]
+name = "msc_parser"
+path = "fuzz_targets/msc_parser.rs"
+
+[[bin]]
+name = "sdl_parser"
+path = "fuzz_targets/sdl_parser.rs"
+
+[[bin]]
+name = "bpmn_parser"
+path = "fuzz_targets/bpmn_parser.rs"
+
+[[bin]]
+name = "ir_parser"
+path = "fuzz_targets/ir_parser.rs"
+
 [profile.release]
 opt-level = 3
