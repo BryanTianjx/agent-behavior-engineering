@@ -271,7 +271,8 @@ tools/scripts/abe-gate.sh
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── CHANGELOG.md
-└── LICENSE
+├── LICENSE
+└── NOTICE
 ```
 
 ### Workspace 分层
