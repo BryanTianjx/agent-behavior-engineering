@@ -383,7 +383,10 @@ fn atomic_write_failure_leaves_target_and_no_temp_file() {
     FileStore::atomic_write(&target, b"original").expect("seed write");
 
     // Read-only directory: temporary file cannot be created -> must fail, not silently write through
+    #[cfg(unix)]
     let mut perms = std::fs::metadata(&dir).expect("stat dir").permissions();
+    #[cfg(not(unix))]
+    let perms = std::fs::metadata(&dir).expect("stat dir").permissions();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

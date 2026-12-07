@@ -608,8 +608,12 @@ fn next_temp_sequence() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{physical_project_dir_name, ConfinedResolver};
+    use super::physical_project_dir_name;
 
+    #[cfg(unix)]
+    use super::ConfinedResolver;
+
+    #[cfg(unix)]
     #[test]
     fn logical_identity_is_preserved_on_unix() {
         // On Unix `:` is a legal file-name byte, so the physical name equals

@@ -709,7 +709,12 @@ fn negative_interrupted_write_leaves_no_partial_content_and_no_temp_file() {
         .expect("seed the artifact");
 
     let models_dir = store.project_dir("project-interrupted").join("models");
+    #[cfg(unix)]
     let mut perms = std::fs::metadata(&models_dir)
+        .expect("stat the models directory")
+        .permissions();
+    #[cfg(not(unix))]
+    let perms = std::fs::metadata(&models_dir)
         .expect("stat the models directory")
         .permissions();
     #[cfg(unix)]
