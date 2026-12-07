@@ -475,3 +475,25 @@ Report：根因、文件/符号/行号、变更、测试命令和结果、CI URL
 ---
 
 文档结束 — ABE-AUD-003 R1.0
+
+
+## 附录 C — GitHub Issue 映射（已创建）
+
+| 审计 ID | GitHub Issue | 依赖 |
+|---|---|---|
+| AUD3-F01 | [#44 修复 CI Workflow 结构](https://github.com/BryanTianjx/agent-behavior-engineering/issues/44) | 无 |
+| AUD3-F02 | [#45 恢复 fail-closed 质量门禁](https://github.com/BryanTianjx/agent-behavior-engineering/issues/45) | #44 |
+| AUD3-F03 | [#46 修复 ADR 生命周期与证据校验](https://github.com/BryanTianjx/agent-behavior-engineering/issues/46) | #44 |
+| AUD3-F04 | [#47 强制 Evidence 签名验证与密钥到期检查](https://github.com/BryanTianjx/agent-behavior-engineering/issues/47) | 无 |
+| AUD3-F05 | [#48 Verified Contract 强制可信锚点](https://github.com/BryanTianjx/agent-behavior-engineering/issues/48) | #47 |
+| AUD3-F06 | [#49 修正 Runtime Execution Outcome 语义](https://github.com/BryanTianjx/agent-behavior-engineering/issues/49) | 无 |
+| AUD3-F07 | [#50 注入可信时钟并校验 Evidence 时间](https://github.com/BryanTianjx/agent-behavior-engineering/issues/50) | #49 |
+| AUD3-F08 | [#51 建立可执行 Fuzz Workspace 与 IR Property Tests](https://github.com/BryanTianjx/agent-behavior-engineering/issues/51) | #44、#45 |
+| AUD3-F09 | [#52 强制 Mutation Score 与报告](https://github.com/BryanTianjx/agent-behavior-engineering/issues/52) | #44、#45、#47、#48、#49 |
+| AUD3-F10 | [#53 SBOM License 检查 fail-closed](https://github.com/BryanTianjx/agent-behavior-engineering/issues/53) | #44 |
+| AUD3-F11 | [#54 恢复 Windows 完整 Storage 回归](https://github.com/BryanTianjx/agent-behavior-engineering/issues/54) | #44 |
+| AUD3-F12 | [#55 验证 File Store 符号链接竞态防护](https://github.com/BryanTianjx/agent-behavior-engineering/issues/55) | #54 |
+| AUD3-F13 | [#56 实现可验证的真实 Runtime Event Collector](https://github.com/BryanTianjx/agent-behavior-engineering/issues/56) | #47、#48、#49 |
+| AUD3-F14 | [#57 建立 Runtime Action 与认证 Evidence 的 Provenance 链](https://github.com/BryanTianjx/agent-behavior-engineering/issues/57) | #47、#48、#49、#56 |
+
+> Issue 负责人当前登记为角色责任人，未绑定个人 GitHub 账号。审计基线与 Issue 正文均要求维护者在执行排期时确认具体 assignee。
