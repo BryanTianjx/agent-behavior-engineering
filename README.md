@@ -314,7 +314,8 @@ ABE 将测试结果、CI 状态和安全结论视为工程证据，而不是文�
 | [ABE-ENG-001](docs/specifications/ABE-ENG-001_Independent_Project_Architecture_Technology_Engineering_Spec_R1.0.pdf) | 项目架构、技术选型与工程规范 |
 | [ABE-IMPL-001](docs/specifications/ABE-IMPL-001_Agent_Behavior_Engineering_Assurance_Implementation_R1.0.pdf) | 实施方案与工程分解 |
 | [ABE-DES-001](docs/architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 设计原则与架构边界 |
-| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计（R1.0 历史基线） |\n| [ABE-VIS-005](docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口架构补充（待 ADR-014 评审） |
+| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计（R1.0 历史基线） |
+| [ABE-VIS-005](docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口架构补充（待 ADR-014 评审） |
 | [Development & Release Roadmap](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) | 能力路线与发布里程碑 |
 | [Architecture Decision Records](docs/adr/) | 架构决策及其演进记录 |
 | [Engineering Audit Reports](docs/audits/) | 工程审计、风险发现与整改证据 |
