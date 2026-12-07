@@ -58,7 +58,47 @@ def load_report(path: Path) -> dict:
     return data
 
 
+def _summary_from_outcomes_v27(report: dict) -> dict:
+    """Normalise cargo-mutants 27.x outcomes.json into a summary dict.
+
+    Top-level keys: total_mutants, missed, caught, timeout, unviable, success.
+    """
+    return {
+        "total": report.get("total_mutants", 0),
+        "killed": report.get("caught", 0) + report.get("timeout", 0),
+        "surviving": report.get("missed", 0),
+        "unviable": report.get("unviable", 0),
+    }
+
+
+def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
+    """Extract mutant entries from cargo-mutants 27.x outcomes list."""
+    mutants: list[dict] = []
+    for outcome in report.get("outcomes", []):
+        if not isinstance(outcome, dict):
+            continue
+        scenario = outcome.get("scenario")
+        if not isinstance(scenario, dict) or "Mutant" not in scenario:
+            # Baseline or non-mutant outcome — skip.
+            continue
+        m = scenario["Mutant"]
+        if not isinstance(m, dict):
+            continue
+        status = str(outcome.get("summary", "")).lower()
+        mutants.append({
+            "id": m.get("name"),
+            "file": m.get("file"),
+            "path": m.get("file"),
+            "status": status,
+        })
+    return mutants
+
+
 def extract_summary(report: dict) -> dict:
+    # cargo-mutants 27.x nests the summary at top level (total_mutants, etc.)
+    # and carries per-mutant details under "outcomes".
+    if "outcomes" in report:
+        return _summary_from_outcomes_v27(report)
     # cargo-mutants may nest the summary under different keys; accept several
     # shapes and normalise.
     for key in ("summary", "results", "mutation"):
@@ -188,6 +228,8 @@ def evaluate_gate(
 
     # Examine surviving mutants for critical ones and missing exceptions.
     mutants = get_list(summary, "mutants", "results", "details")
+    if not mutants and "outcomes" in report:
+        mutants = _mutants_from_outcomes_v27(report)
     exception_mutant_ids = {
         e.get("mutant_id") or e.get("id") or e.get("mutation_id")
         for e in exceptions

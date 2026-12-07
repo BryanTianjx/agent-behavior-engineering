@@ -392,6 +392,12 @@ impl ConfinedResolver {
                 // Path does not exist at all; fall through to open which will
                 // report the missing file.
             }
+            // Windows: read_link on a non-reparse-point file fails with
+            // ERROR_NOT_A_REPARSE_POINT (os error 4390, ErrorKind::Other),
+            // not InvalidInput/NotFound. Treat it as "not a symlink".
+            Err(e) if e.kind() == std::io::ErrorKind::Other && e.raw_os_error() == Some(4390) => {
+                // Not a symlink, proceed to open.
+            }
             Err(e) => {
                 return Err(Self::map_io_error("readlink", relative_path, e));
             }
