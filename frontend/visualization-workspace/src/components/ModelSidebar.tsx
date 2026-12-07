@@ -1,4 +1,5 @@
 import type { WorkspaceModel } from '../types';
+import { viewKindInfo } from '../types';
 
 interface ModelSidebarProps {
   models: WorkspaceModel[];
@@ -9,6 +10,18 @@ interface ModelSidebarProps {
 
 function shortDigest(digest: string): string {
   return digest.length > 12 ? `${digest.slice(0, 12)}…` : digest;
+}
+
+function viewCategorySummary(views: { view: string }[]): string {
+  const irDerived = views.filter((v) => {
+    try {
+      return viewKindInfo(v.view).category === 'ir_derived';
+    } catch {
+      return false;
+    }
+  }).length;
+  const facts = views.length - irDerived;
+  return `${irDerived} IR-derived · ${facts} engineering-facts`;
 }
 
 /** Multi-model navigation. */
@@ -42,7 +55,7 @@ export function ModelSidebar({
                     {model.validation.status}
                   </span>
                   <span className="muted">
-                    {model.ir_element_census.total} IR elements · {model.views.length} views
+                    {model.ir_element_census.total} IR elements · {model.views.length} views · {viewCategorySummary(model.views)}
                   </span>
                 </span>
                 <span className="model-card__digest" title={model.source_ir_digest}>

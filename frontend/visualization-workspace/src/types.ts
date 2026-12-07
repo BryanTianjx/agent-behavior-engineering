@@ -51,7 +51,18 @@ export interface DiagramArtifact {
   source_ir_digest?: string;
   source_facts_digest?: string;
   is_derived_view: boolean;
-  known_semantic_losses: string[];
+  is_native_artifact: boolean;
+  known_semantic_losses: SemanticLoss[];
+}
+
+/** A single declared semantic loss, with enough attributes to be displayed in full. */
+export interface SemanticLoss {
+  /** Stable reference to the IR element or mapping this loss concerns. */
+  ref: string;
+  /** Human-readable description of what was lost and why. */
+  description: string;
+  /** Optional mapping rule or backend limitation responsible. */
+  mapping_rule?: string | null;
 }
 
 /** Bidirectional traceability index. */
@@ -122,9 +133,97 @@ export interface WorkspaceModel {
   validation: ModelValidation;
 }
 
+/** Machine-readable view kind, aligned with Rust-side `abe_model::visualization::ViewKind`. */
+export type ViewKind =
+  | 'sequence'
+  | 'state'
+  | 'flowchart'
+  | 'activity'
+  | 'workflow'
+  | 'architecture'
+  | 'dependency';
+
+/** View category: IR-derived (nodes carry ir_element_ref) vs engineering-facts-derived. */
+export type ViewCategory = 'ir_derived' | 'engineering_facts';
+
+/** Registered metadata for a single view kind. */
+export interface ViewKindInfo {
+  kind: ViewKind;
+  /** User-facing display label. */
+  label: string;
+  /** Whether the view is derived from Canonical IR (vs engineering facts). */
+  category: ViewCategory;
+  /** Whether this view is rendered as an Interactive Graph Projection (React Flow). */
+  is_interactive_graph_projection: boolean;
+  /** Whether the artifact is a native model artifact (as opposed to a derived graph projection). */
+  is_native_artifact: boolean;
+}
+
+/** Authoritative registry of view kinds, labels and categories. */
+export const VIEW_KIND_REGISTRY: Record<ViewKind, ViewKindInfo> = {
+  sequence: {
+    kind: 'sequence',
+    label: 'Sequence / Interaction',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  state: {
+    kind: 'state',
+    label: 'State Machine',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  flowchart: {
+    kind: 'flowchart',
+    label: 'Flowchart',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  activity: {
+    kind: 'activity',
+    label: 'Activity',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  workflow: {
+    kind: 'workflow',
+    label: 'Workflow',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  architecture: {
+    kind: 'architecture',
+    label: 'Architecture',
+    category: 'engineering_facts',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  dependency: {
+    kind: 'dependency',
+    label: 'Dependency',
+    category: 'engineering_facts',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+};
+
+/** Look up view kind info by machine-readable name; throws on unknown kind (fail-closed). */
+export function viewKindInfo(view: string): ViewKindInfo {
+  const info = VIEW_KIND_REGISTRY[view as ViewKind];
+  if (!info) {
+    throw new Error(`Unknown view kind: ${view}`);
+  }
+  return info;
+}
+
 /** A single view. */
 export interface WorkspaceView {
-  view: string;
+  view: ViewKind;
   artifact: DiagramArtifact;
   trace_index: DiagramTraceIndex;
   projection_coverage: ProjectionCoverage;
