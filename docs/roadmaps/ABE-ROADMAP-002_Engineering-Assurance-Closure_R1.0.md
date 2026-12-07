@@ -674,6 +674,45 @@ Gate D's direction is correct, but the definition of independent review is not s
 
 ### Suggestion: Clarify Five Requirements
 
+## R-09 Detail: Fix Dependency Graph to Make It Completely Consistent with task Dependencies Field
+
+### Problem: Dependency Graph Inconsistency
+
+The dependency graph in the roadmap must be completely consistent with the task Dependencies field. Currently, there may be discrepancies between the visualized dependency structure and the actual task dependency definitions.
+
+### Suggestion: Align Dependency Graph with Task Dependencies
+
+**Alignment Requirements**:
+1. Every arrow in the dependency graph must correspond to a defined Dependencies field in the task tracking system
+2. No dependency in the Dependencies field should be missing from the graph
+3. No dependency in the graph should exist without corresponding Dependencies field entry
+4. Dependency directions and types must match between graph and field definitions
+
+**Specific Adjustments**:
+- Review all 22 task dependencies against the roadmap's dependency graph
+- Fix any arrows that reference tasks without proper Dependencies field entries
+- Add missing dependency arrows for tasks that have defined prerequisites
+- Ensure dependency types (technical, gate, data) are consistently labeled
+- Verify that the dependency graph's root tasks (TASK-001, TASK-002, etc.) are correctly identified
+
+### Revised Dependency Graph Structure
+
+The dependency graph should reflect the exact dependency relationships defined in each task's Dependencies field, with no orphan dependencies or missing links. This ensures that:
+- Task sequencing is predictable and verifiable
+- Gate conditions can be traced to specific task dependencies
+- Project scheduling respects all technical prerequisites
+- The roadmap and task tracking system remain in sync
+
+### Verification Method
+
+To verify consistency:
+1. Extract all task Dependencies fields from the task tracking system
+2. Compare against the roadmap's dependency graph structure
+3. Identify and resolve any discrepancies
+4. Document the alignment for future reference
+
+**Result**: The dependency graph and task Dependencies field are fully aligned, providing a single source of truth for task ordering and prerequisites.
+
 1. **Independent Reviewer must not be the sole implementer of this improvement task**
 2. **Critical Trust / Security Findings must have independent review records**
 3. **Review must be bound to specific commit SHA and CI Run**
