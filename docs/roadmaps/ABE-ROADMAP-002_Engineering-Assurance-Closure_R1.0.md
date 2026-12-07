@@ -268,6 +268,29 @@ Gate D should not become "all tasks have been checked off" summary gate, but sho
 - Positive and negative cryptographic test vectors
 - Independent security design review
 
+
+## R-01 Detail: TASK-010 Three-Phase Implementation Gate Dependencies
+
+### 010-A Gate A Prerequisite
+- 010-A (Trust Contract) must complete before Gate A can be closed
+- Acceptance criteria for Gate A include: Trust Anchor definition, Key Resolver contract, Producer Identity binding
+- 010-A deliverables serve as the Trust foundation for subsequent gates
+
+### 010-B Gate B Transition
+- 010-B (Cryptographic Verification) enables Gate B's safety invariants
+- Mandatory Evidence Binding requires 010-B verified results
+- Without 010-B, Gate B cannot verify signature validity or key expiry claims
+
+### 010-C Gate C Integration
+- 010-C (VerifiedEvidence API) integrates with Runtime Integration (Gate C)
+- enforced_features must derive from verified evidence, not Adapter static declaration
+- 010-C completion permits third-party Runtime Hook coverage assessment
+
+### Cross-Phase Dependencies
+- 010-A must precede 010-B (Trust before Crypto implementation)
+- 010-B must precede 010-C (Verification before API construction)
+- Parallel work allowed: 010-A design can proceed while 011 Trust Anchor design is in parallel
+- All three phases must complete before TASK-022 E2E Consumer Verification
 After completing these, enter 010-B, 010-C.
 
 **Especially need to emphasize**:
