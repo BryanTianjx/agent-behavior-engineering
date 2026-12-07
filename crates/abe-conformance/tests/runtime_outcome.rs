@@ -6,8 +6,8 @@
 //! are recorded faithfully — executor call counts and side-effect counts agree.
 
 use abe_conformance::{
-    AdapterDecision, DispatchDecision, ExecutionOutcome, NoopAdapter, NoopToolExecutor,
-    RejectionReason, ReferenceRuntime, RuntimeAdapter,
+    AdapterDecision, DispatchDecision, ExecutionOutcome, NoopAdapter,
+    ReferenceRuntime, RejectionReason, RuntimeAdapter,
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;
@@ -70,14 +70,6 @@ struct RecordingAdapter {
 }
 
 impl RecordingAdapter {
-    fn allow() -> Self {
-        Self {
-            decision: AdapterDecision::Allow,
-            healthy: true,
-            ..Default::default()
-        }
-    }
-
     fn deny() -> Self {
         Self {
             decision: AdapterDecision::Deny {
@@ -191,7 +183,11 @@ fn deny_records_not_started_and_zero_executor_calls() {
         "adapter deny must reject dispatch"
     );
     // Executor must never be invoked for a denied request.
-    assert_eq!(executor.calls(), 0, "denied request must not call the executor");
+    assert_eq!(
+        executor.calls(),
+        0,
+        "denied request must not call the executor"
+    );
     // The recorded outcome must be NotStarted, never Succeeded/FailedNoEffect/Indeterminate.
     assert!(
         matches!(adapter.last(), Some(ExecutionOutcome::NotStarted { .. })),

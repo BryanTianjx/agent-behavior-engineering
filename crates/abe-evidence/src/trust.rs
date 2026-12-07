@@ -257,7 +257,7 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
         (rest, "+00:00")
     } else if s.ends_with('+') || s.ends_with('-') {
         // Find the time-offset sign (after the 'T').
-        let sign_idx = s[11..].rfind(|c: char| c == '+' || c == '-')? + 11;
+        let sign_idx = s[11..].rfind(|c| ['+', '-'].contains(&c))? + 11;
         (&s[..sign_idx], &s[sign_idx..])
     } else {
         return None;
@@ -266,7 +266,7 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     // Strip optional fractional seconds: "YYYY-MM-DDTHH:MM:SS.ffffff" → "YYYY-MM-DDTHH:MM:SS".
     let (date_part, time_part) = body.split_once('T')?;
     let (time_part, _) = time_part.split_once('.').unwrap_or((time_part, ""));
-    let time_part = time_part.trim_end_matches(|c: char| c == 'Z' || c == '+' || c == '-');
+    let time_part = time_part.trim_end_matches(|c| ['Z', '+', '-'].contains(&c));
 
     let (date_str, time_str) = (date_part, time_part);
 
@@ -283,7 +283,11 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     let second: i64 = ts.next()?.parse().ok()?;
 
     // Basic range validation.
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
+    if !(1..=12).contains(&month)
+        || !(1..=31).contains(&day)
+        || hour > 23
+        || minute > 59
+        || second > 60
     {
         return None;
     }
@@ -296,11 +300,15 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     if off_hour > 23 || off_min > 59 {
         return None;
     }
-    let offset_secs = (off_hour as i64) * 3600 + (off_min as i64) * 60;
-    let offset_secs = if sign == "-" { -offset_secs } else { offset_secs };
+    let offset_secs = off_hour * 3600 + off_min * 60;
+    let offset_secs = if sign == "-" {
+        -offset_secs
+    } else {
+        offset_secs
+    };
 
     // Days from civil (Howard Hinnant's algorithm) → days since 1970-01-01.
-    let shifted_month = if month <= 2 { year + month - 3 } else { year + month - 3 };
+    let shifted_month = year + month - 3;
     // era handles years before/after 0 for the 400-year cycle.
     let era = if shifted_month >= 0 {
         shifted_month / 400
@@ -312,11 +320,9 @@ fn parse_rfc3339(s: &str) -> Option<i64> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
     let days_from_civil = era * 146097 + doe - 719468;
 
-    let secs = days_from_civil * 86400
-        + (hour as i64) * 3600
-        + (minute as i64) * 60
-        + second as i64
-        - offset_secs;
+    let secs =
+        days_from_civil * 86400 + hour * 3600 + minute * 60 + second
+            - offset_secs;
     Some(secs)
 }
 
@@ -727,7 +733,7 @@ mod tests {
         identity.authenticated = true;
         identity.signature = Some("sig".to_string());
         identity.signature_valid = true; // producer/self-asserted, no provenance
-        // signature_verified_by deliberately left None
+                                         // signature_verified_by deliberately left None
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(

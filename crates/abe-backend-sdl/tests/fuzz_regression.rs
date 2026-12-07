@@ -5,9 +5,7 @@ use std::path::{Path, PathBuf};
 use abe_backend_sdl::parse_sdl;
 
 fn repo_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
 }
 
 fn crash_dir() -> PathBuf {

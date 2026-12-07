@@ -242,11 +242,7 @@ impl ProvenanceChain {
     }
 
     /// Builds a chain link for a ToolCall (position 3).
-    pub fn tool_call(
-        tool_call_id: &str,
-        source_kind: LinkSourceKind,
-        verified: bool,
-    ) -> ChainLink {
+    pub fn tool_call(tool_call_id: &str, source_kind: LinkSourceKind, verified: bool) -> ChainLink {
         ChainLink {
             position: 3,
             node_name: "tool_call".to_string(),
@@ -260,11 +256,7 @@ impl ProvenanceChain {
     }
 
     /// Builds a chain link for a Runtime Event (position 4).
-    pub fn runtime_event(
-        event_id: &str,
-        source_kind: LinkSourceKind,
-        verified: bool,
-    ) -> ChainLink {
+    pub fn runtime_event(event_id: &str, source_kind: LinkSourceKind, verified: bool) -> ChainLink {
         ChainLink {
             position: 4,
             node_name: "runtime_event".to_string(),
@@ -426,7 +418,9 @@ mod tests {
                     verified: true,
                     trust_level: None,
                     verification_status: VerificationStatus::Verified,
-                    contradiction: Some("tool_call_id does not match any pending tool call".to_string()),
+                    contradiction: Some(
+                        "tool_call_id does not match any pending tool call".to_string(),
+                    ),
                 }
             } else {
                 make_verified_link(pos, "test", &format!("id-{pos}"))
@@ -510,10 +504,7 @@ mod tests {
             verification_status: VerificationStatus::Verified,
             contradiction: None,
         });
-        assert_eq!(
-            chain.highest_trust_level(),
-            Some(TrustLevel::SelfReported)
-        );
+        assert_eq!(chain.highest_trust_level(), Some(TrustLevel::SelfReported));
     }
 
     #[test]
@@ -550,17 +541,21 @@ mod tests {
             4
         );
         assert_eq!(
-            ProvenanceChain::evidence_envelope("ev-1", LinkSourceKind::Runtime, true, None, VerificationStatus::Unverified).position,
+            ProvenanceChain::evidence_envelope(
+                "ev-1",
+                LinkSourceKind::Runtime,
+                true,
+                None,
+                VerificationStatus::Unverified
+            )
+            .position,
             5
         );
         assert_eq!(
             ProvenanceChain::consumer_verification("v-1", true, None).position,
             6
         );
-        assert_eq!(
-            ProvenanceChain::conformance_result("r-1", true).position,
-            7
-        );
+        assert_eq!(ProvenanceChain::conformance_result("r-1", true).position, 7);
     }
 
     #[test]

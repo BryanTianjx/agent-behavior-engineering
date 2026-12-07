@@ -9,19 +9,19 @@
 
 pub mod analysis;
 pub mod assurance_view;
+pub mod collector;
 pub mod durable_execution;
 pub mod element_ref;
 pub mod events;
 pub mod generic_adapter;
 pub mod payload;
+pub mod provenance;
 pub mod report;
 pub mod runtime;
 pub mod security_view;
 pub mod timeline;
-pub mod collector;
 pub mod trace;
 pub mod trace_view;
-pub mod provenance;
 
 pub use abe_core::CapabilityScope;
 pub use analysis::{
@@ -41,6 +41,7 @@ pub use element_ref::{ElementRefResolver, RefOutcome, RefResolution};
 pub use events::{RuntimeEvent, RuntimeEventKind};
 pub use generic_adapter::{GenericAdapter, GENERIC_POLICY_VERSION};
 pub use payload::{DirectoryPayloadRepository, InlinePayloadRepository};
+pub use provenance::{ChainLink, ChainVerdict, LinkSourceKind, ProvenanceChain};
 pub use report::{
     ConformanceEngine, ConformanceReport, ConformanceStatus, EvidenceIntegrityStatus,
     PayloadRepository, Violation, ViolationKind,
@@ -63,7 +64,4 @@ pub use trace::{
 pub use trace_view::{
     render_runtime_view, render_runtime_views, RuntimeView, RuntimeViewKind,
     RUNTIME_VIEW_RULE_SET_VERSION,
-};
-pub use provenance::{
-    ChainLink, ChainVerdict, LinkSourceKind, ProvenanceChain,
 };

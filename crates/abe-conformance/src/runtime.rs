@@ -718,10 +718,13 @@ impl ReferenceRuntime {
                 if let Some(adapter) = &self.adapter {
                     adapter.record_execution(
                         &call_id,
-                        &ExecutionOutcome::FailedNoEffect { error: error.clone() },
+                        &ExecutionOutcome::FailedNoEffect {
+                            error: error.clone(),
+                        },
                     );
                 }
-                let message = format!("the tool call `{call_id}` failed before any side effect: {error}");
+                let message =
+                    format!("the tool call `{call_id}` failed before any side effect: {error}");
                 self.record_rejection(
                     RejectionReason::IllegalState,
                     &message,
@@ -754,9 +757,7 @@ impl ReferenceRuntime {
             // NotStarted / Started are produced by the admission/recovery layer,
             // not by a synchronous executor invocation.
             ExecutionOutcome::NotStarted { .. } | ExecutionOutcome::Started => {
-                let message = format!(
-                    "the tool call `{call_id}` did not start execution"
-                );
+                let message = format!("the tool call `{call_id}` did not start execution");
                 self.record_rejection(
                     RejectionReason::IllegalState,
                     &message,
@@ -2225,7 +2226,10 @@ mod tests {
         let evidence = runtime
             .contract_verification_evidence()
             .expect("evidence must be recorded");
-        assert!(evidence.verification_passed, "verification_passed must be true");
+        assert!(
+            evidence.verification_passed,
+            "verification_passed must be true"
+        );
         assert_eq!(evidence.contract_digest, digest);
     }
 
@@ -2244,7 +2248,10 @@ mod tests {
         let evidence = runtime
             .contract_verification_evidence()
             .expect("evidence must be recorded");
-        assert!(evidence.verification_passed, "verification_passed must be true");
+        assert!(
+            evidence.verification_passed,
+            "verification_passed must be true"
+        );
         assert_eq!(evidence.source_ir_digest, ir_digest);
     }
 

@@ -158,18 +158,18 @@ ABE-ENG-001 §4 已明确：「Trace 用于诊断关联，不自动等同审计�
 
 | 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `abe-model::visualization::VisualizationBackend` 契约 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `abe-model::visualization::MermaidBackend` | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `ModelArtifactKind::Mermaid` | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `is_derived_view` 显式标记 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `known_semantic_losses` 必填 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `source_ir_digest` 回溯锚点 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `abe visualize` CLI 命令 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| ABE-VIS-001 可视化子系统总体设计方案 R1.0 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `DiagramNode` / `DiagramEdge` 数据类型 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| Runtime 事件采集与轨迹存储 | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| Model-to-Runtime Mapping Engine | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| Comparison Engine（覆盖度 / 符合性分离） | Implemented |  | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe-model::visualization::VisualizationBackend` 契约 | Implemented | `crates/abe-model/src/visualization/mod.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe-model::visualization::MermaidBackend` | Implemented | `crates/abe-model/src/visualization/mermaid.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `ModelArtifactKind::Mermaid` | Implemented | `crates/abe-model/src/artifact.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `is_derived_view` 显式标记 | Implemented | `crates/abe-model/src/visualization/mod.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `known_semantic_losses` 必填 | Implemented | `crates/abe-model/src/visualization/mod.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `source_ir_digest` 回溯锚点 | Implemented | `crates/abe-model/src/visualization/mermaid.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `abe visualize` CLI 命令 | Implemented | `crates/abe-cli/src/main.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| ABE-VIS-001 可视化子系统总体设计方案 R1.0 | Implemented | `docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `DiagramNode` / `DiagramEdge` 数据类型 | Implemented | `crates/abe-model/src/visualization/diagram.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Runtime 事件采集与轨迹存储 | Implemented | `crates/abe-conformance/src/events.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Model-to-Runtime Mapping Engine | Implemented | `crates/abe-conformance/src/runtime.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+| Comparison Engine（覆盖度 / 符合性分离） | Implemented | `crates/abe-conformance/src/analysis.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 可视化工作台前端 | |  | — | — | — | — |
 | UML / SCXML / Structurizr / DMN / PlantUML / Graphviz 后端 | |  | — | — | — | — |
 | SDL-CIF 交换格式 | |  | — | — | — | — |

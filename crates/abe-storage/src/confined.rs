@@ -336,28 +336,26 @@ impl ConfinedResolver {
     pub fn read_to_string(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<String> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path)
-            .and_then(|mut file| {
-                let mut contents = String::new();
-                use std::io::Read;
-                file.read_to_string(&mut contents)
-                    .map_err(|e| Self::map_io_error("read", relative_path, e))?;
-                Ok(contents)
-            })
+        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+            let mut contents = String::new();
+            use std::io::Read;
+            file.read_to_string(&mut contents)
+                .map_err(|e| Self::map_io_error("read", relative_path, e))?;
+            Ok(contents)
+        })
     }
 
     /// Read a file inside `dir` as raw bytes.
     pub fn read(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path)
-            .and_then(|mut file| {
-                let mut contents = Vec::new();
-                use std::io::Read;
-                file.read_to_end(&mut contents)
-                    .map_err(|e| Self::map_io_error("read", relative_path, e))?;
-                Ok(contents)
-            })
+        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+            let mut contents = Vec::new();
+            use std::io::Read;
+            file.read_to_end(&mut contents)
+                .map_err(|e| Self::map_io_error("read", relative_path, e))?;
+            Ok(contents)
+        })
     }
 
     /// Open a file and verify it is not a symlink.
@@ -370,7 +368,11 @@ impl ConfinedResolver {
     /// On Unix, `O_NOFOLLOW` cannot be used portably via `OpenOptions::custom_flags`
     /// because `O_NOFOLLOW` and `O_DIRECTORY` share the same flag bit (0o200000)
     /// on Linux x86_64, which would cause `ENOTDIR` for regular files.
-    fn open_file_no_follow(project_path: &Path, _dir: &Dir, relative_path: &str) -> Result<std::fs::File> {
+    fn open_file_no_follow(
+        project_path: &Path,
+        _dir: &Dir,
+        relative_path: &str,
+    ) -> Result<std::fs::File> {
         let full_path = project_path.join(relative_path);
         let file = std::fs::File::open(&full_path)
             .map_err(|e| Self::map_io_error("open", relative_path, e))?;
@@ -586,7 +588,7 @@ fn next_temp_sequence() -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{ConfinedResolver, physical_project_dir_name};
+    use super::{physical_project_dir_name, ConfinedResolver};
 
     #[test]
     fn logical_identity_is_preserved_on_unix() {
@@ -621,10 +623,7 @@ mod tests {
             physical_project_dir_name("project:tool-agent"),
             "project_tool-agent"
         );
-        assert_eq!(
-            physical_project_dir_name("pro<ject>name"),
-            "pro_ject_name"
-        );
+        assert_eq!(physical_project_dir_name("pro<ject>name"), "pro_ject_name");
     }
 
     // ---- Issue #55 / AUD3-F12: symlink race resistance ----
@@ -644,11 +643,9 @@ mod tests {
         // Create a symlink inside the project pointing outside the root.
         symlink("/etc/passwd", root.join(&physical).join("evil-link")).unwrap();
 
-        let dir = cap_std::fs::Dir::open_ambient_dir(
-            root.join(&physical),
-            cap_std::ambient_authority(),
-        )
-        .unwrap();
+        let dir =
+            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
+                .unwrap();
         let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "evil-link");
         assert!(
             result.is_err(),
@@ -680,11 +677,9 @@ mod tests {
         std::fs::remove_file(root.join(&physical).join("target.txt")).unwrap();
         symlink("/etc/hostname", root.join(&physical).join("target.txt")).unwrap();
 
-        let dir = cap_std::fs::Dir::open_ambient_dir(
-            root.join(&physical),
-            cap_std::ambient_authority(),
-        )
-        .unwrap();
+        let dir =
+            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
+                .unwrap();
         let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "target.txt");
         assert!(
             result.is_err(),
@@ -703,11 +698,9 @@ mod tests {
         std::fs::create_dir_all(root.join(&physical)).unwrap();
         std::fs::write(root.join(&physical).join("hello.txt"), "hello world").unwrap();
 
-        let dir = cap_std::fs::Dir::open_ambient_dir(
-            root.join(&physical),
-            cap_std::ambient_authority(),
-        )
-        .unwrap();
+        let dir =
+            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
+                .unwrap();
         let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "hello.txt");
         assert!(result.is_ok(), "reading a regular file must succeed");
         assert_eq!(result.unwrap(), "hello world");

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use abe_core::{Digest, Error, Result, StableId};
 use abe_project::{ArtifactNode, ProjectManifest, ProjectPackage};
 
-use crate::confined::{ConfinedResolver, physical_project_dir_name};
+use crate::confined::{physical_project_dir_name, ConfinedResolver};
 use crate::sqlite_index::{IndexRow, SqliteIndex};
 
 /// The manifest file name inside a project package.
@@ -187,8 +187,12 @@ impl FileStore {
             .resolver()
             .open_project(project_id)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
-        let raw = ConfinedResolver::read_to_string(&self.project_dir(project_id), &dir, MANIFEST_FILE_NAME)
-            .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+        let raw = ConfinedResolver::read_to_string(
+            &self.project_dir(project_id),
+            &dir,
+            MANIFEST_FILE_NAME,
+        )
+        .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
 
@@ -298,7 +302,11 @@ impl FileStore {
             Err(_) => return Ok(()),
         };
 
-        if let Ok(yaml) = ConfinedResolver::read_to_string(&self.project_dir(project_id.as_str()), &dir, MANIFEST_FILE_NAME) {
+        if let Ok(yaml) = ConfinedResolver::read_to_string(
+            &self.project_dir(project_id.as_str()),
+            &dir,
+            MANIFEST_FILE_NAME,
+        ) {
             index.upsert(
                 project_id,
                 &IndexRow {

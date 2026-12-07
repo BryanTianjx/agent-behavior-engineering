@@ -145,7 +145,8 @@ impl ToolCallCollector {
             },
         };
 
-        self.pending.insert(tool_call_id.clone(), ToolCallState::Completed);
+        self.pending
+            .insert(tool_call_id.clone(), ToolCallState::Completed);
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -193,7 +194,8 @@ impl ToolCallCollector {
             },
         };
 
-        self.pending.insert(tool_call_id.clone(), ToolCallState::Failed);
+        self.pending
+            .insert(tool_call_id.clone(), ToolCallState::Failed);
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -221,12 +223,9 @@ impl ToolCallCollector {
         }
 
         let event = RuntimeEvent {
-            event_id: StableId::new(format!(
-                "cap-{execution_id}-{capability}-{}",
-                seq
-            ))
-            .ok()
-            .unwrap_or_else(|| StableId::new(format!("cap-{execution_id}-{seq}")).unwrap()),
+            event_id: StableId::new(format!("cap-{execution_id}-{capability}-{}", seq))
+                .ok()
+                .unwrap_or_else(|| StableId::new(format!("cap-{execution_id}-{seq}")).unwrap()),
             seq,
             kind: RuntimeEventKind::ToolCall,
             execution_id,
@@ -266,12 +265,9 @@ impl ToolCallCollector {
         }
 
         let event = RuntimeEvent {
-            event_id: StableId::new(format!(
-                "pol-{execution_id}-{policy}-{}",
-                seq
-            ))
-            .ok()
-            .unwrap_or_else(|| StableId::new(format!("pol-{execution_id}-{seq}")).unwrap()),
+            event_id: StableId::new(format!("pol-{execution_id}-{policy}-{}", seq))
+                .ok()
+                .unwrap_or_else(|| StableId::new(format!("pol-{execution_id}-{seq}")).unwrap()),
             seq,
             kind: RuntimeEventKind::ToolCall,
             execution_id,
@@ -316,7 +312,10 @@ impl ToolCallCollector {
     }
 
     /// Drain events from a [`RuntimeEventSource`] into the collector.
-    pub fn collect_from_source(&mut self, source: &mut dyn crate::trace::RuntimeEventSource) -> CollectionBatch {
+    pub fn collect_from_source(
+        &mut self,
+        source: &mut dyn crate::trace::RuntimeEventSource,
+    ) -> CollectionBatch {
         self.collector.collect(source)
     }
 }
@@ -419,12 +418,8 @@ mod tests {
             "2026-12-07T10:00:01Z",
             "2026-12-07T10:00:01Z",
         );
-        let second = collector.complete_tool_call(
-            exec,
-            tc,
-            "2026-12-07T10:00:02Z",
-            "2026-12-07T10:00:02Z",
-        );
+        let second =
+            collector.complete_tool_call(exec, tc, "2026-12-07T10:00:02Z", "2026-12-07T10:00:02Z");
 
         assert_eq!(second, None); // already resolved
         assert_eq!(collector.collected().len(), 2); // no duplicate event
@@ -536,11 +531,7 @@ mod tests {
             "2026-12-07T10:00:02Z",
         );
 
-        let seqs: Vec<u64> = collector
-            .collected()
-            .iter()
-            .map(|c| c.event.seq)
-            .collect();
+        let seqs: Vec<u64> = collector.collected().iter().map(|c| c.event.seq).collect();
         assert_eq!(seqs, vec![0, 1, 2]);
     }
 }
