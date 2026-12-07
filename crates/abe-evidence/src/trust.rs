@@ -139,11 +139,14 @@ impl TrustPolicy {
             }
         }
         // Signature must be present, independently verified (signature_valid == true),
-        // and carry verifier provenance. A bare signature string or a
-        // producer-self-asserted signature_valid does not authenticate the producer.
+        // carry verifier provenance (signature_verified_by), and record the
+        // cryptographic method used (signature_verification_method). A bare
+        // signature string or a producer-self-asserted signature_valid does not
+        // authenticate the producer.
         if identity.signature.is_none()
             || !identity.signature_valid
             || identity.signature_verified_by.is_none()
+            || identity.signature_verification_method.is_none()
         {
             return TrustLevel::SelfReported;
         }
@@ -212,6 +215,12 @@ pub struct ProducerIdentity {
     /// cannot elevate trust above `SelfReported`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signature_verified_by: Option<String>,
+    /// Cryptographic verification method used (e.g. `Ed25519`, `ES256`).
+    /// Records the actual algorithm used for consumer-side signature verification,
+    /// so the trust chain is auditable end-to-end. Absence means no independent
+    /// cryptographic verification was performed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_verification_method: Option<String>,
 }
 
 impl ProducerIdentity {
@@ -227,6 +236,7 @@ impl ProducerIdentity {
             authenticated: false,
             signature_valid: false,
             signature_verified_by: None,
+            signature_verification_method: None,
         }
     }
 }
@@ -686,6 +696,7 @@ mod tests {
         identity.signature = Some("sig".to_string());
         identity.signature_valid = true;
         identity.signature_verified_by = Some("consumer-verifier".to_string());
+        identity.signature_verification_method = Some("Ed25519".to_string());
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let level = TrustPolicy::effective_trust(
             ProducerKind::ExternalSystem,

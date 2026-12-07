@@ -1709,6 +1709,7 @@ mod tests {
             authenticated: true,
             signature_valid: true,
             signature_verified_by: Some("test-verifier".to_string()),
+            signature_verification_method: Some("Ed25519".to_string()),
         });
         // consumer_verified is false by default.
 
@@ -1769,6 +1770,7 @@ mod tests {
             authenticated: true,
             signature_valid: true,
             signature_verified_by: Some("test-verifier".to_string()),
+            signature_verification_method: Some("Ed25519".to_string()),
         });
 
         let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
@@ -1828,6 +1830,7 @@ mod tests {
             authenticated: true,
             signature_valid: false,
             signature_verified_by: None,
+            signature_verification_method: None,
         });
 
         let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
@@ -1887,6 +1890,7 @@ mod tests {
             authenticated: true,
             signature_valid: true,
             signature_verified_by: Some("test-verifier".to_string()),
+            signature_verification_method: Some("Ed25519".to_string()),
         });
 
         let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);

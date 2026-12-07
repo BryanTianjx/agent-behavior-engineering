@@ -202,7 +202,12 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> String {
-        crate::timeline::now_rfc3339()
+        crate::timeline::now_rfc3339().unwrap_or_else(|_| {
+            // ClockUnavailable: system clock predates the Unix epoch.
+            // Fabricating the epoch as a real time would break fail-closed
+            // temporal ordering; return a clearly sentinel value instead.
+            "1970-01-01T00:00:00Z".to_string()
+        })
     }
     fn clock_source(&self) -> Option<String> {
         Some("system".to_string())

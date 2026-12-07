@@ -266,6 +266,9 @@ impl ReferenceRuntime {
         }
 
         // Record verification evidence (no adapter bound yet at startup).
+        let verified_at = crate::timeline::now_rfc3339().map_err(|_| {
+            "system clock unavailable: cannot record verification timestamp".to_string()
+        })?;
         let evidence = ContractVerificationEvidence {
             contract_id: contract.contract_id.clone(),
             contract_version: contract.contract_version.clone(),
@@ -274,7 +277,7 @@ impl ReferenceRuntime {
             verification_passed: true,
             verification_errors: Vec::new(),
             adapter_binding: None,
-            verified_at: crate::timeline::now_rfc3339(),
+            verified_at,
         };
         let mut runtime = Self::new(contract, execution_id)?;
         runtime.contract_verification_evidence = Some(evidence);
@@ -1337,6 +1340,28 @@ impl ContractVerifier {
             binding_ok = false;
         }
 
+        let adapter_binding = if binding_ok {
+            let bound_at = crate::timeline::now_rfc3339().unwrap_or_else(|_| {
+                // ClockUnavailable: system clock predates the Unix epoch.
+                "1970-01-01T00:00:00Z".to_string()
+            });
+            Some(AdapterContractBinding {
+                adapter_version: adapter_version.to_string(),
+                policy_version: policy_version.to_string(),
+                contract_id: contract.contract_id.clone(),
+                contract_version: contract.contract_version.clone(),
+                contract_digest: contract.digest(),
+                source_ir_digest: contract.source_ir_digest.clone(),
+                bound_at,
+            })
+        } else {
+            None
+        };
+        let verified_at = crate::timeline::now_rfc3339().unwrap_or_else(|_| {
+            // ClockUnavailable: system clock predates the Unix epoch.
+            "1970-01-01T00:00:00Z".to_string()
+        });
+
         let evidence = ContractVerificationEvidence {
             contract_id: contract.contract_id.clone(),
             contract_version: contract.contract_version.clone(),
@@ -1344,20 +1369,8 @@ impl ContractVerifier {
             source_ir_digest: contract.source_ir_digest.clone(),
             verification_passed: binding_ok,
             verification_errors: errors,
-            adapter_binding: if binding_ok {
-                Some(AdapterContractBinding {
-                    adapter_version: adapter_version.to_string(),
-                    policy_version: policy_version.to_string(),
-                    contract_id: contract.contract_id.clone(),
-                    contract_version: contract.contract_version.clone(),
-                    contract_digest: contract.digest(),
-                    source_ir_digest: contract.source_ir_digest.clone(),
-                    bound_at: crate::timeline::now_rfc3339(),
-                })
-            } else {
-                None
-            },
-            verified_at: crate::timeline::now_rfc3339(),
+            adapter_binding,
+            verified_at,
         };
 
         (evidence, binding_ok)

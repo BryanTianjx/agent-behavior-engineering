@@ -97,16 +97,21 @@ pub fn format_rfc3339_utc(unix_seconds: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
+/// Error returned when the system clock is unavailable (predates the Unix epoch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClockUnavailable;
+
 /// Current system time (UTC, second precision, RFC 3339).
 ///
-/// Returns the epoch time if the system clock predates the Unix epoch — timestamps are used only for "when it was collected",
-/// and must not affect the verdict in reverse (the verdict looks only at `observed_at`).
-pub fn now_rfc3339() -> String {
+/// Returns `Err(ClockUnavailable)` if the system clock predates the Unix epoch,
+/// rather than fabricating the epoch as a real timestamp. Callers must not
+/// treat the Unix epoch as a valid collection time.
+pub fn now_rfc3339() -> Result<String, ClockUnavailable> {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX))
-        .unwrap_or(0);
-    format_rfc3339_utc(seconds)
+        .map_err(|_| ClockUnavailable)?;
+    Ok(format_rfc3339_utc(seconds))
 }
 
 /// Absolute skew between two timestamps (in seconds).
@@ -288,7 +293,7 @@ mod tests {
 
     #[test]
     fn now_is_parseable() {
-        let now = now_rfc3339();
+        let now = now_rfc3339().unwrap_or_else(|_| "1970-01-01T00:00:00Z".to_string());
         assert!(
             parse_rfc3339_utc(&now).is_some(),
             "system clock must format as RFC 3339: {now}"

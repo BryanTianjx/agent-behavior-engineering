@@ -169,7 +169,12 @@ impl Default for RuntimeEventCollector {
 impl RuntimeEventCollector {
     /// Construct a collector using the system clock.
     pub fn new() -> Self {
-        Self::with_clock(timeline::now_rfc3339)
+        Self::with_clock(|| {
+            crate::timeline::now_rfc3339().unwrap_or_else(|_| {
+                // ClockUnavailable: system clock predates the Unix epoch.
+                "1970-01-01T00:00:00Z".to_string()
+            })
+        })
     }
 
     /// Construct a collector using an injected clock.

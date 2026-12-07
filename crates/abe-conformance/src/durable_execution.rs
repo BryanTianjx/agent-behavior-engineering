@@ -29,6 +29,7 @@
 //! - Lease/fencing rules prevent stale workers from submitting after lease expiry.
 
 use abe_core::{Digest, StableId};
+use crate::timeline::ClockUnavailable;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -227,7 +228,7 @@ impl DurableEngine {
         let attempt = Attempt {
             attempt_id,
             status: AttemptStatus::Running,
-            started_at: Some(now_secs()),
+            started_at: Some(now_secs().unwrap_or(u64::MAX)),
             completed_at: None,
             external_effects: Vec::new(),
             reconciliation: None,
@@ -293,7 +294,7 @@ impl DurableEngine {
             checkpoint_id,
             state,
             payload_hash,
-            taken_at: now_secs(),
+            taken_at: now_secs().unwrap_or(u64::MAX),
             attempt_id,
         };
         instance.checkpoints.push(checkpoint.clone());
@@ -308,7 +309,7 @@ impl DurableEngine {
             return None;
         }
         attempt.status = AttemptStatus::Completed;
-        attempt.completed_at = Some(now_secs());
+        attempt.completed_at = Some(now_secs().unwrap_or(u64::MAX));
         Some(attempt.clone())
     }
 
@@ -320,7 +321,7 @@ impl DurableEngine {
             return None;
         }
         attempt.status = AttemptStatus::Failed;
-        attempt.completed_at = Some(now_secs());
+        attempt.completed_at = Some(now_secs().unwrap_or(u64::MAX));
         attempt.terminal_reason = Some(reason);
         Some(attempt.clone())
     }
@@ -336,7 +337,7 @@ impl DurableEngine {
             return None;
         }
         attempt.status = AttemptStatus::Unknown;
-        attempt.completed_at = Some(now_secs());
+        attempt.completed_at = Some(now_secs().unwrap_or(u64::MAX));
         attempt.terminal_reason = Some(reason);
         Some(attempt.clone())
     }
@@ -349,7 +350,7 @@ impl DurableEngine {
             return None;
         }
         attempt.status = AttemptStatus::Cancelled;
-        attempt.completed_at = Some(now_secs());
+        attempt.completed_at = Some(now_secs().unwrap_or(u64::MAX));
         Some(attempt.clone())
     }
 
@@ -379,7 +380,7 @@ impl DurableEngine {
         let attempt = Attempt {
             attempt_id: new_attempt_id,
             status: AttemptStatus::Running,
-            started_at: Some(now_secs()),
+            started_at: Some(now_secs().unwrap_or(u64::MAX)),
             completed_at: None,
             external_effects: Vec::new(),
             reconciliation: None,
@@ -408,14 +409,14 @@ impl DurableEngine {
         if let Some(holder) = &attempt.lease_holder {
             if holder != &worker_id {
                 if let Some(expires) = attempt.lease_expires_at {
-                    if expires > now_secs() {
+                    if expires > now_secs().unwrap_or(u64::MAX) {
                         return None; // lease held by another worker, not expired
                     }
                 }
             }
         }
         attempt.lease_holder = Some(worker_id);
-        attempt.lease_expires_at = Some(now_secs() + ttl_seconds);
+        attempt.lease_expires_at = Some(now_secs().unwrap_or(u64::MAX) + ttl_seconds);
         Some(())
     }
 
@@ -444,7 +445,7 @@ impl DurableEngine {
             external_state,
             local_state,
             matched,
-            reconciled_at: now_secs(),
+            reconciled_at: now_secs().unwrap_or(u64::MAX),
         };
         let instance = self.instances.get_mut(instance_id)?;
         let attempt = instance.attempts.last_mut()?;
@@ -570,11 +571,11 @@ pub enum DurableViolation {
 // Helpers
 // ---------------------------------------------------------------------------
 
-fn now_secs() -> u64 {
+fn now_secs() -> Result<u64, ClockUnavailable> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_err(|_| ClockUnavailable)
 }
 
 // ---------------------------------------------------------------------------
