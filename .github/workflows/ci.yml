@@ -539,7 +539,7 @@ jobs:
           cargo mutants --file crates/abe-evidence/src/ --file crates/abe-conformance/src/ --file crates/abe-core/src/capability_scope.rs --test-workspace true --output target/cargo-mutants
       - name: Enforce mutation quality gate
         run: |
-          python3 scripts/mutation_gate.py --report target/cargo-mutants/outcomes.json --exceptions config/mutation-exceptions.json --min-score 80
+          python3 scripts/mutation_gate.py --report target/cargo-mutants/mutants.out/outcomes.json --exceptions config/mutation-exceptions.json --min-score 80
       - name: Upload mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
