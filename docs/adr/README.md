@@ -66,14 +66,14 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/reference_runtime_poc.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
 
 > §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
-> ADR-012 是顺延的第二条，ADR-013 是顺延的第三条（见「编号约定」）。
+> ADR-012 是顺延的第二条，ADR-013 是顺延的第三条，ADR-014 是顺延的第四条（Web UI + TUI 双入口可视化架构，见「编号约定」）。
 
 ## 评审签署登记表
 
 以下三栏由**人工评审人**填写。填写后需同步各 ADR 正文的状态行与
 「评审记录 → 签署」，再更新上方索引的状态列。Agent 不得代填。
 
-> 本表已于 2026-11-29 由维护者 BryanTianjx 签署定稿。签署依据与授权来源
+> 本表中既有 ADR 签署记录保持原样；新增 ADR-014 尚未签署，不属于既有签署批次。签署依据与授权来源
 > 逐份记录在各 ADR 的「签署来源与授权依据」小节；结论口径逐份取自该 ADR
 > 自己的「结论建议」节，其中 ADR-006 附隔离手段注记、ADR-008 与 ADR-009
 > 附整改条件、ADR-012 附评审人裁定条件（规范滞后按「ADR 先行」处理并登记
@@ -93,7 +93,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-012 | Accepted（附评审人裁定条件） | BryanTianjx | 2026-11-29 |
-| ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |
+| ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |\n| ABE-ADR-014 | 待人工评审 | — | — |
 
 ## 治理文档
 
@@ -116,7 +116,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 
 | 规范 | 内容 | 状态 |
 | --- | --- | --- |
-| [ABE-VIS-001](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 | 设计基线 |
+| [ABE-VIS-001](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 | 历史设计基线；§5.1 技术栈建议由 ADR-014 / VIS-005 取代 |\n| [ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口、Rust 统一后端、REST/SSE、事件总线与 SQLite 边界 | Proposed / Under Review |
 
 ## 编号约定
 
