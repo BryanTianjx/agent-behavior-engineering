@@ -1,9 +1,24 @@
 # 变更日志
 
-本文件记录 ABE 项目的显著变更。格式参考 [Keep a Changelog](https://keepachangelog.com/)，
+本文件记录 ABE 面向使用者和贡献者的重要变更，采用 [Keep a Changelog](https://keepachangelog.com/) 的组织方式，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## 记录规则
+
+- 所有尚未随正式版本发布的变更记录在 [Unreleased] 下。
+- 优先使用 Added、Changed、Fixed、Security、Deprecated、Removed 分类；复杂工程整改可保留主题小节，但必须说明可观察结果与证据。
+- 记录已完成且可追溯的变更，不把计划、未执行检查或仅声明的能力写成已完成。
+- 对测试、形式化验证、Fuzz、Mutation、SBOM 和 Runtime 集成，区分已执行、跳过、未运行和结果未知。
+- 发布时将对应内容归档到版本与日期标题下；不得覆盖或重写已发布版本的历史记录。
+- 本文件不是实时发布就绪声明；当前能力成熟度和未关闭风险以 README.md 与 docs/audits/README.md 为准。
+
 ## [Unreleased]
+
+### Changed — Repository documentation
+
+- 标准化根目录 README、贡献指南与安全策略之间的职责边界和交叉引用。
+- 明确 ABE 的 Runtime-independent 定位、Canonical IR 权威性、Evidence Trust 和第三方 Runtime 集成验收边界。
+- 修正形式化验证与 Runtime 集成限制的表述，使其与当前工程审计区分一致。
 
 ### F08 File Store 路径边界与符号链接安全（Issue #22，ABE-AUD-002-F08）
 
@@ -755,10 +770,11 @@ workspace 用例数 495 → **544**：
 - 外部形式化工具（TLC / Alloy Analyzer）已**锁版并登记摘要**
   （TLC 1.7.4 / sha1 `bee4a54f…`；Alloy 6.2.0 / 上游未公布摘要 ⇒ 显式 `null` + 失败关闭），
   版本由 `tools/*/tool.lock.json` 经 `include_str!` 内嵌提供，代码中不再有 `"pinned"` 字面量。
-  但**本机从未真实执行过**这两个外部工具（无 java / 无 jar），因此
-  `abe verify` 仍返回 `UNKNOWN`，不得据此声称形式化验证已通过
-  （`abe-formal-tla` / `abe-formal-alloy` 的 verifier 都把 `ToolUnavailable`
-  映射为 `VerificationOutcome::Unknown`）。
+  当前审计快照中，TLA+ / Alloy CI 检查 Job 已执行并通过；但这只证明该次 CI
+  所覆盖的任务执行成功，不代表所有声明性质均已编码、检查，也不代表工具工件完整性
+  与可复现性问题已全部关闭。未编码性质、缺失工件、工具不可用、执行失败或结果无法
+  判定时，相关结论仍必须保持 UNKNOWN 或非通过状态。CI Job 的 PASS 不得扩大解释
+  为全部形式化性质均已验证。
 - 跨模型规则引擎已落地 ABE-ARCH-001 §9 的全部 10 条规则
   （CV-001…CV-010，`crates/abe-validator/src/cross_model.rs`）。但
   CV-005 / CV-006 / CV-007 / CV-008 所需的 Petri / DMN / TLA+ / UPPAAL 视图
@@ -771,9 +787,10 @@ workspace 用例数 495 → **544**：
 - `research-agent` 与 `durable-toolcall` 示例已落地（见上节），但仍是**样例资产**：
   没有 HTN/PDDL 规划器（`tasks.subtask_refs` 只是声明），也不经过参考 Runtime
   真实执行——轨迹 fixture 是手写的合法轨迹，用于符合性检查，不是 Runtime 产物。
-- `integrations/*/` 只有接入**契约与样例**，没有采集器/适配器：`codex` / `hermes` /
-  `claude` / `generic` 的 `enforced_features` 为空，符合性结论不会因此判任何 Runtime 符合；
-  真正接入需后续阶段，并提供「违规动作被拒绝」的可复跑证据。
+- integrations/ 已包含通用 Collector / Adapter 基础组件、接入契约与样例；
+  但尚未完成 Hermes / Codex / Claude 等真实第三方 Runtime Hook / Adapter 的端到端验收。
+  enforced_features 等能力声明不能代替真实派发路径上的拦截、事件关联与负向拒绝证据；
+  在形成可复跑的真实 Runtime 证据前，不得宣称第三方 Runtime 已集成或受到 ABE 强制。
 - `prohibited_behaviors` 与 `retry_and_timeout_policies` 在契约里有字段，但
   `abe-conformance` 与参考 Runtime 都**没有**对应的强制执行点；把样例判为 `CONFORMANT`
   不构成「禁止行为已被检查」的证据。
