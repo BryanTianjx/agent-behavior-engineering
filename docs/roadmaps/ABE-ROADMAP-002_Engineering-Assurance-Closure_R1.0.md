@@ -443,6 +443,33 @@ After completing these, enter 010-B, 010-C.
 
 **First-phase delivery suggestions** (API concepts, not required exact types):
 ```rust
+
+## R-05 Detail: Remove TASK-018's Unnecessary Hard Dependency on TASK-015, TASK-021
+
+### Problem: TASK-018 as Hard Dependency Blocking
+
+TASK-018 primarily verifies TLA+, Alloy etc. formal tool artifacts' download integrity. It should not become a pre-condition for TASK-015's Consumer Verification implementation, nor should it block TASK-021's early Runtime Hook observability verification.
+
+**The Issue**: If TASK-018 is set as a hard dependency:
+- TASK-015 cannot begin Consumer Verification implementation until TASK-018 completes
+- TASK-021 cannot complete Runtime Hook可观测性 prototype until TASK-018 finishes
+- This creates unnecessary serial waiting that delays overall progress
+
+### Suggestion: Parallel Proceed with Weaker Conditions
+
+- **TASK-015 and TASK-018 proceed in parallel**: TASK-015 can design Consumer Verification while TASK-018 verifies tool artifact integrity
+- **TASK-021 completes Runtime observability Spike and Collector prototype in advance**: Early work can proceed without waiting for TASK-018
+- **Gate B still requires Formal Tool Integrity to standard**: The gate condition remains, but TASK-018 is not the gate's sole gatekeeper
+- **Gate C's final acceptance still requires trustworthy Evidence**: But TASK-018 is not a hard dependency for Collector development
+
+### Revised Dependency Structure Impact
+
+This adjustment reduces unnecessary serial waiting and allows:
+- TASK-015 to proceed with Provenance design while TASK-018 does its integrity verification
+- TASK-021 to complete early Runtime Hook work without TASK-018 blocking
+- Overall project acceleration while maintaining quality gates
+
+**Result**: TASK-015 and TASK-018 can advance in parallel; TASK-021's early work completes ahead of the full integration point; Gate B and Gate C standards are maintained without TASK-018 as a hard dependency.
 pub struct VerificationContext {
     pub trust_anchor: TrustAnchorId,
     pub key_resolver: KeyResolver,
