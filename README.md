@@ -25,8 +25,8 @@ ABE（Agent Behavior Engineering）将 Agent 的行为定义为可审查、可�
 | 跨模型一致性检查 | CV-001 至 CV-010 已实现 |
 | Contract Compiler / Reference Runtime | 基础能力已实现 |
 | Evidence / Conformance | 基础能力已实现；可信验证仍有审计整改项 |
-| 形式化验证 | TLA+ / Alloy 接入已建立；真实工具执行与验证结果仍需完成 |
-| 外部 Runtime Integration | 接入契约与样例已建立；真实 Collector / Adapter 尚未实现 |
+| 形式化验证 | Petri 分析已实现；TLA+ / Alloy CI 检查任务通过，但投影性质编码与工具工件完整性仍有审计整改项；未编码性质不得视为已验证 |
+| 外部 Runtime Integration | 通用事件收集 / 适配基础组件、接入契约与样例已建立；面向真实第三方 Runtime 的 Collector / Adapter 尚未完成端到端验收 |
 | 生产就绪状态 | **Not Ready** |
 
 最新正式工程审计为 [ABE-AUD-005 R1.0](docs/audits/ABE-AUD-005_Full_Engineering_Audit_R1.0.md)。该审计结论为 **NOT READY**，识别出 P0、P1 和 P2 整改项。审计报告记录了审计基线、代码证据、CI 运行结果及关联 GitHub Issues。请以审计报告和当前 CI 为准，不要仅依据本 README 的阶段标签判断质量门禁是否通过。
@@ -64,6 +64,8 @@ ABE 将这些问题拆分为可独立治理的工程阶段：
 | **Explicit Semantics** | 转换必须显式声明映射关系、假设和语义损失，不得静默丢弃行为语义。 |
 | **Capability-oriented** | 契约声明所需能力；实际授权和能力执行由外部 Runtime / Security 层负责。 |
 
+本节为现有架构规范与已签署 ADR 的原则摘要，不表示 [ABE-DES-001 R1.0](docs/architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) 已成为正式 Accepted 基线。该文档当前状态为 **Under Review**，技术评审建议 Conditional Acceptance，仍待维护者签署及整改闭环；如有冲突，以正式上位规范和已签署 ADR 为准。
+
 ## 架构概览
 
 ```text
@@ -94,7 +96,7 @@ Canonical Behavior IR --+----------------------+
                 Reference Runtime
 ```
 
-上图表达目标职责边界，不代表所有外部 Runtime 集成和可信证据链路均已完成。当前 Reference Runtime 用于验证 ABE 契约及参考语义，不能替代真实第三方 Runtime 的端到端集成验收。
+上图表达目标职责边界，不代表所有外部 Runtime 集成和可信证据链路均已完成。执行事件由外部 Runtime 及其 Adapter / Collector 产生和采集，ABE 负责接收、校验、关联与符合性判定。仓库已有通用 Collector / Adapter 基础组件，但尚无 Hermes、Codex 或 Claude 等真实第三方 Runtime Hook 的端到端验收。Reference Runtime 用于验证 ABE 契约及参考语义，不能替代真实第三方 Runtime 的集成验收。
 
 ### 关键架构边界
 
@@ -120,7 +122,7 @@ Canonical Behavior IR --+----------------------+
 | Storage / Project | 项目包、工件和相关数据管理 | 已实现；安全边界持续审计 |
 | CLI / API | 提供命令行和服务接口 | 已建立 |
 | Visualization | 从模型派生结构化可视化视图 | 已实现多种视图与输出格式 |
-| Runtime Integrations | 对接外部 Agent Runtime 并采集执行事实 | 当前只有接入契约与样例，尚无真实 Collector / Adapter |
+| Runtime Integrations | 对接外部 Agent Runtime 并采集执行事实 | 通用基础组件、接入契约与样例已存在；真实第三方 Runtime Hook / Adapter 尚未完成端到端验收 |
 
 ## 开发阶段与发布路线
 
@@ -136,10 +138,10 @@ ABE 使用两条相互独立的进度轴：
 | E0 | Repository Bootstrap | 完成 |
 | E1 | IR Foundation | 完成 |
 | E2 | Modeling PoC | 完成 |
-| E3 | Assurance PoC | 进行中；真实形式化工具执行尚未完成验收 |
+| E3 | Assurance PoC | 进行中；TLA+ / Alloy CI 检查任务已通过，但性质编码覆盖与工具工件完整性仍需整改验收 |
 | E4 | Contract & Runtime | 基础能力完成；仍有审计整改项 |
 | E5 | Evidence & Conformance | 基础能力完成；可信验证闭环仍有审计整改项 |
-| E6 | Integration Release | 进行中；真实 Runtime Collector / Adapter 尚未实现 |
+| E6 | Integration Release | 进行中；通用 Collector / Adapter 基础组件已存在，真实第三方 Runtime Hook / Adapter 的端到端证据尚未建立 |
 
 | 发布里程碑 | 目标 |
 | --- | --- |
@@ -231,9 +233,14 @@ tools/scripts/abe-gate.sh
 | `abe cross-check` | 执行跨模型一致性检查 |
 | `abe compile` | 编译 Runtime Contract 和映射信息 |
 | `abe run` | 运行参考 Runtime |
-| `abe verify` | 调用形式化验证后端；结果状态取决于工具实际执行情况 |
+| `abe verify` | 执行 Petri 分析或 TLA+ / Alloy 验证；结果取决于性质是否编码及工具实际执行情况 |
 | `abe conformance` | 根据 Contract、事件和 Evidence 检查符合性 |
+| `abe trace` | 从 Runtime Events 重建执行时间线与动态视图 |
+| `abe assurance` | 汇总符合性、覆盖率、信任保证和行为偏差分析 |
+| `abe workspace bundle` | 生成只读工作台 Bundle |
+| `abe schema` | 生成 Canonical IR Schema 兼容性报告并执行门禁 |
 | `abe report` | 汇总 Assurance 报告 |
+| `abe serve` | 启动 ABE REST API 服务 |
 | `abe visualize` | 生成派生可视化视图 |
 
 命令列表和参数可能随版本演进；请以当前构建产物的 CLI Help 为准。
@@ -320,8 +327,6 @@ ABE 将测试结果、CI 状态和安全结论视为工程证据，而不是文�
 - [docs/adr/](docs/adr/)：重大架构决策流程。
 
 涉及 Canonical IR 语义、依赖分层、Runtime Contract、Evidence Trust 或外部工具接入边界的变更，必须先完成相应设计评审和 ADR 更新。
-
-项目默认不自动执行 commit、push、merge 或 release；相关操作由维护者明确授权。
 
 ## 许可证
 
