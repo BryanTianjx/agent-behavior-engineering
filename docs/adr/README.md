@@ -104,6 +104,14 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [版本兼容与迁移策略](../architecture/versioning-and-migration-policy.md) | 八类版本对象的独立演进规则、执行期版本固定、迁移报告要求 | 生效 |
 | [ABE-ENG-001 R1.1 修订登记](../architecture/ABE-ENG-001-R1.1-revision-register.md) | 由 ABE-ADR-012 触发的规范修订登记：§5 / §6 / §14 / §18 四处条款的修订前后对照、处置方式、生效边界（R1.0 PDF 不改写）与完成判据；标识 `ABE-ENG-001-R1.1-REG` | 登记完成（R1.1 正文未修订） |\n| [ABE-DES-001 设计原则与架构边界](../architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 汇总 Canonical IR、Runtime 边界、Enforcement、Evidence Trust、Provenance、Fail-Closed 与 Conformance 判据；不替代上位规范或 ADR | 补充性设计基线（待评审） |
 
+## 设计原则评审
+
+| 文档 | 结论 | 状态 |
+|---|---|---|
+| [ABE-DES-001 Architecture Review R1.0](../reviews/ABE-DES-001_Architecture-Review_R1.0.md) | P03 / P05 原则与 ADR 一致但仅参考 Runtime 实现；P06 / P07 目标原则成立、实现仍有审计缺口 | Conditional Acceptance 技术建议；待维护者签署 |
+
+> 该评审记录不改变 ABE-ADR-007 / 008 / 009 的签署状态，不关闭 ABE-AUD-003 Issue，也不构成对 P06 / P07 实现完成的确认。
+
 ## 配套规范
 
 | 规范 | 内容 | 状态 |
