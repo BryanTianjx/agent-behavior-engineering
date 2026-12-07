@@ -308,6 +308,55 @@ export interface RuntimeEventRef {
   span_id?: string;
 }
 
+/** Authoritative conformance four-state verdict (Rust-side `ConformanceStatus`, serialized verbatim).
+ *
+ * The frontend must **not** recompute the verdict from raw events; it renders
+ * `status` as decided by the Rust-side `ConformanceEngine` (ABE-ADR-012 decision 7).
+ */
+export type AssuranceStatus = 'CONFORMANT' | 'NON_CONFORMANT' | 'PARTIAL' | 'INCONCLUSIVE';
+
+/** Evidence integrity status (Rust-side `EvidenceIntegrityStatus`, serialized verbatim). */
+export type EvidenceIntegrityStatus =
+  | 'VERIFIED'
+  | 'NOT_EVALUATED'
+  | 'FAILED'
+  | 'UNKNOWN';
+
+/** A single violation record (Rust-side `Violation`, serialized verbatim). */
+export interface AssuranceViolation {
+  kind: string;
+  description: string;
+  event_id?: string | null;
+  element_refs: string[];
+}
+
+/** A single diagnostic (Rust-side `Diagnostic`, serialized verbatim). */
+export interface AssuranceDiagnostic {
+  code: string;
+  severity: string;
+  category: string;
+  message: string;
+  element_refs?: string[];
+  requirement_refs?: string[];
+  remediation_hint?: string | null;
+}
+
+/** Authoritative Assurance report (Rust-side `ConformanceReport`, serialized verbatim).
+ *
+ * The frontend only renders `status`, `evidence_integrity_status`, `violations`,
+ * `diagnostics`, `checked_events`, `checked_evidence` and `assurance_note`; it never
+ * recomputes the verdict (ABE-ADR-012 decision 7).
+ */
+export interface AssuranceReport {
+  status: AssuranceStatus;
+  evidence_integrity_status: EvidenceIntegrityStatus;
+  violations: AssuranceViolation[];
+  diagnostics: AssuranceDiagnostic[];
+  checked_events: number;
+  checked_evidence: number;
+  assurance_note: string | null;
+}
+
 /** Root object of the bundle. */
 export interface WorkspaceBundle {
   bundle_schema_version: string;
