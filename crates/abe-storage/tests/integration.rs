@@ -112,9 +112,8 @@ fn positive_file_store_saves_and_loads_manifest() {
         package.manifest
     );
 
-    let expected_path = root
-        .path()
-        .join("project:tool-agent")
+    let expected_path = store
+        .project_dir("project:tool-agent")
         .join("abe.project.yaml");
     assert_eq!(Path::new(&stored.package_path), expected_path);
     assert!(
@@ -198,9 +197,8 @@ fn positive_write_artifact_registers_node_and_graph_downstream() {
         vec![&msc_node]
     );
 
-    let written = root
-        .path()
-        .join("project:tool-agent")
+    let written = store
+        .project_dir("project:tool-agent")
         .join("generated/msc/tool-flow.msc");
     assert_eq!(
         std::fs::read_to_string(&written).expect("artifact readable"),

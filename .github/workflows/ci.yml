@@ -492,10 +492,10 @@ jobs:
           components: rustfmt, clippy
       - name: Install cargo-fuzz
         run: |
-          cargo install cargo-fuzz --version 0.11.1 --locked
+          cargo install cargo-fuzz --version 0.11.1
       - name: Build fuzz target (${{ matrix.fuzz_target }})
         run: |
-          cargo fuzz build ${{ matrix.fuzz_target }} --release --locked
+          cargo fuzz build ${{ matrix.fuzz_target }} --release
       - name: Run fuzz (fast gate, 60s)
         if: github.event_name == 'pull_request'
         run: |
@@ -529,7 +529,7 @@ jobs:
           toolchain: 1.98.1
       - name: Install cargo-mutants
         run: |
-          cargo install cargo-mutants --version 0.18.0 --locked
+          cargo install cargo-mutants --version 0.18.0
       - name: Run mutation testing (fast subset)
         run: |
           cargo mutants --open-files crates/abe-evidence/src/,crates/abe-conformance/src/,crates/abe-core/src/capability_scope.rs --tests --report-format json
