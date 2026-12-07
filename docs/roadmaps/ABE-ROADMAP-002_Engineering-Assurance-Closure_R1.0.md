@@ -378,6 +378,56 @@ After both are completed, enter TASK-022 E2E Consumer Verification.
 - 010-C completion permits third-party Runtime Hook coverage assessment
 
 ### Cross-Phase Dependencies
+
+## R-04 Detail: TASK-014 Split into Design/Test Phase and Implementation Phase (Depends on TASK-012)
+
+### Problem: TASK-014's Implementation Depends on TASK-012
+
+TASK-014 depends on TASK-012 being reasonable. TASK-012 needs to clearly define: NotStarted / Rejected, FailedNoEffect, Started, Succeeded, Indeterminate, Lost Response, Durable Recovery, and retry and reconciliation for non-idempotent operations. TASK-014 is responsible for binding ToolCall requests to the same Execution's terminal event.
+
+**Risk if TASK-014 is implemented first**: Pending may be incorrectly cleared; terminal events may be regenerated; Execution recovery may lose associated relationships; the same ToolCall may produce incorrect terminal states between different Executions.
+
+### Suggestion: Split TASK-014 into Two Phases
+
+- **TASK-014A**: Correlation Contract and negative test design, can start immediately
+- **TASK-014B**: Collector implementation and state migration integration, completes after TASK-012's Outcome contract is stable
+
+### Revised Dependency Relationship
+
+- **Code implementation dependency**: The previous task must complete before the following task can be properly implemented
+- **Acceptance evidence dependency**: The following task's final result requires certain trustworthy evidence
+
+TASK-018 primarily verifies TLA+, Alloy etc. formal tool artifacts' download integrity. It should not become a pre-condition for TASK-015's Consumer Verification implementation, nor should it block TASK-021's early Runtime Hook observability verification.
+
+**Suggestion**:
+- TASK-015 and TASK-018 proceed in parallel
+- TASK-021 can complete Runtime observability Spike and Collector prototype in advance
+- Gate B still requires Formal Tool Integrity to standard
+- Gate C's final acceptance still requires trustworthy Evidence, but does not require TASK-018 as a hard dependency for Collector development
+
+This can reduce unnecessary serial waiting.
+
+### Integration with Revised Dependency Structure
+
+**First Condition: Engineering Baseline**
+1. TASK-001 — CI Workflow
+2. TASK-002 — Fail-closed Gates
+3. TASK-003 / TASK-005 — Mutation, SBOM
+4. TASK-004 — Branch Protection
+
+**Second Condition: Trust & Runtime Semantics — Common Contract Design** (unchanged from R-03)
+
+**Third Condition: Provenance & Integration**
+- TASK-012 Outcome stable → TASK-014-B Collector fix
+- TASK-015 enters full integration after Trust & Runtime semantics contracts are stable
+
+TASK-016, TASK-018, TASK-019, TASK-020 can independently form workflows, do not need to block the above workflows.
+
+TASK-021 can synchronously conduct Runtime observability investigation and Hook prototype, but true Runtime Conformance acceptance must wait for stable basic event semantics.
+
+### First-Phase Implementation Impact
+
+TASK-014 can form a runnable code fix earlier than TASK-010, but cannot bypass TASK-012's Outcome and side effect semantics definition.首轮先完成：复合键设计；Collector 状态迁移设计；五类核心负向测试；并发测试；TASK-012 与 TASK-014 的事件语义对齐。然后再修改 `ToolCallCollector` 的实现。
 - 010-A must precede 010-B (Trust before Crypto implementation)
 - 010-B must precede 010-C (Verification before API construction)
 - Parallel work allowed: 010-A design can proceed while 011 Trust Anchor design is in parallel
