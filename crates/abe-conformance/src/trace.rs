@@ -232,6 +232,44 @@ impl RuntimeEventCollector {
         }
     }
 
+    /// Collect a single event directly (used by the ToolCallCollector write path).
+    ///
+    /// Applies the same idempotent de-duplication by `(execution_id, event_id)` as
+    /// [`collect`]. Returns `true` if the event was accepted, `false` if it was a
+    /// duplicate that was ignored.
+    pub fn collect_one(&mut self, event: RuntimeEvent) -> bool {
+        let collected_at = (self.clock)();
+        if self.is_duplicate(&event) {
+            self.duplicate_event_ids
+                .push(event.event_id.as_str().to_string());
+            self.diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::new(DiagnosticCategory::Conformance, 12),
+                    format!(
+                        "duplicate event id `{}` in execution `{}` ignored \
+                         (idempotent handling)",
+                        event.event_id, event.execution_id
+                    ),
+                )
+                .element_ref(format!("event:{}", event.event_id.as_str()))
+                .remediation(
+                    "emit each runtime event once, or rely on the documented \
+                     idempotent de-duplication",
+                )
+                .build(),
+            );
+            return false;
+        }
+
+        self.next_arrival_seq += 1;
+        self.collected.push(CollectedEvent {
+            event,
+            collected_at,
+            arrival_seq: self.next_arrival_seq,
+        });
+        true
+    }
+
     /// Collected events (after de-duplication, in arrival order).
     pub fn collected(&self) -> &[CollectedEvent] {
         &self.collected

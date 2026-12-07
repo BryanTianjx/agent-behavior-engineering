@@ -138,6 +138,46 @@ test_case(
 """,
 )
 
+# 8. BogusStatus：非法英文状态应被拒绝
+test_case(
+    "BogusStatus 非法状态",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | BogusStatus | `crates/foo/src/lib.rs` | 1949cf8c | | | |
+""",
+)
+
+# 9. Implemented 缺少 code_path
+test_case(
+    "Implemented 缺少 code_path",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | Implemented | | 1949cf8c | | | |
+""",
+)
+
+# 10. Tested 缺少 test_path
+test_case(
+    "Tested 缺少 test_path",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某测试 | Tested | | 1949cf8c | .github/workflows/ci.yml#quality | | |
+""",
+)
+
+
 # 7. 正常情况：全部合法，应通过
 with tempfile.TemporaryDirectory() as td:
     tmpdir = Path(td)
@@ -150,7 +190,7 @@ with tempfile.TemporaryDirectory() as td:
 
 | 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 某功能 | Implemented | `scripts/check_adr_consistency.py` | 1949cf8c | .github/workflows/ci.yml#quality | docs/audits/report.md | v0.1.0 |
+| 某功能 | Implemented | `docs/adr/ABE-ADR-999-test.md` | 1949cf8c | .github/workflows/ci.yml#quality | docs/audits/report.md | v0.1.0 |
 """,
     )
     if code == 0:

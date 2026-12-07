@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
+use abe_conformance::events::Clock;
 use abe_conformance::{
     reconstruct_execution_timelines, reconstruct_with_engine_and_payloads, render_runtime_views,
     AdapterDecision, CapabilityScope, CollectedEvent, ConformanceEngine, ConformanceStatus,
@@ -88,17 +89,31 @@ fn constant_stamps(count: usize) -> Vec<&'static str> {
 // AC1: Rebuild the timeline from real execution events.
 // ---------------------------------------------------------------------------
 
+/// Deterministic, auto-incrementing clock for tests.
+struct IncrementingClock {
+    counter: Arc<AtomicI64>,
+}
+
+impl Clock for IncrementingClock {
+    fn now(&self) -> String {
+        let seconds = self.counter.fetch_add(1, Ordering::SeqCst);
+        format!("2026-11-28T10:00:{seconds:02}Z")
+    }
+    fn clock_source(&self) -> Option<String> {
+        Some("test".to_string())
+    }
+}
+
 #[test]
 fn timeline_is_reconstructed_from_real_runtime_events() {
     let counter = Arc::new(AtomicI64::new(0));
-    let clock_counter = Arc::clone(&counter);
+    let clock = IncrementingClock {
+        counter: Arc::clone(&counter),
+    };
     let mut runtime =
         ReferenceRuntime::new(contract(), StableId::new("exec:vis3").expect("valid id"))
             .expect("contract declares an initial state")
-            .with_clock(Box::new(move || {
-                let seconds = clock_counter.fetch_add(1, Ordering::SeqCst);
-                format!("2026-11-28T10:00:{seconds:02}Z")
-            }));
+            .with_clock(Box::new(clock));
 
     for target in ["READY", "RUNNING", "WAITING_TOOL"] {
         assert!(

@@ -109,16 +109,20 @@ impl TrustPolicy {
             )
     }
 
-    /// Effective trust level decided by the consumer, not by the producer's self-declaration.
+    /// Effective trust level decided by the consumer at an injected clock `now`
+    /// (unix seconds), not by the producer's self-declaration.
     ///
-    /// Only an **authenticated** producer identity with a **valid signature**, **non-revoked**
-    /// key and **unexpired** key version can elevate trust above `SelfReported`. Everything else
-    /// collapses to `Unverified` (or `Unknown` when the identity itself cannot be established).
-    pub fn effective_trust(
+    /// Fail-closed: anything that cannot be independently verified by the consumer
+    /// collapses to `Unverified`. An authenticated producer with a non-revoked,
+    /// unexpired key and an **independently verified** signature (present,
+    /// `signature_valid == true`, and carrying `signature_verified_by` provenance)
+    /// may rise to the policy ceiling; otherwise it is capped at `SelfReported`.
+    pub fn effective_trust_at(
         producer_kind: ProducerKind,
         evidence_type: EvidenceType,
         verification_status: VerificationStatus,
         identity: &ProducerIdentity,
+        now: i64,
     ) -> TrustLevel {
         // Identity must be established first: unauthenticated or unknown producer → Unverified.
         if !identity.authenticated {
@@ -128,18 +132,46 @@ impl TrustPolicy {
         if identity.revoked {
             return TrustLevel::Unverified;
         }
-        // Key must not be expired (fail-closed).
+        // Key must not be expired (full RFC 3339 vs the injected clock, fail-closed).
         if let Some(expires_at) = &identity.expires_at {
-            if is_expired_rfc3339(expires_at) {
+            if is_expired_rfc3339(expires_at, now) {
                 return TrustLevel::Unverified;
             }
         }
-        // Signature must be present for anything above SelfReported.
-        if identity.signature.is_none() {
+        // Signature must be present, independently verified (signature_valid == true),
+        // and carry verifier provenance. A bare signature string or a
+        // producer-self-asserted signature_valid does not authenticate the producer.
+        if identity.signature.is_none()
+            || !identity.signature_valid
+            || identity.signature_verified_by.is_none()
+        {
             return TrustLevel::SelfReported;
         }
         // Otherwise fall through to the policy value.
         Self::evaluate(producer_kind, evidence_type, verification_status)
+    }
+
+    /// Effective trust level decided by the consumer using the real system clock.
+    ///
+    /// Prefer [`TrustPolicy::effective_trust_at`] with an injected clock in tests so
+    /// expiry decisions are deterministic.
+    pub fn effective_trust(
+        producer_kind: ProducerKind,
+        evidence_type: EvidenceType,
+        verification_status: VerificationStatus,
+        identity: &ProducerIdentity,
+    ) -> TrustLevel {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        Self::effective_trust_at(
+            producer_kind,
+            evidence_type,
+            verification_status,
+            identity,
+            now,
+        )
     }
 }
 
@@ -169,8 +201,17 @@ pub struct ProducerIdentity {
     #[serde(default)]
     pub authenticated: bool,
     /// Whether the consumer verified the signature over the payload.
+    /// This is **not** taken from the producer's self-declaration; it is set by the
+    /// consumer after independent verification. Must be accompanied by
+    /// `signature_verified_by` (verifier provenance) to be trustworthy — a
+    /// producer-self-asserted `signature_valid` alone does not authenticate the producer.
     #[serde(default)]
     pub signature_valid: bool,
+    /// Verifier that performed the consumer-side signature verification (provenance).
+    /// Without this, `signature_valid` is treated as an untrusted self-assertion and
+    /// cannot elevate trust above `SelfReported`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signature_verified_by: Option<String>,
 }
 
 impl ProducerIdentity {
@@ -185,20 +226,98 @@ impl ProducerIdentity {
             revoked: false,
             authenticated: false,
             signature_valid: false,
+            signature_verified_by: None,
         }
     }
 }
-/// Whether an RFC 3339 expiry timestamp is in the past (fail-closed).
-/// Extracts the year and compares against the current year — sufficient for trust decisions
-/// without pulling in a heavy datetime dependency.
-fn is_expired_rfc3339(expires_at: &str) -> bool {
-    let year_str = expires_at.get(0..4).unwrap_or("");
-    let year: i64 = year_str.parse().unwrap_or(0);
-    let now_year = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| 1970 + d.as_secs() as i64 / 31536000)
-        .unwrap_or(9999);
-    year < now_year
+/// Whether an RFC 3339 expiry timestamp is at or before `now` (unix seconds),
+/// fail-closed: an unparseable or invalid timestamp is treated as expired.
+///
+/// Accepts `YYYY-MM-DDTHH:MM:SSZ` and `YYYY-MM-DDTHH:MM:SS±HH:MM` (fractional
+/// seconds optional). Any deviation from RFC 3339 fails closed (expired = true)
+/// so a malformed producer timestamp can never be used to extend trust.
+fn is_expired_rfc3339(expires_at: &str, now: i64) -> bool {
+    match parse_rfc3339(expires_at) {
+        Some(expires) => expires <= now,
+        None => true, // invalid timestamp → fail-closed (expired)
+    }
+}
+
+/// Parse an RFC 3339 timestamp into unix seconds.
+///
+/// Handles `YYYY-MM-DDTHH:MM:SSZ`, `YYYY-MM-DDTHH:MM:SS±HH:MM`, and an
+/// optional fractional-seconds fragment. Returns `None` for any malformed input.
+fn parse_rfc3339(s: &str) -> Option<i64> {
+    let s = s.trim();
+    // Minimum valid length: "YYYY-MM-DDTHH:MM:SSZ" = 20 chars.
+    if s.len() < 20 {
+        return None;
+    }
+    let (body, offset_str) = if let Some(rest) = s.strip_suffix('Z') {
+        (rest, "+00:00")
+    } else if s.ends_with('+') || s.ends_with('-') {
+        // Find the time-offset sign (after the 'T').
+        let sign_idx = s[11..].rfind(|c: char| c == '+' || c == '-')? + 11;
+        (&s[..sign_idx], &s[sign_idx..])
+    } else {
+        return None;
+    };
+
+    // Strip optional fractional seconds: "YYYY-MM-DDTHH:MM:SS.ffffff" → "YYYY-MM-DDTHH:MM:SS".
+    let (date_part, time_part) = body.split_once('T')?;
+    let (time_part, _) = time_part.split_once('.').unwrap_or((time_part, ""));
+    let time_part = time_part.trim_end_matches(|c: char| c == 'Z' || c == '+' || c == '-');
+
+    let (date_str, time_str) = (date_part, time_part);
+
+    // Parse date YYYY-MM-DD.
+    let mut ds = date_str.split('-');
+    let year: i64 = ds.next()?.parse().ok()?;
+    let month: i64 = ds.next()?.parse().ok()?;
+    let day: i64 = ds.next()?.parse().ok()?;
+
+    // Parse time HH:MM:SS.
+    let mut ts = time_str.split(':');
+    let hour: i64 = ts.next()?.parse().ok()?;
+    let minute: i64 = ts.next()?.parse().ok()?;
+    let second: i64 = ts.next()?.parse().ok()?;
+
+    // Basic range validation.
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60
+    {
+        return None;
+    }
+
+    // Parse offset ±HH:MM.
+    let (sign, rest) = offset_str.split_at(1);
+    let mut os = rest.split(':');
+    let off_hour: i64 = os.next()?.parse().ok()?;
+    let off_min: i64 = os.next()?.parse().ok()?;
+    if off_hour > 23 || off_min > 59 {
+        return None;
+    }
+    let offset_secs = (off_hour as i64) * 3600 + (off_min as i64) * 60;
+    let offset_secs = if sign == "-" { -offset_secs } else { offset_secs };
+
+    // Days from civil (Howard Hinnant's algorithm) → days since 1970-01-01.
+    let shifted_month = if month <= 2 { year + month - 3 } else { year + month - 3 };
+    // era handles years before/after 0 for the 400-year cycle.
+    let era = if shifted_month >= 0 {
+        shifted_month / 400
+    } else {
+        (shifted_month - 399) / 400
+    };
+    let yoe = shifted_month - era * 400; // [0, 400]
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy; // [0, 146096]
+    let days_from_civil = era * 146097 + doe - 719468;
+
+    let secs = days_from_civil * 86400
+        + (hour as i64) * 3600
+        + (minute as i64) * 60
+        + second as i64
+        - offset_secs;
+    Some(secs)
 }
 
 #[cfg(test)]
@@ -445,6 +564,7 @@ mod tests {
         identity.authenticated = true;
         identity.signature = Some("sig".to_string());
         identity.signature_valid = true;
+        identity.signature_verified_by = Some("consumer-verifier".to_string());
         identity.revoked = true;
         let level = TrustPolicy::effective_trust(
             ProducerKind::ExternalSystem,
@@ -559,6 +679,7 @@ mod tests {
         identity.authenticated = true;
         identity.signature = Some("sig".to_string());
         identity.signature_valid = true;
+        identity.signature_verified_by = Some("consumer-verifier".to_string());
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let level = TrustPolicy::effective_trust(
             ProducerKind::ExternalSystem,
@@ -569,7 +690,129 @@ mod tests {
         assert_eq!(
             level,
             TrustLevel::ExternallyConfirmed,
-            "fully verified external system reaches ExternallyConfirmed"
+            "future expiry reaches policy value"
+        );
+    }
+
+    /// F04: Invalid signature (signature_valid == false) caps trust at SelfReported
+    /// even when a signature string is present.
+    #[test]
+    fn invalid_signature_caps_at_self_reported() {
+        let mut identity = ProducerIdentity::unauthenticated("key:bad-sig", 1);
+        identity.authenticated = true;
+        identity.signature = Some("sig".to_string());
+        identity.signature_valid = false;
+        identity.signature_verified_by = Some("consumer-verifier".to_string());
+        identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
+        let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
+        let level = TrustPolicy::effective_trust_at(
+            ProducerKind::ExternalSystem,
+            EvidenceType::ExternalConfirmation,
+            VerificationStatus::Verified,
+            &identity,
+            now,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::SelfReported,
+            "invalid signature caps at SelfReported"
+        );
+    }
+
+    /// F04: Producer-self-asserted signature_valid without verifier provenance
+    /// cannot elevate trust above SelfReported.
+    #[test]
+    fn self_asserted_signature_without_provenance_caps_at_self_reported() {
+        let mut identity = ProducerIdentity::unauthenticated("key:self-asserted", 1);
+        identity.authenticated = true;
+        identity.signature = Some("sig".to_string());
+        identity.signature_valid = true; // producer/self-asserted, no provenance
+        // signature_verified_by deliberately left None
+        identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
+        let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
+        let level = TrustPolicy::effective_trust_at(
+            ProducerKind::ExternalSystem,
+            EvidenceType::ExternalConfirmation,
+            VerificationStatus::Verified,
+            &identity,
+            now,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::SelfReported,
+            "self-asserted signature without provenance caps at SelfReported"
+        );
+    }
+
+    /// F04: Same-year expiry earlier than `now` is expired (a year-only compare
+    /// would wrongly accept it).
+    #[test]
+    fn same_year_expiry_earlier_than_now_is_expired() {
+        let mut identity = ProducerIdentity::unauthenticated("key:same-year-expired", 1);
+        identity.authenticated = true;
+        identity.signature = Some("sig".to_string());
+        identity.signature_valid = true;
+        identity.signature_verified_by = Some("consumer-verifier".to_string());
+        identity.expires_at = Some("2026-01-01T00:00:00Z".to_string());
+        let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
+        let level = TrustPolicy::effective_trust_at(
+            ProducerKind::ExternalSystem,
+            EvidenceType::ExternalConfirmation,
+            VerificationStatus::Verified,
+            &identity,
+            now,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::Unverified,
+            "same-year earlier expiry is expired"
+        );
+    }
+
+    /// F04: Malformed timestamp fails closed (treated as expired).
+    #[test]
+    fn malformed_timestamp_is_fail_closed_expired() {
+        let mut identity = ProducerIdentity::unauthenticated("key:malformed", 1);
+        identity.authenticated = true;
+        identity.signature = Some("sig".to_string());
+        identity.signature_valid = true;
+        identity.signature_verified_by = Some("consumer-verifier".to_string());
+        identity.expires_at = Some("not-a-timestamp".to_string());
+        let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
+        let level = TrustPolicy::effective_trust_at(
+            ProducerKind::ExternalSystem,
+            EvidenceType::ExternalConfirmation,
+            VerificationStatus::Verified,
+            &identity,
+            now,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::Unverified,
+            "malformed timestamp fails closed"
+        );
+    }
+
+    /// F04: Missing signature_valid caps at SelfReported.
+    #[test]
+    fn missing_signature_valid_caps_at_self_reported() {
+        let mut identity = ProducerIdentity::unauthenticated("key:nosigvalid", 1);
+        identity.authenticated = true;
+        identity.signature = Some("sig".to_string());
+        identity.signature_valid = false;
+        identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
+        let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
+        let level = TrustPolicy::effective_trust_at(
+            ProducerKind::ExternalSystem,
+            EvidenceType::ExternalConfirmation,
+            VerificationStatus::Verified,
+            &identity,
+            now,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::SelfReported,
+            "signature_valid=false caps at SelfReported"
         );
     }
 }

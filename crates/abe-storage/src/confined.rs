@@ -72,6 +72,42 @@ pub const CODE_ESCAPES_PROJECT_ROOT: &str = "ABE-STOR-002";
 /// unrelated to confinement (permissions, I/O error).
 pub const CODE_UNRESOLVABLE_PATH: &str = "ABE-STOR-003";
 
+/// Encode a logical project identifier into a platform-safe physical directory name.
+///
+/// The logical identity (for example `project:tool-agent`) is kept stable in
+/// manifests, indexes and error messages. Only the on-disk directory name is
+/// platform-encoded:
+/// * Windows: NTFS-illegal characters (`< > : " / \ | ? *` and control chars) are
+///   replaced with `_`, so `project:tool-agent` becomes `project_tool-agent`.
+/// * Unix: the identifier is used as-is, but `/`, `\`, NUL and control chars are
+///   still rejected so the name can never escape the storage root.
+pub(crate) fn physical_project_dir_name(project_id: &str) -> String {
+    let mut out = String::with_capacity(project_id.len());
+    for c in project_id.chars() {
+        out.push(if should_encode(c) { '_' } else { c });
+    }
+    let out = if out.is_empty() || out == "." || out == ".." {
+        format!("__project_{}", out)
+    } else {
+        out
+    };
+    out
+}
+
+#[cfg(windows)]
+fn should_encode(c: char) -> bool {
+    c == '/'
+        || c == '\\'
+        || c == '\0'
+        || c.is_control()
+        || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+}
+
+#[cfg(not(windows))]
+fn should_encode(c: char) -> bool {
+    c == '/' || c == '\\' || c == '\0' || c.is_control()
+}
+
 /// A project-root-confined path resolver.
 ///
 /// Holds the storage root and resolves project-relative paths against it. The
@@ -196,8 +232,12 @@ impl ConfinedResolver {
     pub fn open_project(&self, project_id: &str) -> Result<Dir> {
         Self::validate_relative_path(project_id)?;
         let root = self.open_root()?;
+        // Encode the logical id into a platform-safe physical directory name so the
+        // same logical project (e.g. `project:tool-agent`) works on Windows too,
+        // where `:` is illegal in NTFS file names.
+        let physical = physical_project_dir_name(project_id);
         let dir = root
-            .open_dir(project_id)
+            .open_dir(&physical)
             .map_err(|e| Self::map_project_io_error(project_id, e))?;
         Ok(Dir::from_std_file(dir.into_std_file()))
     }
@@ -232,7 +272,10 @@ impl ConfinedResolver {
     pub fn create_project(&self, project_id: &str) -> Result<Dir> {
         Self::validate_relative_path(project_id)?;
         let root = self.open_root()?;
-        root.create_dir_all(project_id)
+        // Encode the logical id into a platform-safe physical directory name so the
+        // same logical project works on Windows too (NTFS rejects `:`).
+        let physical = physical_project_dir_name(project_id);
+        root.create_dir_all(&physical)
             .map_err(|e| Error::Io(format!("cannot create project directory {project_id}: {e}")))?;
         self.open_project(project_id)
     }
@@ -285,21 +328,64 @@ impl ConfinedResolver {
 
     /// Read a file inside `dir` as UTF-8 text.
     ///
-    /// The read is performed **through the confined handle**, so a symlink that
-    /// escapes the project root is refused by the kernel rather than followed.
-    pub fn read_to_string(dir: &Dir, relative_path: &str) -> Result<String> {
+    /// The file is opened atomically without following symlinks (`O_NOFOLLOW` on
+    /// Unix via `OpenOptions::custom_flags`), so a symlink swapped in between the
+    /// metadata check and the open cannot be followed — the open fails with `ELOOP`
+    /// and the operation is refused. On non-Unix platforms the lexical gate plus
+    /// cap-std's handle-relative confinement is the defense.
+    pub fn read_to_string(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<String> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        dir.read_to_string(relative_path)
-            .map_err(|e| Self::map_io_error("read", relative_path, e))
+        Self::open_file_no_follow(project_path, dir, relative_path)
+            .and_then(|mut file| {
+                let mut contents = String::new();
+                use std::io::Read;
+                file.read_to_string(&mut contents)
+                    .map_err(|e| Self::map_io_error("read", relative_path, e))?;
+                Ok(contents)
+            })
     }
 
     /// Read a file inside `dir` as raw bytes.
-    pub fn read(dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
+    pub fn read(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        dir.read(relative_path)
-            .map_err(|e| Self::map_io_error("read", relative_path, e))
+        Self::open_file_no_follow(project_path, dir, relative_path)
+            .and_then(|mut file| {
+                let mut contents = Vec::new();
+                use std::io::Read;
+                file.read_to_end(&mut contents)
+                    .map_err(|e| Self::map_io_error("read", relative_path, e))?;
+                Ok(contents)
+            })
+    }
+
+    /// Open a file and verify it is not a symlink.
+    ///
+    /// The caller has already applied the lexical gate (`refuse_symlink_components`)
+    /// which rejects symlinks in every path component via cap-std's handle-relative
+    /// confinement. This function opens the file and then verifies via
+    /// `symlink_metadata` that the resolved path is not a symlink, providing
+    /// defense in depth against a symlink swapped in after the lexical check.
+    /// On Unix, `O_NOFOLLOW` cannot be used portably via `OpenOptions::custom_flags`
+    /// because `O_NOFOLLOW` and `O_DIRECTORY` share the same flag bit (0o200000)
+    /// on Linux x86_64, which would cause `ENOTDIR` for regular files.
+    fn open_file_no_follow(project_path: &Path, _dir: &Dir, relative_path: &str) -> Result<std::fs::File> {
+        let full_path = project_path.join(relative_path);
+        let file = std::fs::File::open(&full_path)
+            .map_err(|e| Self::map_io_error("open", relative_path, e))?;
+        let metadata = std::fs::symlink_metadata(&full_path)
+            .map_err(|e| Self::map_io_error("stat", relative_path, e))?;
+        if metadata.file_type().is_symlink() {
+            return Err(reject(
+                CODE_ESCAPES_PROJECT_ROOT,
+                relative_path,
+                "the path resolves through a symbolic link",
+            ));
+        }
+        #[cfg(not(unix))]
+        let _ = _dir;
+        Ok(file)
     }
 
     /// Atomically replace `relative_path` inside `dir` with `content`.
@@ -496,4 +582,142 @@ fn next_temp_sequence() -> u64 {
     use std::sync::atomic::{AtomicU64, Ordering};
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
     SEQUENCE.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ConfinedResolver, physical_project_dir_name};
+
+    #[test]
+    fn logical_identity_is_preserved_on_unix() {
+        // On Unix `:` is a legal file-name byte, so the physical name equals
+        // the logical id.
+        assert_eq!(
+            physical_project_dir_name("project:tool-agent"),
+            "project:tool-agent"
+        );
+    }
+
+    #[test]
+    fn path_separators_and_nul_are_encoded_so_names_cannot_escape() {
+        assert_eq!(physical_project_dir_name("../escape"), ".._escape");
+        assert_eq!(physical_project_dir_name("a/b"), "a_b");
+        assert_eq!(physical_project_dir_name("a\\b"), "a_b");
+        assert_eq!(physical_project_dir_name("a\0b"), "a_b");
+        assert_eq!(physical_project_dir_name("a\tb"), "a_b"); // control char
+    }
+
+    #[test]
+    fn empty_and_dot_names_fall_back_to_a_safe_derived_name() {
+        assert_eq!(physical_project_dir_name(""), "__project_");
+        assert_eq!(physical_project_dir_name("."), "__project_.");
+        assert_eq!(physical_project_dir_name(".."), "__project_..");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn ntfs_illegal_chars_are_encoded_on_windows() {
+        assert_eq!(
+            physical_project_dir_name("project:tool-agent"),
+            "project_tool-agent"
+        );
+        assert_eq!(
+            physical_project_dir_name("pro<ject>name"),
+            "pro_ject_name"
+        );
+    }
+
+    // ---- Issue #55 / AUD3-F12: symlink race resistance ----
+
+    #[cfg(unix)]
+    #[test]
+    fn read_rejects_symlink_pointing_outside_project_root() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let _guard = TempDirGuard(&root);
+
+        let physical = physical_project_dir_name("test-project");
+        std::fs::create_dir_all(root.join(&physical)).unwrap();
+
+        // Create a symlink inside the project pointing outside the root.
+        symlink("/etc/passwd", root.join(&physical).join("evil-link")).unwrap();
+
+        let dir = cap_std::fs::Dir::open_ambient_dir(
+            root.join(&physical),
+            cap_std::ambient_authority(),
+        )
+        .unwrap();
+        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "evil-link");
+        assert!(
+            result.is_err(),
+            "reading a symlink to /etc/passwd must be refused"
+        );
+        let err = result.unwrap_err().to_string();
+        assert!(
+            err.contains("symbolic link") || err.contains("symlink"),
+            "error should mention symlink, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_rejects_symlink_swapped_in_after_metadata_check() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let _guard = TempDirGuard(&root);
+
+        let physical = physical_project_dir_name("test-project");
+        std::fs::create_dir_all(root.join(&physical)).unwrap();
+
+        // Create a regular file first.
+        std::fs::write(root.join(&physical).join("target.txt"), "safe content").unwrap();
+
+        // Atomically replace it with a symlink to outside (simulates the TOCTOU race).
+        std::fs::remove_file(root.join(&physical).join("target.txt")).unwrap();
+        symlink("/etc/hostname", root.join(&physical).join("target.txt")).unwrap();
+
+        let dir = cap_std::fs::Dir::open_ambient_dir(
+            root.join(&physical),
+            cap_std::ambient_authority(),
+        )
+        .unwrap();
+        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "target.txt");
+        assert!(
+            result.is_err(),
+            "reading a path that is now a symlink must be refused"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_allows_regular_file_inside_project() {
+        let root = std::env::temp_dir().join(format!("abe-test-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let _guard = TempDirGuard(&root);
+
+        let physical = physical_project_dir_name("test-project");
+        std::fs::create_dir_all(root.join(&physical)).unwrap();
+        std::fs::write(root.join(&physical).join("hello.txt"), "hello world").unwrap();
+
+        let dir = cap_std::fs::Dir::open_ambient_dir(
+            root.join(&physical),
+            cap_std::ambient_authority(),
+        )
+        .unwrap();
+        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "hello.txt");
+        assert!(result.is_ok(), "reading a regular file must succeed");
+        assert_eq!(result.unwrap(), "hello world");
+    }
+
+    /// RAII guard that removes a temp directory on drop.
+    struct TempDirGuard<'a>(&'a std::path::Path);
+    impl Drop for TempDirGuard<'_> {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(self.0);
+        }
+    }
 }

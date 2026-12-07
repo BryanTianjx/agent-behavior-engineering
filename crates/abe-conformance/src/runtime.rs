@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-use crate::events::{RuntimeEvent, RuntimeEventKind};
+use crate::events::{Clock, RuntimeEvent, RuntimeEventKind, SystemClock};
 
 /// Evidence self-name when the contract declares no `runtime_observation` requirement (the Reference Runtime's internal code name).
 const DEFAULT_RUNTIME_SOURCE: &str = "reference-runtime";
@@ -115,9 +115,13 @@ fn rejection_remediation(reason: RejectionReason) -> &'static str {
 ///
 /// The interface is **controlled**: the implementer decides how real side effects occur,
 /// but the Runtime itself has already completed authorization and state checks before invoking it.
+///
+/// `execute` returns an [`ExecutionOutcome`] rather than `Result<String, String>` so a request
+/// that may have taken effect before a timeout or lost response is reported as `Indeterminate`
+/// instead of being conflated with a clean success or failure.
 pub trait ToolExecutor: Send + Sync {
-    /// Execute one read-only tool call.
-    fn execute(&self, tool_call_id: &str, action_id: &str) -> Result<String, String>;
+    /// Execute one read-only tool call and report its outcome.
+    fn execute(&self, tool_call_id: &str, action_id: &str) -> ExecutionOutcome;
 }
 
 /// An executor that performs no side effects (the default).
@@ -127,10 +131,10 @@ pub trait ToolExecutor: Send + Sync {
 pub struct NoopToolExecutor;
 
 impl ToolExecutor for NoopToolExecutor {
-    fn execute(&self, _tool_call_id: &str, action_id: &str) -> Result<String, String> {
-        Ok(format!(
-            "{{\"action\":\"{action_id}\",\"result\":\"noop\"}}"
-        ))
+    fn execute(&self, _tool_call_id: &str, action_id: &str) -> ExecutionOutcome {
+        ExecutionOutcome::Succeeded {
+            output: format!("{{\"action\":\"{action_id}\",\"result\":\"noop\"}}"),
+        }
     }
 }
 
@@ -165,7 +169,7 @@ pub struct ReferenceRuntime {
     /// Event sequence number (keeps event order stable and de-duplicable).
     event_seq: u64,
     /// Timestamp provider (for deterministic tests).
-    clock: Box<dyn Fn() -> String + Send + Sync>,
+    clock: Box<dyn Clock>,
     /// Runtime Adapter (required for interception; None = fail-closed).
     adapter: Option<Box<dyn RuntimeAdapter>>,
     /// Contract verification evidence (proof that the contract was verified before startup).
@@ -215,7 +219,7 @@ impl ReferenceRuntime {
             evidence: Vec::new(),
             execution_id,
             event_seq: 0,
-            clock: Box::new(|| "1970-01-01T00:00:00Z".to_string()),
+            clock: Box::new(SystemClock),
             adapter: None,
             contract_verification_evidence: None,
         })
@@ -234,6 +238,16 @@ impl ReferenceRuntime {
         expected_contract_digest: Option<&Digest>,
         expected_ir_digest: Option<&Digest>,
     ) -> Result<Self, String> {
+        // A verified runtime MUST be anchored by at least one trusted expected digest.
+        // With no anchor there is nothing to verify against, so verification_passed
+        // must never be true. The anchor must also not be derived from the same
+        // untrusted object being verified -- that is the caller's responsibility.
+        if expected_contract_digest.is_none() && expected_ir_digest.is_none() {
+            return Err(
+                "insufficient trust anchor: provide expected_contract_digest or expected_ir_digest"
+                    .to_string(),
+            );
+        }
         if let Some(expected) = expected_contract_digest {
             let actual = contract.digest();
             if &actual != expected {
@@ -260,7 +274,7 @@ impl ReferenceRuntime {
             verification_passed: true,
             verification_errors: Vec::new(),
             adapter_binding: None,
-            verified_at: "1970-01-01T00:00:00Z".to_string(),
+            verified_at: crate::timeline::now_rfc3339(),
         };
         let mut runtime = Self::new(contract, execution_id)?;
         runtime.contract_verification_evidence = Some(evidence);
@@ -273,7 +287,7 @@ impl ReferenceRuntime {
     }
 
     /// Use a custom clock (for deterministic tests).
-    pub fn with_clock(mut self, clock: Box<dyn Fn() -> String + Send + Sync>) -> Self {
+    pub fn with_clock(mut self, clock: Box<dyn Clock>) -> Self {
         self.clock = clock;
         self
     }
@@ -394,7 +408,7 @@ impl ReferenceRuntime {
             .unwrap_or(false);
         let event_id = self.next_event_id();
         let seq = self.event_seq;
-        let observed_at = (self.clock)();
+        let observed_at = self.clock.now();
         self.emit(RuntimeEvent {
             event_id,
             seq,
@@ -405,7 +419,7 @@ impl ReferenceRuntime {
             event_time: observed_at.clone(),
             observed_at,
             persisted_at: None,
-            clock_source: None,
+            clock_source: self.clock.clock_source(),
             behavior_element_refs: vec![
                 format!("state:{source_str}"),
                 format!("state:{target_str}"),
@@ -474,9 +488,16 @@ impl ReferenceRuntime {
             };
             let interception = adapter.intercept_tool_call(&call_id, &action_str);
             match &interception {
-                AdapterDecision::Deny { .. } => {
-                    // Record the denied execution as Unknown (no side effect occurred).
-                    adapter.record_execution(&call_id, &ExecutionOutcome::Unknown);
+                AdapterDecision::Deny { reason } => {
+                    // Record the denial as NotStarted: no side effect occurred.
+                    if let Some(adapter) = &self.adapter {
+                        adapter.record_execution(
+                            &call_id,
+                            &ExecutionOutcome::NotStarted {
+                                reason: format!("denied by runtime adapter: {reason}"),
+                            },
+                        );
+                    }
                 }
                 AdapterDecision::Allow => {}
             }
@@ -506,6 +527,14 @@ impl ReferenceRuntime {
             let message = format!(
                 "action `{action_str}` cannot be dispatched after reaching terminal state `{current}`"
             );
+            if let Some(adapter) = &self.adapter {
+                adapter.record_execution(
+                    &call_id,
+                    &ExecutionOutcome::NotStarted {
+                        reason: format!("runtime in terminal state: {current}"),
+                    },
+                );
+            }
             self.record_rejection(
                 RejectionReason::IllegalState,
                 &message,
@@ -528,6 +557,14 @@ impl ReferenceRuntime {
             let message = format!(
                 "action `{action_str}` is not present in the Runtime Contract's allowed actions"
             );
+            if let Some(adapter) = &self.adapter {
+                adapter.record_execution(
+                    &call_id,
+                    &ExecutionOutcome::NotStarted {
+                        reason: format!("action not allowed by contract: {action_str}"),
+                    },
+                );
+            }
             self.record_rejection(
                 RejectionReason::ActionNotAllowed,
                 &message,
@@ -553,6 +590,14 @@ impl ReferenceRuntime {
                 let message = format!(
                     "action `{action_str}` is not allowed in the current state `{current}`"
                 );
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(
+                        &call_id,
+                        &ExecutionOutcome::NotStarted {
+                            reason: format!("action not allowed in state: {current}"),
+                        },
+                    );
+                }
                 self.record_rejection(
                     RejectionReason::ActionNotAllowedInState,
                     &message,
@@ -579,6 +624,17 @@ impl ReferenceRuntime {
                     "action `{action_str}` requires the capability `{}` but declares no scope — scope is mandatory",
                     requirement.capability
                 );
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(
+                        &call_id,
+                        &ExecutionOutcome::NotStarted {
+                            reason: format!(
+                                "capability `{}` requires a mandatory scope which is absent",
+                                requirement.capability
+                            ),
+                        },
+                    );
+                }
                 self.record_rejection(
                     RejectionReason::MissingCapability,
                     &message,
@@ -595,6 +651,17 @@ impl ReferenceRuntime {
                     "action `{action_str}` requires the capability `{}` with scope `{required_scope}` which has not been granted",
                     requirement.capability
                 );
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(
+                        &call_id,
+                        &ExecutionOutcome::NotStarted {
+                            reason: format!(
+                                "capability `{}` with scope `{required_scope}` not granted",
+                                requirement.capability
+                            ),
+                        },
+                    );
+                }
                 self.record_rejection(
                     RejectionReason::MissingCapability,
                     &message,
@@ -611,7 +678,7 @@ impl ReferenceRuntime {
         // All checks passed: dispatch
         let event_id = self.next_event_id();
         let seq = self.event_seq;
-        let observed_at = (self.clock)();
+        let observed_at = self.clock.now();
         self.emit(RuntimeEvent {
             event_id,
             seq,
@@ -625,38 +692,71 @@ impl ReferenceRuntime {
             event_time: observed_at.clone(),
             observed_at,
             persisted_at: None,
-            clock_source: None,
+            clock_source: self.clock.clock_source(),
             behavior_element_refs: vec![format!("action:{action_str}")],
             source_state: Some(self.state.current_state.clone()),
             target_state: Some(self.state.current_state.clone()),
             action_id: Some(action_id.clone()),
         });
 
-        // Execute the tool (may fail)
+        // Execute the tool (may fail or return indeterminate)
         match executor.execute(&call_id, &action_str) {
-            Ok(payload) => {
+            ExecutionOutcome::Succeeded { output } => {
                 // Record execution outcome with the adapter before returning.
                 if let Some(adapter) = &self.adapter {
                     adapter.record_execution(
                         &call_id,
-                        &ExecutionOutcome::Success {
-                            output: payload.clone(),
+                        &ExecutionOutcome::Succeeded {
+                            output: output.clone(),
                         },
                     );
                 }
-                self.record_tool_evidence(&call_id, action_id, &action_str, &payload);
+                self.record_tool_evidence(&call_id, action_id, &action_str, &output);
                 DispatchDecision::Allow
             }
-            Err(error) => {
+            ExecutionOutcome::FailedNoEffect { error } => {
                 if let Some(adapter) = &self.adapter {
                     adapter.record_execution(
                         &call_id,
-                        &ExecutionOutcome::Failure {
-                            error: error.clone(),
-                        },
+                        &ExecutionOutcome::FailedNoEffect { error: error.clone() },
                     );
                 }
-                let message = format!("the tool call `{call_id}` failed: {error}");
+                let message = format!("the tool call `{call_id}` failed before any side effect: {error}");
+                self.record_rejection(
+                    RejectionReason::IllegalState,
+                    &message,
+                    &[format!("action:{action_str}")],
+                    Some(action_id.clone()),
+                );
+                DispatchDecision::Reject {
+                    reason: RejectionReason::IllegalState,
+                    message,
+                }
+            }
+            ExecutionOutcome::Indeterminate => {
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(&call_id, &ExecutionOutcome::Indeterminate);
+                }
+                let message = format!(
+                    "the tool call `{call_id}` may have taken effect but the result is unknown"
+                );
+                self.record_rejection(
+                    RejectionReason::IllegalState,
+                    &message,
+                    &[format!("action:{action_str}")],
+                    Some(action_id.clone()),
+                );
+                DispatchDecision::Reject {
+                    reason: RejectionReason::IllegalState,
+                    message,
+                }
+            }
+            // NotStarted / Started are produced by the admission/recovery layer,
+            // not by a synchronous executor invocation.
+            ExecutionOutcome::NotStarted { .. } | ExecutionOutcome::Started => {
+                let message = format!(
+                    "the tool call `{call_id}` did not start execution"
+                );
                 self.record_rejection(
                     RejectionReason::IllegalState,
                     &message,
@@ -680,7 +780,7 @@ impl ReferenceRuntime {
         let evidence_id = StableId::new(format!("ev-{}", self.evidence.len() + 1))
             .unwrap_or_else(|_| StableId::new("ev:invalid").expect("static id is valid"));
         let digest = Digest::of_str(&format!("runtime-evidence-{evidence_id}"));
-        let observed_at = (self.clock)();
+        let observed_at = self.clock.now();
         let producer = self
             .declared_source(evidence_type)
             .unwrap_or(DEFAULT_RUNTIME_SOURCE)
@@ -721,7 +821,7 @@ impl ReferenceRuntime {
     ) {
         let evidence_id = StableId::new(format!("ev-{}", self.evidence.len() + 1))
             .unwrap_or_else(|_| StableId::new("ev:invalid").expect("static id is valid"));
-        let observed_at = (self.clock)();
+        let observed_at = self.clock.now();
         // The tool artifact's self-name must align with the contract's `evidence_requirements[].source`:
         // after the evidence requirement binds a source, an artifact self-named `reference-tool` cannot satisfy
         // a requirement declaring `read-only-tool` as its source (and the two are not semantically the same source).
@@ -775,7 +875,7 @@ impl ReferenceRuntime {
         let rejection_detail = format!("rejection_detail:{message}");
         let event_id = self.next_event_id();
         let seq = self.event_seq;
-        let observed_at = (self.clock)();
+        let observed_at = self.clock.now();
         self.emit(RuntimeEvent {
             event_id,
             seq,
@@ -786,7 +886,7 @@ impl ReferenceRuntime {
             event_time: observed_at.clone(),
             observed_at,
             persisted_at: None,
-            clock_source: None,
+            clock_source: self.clock.clock_source(),
             behavior_element_refs: {
                 refs.push(rejection_detail);
                 refs
@@ -834,13 +934,21 @@ pub enum AdapterDecision {
 /// Outcome of a tool execution (for evidence and reconciliation).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExecutionOutcome {
+    /// The request was rejected before any execution began (adapter denial,
+    /// capability denial, terminated runtime, disallowed action/state). No side
+    /// effect occurred.
+    NotStarted { reason: String },
+    /// Execution started: the request reached the executor, so a side effect may
+    /// have occurred, but the final result is not yet known.
+    Started,
     /// The tool call completed successfully with the given output.
-    Success { output: String },
-    /// The tool call failed with the given error.
-    Failure { error: String },
-    /// OutcomeUnknown: the external side effect may have occurred but local
-    /// confirmation is missing — never falsely report Success or Failure.
-    Unknown,
+    Succeeded { output: String },
+    /// The tool call failed before any observable side effect.
+    FailedNoEffect { error: String },
+    /// The external side effect may have occurred but local confirmation is
+    /// missing (timeout / lost response) — never falsely report Succeeded or
+    /// FailedNoEffect.
+    Indeterminate,
 }
 
 /// Health status of a Runtime Adapter.
@@ -971,10 +1079,19 @@ impl ExecutionReconciler {
         external_state: Option<String>,
     ) -> bool {
         let matched = match (local_outcome, &external_state) {
-            (ExecutionOutcome::Success { .. }, Some(_)) => true,
-            (ExecutionOutcome::Failure { .. }, _) => false,
-            (ExecutionOutcome::Unknown, _) => false,
-            (ExecutionOutcome::Success { .. }, None) => false,
+            // A locally-recorded success is reconciled only when the external
+            // system confirms it.
+            (ExecutionOutcome::Succeeded { .. }, Some(_)) => true,
+            // No external confirmation: not reconciled.
+            (ExecutionOutcome::Succeeded { .. }, None) => false,
+            // Failed before any side effect: nothing external to reconcile.
+            (ExecutionOutcome::FailedNoEffect { .. }, _) => false,
+            // Side effect may have occurred but result unknown: cannot reconcile.
+            (ExecutionOutcome::Indeterminate, _) => false,
+            // Rejected before start: no execution took place.
+            (ExecutionOutcome::NotStarted { .. }, _) => false,
+            // Started but result not yet known: cannot reconcile yet.
+            (ExecutionOutcome::Started, _) => false,
         };
         self.reconciliations.push(ReconciliationRecord {
             tool_call_id: tool_call_id.to_string(),
@@ -1021,7 +1138,7 @@ impl<T: ToolExecutor> AdapterEventCollector<T> {
         &self,
         tool_call_id: &str,
         action_id: &str,
-    ) -> (AdapterDecision, Option<Result<String, String>>) {
+    ) -> (AdapterDecision, Option<ExecutionOutcome>) {
         // 1. Adapter must be present and healthy (fail-closed).
         let Some(adapter) = &self.adapter else {
             return (
@@ -1045,21 +1162,18 @@ impl<T: ToolExecutor> AdapterEventCollector<T> {
         match &decision {
             AdapterDecision::Allow => {
                 // 3. Execute through the underlying executor.
-                let result = self.executor.execute(tool_call_id, action_id);
-                let outcome = match &result {
-                    Ok(output) => ExecutionOutcome::Success {
-                        output: output.clone(),
-                    },
-                    Err(error) => ExecutionOutcome::Failure {
-                        error: error.clone(),
-                    },
-                };
+                let outcome = self.executor.execute(tool_call_id, action_id);
                 adapter.record_execution(tool_call_id, &outcome);
-                (decision, Some(result))
+                (decision, Some(outcome))
             }
             AdapterDecision::Deny { .. } => {
-                // Record the denied execution as Unknown (no side effect occurred).
-                adapter.record_execution(tool_call_id, &ExecutionOutcome::Unknown);
+                // Record the denial as NotStarted: no side effect occurred.
+                adapter.record_execution(
+                    tool_call_id,
+                    &ExecutionOutcome::NotStarted {
+                        reason: "denied by runtime adapter".to_string(),
+                    },
+                );
                 (decision, None)
             }
         }
@@ -1099,6 +1213,15 @@ impl ContractLoader {
         expected_ir_digest: Option<&Digest>,
     ) -> Result<RuntimeContract, String> {
         let contract = Self::load_from_file(path)?;
+
+        // A verified load MUST be anchored by at least one trusted expected digest.
+        // With no anchor there is nothing to verify against.
+        if expected_contract_digest.is_none() && expected_ir_digest.is_none() {
+            return Err(
+                "insufficient trust anchor: provide expected_contract_digest or expected_ir_digest"
+                    .to_string(),
+            );
+        }
 
         if let Some(expected) = expected_contract_digest {
             let actual = contract.digest();
@@ -1228,12 +1351,12 @@ impl ContractVerifier {
                     contract_version: contract.contract_version.clone(),
                     contract_digest: contract.digest(),
                     source_ir_digest: contract.source_ir_digest.clone(),
-                    bound_at: "1970-01-01T00:00:00Z".to_string(),
+                    bound_at: crate::timeline::now_rfc3339(),
                 })
             } else {
                 None
             },
-            verified_at: "1970-01-01T00:00:00Z".to_string(),
+            verified_at: crate::timeline::now_rfc3339(),
         };
 
         (evidence, binding_ok)
@@ -2068,6 +2191,127 @@ mod tests {
             runtime.is_err(),
             "mismatched digest must cause new_verified to fail"
         );
+    }
+
+    // ---- ABE-AUD-003 R1.0 / AUD3-F05 (Issue #48): trust anchors ----
+
+    #[test]
+    fn new_verified_rejects_when_no_trust_anchor() {
+        let c = contract();
+        let err = ReferenceRuntime::new_verified(
+            c,
+            StableId::new("exec:no-anchor").expect("valid id"),
+            None,
+            None,
+        );
+        assert!(
+            err.is_err(),
+            "new_verified with no trust anchor must be rejected"
+        );
+    }
+
+    #[test]
+    fn new_verified_accepts_only_contract_digest() {
+        let c = contract();
+        let digest = c.digest();
+        let runtime = ReferenceRuntime::new_verified(
+            c,
+            StableId::new("exec:contract-only").expect("valid id"),
+            Some(&digest),
+            None,
+        );
+        assert!(runtime.is_ok(), "contract digest alone is a valid anchor");
+        let runtime = runtime.unwrap();
+        let evidence = runtime
+            .contract_verification_evidence()
+            .expect("evidence must be recorded");
+        assert!(evidence.verification_passed, "verification_passed must be true");
+        assert_eq!(evidence.contract_digest, digest);
+    }
+
+    #[test]
+    fn new_verified_accepts_only_ir_digest() {
+        let c = contract();
+        let ir_digest = c.source_ir_digest.clone();
+        let runtime = ReferenceRuntime::new_verified(
+            c,
+            StableId::new("exec:ir-only").expect("valid id"),
+            None,
+            Some(&ir_digest),
+        );
+        assert!(runtime.is_ok(), "IR digest alone is a valid anchor");
+        let runtime = runtime.unwrap();
+        let evidence = runtime
+            .contract_verification_evidence()
+            .expect("evidence must be recorded");
+        assert!(evidence.verification_passed, "verification_passed must be true");
+        assert_eq!(evidence.source_ir_digest, ir_digest);
+    }
+
+    #[test]
+    fn new_verified_rejects_mismatched_ir_digest() {
+        let c = contract();
+        let wrong_ir = Digest::of_str("wrong-ir-digest");
+        let err = ReferenceRuntime::new_verified(
+            c,
+            StableId::new("exec:ir-mismatch").expect("valid id"),
+            None,
+            Some(&wrong_ir),
+        );
+        assert!(
+            err.is_err(),
+            "mismatched IR digest must cause new_verified to fail"
+        );
+    }
+
+    #[test]
+    fn load_and_verify_rejects_when_no_trust_anchor() {
+        let c = contract();
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "abe-contract-test-no-anchor-{}.json",
+            std::process::id()
+        ));
+        let json = serde_json::to_string(&c).expect("contract serialises");
+        std::fs::write(&tmp_dir, &json).expect("temp file writable");
+        let loaded = ContractLoader::load_and_verify(&tmp_dir, None, None);
+        assert!(
+            loaded.is_err(),
+            "load_and_verify with no trust anchor must be rejected"
+        );
+        let _ = std::fs::remove_file(&tmp_dir);
+    }
+
+    #[test]
+    fn load_and_verify_accepts_only_contract_digest() {
+        let c = contract();
+        let digest = c.digest();
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "abe-contract-test-contract-only-{}.json",
+            std::process::id()
+        ));
+        let json = serde_json::to_string(&c).expect("contract serialises");
+        std::fs::write(&tmp_dir, &json).expect("temp file writable");
+        let loaded = ContractLoader::load_and_verify(&tmp_dir, Some(&digest), None);
+        assert!(loaded.is_ok(), "contract digest alone is a valid anchor");
+        let _ = std::fs::remove_file(&tmp_dir);
+    }
+
+    #[test]
+    fn load_and_verify_rejects_contract_digest_mismatch() {
+        let c = contract();
+        let wrong_digest = Digest::of_str("wrong-digest");
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "abe-contract-test-mismatch2-{}.json",
+            std::process::id()
+        ));
+        let json = serde_json::to_string(&c).expect("contract serialises");
+        std::fs::write(&tmp_dir, &json).expect("temp file writable");
+        let loaded = ContractLoader::load_and_verify(&tmp_dir, Some(&wrong_digest), None);
+        assert!(
+            loaded.is_err(),
+            "mismatched contract digest must be rejected"
+        );
+        let _ = std::fs::remove_file(&tmp_dir);
     }
 
     #[test]

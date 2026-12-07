@@ -28,6 +28,9 @@ Cargo.lock.orig
 *.sqlite
 *.sqlite3
 
+# Fuzz build artifacts (per-card CARGO_TARGET_DIR, not repository content)
+/fuzz/target/
+
 # Editors and system files
 .idea/
 .vscode/

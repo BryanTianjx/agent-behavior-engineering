@@ -142,6 +142,49 @@ CI（`.github/workflows/ci.yml`）保持裸 `cargo` 三步不变：runner 是每
 - 若后续 Hermes 支持逐卡环境变量，优先注入 `CARGO_TARGET_DIR=$HOME/abe-qa-build/<task-id>`，
   与本脚本的默认值保持一致。
 
+### 5.6 收尾：卡完成后回收其独占 target dir
+
+§5.2 的「一个 checkout 一个 target dir」规则有一个必然副作用：**每张卡结束后都会留下一个
+完整的 Rust 构建树**。这些目录不是工作区的 `target/`，`cargo clean` 永远扫不到它们。
+
+实测代价（2026-12-07）：`$HOME/abe-qa-build` 累积 **28 个目录 / 98 GB**，单卡 3–8 GB。
+累积到该量级时，WSL 的 `ext4.vhdx` 会把宿主 C: 盘压到 94% 满。
+
+**收尾动作**：卡进入终态（`done` / `archived`）后，回收它的独占 target dir。
+
+```bash
+tools/scripts/abe-cleanup-build.sh --dry-run   # 先看清单，不删
+tools/scripts/abe-cleanup-build.sh             # 执行回收
+```
+
+**回收资格由卡片状态决定，不由 mtime、也不由「当前没有 cargo 进程」决定**：
+
+| 目标目录 | 判定 | 动作 |
+| --- | --- | --- |
+| 匹配到一张 `done` / `archived` 的卡 | 已完结 | **删除** |
+| 匹配到任何非终态卡（`todo`/`ready`/`running`/`blocked`/`review`/`scheduled`/`triage`） | 在途 | **保留** |
+| 多个卡同名匹配，其中任一在途 | 有歧义 | **保留**（保守胜出） |
+| 匹配不到任何卡 | 来源不明 | **保留**（`--all` 可显式回收） |
+
+为什么不能用 mtime 或进程检查代替状态判定：worker 卡在 LLM 回合里时几分钟不写任何文件，
+mtime 会严重滞后；`ps` 只能证明「此刻没有在编译」，不等于「这张卡已完结」。
+
+**目录名 → 卡的归属**：target dir 常常按主题命名而非卡片 id（实测有 `issue22`、`baseline`、
+`verify-vA`、`audit-pr16`、`wip`、`digest-check` 等）。脚本按卡片 id 与卡片标题派生的别名集
+（`issue<N>` / `issue-<N>`、`<ticket>-<n>`、标题关键词）做**精确匹配**（大小写折叠后全等，
+不做子串匹配），因此一个卡的目录绝不会被归到另一张卡名下。
+
+**安全闸门**（任一不满足即拒绝执行，且不删除任何内容）：
+
+- 看板数据库必须可读。`HERMES_KANBAN_DB` 显式指向的文件不存在时**直接失败**，
+  绝不回退到别的看板 —— 否则会用错误的状态做删除判定。
+- 构建根必须位于 `$HOME` 之下（`/mnt/*`、`/` 等一律拒绝）。
+- 构建根必须在本机 ext4 上（9p/drvfs/cifs 一律拒绝，与 §5.2 一致）。
+- 每个目录删除后立即做存在性复核，仍存在则计入失败并如实上报，不计入释放量。
+
+**与 §6 的关系**：`abe-gate.sh` 不清理 target dir（并发安全，见 §6）。本脚本是**独立、显式调用**
+的收尾步骤，两者不冲突：门禁期间不清理，收尾时按状态清理。
+
 ## 6. 边界（明确不做）
 
 - 不自动 commit / push / merge / release（卡片内的逐步 commit 由卡面单独授权）。
@@ -149,3 +192,4 @@ CI（`.github/workflows/ci.yml`）保持裸 `cargo` 三步不变：runner 是每
 - 不改动 Kanban 侧的 worktree 派生逻辑（那是 Hermes 侧行为）。
 - 不引入新的 crate。
 - `abe-gate.sh` 不清理 target dir（不 `cargo clean`）：清理会毁掉并发 worker 的缓存与证据。
+  收尾回收由 `abe-cleanup-build.sh` 单独承担（见 §5.6），且只回收终态卡的目录。

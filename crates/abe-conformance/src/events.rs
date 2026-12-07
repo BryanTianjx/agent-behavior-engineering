@@ -182,6 +182,62 @@ impl RuntimeEvent {
     }
 }
 
+/// A source of timestamps for runtime events and evidence.
+///
+/// Production uses [`SystemClock`] (the real wall clock). Tests use [`TestClock`]
+/// so timestamps are deterministic. The clock source name is recorded on every
+/// emitted event (`clock_source`) so consumers can verify clock provenance, and
+/// missing/unavailable time is explicit (`None`) rather than fabricating the
+/// Unix epoch as a real time.
+pub trait Clock: Send + Sync {
+    /// Current time as RFC 3339 UTC.
+    fn now(&self) -> String;
+    /// Name of the clock source (e.g. `system`, `test`, `monotonic`).
+    fn clock_source(&self) -> Option<String>;
+}
+
+/// Real wall-clock source for production runs.
+#[derive(Clone, Debug, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now(&self) -> String {
+        crate::timeline::now_rfc3339()
+    }
+    fn clock_source(&self) -> Option<String> {
+        Some("system".to_string())
+    }
+}
+
+/// Deterministic, settable clock for tests.
+#[derive(Debug, Default)]
+pub struct TestClock {
+    now: std::sync::Mutex<String>,
+    source: Option<String>,
+}
+
+impl TestClock {
+    pub fn new(now: impl Into<String>) -> Self {
+        Self {
+            now: std::sync::Mutex::new(now.into()),
+            source: Some("test".to_string()),
+        }
+    }
+
+    pub fn set_now(&self, now: impl Into<String>) {
+        *self.now.lock().unwrap() = now.into();
+    }
+}
+
+impl Clock for TestClock {
+    fn now(&self) -> String {
+        self.now.lock().unwrap().clone()
+    }
+    fn clock_source(&self) -> Option<String> {
+        self.source.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,8 @@
+[
+  {
+    "mutant_id": "example:abe-evidence/src/trust.rs:42",
+    "owner": "trust-team@example.com",
+    "justification": "Equivalent mutant: dead code path excluded by policy",
+    "expiry": "2027-12-31T00:00:00Z"
+  }
+]

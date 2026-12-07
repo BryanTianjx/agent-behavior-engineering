@@ -18,8 +18,10 @@ pub mod report;
 pub mod runtime;
 pub mod security_view;
 pub mod timeline;
+pub mod collector;
 pub mod trace;
 pub mod trace_view;
+pub mod provenance;
 
 pub use abe_core::CapabilityScope;
 pub use analysis::{
@@ -61,4 +63,7 @@ pub use trace::{
 pub use trace_view::{
     render_runtime_view, render_runtime_views, RuntimeView, RuntimeViewKind,
     RUNTIME_VIEW_RULE_SET_VERSION,
+};
+pub use provenance::{
+    ChainLink, ChainVerdict, LinkSourceKind, ProvenanceChain,
 };

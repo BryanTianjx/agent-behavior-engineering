@@ -1,0 +1,20 @@
+[package]
+name = "abe-fuzz"
+version = "0.1.0"
+edition = "2021"
+description = "ABE fuzz targets for MSC/SDL/BPMN parsers and IR-consuming components."
+
+[workspace]
+
+[dependencies]
+abe-backend-msc = { path = "../crates/abe-backend-msc" }
+abe-backend-sdl = { path = "../crates/abe-backend-sdl" }
+abe-backend-bpmn = { path = "../crates/abe-backend-bpmn" }
+abe-ir = { path = "../crates/abe-ir" }
+libfuzzer-sys = "0.4"
+
+[package.metadata]
+cargo-fuzz = true
+
+[profile.release]
+opt-level = 3

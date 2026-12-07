@@ -27,6 +27,19 @@ tools/scripts/abe-gate.sh
 
 规则与判定见 [docs/guides/worktree-dispatch-discipline.md](docs/guides/worktree-dispatch-discipline.md) §5。
 
+## 收尾：回收本卡的构建目录
+
+每张卡都会留下一个独占的 `CARGO_TARGET_DIR`（默认 `$HOME/abe-qa-build/<card-id>`，
+单卡 3–8 GB）。`cargo clean` 扫不到它们 —— 它们不是工作区的 `target/`。卡完成后请回收：
+
+```bash
+tools/scripts/abe-cleanup-build.sh --dry-run   # 先看清单，不删
+tools/scripts/abe-cleanup-build.sh             # 执行回收
+```
+
+脚本按**卡片状态**决定回收资格：`done` / `archived` 的卡才回收，在途卡一律保留
+（不看 mtime、不看进程）。判定规则与安全闸门见纪律文档 §5.6。
+
 ## 架构约束
 
 这些约束由规范冻结，**修改前必须先走 ADR**：

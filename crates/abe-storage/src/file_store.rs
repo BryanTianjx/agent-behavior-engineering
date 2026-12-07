@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use abe_core::{Digest, Error, Result, StableId};
 use abe_project::{ArtifactNode, ProjectManifest, ProjectPackage};
 
-use crate::confined::ConfinedResolver;
+use crate::confined::{ConfinedResolver, physical_project_dir_name};
 use crate::sqlite_index::{IndexRow, SqliteIndex};
 
 /// The manifest file name inside a project package.
@@ -54,8 +54,13 @@ impl FileStore {
     }
 
     /// Project directory.
+    ///
+    /// The logical project identifier is encoded into a platform-safe physical
+    /// directory name (see [`crate::confined::physical_project_dir_name`]), so
+    /// the same logical project works on Windows where `:` is illegal in NTFS
+    /// file names.
     pub fn project_dir(&self, project_id: &str) -> PathBuf {
-        self.root.join(project_id)
+        self.root.join(physical_project_dir_name(project_id))
     }
 
     /// The confined path resolver for this store.
@@ -182,7 +187,7 @@ impl FileStore {
             .resolver()
             .open_project(project_id)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
-        let raw = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME)
+        let raw = ConfinedResolver::read_to_string(&self.project_dir(project_id), &dir, MANIFEST_FILE_NAME)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
@@ -250,7 +255,7 @@ impl FileStore {
         // invalid regardless of whether the project directory exists.
         ConfinedResolver::validate_relative_path(relative_path)?;
         let dir = self.resolver().open_project(project_id)?;
-        ConfinedResolver::read_to_string(&dir, relative_path)
+        ConfinedResolver::read_to_string(&self.project_dir(project_id), &dir, relative_path)
     }
 
     /// Remove an artifact file within a project package.
@@ -293,7 +298,7 @@ impl FileStore {
             Err(_) => return Ok(()),
         };
 
-        if let Ok(yaml) = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME) {
+        if let Ok(yaml) = ConfinedResolver::read_to_string(&self.project_dir(project_id.as_str()), &dir, MANIFEST_FILE_NAME) {
             index.upsert(
                 project_id,
                 &IndexRow {
