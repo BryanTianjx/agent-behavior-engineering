@@ -1,0 +1,46 @@
+{
+  "schema": "frontend-audit-exceptions/v1",
+  "description": "Frontend dependency audit exception register. Entries here are known vulnerabilities that are accepted with owner, rationale, and expiry. Any vulnerability not listed here fails the gate.",
+  "exceptions": [
+    {
+      "advisory_id": "GHSA-82fw-gwwq-j7x9",
+      "dependency": "@vitest/mocker",
+      "severity": "moderate",
+      "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
+      "owner": "frontend-team@example.com",
+      "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x), which may break vitest/vite integration. Defer to planned frontend toolchain upgrade; vitest is a dev/test-only dependency, not shipped to production.",
+      "scope": "frontend/visualization-workspace devDependencies only",
+      "expiry": "2027-12-31T00:00:00Z"
+    },
+    {
+      "advisory_id": "GHSA-qxg6-89mg-rqv8",
+      "dependency": "@vitest/mocker",
+      "severity": "moderate",
+      "title": "Vitest: Code injection via unauthenticated manual mock registration",
+      "owner": "frontend-team@example.com",
+      "rationale": "Fix requires vitest 3.x -> 5.x major bump. Defer to planned frontend toolchain upgrade; vitest is a dev/test-only dependency, not shipped to production.",
+      "scope": "frontend/visualization-workspace devDependencies only",
+      "expiry": "2027-12-31T00:00:00Z"
+    },
+    {
+      "advisory_id": "GHSA-5gmw-xhrv-c9v3",
+      "dependency": "tinypool",
+      "severity": "critical",
+      "title": "Tinypool: Prototype Pollution gadget in worker options leads to Remote Code Execution",
+      "owner": "frontend-team@example.com",
+      "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x). Defer to planned frontend toolchain upgrade; tinypool is a vitest transitive dev dependency, not shipped to production.",
+      "scope": "frontend/visualization-workspace devDependencies only",
+      "expiry": "2027-12-31T00:00:00Z"
+    },
+    {
+      "advisory_id": "GHSA-85c8-ppgw-ccpr",
+      "dependency": "tinypool",
+      "severity": "critical",
+      "title": "Tinypool: Prototype Pollution Gadget to RCE in run() options",
+      "owner": "frontend-team@example.com",
+      "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x). Defer to planned frontend toolchain upgrade; tinypool is a vitest transitive dev dependency, not shipped to production.",
+      "scope": "frontend/visualization-workspace devDependencies only",
+      "expiry": "2027-12-31T00:00:00Z"
+    }
+  ]
+}

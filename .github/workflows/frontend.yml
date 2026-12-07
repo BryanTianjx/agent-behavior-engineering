@@ -56,5 +56,10 @@ jobs:
       - name: Build static site
         run: npx vite build
 
-      - name: Dependency audit
-        run: npm audit --omit=dev
+      - name: Dependency audit (full graph incl. devDependencies)
+        shell: bash
+        run: |
+          # Review the full dependency tree, including build/test/devDependencies
+          # (TypeScript, Vite, Vitest, React plugin, etc.), which execute in CI.
+          npm audit --json > audit-report.json
+          python3 ../../scripts/check_frontend_audit_exceptions.py audit-report.json ../../config/frontend-audit-exceptions.json
