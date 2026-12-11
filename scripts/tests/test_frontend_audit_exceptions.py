@@ -63,16 +63,16 @@ class FrontendAuditGateTests(unittest.TestCase):
         }
 
     def test_all_advisories_must_be_covered(self) -> None:
-        first = "GHSA-aaaa-bbbb-cccc"
-        second = "GHSA-dddd-eeee-ffff"
+        first = "GHSA-AAAA-BBBB-CCCC"
+        second = "GHSA-DDDD-EEEE-FFFF"
         report = self.make_report([advisory(first, "first"), advisory(second, "second")])
         result = self.run_gate(report, [exception(first, "sample-package")])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(second, result.stderr)
 
     def test_all_individually_covered_advisories_pass(self) -> None:
-        first = "GHSA-aaaa-bbbb-cccc"
-        second = "GHSA-dddd-eeee-ffff"
+        first = "GHSA-AAAA-BBBB-CCCC"
+        second = "GHSA-DDDD-EEEE-FFFF"
         report = self.make_report([advisory(first, "first"), advisory(second, "second")])
         result = self.run_gate(
             report,
@@ -81,7 +81,7 @@ class FrontendAuditGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_exception_for_wrong_dependency_does_not_apply(self) -> None:
-        advisory_id = "GHSA-aaaa-bbbb-cccc"
+        advisory_id = "GHSA-AAAA-BBBB-CCCC"
         report = self.make_report([advisory(advisory_id, "critical advisory")])
         result = self.run_gate(report, [exception(advisory_id, "other-package")])
         self.assertNotEqual(result.returncode, 0)
