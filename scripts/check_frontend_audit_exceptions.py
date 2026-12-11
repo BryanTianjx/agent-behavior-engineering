@@ -33,6 +33,9 @@ def exception_is_valid(entry: object, now: datetime) -> bool:
     for field in ("advisory_id", "dependency", "owner", "rationale", "scope", "expiry"):
         if not entry.get(field):
             return False
+    aliases = entry.get("package_aliases", [])
+    if not isinstance(aliases, list) or any(not isinstance(alias, str) or not alias.strip() for alias in aliases):
+        return False
     try:
         exp = datetime.fromisoformat(entry["expiry"].replace("Z", "+00:00"))
         if exp.tzinfo is None:
@@ -84,9 +87,9 @@ def main() -> None:
             uncovered.append(f"{pkg_name} (malformed entry)")
             continue
 
-        # A single package entry may aggregate multiple advisories. Check every
-        # GHSA independently; accepting only the first would silently mask the
-        # remaining advisories in the same dependency.
+        # npm audit can aggregate a transitive advisory under a parent package.
+        # Check every GHSA and require an explicit package alias when npm omits
+        # the vulnerable package name from the advisory object.
         advisory_details: dict[str, tuple[str, str]] = {}
         for via in vuln.get("via", []):
             if not isinstance(via, dict):
@@ -95,34 +98,33 @@ def main() -> None:
             if isinstance(url, str):
                 match = re.search(r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", url, re.IGNORECASE)
                 if match:
-                    # npm audit may aggregate an advisory under a parent
-                    # package (e.g. vitest) while the advisory names the
-                    # vulnerable transitive package (@vitest/mocker).
-                    affected_dependency = str(
-                        via.get("dependency") or via.get("name") or pkg_name
-                    )
+                    affected_dependency = str(via.get("dependency") or via.get("name") or "")
                     advisory_details[match.group(0).upper()] = (
                         str(via.get("title") or "no title"),
                         affected_dependency,
                     )
 
         if not advisory_details:
-            advisory_details[pkg_name] = (
-                "no GHSA advisory URL in npm audit report",
-                pkg_name,
-            )
+            advisory_details[pkg_name] = ("no GHSA advisory URL in npm audit report", pkg_name)
 
         severity = vuln.get("severity", "unknown")
         dep = vuln.get("dependency", pkg_name)
         for advisory_id, (title, affected_dependency) in sorted(advisory_details.items()):
             exception = valid_exceptions.get(advisory_id)
-            if exception and exception.get("dependency") in (pkg_name, affected_dependency):
+            allowed_packages = set(exception.get("package_aliases", [])) if exception else set()
+            if exception and (
+                exception.get("dependency") == pkg_name
+                or exception.get("dependency") == affected_dependency
+                or pkg_name in allowed_packages
+                or affected_dependency in allowed_packages
+            ):
                 continue
             if exception:
                 uncovered.append(
                     f"{advisory_id} ({dep}, {severity}): exception dependency "
-                    f"{exception.get('dependency')} does not match package {pkg_name} "
-                    f"or advisory dependency {affected_dependency}: {title}"
+                    f"{exception.get('dependency')} does not match package {pkg_name}, "
+                    f"advisory dependency {affected_dependency or '(not supplied)'}, "
+                    f"or explicit package_aliases {sorted(allowed_packages)}: {title}"
                 )
             else:
                 uncovered.append(f"{advisory_id} ({dep}, {severity}): {title}")
@@ -131,7 +133,7 @@ def main() -> None:
         print("Uncovered frontend vulnerabilities (add to config/frontend-audit-exceptions.json or fix):", file=sys.stderr)
         for u in uncovered:
             print(f"  - {u}", file=sys.stderr)
-        fail(f"{len(uncovered)} frontend vulnerability(ies) not covered by a valid exception")
+        fail(f"{len(uncovered)} frontend vulnerability(ies) not covered by a valid exception)")
 
     print(f"FRONTEND AUDIT GATE PASS: {len(vulnerabilities)} vulnerability(ies), all covered by valid exceptions.")
 
