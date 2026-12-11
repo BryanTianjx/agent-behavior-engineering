@@ -80,6 +80,25 @@ class FrontendAuditGateTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_transitive_advisory_matches_vulnerable_package_not_parent(self) -> None:
+        advisory_id = "GHSA-AAAA-BBBB-CCCC"
+        report = {
+            "metadata": {"vulnerabilities": {"total": 1}},
+            "vulnerabilities": {
+                "vitest": {
+                    "dependency": "vitest",
+                    "severity": "critical",
+                    "via": [{
+                        **advisory(advisory_id, "transitive advisory"),
+                        "name": "@vitest/mocker",
+                        "dependency": "@vitest/mocker",
+                    }],
+                }
+            },
+        }
+        result = self.run_gate(report, [exception(advisory_id, "@vitest/mocker")])
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_exception_for_wrong_dependency_does_not_apply(self) -> None:
         advisory_id = "GHSA-AAAA-BBBB-CCCC"
         report = self.make_report([advisory(advisory_id, "critical advisory")])
