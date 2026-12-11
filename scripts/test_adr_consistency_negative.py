@@ -50,8 +50,8 @@ def test_case(name: str, adr_content: str, expect_fail: bool = True) -> None:
     with tempfile.TemporaryDirectory() as td:
         tmpdir = Path(td)
         code, output = run_checker_on(tmpdir, "ABE-ADR-999-test.md", adr_content)
-        failed = (code != 0) if expect_fail else (code == 0)
-        status = "PASS" if (failed == expect_fail) else "FAIL"
+        passed = (code != 0) if expect_fail else (code == 0)
+        status = "PASS" if passed else "FAIL"
         if status == "FAIL":
             FAILURES += 1
         print(f"  [{status}] {name}: exit_code={code}")
