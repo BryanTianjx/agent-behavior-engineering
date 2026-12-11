@@ -59,7 +59,28 @@ jobs:
       - name: Dependency audit (full graph incl. devDependencies)
         shell: bash
         run: |
-          # Review the full dependency tree, including build/test/devDependencies
-          # (TypeScript, Vite, Vitest, React plugin, etc.), which execute in CI.
+          set -euo pipefail
+          # npm audit exits 1 when it successfully finds vulnerabilities. Capture
+          # that status so the exception checker can distinguish known findings
+          # from an audit/network/report failure.
+          set +e
           npm audit --json > audit-report.json
+          audit_status=$?
+          set -e
+          if [ ! -s audit-report.json ]; then
+            echo "::error::npm audit did not produce a JSON report"
+            exit 1
+          fi
           python3 ../../scripts/check_frontend_audit_exceptions.py audit-report.json ../../config/frontend-audit-exceptions.json
+          if [ "$audit_status" -gt 1 ]; then
+            echo "::error::npm audit failed unexpectedly (exit=$audit_status)"
+            exit "$audit_status"
+          fi
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: frontend-dependency-audit
+          path: frontend/visualization-workspace/audit-report.json
+          if-no-files-found: warn
