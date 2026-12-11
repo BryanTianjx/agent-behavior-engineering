@@ -476,6 +476,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Run ADR consistency check
         run: python3 scripts/check_adr_consistency.py
+      - name: Run ADR consistency negative tests
+        run: python3 scripts/test_adr_consistency_negative.py
 
   # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
   # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.
