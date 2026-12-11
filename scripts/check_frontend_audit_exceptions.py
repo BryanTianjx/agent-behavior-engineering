@@ -73,7 +73,7 @@ def main() -> None:
 
     now = datetime.now(timezone.utc)
     valid_exceptions = {
-        e.get("advisory_id"): e
+        str(e.get("advisory_id", "")).upper(): e
         for e in exceptions
         if isinstance(e, dict) and exception_is_valid(e, now)
     }
