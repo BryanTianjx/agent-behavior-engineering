@@ -133,7 +133,7 @@ def main() -> None:
         print("Uncovered frontend vulnerabilities (add to config/frontend-audit-exceptions.json or fix):", file=sys.stderr)
         for u in uncovered:
             print(f"  - {u}", file=sys.stderr)
-        fail(f"{len(uncovered)} frontend vulnerability(ies) not covered by a valid exception)")
+        fail(f"{len(uncovered)} frontend vulnerability(ies) not covered by a valid exception")
 
     print(f"FRONTEND AUDIT GATE PASS: {len(vulnerabilities)} vulnerability(ies), all covered by valid exceptions.")
 
