@@ -87,7 +87,7 @@ def main() -> None:
         # A single package entry may aggregate multiple advisories. Check every
         # GHSA independently; accepting only the first would silently mask the
         # remaining advisories in the same dependency.
-        advisory_details: dict[str, str] = {}
+        advisory_details: dict[str, tuple[str, str]] = {}
         for via in vuln.get("via", []):
             if not isinstance(via, dict):
                 continue
@@ -95,21 +95,34 @@ def main() -> None:
             if isinstance(url, str):
                 match = re.search(r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", url, re.IGNORECASE)
                 if match:
-                    advisory_details[match.group(0).upper()] = str(via.get("title") or "no title")
+                    # npm audit may aggregate an advisory under a parent
+                    # package (e.g. vitest) while the advisory names the
+                    # vulnerable transitive package (@vitest/mocker).
+                    affected_dependency = str(
+                        via.get("dependency") or via.get("name") or pkg_name
+                    )
+                    advisory_details[match.group(0).upper()] = (
+                        str(via.get("title") or "no title"),
+                        affected_dependency,
+                    )
 
         if not advisory_details:
-            advisory_details[pkg_name] = "no GHSA advisory URL in npm audit report"
+            advisory_details[pkg_name] = (
+                "no GHSA advisory URL in npm audit report",
+                pkg_name,
+            )
 
         severity = vuln.get("severity", "unknown")
         dep = vuln.get("dependency", pkg_name)
-        for advisory_id, title in sorted(advisory_details.items()):
+        for advisory_id, (title, affected_dependency) in sorted(advisory_details.items()):
             exception = valid_exceptions.get(advisory_id)
-            if exception and exception.get("dependency") == pkg_name:
+            if exception and exception.get("dependency") in (pkg_name, affected_dependency):
                 continue
             if exception:
                 uncovered.append(
                     f"{advisory_id} ({dep}, {severity}): exception dependency "
-                    f"{exception.get('dependency')} does not match package {pkg_name}: {title}"
+                    f"{exception.get('dependency')} does not match package {pkg_name} "
+                    f"or advisory dependency {affected_dependency}: {title}"
                 )
             else:
                 uncovered.append(f"{advisory_id} ({dep}, {severity}): {title}")
