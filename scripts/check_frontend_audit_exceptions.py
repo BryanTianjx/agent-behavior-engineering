@@ -50,6 +50,14 @@ def main() -> None:
     report = load_json(report_path)
     if not isinstance(report, dict):
         fail("audit report root must be a JSON object")
+    if isinstance(report.get("error"), dict):
+        error = report["error"]
+        fail(f"npm audit returned an error report: {error.get('code', 'unknown')}: "
+             f"{error.get('summary', error.get('message', 'no details'))}")
+    if not isinstance(report.get("metadata"), dict):
+        fail("audit report is missing metadata; refusing to treat an incomplete report as clean")
+    if "vulnerabilities" not in report:
+        fail("audit report is missing the vulnerabilities object")
 
     vulnerabilities = report.get("vulnerabilities", {})
     if not isinstance(vulnerabilities, dict):
