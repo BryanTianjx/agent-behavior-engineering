@@ -5,11 +5,12 @@
     {
       "advisory_id": "GHSA-82fw-gwwq-j7x9",
       "dependency": "@vitest/mocker",
+      "package_aliases": ["vitest"],
       "severity": "moderate",
       "title": "Vitest: Path Traversal / Arbitrary File Read via @vitest/mocker Redirect Mock",
       "owner": "frontend-team@example.com",
       "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x), which may break vitest/vite integration. Defer to planned frontend toolchain upgrade; vitest is a dev/test-only dependency, not shipped to production.",
-      "scope": "frontend/visualization-workspace devDependencies only",
+      "scope": "frontend/visualization-workspace devDependencies only; npm audit reports this transitive @vitest/mocker advisory under the vitest parent package",
       "expiry": "2027-12-31T00:00:00Z"
     },
     {
@@ -38,7 +39,7 @@
       "severity": "critical",
       "title": "Tinypool: Prototype Pollution Gadget to RCE in run() options",
       "owner": "frontend-team@example.com",
-      "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x). Defer to planned frontend toolchain upgrade; tinypool is a vitest transitive dev dependency, not shipped to production.",
+      "rationale": "Fix requires vitest 3.x -> 5.x major bump (tinypool 1.x -> 2.x). Defer to planned frontend toolchain upgrade; tinypool is a dev/test-only dependency, not shipped to production.",
       "scope": "frontend/visualization-workspace devDependencies only",
       "expiry": "2027-12-31T00:00:00Z"
     }
