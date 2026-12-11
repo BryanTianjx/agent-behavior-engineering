@@ -7,6 +7,7 @@ Fails (exit 1) if any vulnerability is not covered by a valid exception.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -82,29 +83,36 @@ def main() -> None:
         if not isinstance(vuln, dict):
             uncovered.append(f"{pkg_name} (malformed entry)")
             continue
-        # Extract advisory ID from via[].url (https://github.com/advisories/GHSA-...).
-        advisory_id = ""
+
+        # A single package entry may aggregate multiple advisories. Check every
+        # GHSA independently; accepting only the first would silently mask the
+        # remaining advisories in the same dependency.
+        advisory_details: dict[str, str] = {}
         for via in vuln.get("via", []):
             if not isinstance(via, dict):
                 continue
             url = via.get("url", "")
-            if isinstance(url, str) and "GHSA-" in url:
-                advisory_id = "GHSA-" + url.split("GHSA-")[-1].split("/")[0].split("?")[0]
-                break
-        if not advisory_id:
-            advisory_id = pkg_name  # fallback: use package name as the key
-        if advisory_id in valid_exceptions:
-            continue
-        dep = vuln.get("dependency", pkg_name)
-        title = ""
-        for via in vuln.get("via", []):
-            if isinstance(via, dict) and via.get("title"):
-                title = via["title"]
-                break
-        if not title:
-            title = "no title"
+            if isinstance(url, str):
+                match = re.search(r"GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}", url, re.IGNORECASE)
+                if match:
+                    advisory_details[match.group(0).upper()] = str(via.get("title") or "no title")
+
+        if not advisory_details:
+            advisory_details[pkg_name] = "no GHSA advisory URL in npm audit report"
+
         severity = vuln.get("severity", "unknown")
-        uncovered.append(f"{advisory_id} ({dep}, {severity}): {title}")
+        dep = vuln.get("dependency", pkg_name)
+        for advisory_id, title in sorted(advisory_details.items()):
+            exception = valid_exceptions.get(advisory_id)
+            if exception and exception.get("dependency") == pkg_name:
+                continue
+            if exception:
+                uncovered.append(
+                    f"{advisory_id} ({dep}, {severity}): exception dependency "
+                    f"{exception.get('dependency')} does not match package {pkg_name}: {title}"
+                )
+            else:
+                uncovered.append(f"{advisory_id} ({dep}, {severity}): {title}")
 
     if uncovered:
         print("Uncovered frontend vulnerabilities (add to config/frontend-audit-exceptions.json or fix):", file=sys.stderr)
