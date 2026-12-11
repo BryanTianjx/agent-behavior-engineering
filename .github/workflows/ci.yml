@@ -540,6 +540,9 @@ jobs:
       - name: Install cargo-mutants
         run: |
           cargo install cargo-mutants --version 27.1.0
+      - name: Prepare mutation output directory
+        run: |
+          mkdir -p target/cargo-mutants
       - name: Run mutation testing (fast subset)
         run: |
           cargo mutants --file crates/abe-evidence/src/ --file crates/abe-conformance/src/ --file crates/abe-core/src/capability_scope.rs --test-workspace true --output target/cargo-mutants
