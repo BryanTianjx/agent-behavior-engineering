@@ -12,6 +12,11 @@ function verdictClass(status: string): string {
       return 'badge badge--ok';
     case 'NON_CONFORMANT':
       return 'badge badge--warn';
+    case 'TIMEOUT':
+    case 'TOOL_ERROR':
+    case 'UNKNOWN':
+      // Tool/execution outcomes are never a pass.
+      return 'badge badge--warn';
     default:
       return 'badge badge--caution';
   }

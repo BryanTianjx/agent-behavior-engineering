@@ -321,7 +321,22 @@ export interface RuntimeEventRef {
  * The frontend must **not** recompute the verdict from raw events; it renders
  * `status` as decided by the Rust-side `ConformanceEngine` (ABE-ADR-012 decision 7).
  */
-export type AssuranceStatus = 'CONFORMANT' | 'NON_CONFORMANT' | 'PARTIAL' | 'INCONCLUSIVE';
+/**
+ * Authoritative Assurance verdict (Rust-side `ConformanceStatus`, serialized verbatim).
+ *
+ * The four-state verdict is CONFORMANT / NON_CONFORMANT / PARTIAL / INCONCLUSIVE.
+ * TIMEOUT / TOOL_ERROR / UNKNOWN are tool/execution outcomes that must never be
+ * rendered as a pass; they are included here so a producer cannot silently fold them
+ * into CONFORMANT or a generic "success" state.
+ */
+export type AssuranceStatus =
+  | 'CONFORMANT'
+  | 'NON_CONFORMANT'
+  | 'PARTIAL'
+  | 'INCONCLUSIVE'
+  | 'TIMEOUT'
+  | 'TOOL_ERROR'
+  | 'UNKNOWN';
 
 /** Evidence integrity status (Rust-side `EvidenceIntegrityStatus`, serialized verbatim). */
 export type EvidenceIntegrityStatus =

@@ -105,6 +105,37 @@ describe('Assurance Explorer vertical slice (VIS-R11-011 / Issue #70)', () => {
       <AssuranceExplorer report={makeReport({ status: 'INCONCLUSIVE' })} />,
     );
     expect(inconclusive).toContain('badge badge--caution');
+
+    for (const status of ['TIMEOUT', 'TOOL_ERROR', 'UNKNOWN'] as const) {
+      const rendered = renderToStaticMarkup(
+        <AssuranceExplorer report={makeReport({ status })} />,
+      );
+      expect(rendered).toContain('badge badge--warn');
+      expect(rendered).not.toContain('badge badge--ok');
+    }
+
+    const unknownIntegrity = renderToStaticMarkup(
+      <AssuranceExplorer
+        report={makeReport({ status: 'CONFORMANT', evidence_integrity_status: 'UNKNOWN' })}
+      />,
+    );
+    expect(unknownIntegrity).toContain('badge badge--warn');
+    expect(unknownIntegrity).not.toContain('badge badge--ok');
+  });
+
+  it('never renders a pass when the report is missing or integrity is unknown', () => {
+    const missing = renderToStaticMarkup(<AssuranceExplorer report={undefined} />);
+    expect(missing).toContain('No assurance report in the bundle.');
+    expect(missing).not.toContain('CONFORMANT');
+
+    const unknownIntegrity = renderToStaticMarkup(
+      <AssuranceExplorer
+        report={makeReport({ status: 'PARTIAL', evidence_integrity_status: 'UNKNOWN' })}
+      />,
+    );
+    expect(unknownIntegrity).toContain('UNKNOWN');
+    expect(unknownIntegrity).toContain('badge badge--warn');
+    expect(unknownIntegrity).not.toContain('badge badge--ok');
   });
 
   it('renders diagnostic list row with code and message', () => {
