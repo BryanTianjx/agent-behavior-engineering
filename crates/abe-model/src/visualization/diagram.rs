@@ -27,6 +27,9 @@ use crate::artifact::{ModelArtifact, ModelArtifactKind};
 /// backend version is carried by `backend_version`. R1.0 rules align with Canonical IR 0.1.
 pub const DIAGRAM_RULE_SET_VERSION: &str = "0.1.0";
 
+/// Diagram artifact contract version (distinct from the transformation rule-set version).
+pub const DIAGRAM_ARTIFACT_SCHEMA_VERSION: &str = "1.0.0";
+
 /// Graph node type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -302,6 +305,16 @@ pub struct DiagramArtifact {
     /// as opposed to a derived Interactive Graph Projection. All Mermaid-rendered views
     /// are derived projections, not native artifacts.
     pub is_native_artifact: bool,
+    /// Artifact contract version (distinct from the transformation rule-set version).
+    pub schema_version: String,
+    /// Serialization format of `content` (e.g. `mermaid`).
+    pub format: String,
+    /// Origin model as `package_id@behavior_version` for IR-derived views;
+    /// `None` for architecture / dependency views (source is architecture facts).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_model: Option<String>,
+    /// Derived visualizations are read-only projections; must be `true`.
+    pub read_only: bool,
     /// Semantics that cannot be expressed (**must** be non-empty).
     pub known_semantic_losses: Vec<String>,
 }
@@ -371,10 +384,137 @@ impl DiagramArtifact {
     pub fn to_index_json(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
     }
+
+    /// Validate the artifact contract before it is embedded into a read-only bundle.
+    ///
+    /// Rejects: unknown schema versions, non-read-only artifacts, content/digest
+    /// mismatches, IR-derived artifacts without an origin model, and any attempt to
+    /// flag a derived Mermaid projection as a native source artifact.
+    pub fn validate_contract(&self) -> Result<(), Vec<String>> {
+        let mut errors = Vec::new();
+
+        if self.schema_version != DIAGRAM_ARTIFACT_SCHEMA_VERSION {
+            errors.push(format!(
+                "unsupported diagram artifact schema_version `{}` (expected `{DIAGRAM_ARTIFACT_SCHEMA_VERSION}`)",
+                self.schema_version
+            ));
+        }
+        if !self.read_only {
+            errors.push("derived visualization artifact must be read-only".to_string());
+        }
+        if self.content_digest != Digest::of_str(&self.content) {
+            errors.push("content_digest does not match content".to_string());
+        }
+        if self.source_ir_digest.is_some() {
+            if self.origin_model.is_none() {
+                errors.push("IR-derived artifact is missing origin_model".to_string());
+            }
+            if self.is_native_artifact {
+                errors.push(
+                    "IR-derived Mermaid projection must not be flagged as a native artifact"
+                        .to_string(),
+                );
+            }
+        } else if self.source_facts_digest.is_none() {
+            errors.push(
+                "artifact is missing both source_ir_digest and source_facts_digest".to_string(),
+            );
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
 }
 
 impl std::fmt::Display for DiagramEdgeRelation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+#[cfg(test)]
+mod contract_tests {
+    use super::*;
+    use crate::ViewKind;
+
+    fn valid_artifact() -> DiagramArtifact {
+        let content = "flowchart LR\n    A-->B";
+        DiagramArtifact {
+            diagram_id: StableId::new("diagram:test:contract").unwrap(),
+            view: ViewKind::Flowchart,
+            backend_id: "test".to_string(),
+            backend_version: "0.1.0".to_string(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            content_digest: Digest::of_str(content),
+            content: content.to_string(),
+            source_ir_digest: Some(Digest::of_str("ir-digest")),
+            source_facts_digest: None,
+            is_derived_view: true,
+            is_native_artifact: false,
+            schema_version: DIAGRAM_ARTIFACT_SCHEMA_VERSION.to_string(),
+            format: "mermaid".to_string(),
+            origin_model: Some("pkg:test@0.1.0".to_string()),
+            read_only: true,
+            known_semantic_losses: vec!["test".to_string()],
+        }
+    }
+
+    #[test]
+    fn valid_ir_derived_artifact_passes() {
+        assert!(valid_artifact().validate_contract().is_ok());
+    }
+
+    #[test]
+    fn unknown_schema_version_is_rejected() {
+        let mut artifact = valid_artifact();
+        artifact.schema_version = "9.9.9".to_string();
+        let errors = artifact.validate_contract().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("schema_version")));
+    }
+
+    #[test]
+    fn ir_derived_without_origin_model_is_rejected() {
+        let mut artifact = valid_artifact();
+        artifact.origin_model = None;
+        let errors = artifact.validate_contract().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("origin_model")));
+    }
+
+    #[test]
+    fn derived_projection_cannot_be_flagged_native() {
+        let mut artifact = valid_artifact();
+        artifact.is_native_artifact = true;
+        let errors = artifact.validate_contract().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("native")));
+    }
+
+    #[test]
+    fn content_digest_mismatch_is_rejected() {
+        let mut artifact = valid_artifact();
+        artifact.content_digest = Digest::of_str("tampered");
+        let errors = artifact.validate_contract().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("content_digest")));
+    }
+
+    #[test]
+    fn architecture_view_with_facts_digest_is_valid() {
+        let mut artifact = valid_artifact();
+        artifact.source_ir_digest = None;
+        artifact.source_facts_digest = Some(Digest::of_str("facts-digest"));
+        artifact.origin_model = None;
+        assert!(artifact.validate_contract().is_ok());
+    }
+
+    #[test]
+    fn artifact_missing_both_source_digests_is_rejected() {
+        let mut artifact = valid_artifact();
+        artifact.source_ir_digest = None;
+        artifact.source_facts_digest = None;
+        let errors = artifact.validate_contract().unwrap_err();
+        assert!(errors.iter().any(|e| e.contains("both source")));
     }
 }

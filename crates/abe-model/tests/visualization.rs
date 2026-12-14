@@ -179,6 +179,18 @@ fn diagram_artifact_carries_derived_view_markers() {
             diagram.content_digest,
             abe_core::Digest::of_str(&diagram.content)
         );
+        assert_eq!(diagram.schema_version, "1.0.0");
+        assert_eq!(diagram.format, "mermaid");
+        assert!(diagram.read_only, "{view} must be read-only");
+        let expected_origin = format!("{}@{}", ir.package_id, ir.behavior_version);
+        assert_eq!(
+            diagram.origin_model.as_deref(),
+            Some(expected_origin.as_str()),
+            "{view} must carry its origin model"
+        );
+        diagram
+            .validate_contract()
+            .unwrap_or_else(|e| panic!("{view} artifact contract invalid: {e:?}"));
         // The file-backed artifact and the graph artifact must come from the same content (no two render paths drifting apart)
         let artifact = VisualizationBackend::render(&backend, &ir, view).expect("artifact renders");
         assert_eq!(artifact.content, diagram.content);

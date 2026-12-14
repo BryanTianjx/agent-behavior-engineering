@@ -52,6 +52,14 @@ export interface DiagramArtifact {
   source_facts_digest?: string;
   is_derived_view: boolean;
   is_native_artifact: boolean;
+  /** Artifact contract version (distinct from the transformation rule-set version). */
+  schema_version: string;
+  /** Serialization format of `content` (e.g. `mermaid`). */
+  format: string;
+  /** Origin model as `package_id@behavior_version` for IR-derived views; absent for architecture views. */
+  origin_model?: string;
+  /** Derived visualizations are read-only projections; must be true. */
+  read_only: boolean;
   /** Declared semantic losses (Rust-side `Vec<String>`; each entry is a loss description). */
   known_semantic_losses: string[];
 }

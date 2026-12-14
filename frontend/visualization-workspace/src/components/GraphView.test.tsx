@@ -25,6 +25,9 @@ function makeBundleView(
       source_ir_digest: 'deadbeef',
       is_derived_view: true,
       is_native_artifact: isNativeArtifact,
+      schema_version: '1.0.0',
+      format: 'mermaid',
+      read_only: true,
       known_semantic_losses: [
         'Action output type not preserved in Mermaid.',
         'Guard condition dropped.',

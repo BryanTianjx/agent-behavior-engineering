@@ -321,6 +321,11 @@ mod tests {
             source_facts_digest: None,
             is_derived_view: true,
             is_native_artifact: false,
+            schema_version: crate::visualization::diagram::DIAGRAM_ARTIFACT_SCHEMA_VERSION
+                .to_string(),
+            format: "mermaid".to_string(),
+            origin_model: Some("pkg:test@0.1.0".to_string()),
+            read_only: true,
             known_semantic_losses: vec!["test".to_string()],
         }
     }

@@ -204,6 +204,7 @@ impl MermaidBackend {
             Some(ir.digest()),
             None,
             format!("diagram:{BACKEND_ID}:{}:{}", view.as_str(), ir.project_id),
+            Some(format!("{}@{}", ir.package_id, ir.behavior_version)),
         )
     }
 
@@ -239,6 +240,7 @@ impl MermaidBackend {
             None,
             Some(facts.digest()),
             format!("diagram:{BACKEND_ID}:{}:workspace", view.as_str()),
+            None,
         )
     }
 
@@ -251,6 +253,7 @@ impl MermaidBackend {
         source_ir_digest: Option<Digest>,
         source_facts_digest: Option<Digest>,
         diagram_id: String,
+        origin_model: Option<String>,
     ) -> Result<DiagramArtifact, Vec<Diagnostic>> {
         let descriptor = self.descriptor_inner();
         let diagram_id = StableId::new(diagram_id).map_err(|e| {
@@ -281,6 +284,11 @@ impl MermaidBackend {
             source_facts_digest,
             is_derived_view: true,
             is_native_artifact: false,
+            schema_version: crate::visualization::diagram::DIAGRAM_ARTIFACT_SCHEMA_VERSION
+                .to_string(),
+            format: "mermaid".to_string(),
+            origin_model,
+            read_only: true,
             known_semantic_losses: losses,
         })
     }
