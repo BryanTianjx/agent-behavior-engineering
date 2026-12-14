@@ -251,9 +251,11 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
                             sub.endswith(ext) for ext in (".rs", ".md", ".json", ".toml", ".yaml", ".yml")
                         ):
                             continue
-                        candidates = [REPO_ROOT / sub]
+                        # 与 Implemented 分支一致：受 ABE_REPO_ROOT 注入根目录控制，
+                        # 不得回落到模块级 REPO_ROOT（否则注入根目录下的路径永远解析成功）。
+                        candidates = [ENV_REPO_ROOT / sub]
                         if not sub.startswith("crates/") and "/" not in sub:
-                            candidates.append(REPO_ROOT / "crates" / sub)
+                            candidates.append(ENV_REPO_ROOT / "crates" / sub)
                         if not any(c.exists() for c in candidates):
                             errors.append(
                                 f"{path} §5 第 {i+1} 行（{item}）：测试路径不存在 {sub}"

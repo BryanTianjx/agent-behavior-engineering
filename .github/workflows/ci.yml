@@ -436,33 +436,41 @@ jobs:
           fi
           echo "Cargo.toml: license + license-file consistent with LICENSE"
 
-      - name: Verify SBOM license expressions (if SBOM artifacts exist)
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      # The SBOM license gate must validate a real SBOM of THIS commit. Generating
+      # it in-job (instead of searching the checkout and skipping when absent) is what
+      # makes the gate fail closed instead of reporting a misleading PASS.
+      - name: Generate SBOM for license validation
         shell: bash
         run: |
           set -euo pipefail
-          sbom_count=$(find . -maxdepth 3 -type f -name '*.cdx.json' 2>/dev/null | wc -l || true)
-          if [ "$sbom_count" -eq 0 ]; then
-            echo "No SBOM artifacts found locally (SBOM is generated in release-artifacts job); skipping SBOM license check"
-            exit 0
+          cargo install cargo-cyclonedx --version 0.5.10
+          cargo cyclonedx --format json --spec-version 1.5
+          mkdir -p dist/sbom
+          mapfile -t sboms < <(find crates -mindepth 2 -maxdepth 2 -type f -name '*.cdx.json' | sort)
+          if [ "${#sboms[@]}" -eq 0 ]; then
+            echo "::error::cargo cyclonedx produced no *.cdx.json — the SBOM license gate has no input"
+            exit 1
           fi
-          python3 - <<'PY'
-          import json, pathlib, sys
-          files = sorted(pathlib.Path(".").rglob("*.cdx.json"))
-          if not files:
-              sys.exit(0)
-          for path in files:
-              doc = json.loads(path.read_text(encoding="utf-8"))
-              components = doc.get("components", [])
-              for comp in components:
-                  lic = comp.get("licenses", [])
-                  if not lic:
-                      print(f"WARNING: {path}:{comp.get('name','?')} has no license expression")
-                  for l in lic:
-                      expr = l.get("license", {}).get("id", "")
-                      if expr and expr not in ("Apache-2.0", "MIT", "BSD-3-Clause", "ISC", "Unlicense", "0BSD"):
-                          print(f"WARNING: {path}:{comp.get('name','?')} license={expr} not in allowlist")
-          print(f"SBOM license expressions checked for {len(files)} file(s)")
-          PY
+          for file in "${sboms[@]}"; do cp "$file" dist/sbom/; done
+          git rev-parse HEAD > dist/sbom/.sbom-commit
+          echo "::notice::SBOM gate scope: ${#sboms[@]} SBOM file(s) generated and bound to $(git rev-parse HEAD)"
+
+      - name: Verify SBOM license expressions (fail-closed)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_sbom_licenses.py \
+            --sbom-dir dist/sbom \
+            --allowlist config/sbom-license-allowlist.json \
+            --exceptions config/sbom-license-exceptions.json \
+            --expected-commit "$(git rev-parse HEAD)"
+
   # ADR consistency gate (Issue #15 / ABE-AUD-002): all ADRs must carry
   # implementation-status evidence (code_path/commit, test_path/ci_run,
   # verification_report, release) and the README index must match each ADR's
@@ -478,6 +486,54 @@ jobs:
         run: python3 scripts/check_adr_consistency.py
       - name: Run ADR consistency negative tests
         run: python3 scripts/test_adr_consistency_negative.py
+
+  # Gate self-tests: a gate is only evidence if its own tests actually run.
+  # These Python suites were previously dead code in CI (Issue #45, #52, #53).
+  gate-self-tests:
+    name: Gate Self-Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install PyYAML (workflow YAML gate)
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml==6.0.2 || \
+            python3 -m pip install --quiet --break-system-packages pyyaml==6.0.2
+
+      - name: Validate workflow YAML structure (Issue #44)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check_workflow_yaml.py .github/workflows/ci.yml \
+            --require-job quality \
+            --require-job path-safety \
+            --require-job schema-fixtures \
+            --require-job ir-schema-compatibility \
+            --require-job release-artifacts \
+            --require-job formal-tla \
+            --require-job formal-alloy \
+            --require-job license-sbom-consistency \
+            --require-job adr-consistency \
+            --require-job gate-self-tests \
+            --require-job fuzz-testing \
+            --require-job mutation-testing \
+            --require-job quality-deep
+          python3 scripts/check_workflow_yaml.py .github/workflows/frontend.yml
+
+      - name: Run workflow YAML gate tests
+        run: python3 scripts/tests/test_check_workflow_yaml.py
+
+      - name: Run ADR consistency negative tests
+        run: python3 scripts/test_adr_consistency_negative.py
+
+      - name: Run mutation gate tests
+        run: python3 scripts/tests/test_mutation_gate.py
+
+      - name: Run SBOM license gate tests
+        run: python3 scripts/tests/test_check_sbom_licenses.py
 
   # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
   # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.
@@ -516,6 +572,20 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           cargo +nightly fuzz run ${{ matrix.fuzz_target }} --release -- -max_total_time=600
+      # A green job that never executed a fuzz gate must not be read as a
+      # successful fuzz run (Issue #45: distinguish PASS / FAIL / NOT RUN).
+      - name: Report fuzz gate scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "::notice::Fuzz gate scope: fast gate (60s) executed on this pull request"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            echo "::notice::Fuzz gate scope: deep gate (600s) executed on this main push"
+          else
+            echo "::notice::Fuzz gate scope: NOT RUN — the fast gate runs on pull requests and the deep gate on main pushes; this event/branch executed neither"
+          fi
+
       - name: Upload crash artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

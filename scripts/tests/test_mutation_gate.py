@@ -121,9 +121,25 @@ def test_exception_missing_owner():
     exceptions = [{"justification": "j", "expiry": "2027-12-31T00:00:00Z"}]
     report = make_report(100, 100)
     rc, _, stderr = run_gate(report, exceptions)
-    # Gate passes (all killed) but exception validation warns
-    assert rc == 0
+    # An exception without an owner is not a valid waiver: it fails the gate
+    # (Issue #52: "create an exception without owner/expiry/justification —
+    # each must fail the gate").
+    assert rc != 0, f"expected fail for exception without owner, got rc={rc}"
     assert "missing required field: owner" in stderr
+
+
+def test_exception_missing_justification():
+    exceptions = [{"owner": "t@example.com", "expiry": "2027-12-31T00:00:00Z"}]
+    rc, _, stderr = run_gate(make_report(100, 100), exceptions)
+    assert rc != 0, f"expected fail for exception without justification, got rc={rc}"
+    assert "missing required field: justification" in stderr
+
+
+def test_exception_missing_expiry():
+    exceptions = [{"owner": "t@example.com", "justification": "j"}]
+    rc, _, stderr = run_gate(make_report(100, 100), exceptions)
+    assert rc != 0, f"expected fail for exception without expiry, got rc={rc}"
+    assert "missing required field: expiry" in stderr
 
 
 def test_exception_expired():
@@ -146,6 +162,118 @@ def test_min_score_configurable():
     report = make_report(100, 75)
     rc, _, _ = run_gate(report, min_score=70.0)
     assert rc == 0, f"expected pass with min_score=70, got rc={rc}"
+
+
+# ---------------------------------------------------------------------------
+# cargo-mutants 27.x `outcomes.json` shape (the shape CI actually produces)
+# ---------------------------------------------------------------------------
+
+
+def make_v27_report(
+    total: int,
+    caught: int,
+    missed: int,
+    outcomes: list | None = None,
+    **overrides,
+) -> dict:
+    """Build a cargo-mutants 27.x outcomes.json report."""
+    report = {
+        "total_mutants": total,
+        "caught": caught,
+        "timeout": 0,
+        "missed": missed,
+        "unviable": 0,
+        "outcomes": outcomes if outcomes is not None else [],
+    }
+    report.update(overrides)
+    return report
+
+
+def v27_outcome(name: str, status: str, file: str = "trust.rs") -> dict:
+    return {
+        "summary": status,
+        "scenario": {"Mutant": {"name": name, "file": file}},
+    }
+
+
+def test_v27_valid_report_passes():
+    outcomes = [
+        v27_outcome("m1", "CaughtMutant", file="trust.rs"),
+        v27_outcome("m2", "CaughtMutant", file="trust.rs"),
+        v27_outcome("m3", "CaughtMutant", file="crates/abe-core/src/misc.rs"),
+    ]
+    rc, stdout, stderr = run_gate(make_v27_report(3, 3, 0, outcomes))
+    assert rc == 0, f"expected pass for a consistent v27 report, got rc={rc}: {stderr}"
+    assert "MUTATION GATE PASS" in stdout
+
+
+def test_v27_survivor_with_valid_exception_passes():
+    outcomes = [v27_outcome(f"m{i}", "CaughtMutant", file="trust.rs") for i in range(1, 10)]
+    outcomes.append(v27_outcome("survivor-1", "MissedMutant", file="trust.rs"))
+    exceptions = [{
+        "mutant_id": "survivor-1",
+        "owner": "t@example.com",
+        "justification": "reviewed, equivalent assertion",
+        "expiry": "2027-12-31T00:00:00Z",
+    }]
+    rc, stdout, stderr = run_gate(make_v27_report(10, 9, 1, outcomes), exceptions)
+    assert rc == 0, f"expected pass with a valid exception, got rc={rc}: {stderr}"
+    assert "MUTATION GATE PASS" in stdout
+
+
+def test_v27_total_mismatch_fails():
+    # total_mutants disagrees with the number of parsed outcomes.
+    outcomes = [v27_outcome("m1", "CaughtMutant")]
+    rc, _, stderr = run_gate(make_v27_report(5, 1, 0, outcomes))
+    assert rc != 0, f"expected fail on total/outcome mismatch, got rc={rc}"
+    assert "inconsistent" in stderr
+
+
+def test_v27_count_mismatch_fails():
+    # The top-level caught count disagrees with the parsed outcomes.
+    outcomes = [v27_outcome("m1", "CaughtMutant"), v27_outcome("m2", "MissedMutant")]
+    rc, _, stderr = run_gate(make_v27_report(2, 5, 0, outcomes))
+    assert rc != 0, f"expected fail on caught/outcome mismatch, got rc={rc}"
+    assert "inconsistent" in stderr
+
+
+def test_v27_malformed_outcome_fails():
+    outcomes = [v27_outcome("m1", "CaughtMutant"), "not-an-object"]
+    rc, _, stderr = run_gate(make_v27_report(2, 2, 0, outcomes))
+    assert rc != 0, f"expected fail on malformed outcome, got rc={rc}"
+    assert "must be an object" in stderr
+
+
+def test_v27_missing_scenario_fails():
+    outcomes = [{"summary": "CaughtMutant"}]
+    rc, _, stderr = run_gate(make_v27_report(1, 1, 0, outcomes))
+    assert rc != 0, f"expected fail on missing scenario, got rc={rc}"
+    assert "missing the 'scenario' field" in stderr
+
+
+def test_v27_mutant_not_an_object_fails():
+    outcomes = [{"summary": "CaughtMutant", "scenario": {"Mutant": "nope"}}]
+    rc, _, stderr = run_gate(make_v27_report(1, 1, 0, outcomes))
+    assert rc != 0, f"expected fail on malformed mutant, got rc={rc}"
+    assert "scenario.Mutant must be an object" in stderr
+
+
+def test_v27_unknown_status_fails():
+    outcomes = [v27_outcome("m1", "SomethingElseMutant")]
+    rc, _, stderr = run_gate(make_v27_report(1, 0, 0, outcomes))
+    assert rc != 0, f"expected fail on unknown status, got rc={rc}"
+    assert "unrecognised cargo-mutants outcome status" in stderr
+
+
+def test_v27_baseline_outcome_is_not_a_mutant():
+    # A baseline outcome carries no Mutant scenario: it is skipped, and the totals
+    # must still reconcile.
+    outcomes = [
+        {"summary": "Baseline", "scenario": {"Baseline": {}}},
+        v27_outcome("m1", "CaughtMutant"),
+    ]
+    rc, _, stderr = run_gate(make_v27_report(1, 1, 0, outcomes))
+    assert rc == 0, f"expected baseline outcome to be ignored, got rc={rc}: {stderr}"
 
 
 if __name__ == "__main__":

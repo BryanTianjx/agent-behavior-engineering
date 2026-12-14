@@ -58,6 +58,14 @@ def load_report(path: Path) -> dict:
     return data
 
 
+class MutationReportError(Exception):
+    """The mutation report does not satisfy the expected schema.
+
+    Raised instead of silently skipping malformed entries: a report that cannot be
+    parsed completely must not be able to produce a passing score (Issue #52).
+    """
+
+
 def _summary_from_outcomes_v27(report: dict) -> dict:
     """Normalise cargo-mutants 27.x outcomes.json into a summary dict.
 
@@ -87,22 +95,49 @@ def _normalise_status(raw: str) -> str:
         return "surviving"
     if first in ("unviable",):
         return "unviable"
-    return first  # fall through; caller treats unknown as surviving
+    # An unknown status must not be silently reinterpreted as "surviving" or
+    # "killed": it is a schema violation and fails the gate (Issue #52).
+    raise MutationReportError(
+        f"unrecognised cargo-mutants outcome status: {raw!r} (expected one of "
+        "CaughtMutant / MissedMutant / UnviableMutant / TimeoutMutant / CompileErrorMutant)"
+    )
 
 
 def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
-    """Extract mutant entries from cargo-mutants 27.x outcomes list."""
+    """Extract mutant entries from cargo-mutants 27.x outcomes list.
+
+    Malformed entries are a schema violation and fail the gate rather than being
+    skipped: silently dropping an unparsable outcome would let a report that
+    overstates its kill rate pass (Issue #52).
+    """
+    outcomes = report.get("outcomes", [])
+    if not isinstance(outcomes, list):
+        raise MutationReportError("mutation report field 'outcomes' must be a list")
     mutants: list[dict] = []
-    for outcome in report.get("outcomes", []):
+    for index, outcome in enumerate(outcomes):
         if not isinstance(outcome, dict):
-            continue
+            raise MutationReportError(
+                f"mutation report outcomes[{index}] must be an object, got {type(outcome).__name__}"
+            )
         scenario = outcome.get("scenario")
-        if not isinstance(scenario, dict) or "Mutant" not in scenario:
-            # Baseline or non-mutant outcome — skip.
+        if scenario is None:
+            raise MutationReportError(
+                f"mutation report outcomes[{index}] is missing the 'scenario' field"
+            )
+        if not isinstance(scenario, dict):
+            raise MutationReportError(
+                f"mutation report outcomes[{index}].scenario must be an object, got {type(scenario).__name__}"
+            )
+        if "Mutant" not in scenario:
+            # Baseline / non-mutant outcome — legitimately not a mutant. It is
+            # skipped, but it is counted so the totals can be reconciled below.
             continue
         m = scenario["Mutant"]
         if not isinstance(m, dict):
-            continue
+            raise MutationReportError(
+                f"mutation report outcomes[{index}].scenario.Mutant must be an object, "
+                f"got {type(m).__name__}"
+            )
         raw_status = str(outcome.get("summary", ""))
         status = _normalise_status(raw_status)
         mutants.append({
@@ -114,10 +149,48 @@ def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
     return mutants
 
 
+def _reconcile_outcomes_v27(report: dict, mutants: list[dict]) -> None:
+    """Fail closed when the parsed outcomes disagree with the top-level counts.
+
+    cargo-mutants reports both a top-level summary and a per-outcome list. If the
+    two disagree, the report is inconsistent and the score derived from it cannot
+    be trusted (Issue #52).
+    """
+    summary = _summary_from_outcomes_v27(report)
+    expected_total = summary.get("total")
+    if not isinstance(expected_total, int) or expected_total < 0:
+        raise MutationReportError(
+            f"mutation report field 'total_mutants' must be a non-negative integer, got {expected_total!r}"
+        )
+    if len(mutants) != expected_total:
+        raise MutationReportError(
+            f"mutation report is inconsistent: total_mutants={expected_total} but "
+            f"{len(mutants)} mutant outcomes were parsed"
+        )
+    counted = {"killed": 0, "surviving": 0, "unviable": 0}
+    for mutant in mutants:
+        counted[mutant["status"]] = counted.get(mutant["status"], 0) + 1
+    for key, report_key in (("killed", "killed"), ("surviving", "surviving"), ("unviable", "unviable")):
+        expected = summary.get(report_key)
+        if not isinstance(expected, int):
+            raise MutationReportError(
+                f"mutation report field for {report_key} must be an integer, got {expected!r}"
+            )
+        if counted.get(key, 0) != expected:
+            raise MutationReportError(
+                f"mutation report is inconsistent: {report_key}={expected} but "
+                f"{counted.get(key, 0)} outcomes were parsed"
+            )
+
+
 def extract_summary(report: dict) -> dict:
     # cargo-mutants 27.x nests the summary at top level (total_mutants, etc.)
     # and carries per-mutant details under "outcomes".
     if "outcomes" in report:
+        # Parse the outcomes first: a malformed or internally inconsistent report
+        # must fail the gate before any score is derived from it (Issue #52).
+        mutants = _mutants_from_outcomes_v27(report)
+        _reconcile_outcomes_v27(report, mutants)
         return _summary_from_outcomes_v27(report)
     # cargo-mutants may nest the summary under different keys; accept several
     # shapes and normalise.
@@ -325,12 +398,21 @@ def main() -> None:
     report = load_report(args.report)
     exceptions = load_exception_register(args.exceptions)
 
-    # Validate exception register entries.
+    # Validate exception register entries. An exception without owner,
+    # justification or a future expiry is NOT a valid waiver, so it fails the
+    # gate instead of only printing a warning (Issue #52).
+    errors: list[str] = []
     for i, entry in enumerate(exceptions):
         for err in validate_exception(entry, i):
-            print(f"EXCEPTION REGISTER WARN: {err}", file=sys.stderr)
+            print(f"EXCEPTION REGISTER ERROR: {err}", file=sys.stderr)
+            errors.append(err)
 
-    errors = evaluate_gate(report, exceptions, args.min_score)
+    try:
+        gate_errors = evaluate_gate(report, exceptions, args.min_score)
+    except MutationReportError as exc:
+        print(f"MUTATION GATE FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
+    errors.extend(gate_errors)
 
     if errors:
         for err in errors:

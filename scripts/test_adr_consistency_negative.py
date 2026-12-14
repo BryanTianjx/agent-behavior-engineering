@@ -25,15 +25,21 @@ CHECKER = REPO_ROOT / "scripts" / "check_adr_consistency.py"
 FAILURES = 0
 
 
-def run_checker_on(tmpdir: Path, adr_name: str, content: str) -> tuple[int, str]:
+def run_checker_on(
+    tmpdir: Path,
+    adr_name: str,
+    content: str,
+    readme: str | None = None,
+) -> tuple[int, str]:
     """在临时目录中写入一个 ADR 文件，运行检查器，返回 (exit_code, output)。"""
     adr_dir = tmpdir / "docs" / "adr"
     adr_dir.mkdir(parents=True, exist_ok=True)
     (adr_dir / adr_name).write_text(content, encoding="utf-8")
 
     # 也需要 README.md（检查器会读取它）
-    readme = tmpdir / "docs" / "adr" / "README.md"
-    readme.write_text("# ADR 索引\n\n| ADR | 主题 | 生命周期状态 | 评审记录 |\n| --- | --- | --- | --- |\n", encoding="utf-8")
+    if readme is None:
+        readme = "# ADR 索引\n\n| ADR | 主题 | 生命周期状态 | 评审记录 |\n| --- | --- | --- | --- |\n"
+    (tmpdir / "docs" / "adr" / "README.md").write_text(readme, encoding="utf-8")
 
     result = subprocess.run(
         [sys.executable, str(CHECKER)],
@@ -206,6 +212,50 @@ test_case(
 | 某测试 | Tested | | 1949cf8c | .github/workflows/ci.yml#quality | | |
 """,
 )
+
+
+# 11. Tested 行的测试路径必须相对**注入根目录**解析（ABE_REPO_ROOT）。
+#     这里引用一个在真实仓库根目录下存在、但在注入根目录（临时目录）下不存在的文件：
+#     若检查器回落到模块级 REPO_ROOT，这条路径会被误判为存在，负向用例就失效。
+test_case(
+    "Tested 测试路径必须相对注入根目录解析",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某测试 | Tested | `crates/abe-evidence/src/trust.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
+""",
+)
+
+# 12. README 索引状态与 ADR 正文 §5 最高状态不一致 -> 必须拒绝。
+#     索引声明 `Implemented`，正文最高状态是 `Proposed`。
+with tempfile.TemporaryDirectory() as td:
+    tmpdir = Path(td)
+    code, output = run_checker_on(
+        tmpdir,
+        "ABE-ADR-999-test.md",
+        """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | Proposed | — | — | — | — | — |
+""",
+        readme=(
+            "# ADR 索引\n\n"
+            "| ADR | 主题 | 生命周期状态 | 评审记录 |\n"
+            "| --- | --- | --- | --- |\n"
+            "| [ABE-ADR-999](ABE-ADR-999-test.md) | 测试主题 | `Implemented` | |\n"
+        ),
+    )
+    if code != 0:
+        print("  [PASS] README 索引与正文状态不一致: exit_code=%d" % code)
+    else:
+        FAILURES += 1
+        print("  [FAIL] README 索引与正文状态不一致: 检查器不应通过: %s" % output[:300])
 
 
 # 7. 正常情况：全部合法，应通过

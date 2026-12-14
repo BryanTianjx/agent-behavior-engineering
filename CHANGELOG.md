@@ -20,6 +20,37 @@
 - 明确 ABE 的 Runtime-independent 定位、Canonical IR 权威性、Evidence Trust 和第三方 Runtime 集成验收边界。
 - 修正形式化验证与 Runtime 集成限制的表述，使其与当前工程审计区分一致。
 
+### CI 门禁 fail-closed 收口（Issue #44 / #46 / #52 / #53）
+
+> 整改基线：ABE-AUD-003 R1.0 §AUD3-F01 / F09 / F10，ABE-AUD-002 F10。
+> 授权依据：仓库维护者 BryanTianjx 授权关闭。
+
+- **Workflow YAML 结构门禁**（新增 `scripts/check_workflow_yaml.py`）：workflow 无法解析时 GitHub 只会得到**零个作业**，
+  run 仍然“成功”——一个不校验任何内容的绿灯。现在用真实 YAML 解析器校验
+  `ci.yml` 与 `frontend.yml`，并断言 13 个必需作业存在（Issue #44）。
+  负向 fixture 三件套：`scripts/tests/fixtures/invalid_root_pipe.yml`（孤立根级 `|`）、
+  `invalid_indentation.yml`、`valid_workflow.yml`。
+- **SBOM license 门禁 fail-closed**（新增 `scripts/check_sbom_licenses.py`）：此前 license 作业在 checkout 里找不到
+  `*.cdx.json` 就打印“skipping”并 `exit 0`，缺 license 只打印 WARNING。现在作业内自行生成 SBOM 并绑定当前 commit，
+  缺 license、不在允许清单、缺 SBOM、过期或不完整的豁免**全部失败**（Issue #53）。
+  新增 `config/sbom-license-allowlist.json`（允许清单 v1.0.0）与 `config/sbom-license-exceptions.json`（豁免登记册，初始为空）。
+- **Mutation 门禁对 v27 报告 fail-closed**（`scripts/mutation_gate.py`）：解析 `outcomes.json` 时，畸形条目、
+  未知状态与顶层计数不一致**不再被静默跳过**，而是直接失败（Issue #52）；
+  豁免登记册条目缺少 owner / justification / expiry 或已过期时**使门禁失败**（此前只打印 WARN）。
+- **ADR 状态表 `Tested` 分支路径解析修正**（`scripts/check_adr_consistency.py`）：`Tested` 行的测试路径此前相对**模块级**
+  `REPO_ROOT` 解析，而不是注入的 `ABE_REPO_ROOT`，导致负向测试无法真正拒绝不存在的测试路径；
+  现已与 `Implemented` 分支一致（Issue #46）。
+- **门禁自测进入 CI**（新增 `gate-self-tests` 作业）：`scripts/tests/test_mutation_gate.py` 与
+  `scripts/tests/test_frontend_audit_exceptions.py` 此前在 CI 中**从未被执行**，属于死代码。
+- **门禁状态区分**：fuzz 作业新增“Report fuzz gate scope”步骤，在未执行 fuzz 门禁的事件上显式输出
+  **NOT RUN**，不再让绿色作业被读成“fuzz 已通过”（Issue #45）。
+
+**门禁实测**（本地，独占 `CARGO_TARGET_DIR`）：`cargo fmt --all --check` 通过；`cargo clippy --workspace --all-targets -- -D warnings` 通过；
+`cargo test --workspace --locked` **783 passed / 0 failed**；`python3 scripts/check_adr_consistency.py` 通过（15 个 ADR 文件）；
+`python3 scripts/check_doc_consistency.py` 通过；`scripts/test_adr_consistency_negative.py` **14 项全部通过**（新增 2 项）；
+`scripts/tests/test_mutation_gate.py` **25 passed / 0 failed**（新增 9 项）；`scripts/tests/test_check_sbom_licenses.py` **15 passed / 0 failed**（新增）；
+`scripts/tests/test_check_workflow_yaml.py` **7 passed / 0 failed**（新增）；`scripts/tests/test_frontend_audit_exceptions.py` **7 passed / 0 failed**。
+
 ### 可视化工作台 VIS-R11-001…005 整改收口（Issue #60–#64，ABE-VIS-001 R1.1）
 
 > 整改基线：ABE-VIS-001 R1.0 / R1.1 §14 与 §3.2；Issue 为 ABE-VIS-001 R1.1 工程任务

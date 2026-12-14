@@ -1,0 +1,16 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  |
+  other:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ho
