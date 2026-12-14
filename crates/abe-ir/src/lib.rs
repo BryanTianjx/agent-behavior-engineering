@@ -13,5 +13,5 @@ pub mod reference;
 pub mod transition;
 
 pub use package::CanonicalIrPackage;
-pub use reference::{ElementRef, ElementRefKind, TraceLink};
+pub use reference::{validate_trace_links, ElementRef, ElementRefKind, TraceLink};
 pub use transition::{BehaviorTransition, TransitionTrigger};

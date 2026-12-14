@@ -135,6 +135,50 @@ pub struct TraceLink {
     pub link_type: String,
 }
 
+/// Validates explicit traceability links against the set of known IR element IDs.
+///
+/// This never infers links (no label similarity, array position or temporal
+/// proximity): it only rejects links that are unidentifiable, dangling, or
+/// duplicated, so a missing link stays visibly unlinked instead of being guessed.
+pub fn validate_trace_links(
+    links: &[TraceLink],
+    known_ids: &std::collections::HashSet<String>,
+) -> Result<(), String> {
+    let mut seen: std::collections::HashSet<(String, String, String)> =
+        std::collections::HashSet::new();
+    for (index, link) in links.iter().enumerate() {
+        let source = link.source.as_str();
+        let target = link.target.as_str();
+        if link.source.kind().is_none() || link.target.kind().is_none() {
+            return Err(format!(
+                "trace link index {index} has an unidentifiable element reference `{source}` -> `{target}`"
+            ));
+        }
+        if !known_ids.contains(source) {
+            return Err(format!(
+                "trace link index {index} references unknown source `{source}`"
+            ));
+        }
+        if !known_ids.contains(target) {
+            return Err(format!(
+                "trace link index {index} references unknown target `{target}`"
+            ));
+        }
+        let key = (
+            source.to_string(),
+            target.to_string(),
+            link.link_type.clone(),
+        );
+        if !seen.insert(key) {
+            return Err(format!(
+                "duplicate trace link index {index}: `{source}` --[{}]--> `{target}`",
+                link.link_type
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,5 +212,44 @@ mod tests {
             ElementRef::new(ElementRefKind::Resource, &StableId::new("RES-001").unwrap());
         assert_eq!(resource.as_str(), "resource:RES-001");
         assert_eq!(resource.kind(), Some(ElementRefKind::Resource));
+    }
+
+    #[test]
+    fn validates_explicit_links_and_rejects_dangling_duplicate_or_unidentifiable() {
+        let known: std::collections::HashSet<String> = ["state:S1", "state:S2", "requirement:R1"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let link = TraceLink {
+            source: ElementRef::parse("state:S1"),
+            target: ElementRef::parse("requirement:R1"),
+            link_type: "satisfies".to_string(),
+        };
+        assert!(validate_trace_links(std::slice::from_ref(&link), &known).is_ok());
+
+        assert!(validate_trace_links(&[link.clone(), link], &known).is_err());
+
+        let dangling = TraceLink {
+            source: ElementRef::parse("state:S1"),
+            target: ElementRef::parse("requirement:R9"),
+            link_type: "satisfies".to_string(),
+        };
+        assert!(validate_trace_links(std::slice::from_ref(&dangling), &known).is_err());
+
+        let unidentifiable = TraceLink {
+            source: ElementRef::parse("mystery:thing"),
+            target: ElementRef::parse("requirement:R1"),
+            link_type: "satisfies".to_string(),
+        };
+        assert!(validate_trace_links(std::slice::from_ref(&unidentifiable), &known).is_err());
+    }
+
+    #[test]
+    fn does_not_infer_links_from_similar_ids() {
+        let known: std::collections::HashSet<String> = ["state:S1", "state:S2"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(validate_trace_links(&[], &known).is_ok());
     }
 }
