@@ -98,13 +98,13 @@ SQLite 适用于本地或单实例持久化场景。若未来需要多实例并�
 
 | 项 | 状态 | 证据 |
 | --- | --- | --- |
-| React Web 工作台 | Existing implementation | `frontend/visualization-workspace/`；其实现状态不代表本 ADR 已签署 |
-| Rust CLI / API 基础 | Existing implementation | `crates/abe-cli/`、`crates/abe-api/` |
-| Ratatui + Crossterm TUI | Not implemented | 本 ADR 提议能力，尚无实现证据 |
-| REST + SSE 统一事件接口 | Partially specified | 现有 API 与事件基础需进一步核验；本 ADR 不声明已完成 |
-| SQLite 索引与持久化 | Existing foundation | `crates/abe-storage/`；不代表已覆盖本 ADR 全部数据模型 |
-| Web UI / TUI 共享 API 契约测试 | Not implemented | 待后续实施与验证 |
-| 图形引擎分阶段接入 | Partially implemented | Mermaid / React Flow / ELK 已有对应基础；其余引擎为后置候选 |
+| React Web 工作台 | 已有 | `frontend/visualization-workspace/`；其实现状态不代表本 ADR 已签署 |
+| Rust CLI / API 基础 | 已有 | `crates/abe-cli/`、`crates/abe-api/` |
+| Ratatui + Crossterm TUI | 未实现 | 本 ADR 提议能力，尚无实现证据 |
+| REST + SSE 统一事件接口 | 部分 | 现有 API 与事件基础需进一步核验；本 ADR 不声明已完成 |
+| SQLite 索引与持久化 | 已有 | `crates/abe-storage/`；不代表已覆盖本 ADR 全部数据模型 |
+| Web UI / TUI 共享 API 契约测试 | 未实现 | 待后续实施与验证 |
+| 图形引擎分阶段接入 | 部分 | Mermaid / React Flow / ELK 已有对应基础；其余引擎为后置候选 |
 
 ## 6. 风险与缓解
 
