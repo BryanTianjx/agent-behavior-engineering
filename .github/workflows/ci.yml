@@ -553,6 +553,12 @@ jobs:
       - name: Run SBOM license gate tests
         run: python3 scripts/tests/test_check_sbom_licenses.py
 
+      - name: Run formal-tool digest gate tests (Issue #78)
+        run: python3 scripts/tests/test_formal_tool_digests.py
+
+      - name: Run formatting gate negative tests (Issue #74)
+        run: python3 scripts/tests/test_format_gate_negative.py
+
   # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
   # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.
   # Crashes are preserved as regression fixtures under tests/fuzz/crashes/.
