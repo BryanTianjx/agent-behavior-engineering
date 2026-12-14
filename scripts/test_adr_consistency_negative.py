@@ -50,8 +50,8 @@ def test_case(name: str, adr_content: str, expect_fail: bool = True) -> None:
     with tempfile.TemporaryDirectory() as td:
         tmpdir = Path(td)
         code, output = run_checker_on(tmpdir, "ABE-ADR-999-test.md", adr_content)
-        failed = (code != 0) if expect_fail else (code == 0)
-        status = "PASS" if (failed == expect_fail) else "FAIL"
+        passed = (code != 0) if expect_fail else (code == 0)
+        status = "PASS" if passed else "FAIL"
         if status == "FAIL":
             FAILURES += 1
         print(f"  [{status}] {name}: exit_code={code}")
@@ -149,6 +149,36 @@ test_case(
 | --- | --- | --- | --- | --- | --- | --- |
 | 某功能 | BogusStatus | `crates/foo/src/lib.rs` | 1949cf8c | | | |
 """,
+)
+
+# 未知中文状态不能因包含 CJK 字符而绕过校验。
+test_case(
+    "未知中文状态必须拒绝",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 某功能 | 未知状态 | | | | | |
+""",
+)
+
+# 仅允许显式登记的历史描述状态；这些状态不应被映射成 Implemented。
+test_case(
+    "显式允许的历史中文状态",
+    """# ABE-ADR-999 测试
+
+## 5. 实施状态（实测）
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 历史功能 A | **未实现**（决策禁止） | | | | | |
+| 历史功能 B | 部分：尚有实现缺口 | | | | | |
+| 历史功能 C | 已有（历史实现记录） | | | | | |
+| 历史功能 D | 不在仓库范围（集成方负责） | | | | | |
+""",
+    expect_fail=False,
 )
 
 # 9. Implemented 缺少 code_path

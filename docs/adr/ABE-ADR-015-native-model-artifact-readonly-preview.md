@@ -116,3 +116,10 @@ ABE-VIS-001 R1.0 §5.1 原推荐技术栈中，桌面 UI 为「Tauri 2 + React +
 ABE-ADR-014（Web UI + TUI 可视化架构）已明确双入口、共享 Rust 后端、取消 Tauri。本 ADR 是 ABE-ADR-014 在「原生模型工件预览」维度上的具体化，与 ADR-014 的技术选型一致（Web UI: React + TypeScript + Vite；TUI: Rust + Ratatui + Crossterm）。
 
 本 ADR 为 Proposed 状态，等待评审人签署后方作为实现判据。
+
+
+## 5. 实施状态
+
+| 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 原生模型工件只读预览决策 | Proposed | — | — | — | — | — |
