@@ -253,7 +253,7 @@ describe('runtime artifact kinds (Issue #63)', () => {
               version: 'v0.1',
               source_path: `artifacts/${kind}.json`,
               sha256: 'd'.repeat(64),
-              payload: {},
+              payload: kind === 'runtime_trace' ? [] : { status: 'CONFORMANT' },
               truncated: false,
               redacted: false,
             },
@@ -309,5 +309,69 @@ describe('runtime artifact kinds (Issue #63)', () => {
     expect(() =>
       parseBundle(minimalBundle({ runtime_artifacts: { kind: 'runtime_trace' } })),
     ).toThrow(/runtime_artifacts must be an array/);
+  });
+});
+
+describe('runtime artifact contract v0.1 (Issue #67)', () => {
+  const artifact = (overrides: Record<string, unknown>) => ({
+    kind: 'runtime_trace',
+    version: 'v0.1',
+    source_path: 'artifacts/trace.json',
+    sha256: 'd'.repeat(64),
+    payload: [],
+    truncated: false,
+    redacted: false,
+    ...overrides,
+  });
+
+  it('accepts a valid v0.1 runtime trace and assurance artifact', () => {
+    const bundle = parseBundle(
+      minimalBundle({
+        runtime_artifacts: [
+          artifact({ payload: [] }),
+          artifact({
+            kind: 'assurance',
+            payload: { status: 'CONFORMANT', evidence_integrity_status: 'VERIFIED' },
+          }),
+        ],
+      }),
+    );
+    expect(bundle.runtime_artifacts).toHaveLength(2);
+  });
+
+  it('rejects an unsupported runtime artifact version', () => {
+    expect(() =>
+      parseBundle(minimalBundle({ runtime_artifacts: [artifact({ version: 'v0.2' })] })),
+    ).toThrow(/unsupported version/);
+  });
+
+  it('rejects a runtime_trace payload that is neither an array nor an events object', () => {
+    expect(() =>
+      parseBundle(
+        minimalBundle({
+          runtime_artifacts: [artifact({ payload: { nope: true } })],
+        }),
+      ),
+    ).toThrow(/runtime_trace payload/);
+  });
+
+  it('rejects duplicate runtime event identity', () => {
+    const payload = [
+      { event_id: 'tc-1', execution_id: 'exec-1', seq: 0 },
+      { event_id: 'tc-1', execution_id: 'exec-1', seq: 1 },
+    ];
+    expect(() =>
+      parseBundle(minimalBundle({ runtime_artifacts: [artifact({ payload })] })),
+    ).toThrow(/duplicate runtime event/);
+  });
+
+  it('rejects an assurance payload with an unknown status', () => {
+    expect(() =>
+      parseBundle(
+        minimalBundle({
+          runtime_artifacts: [artifact({ kind: 'assurance', payload: { status: 'MAYBE' } })],
+        }),
+      ),
+    ).toThrow(/unknown assurance status/);
   });
 });

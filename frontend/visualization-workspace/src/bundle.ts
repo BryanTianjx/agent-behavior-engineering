@@ -27,6 +27,12 @@ export const SUPPORTED_BUNDLE_SCHEMA_VERSION = 'abe-workspace-bundle/v0.1';
  */
 export const KNOWN_RUNTIME_ARTIFACT_KINDS = ['runtime_trace', 'assurance'] as const;
 
+/** Registered contract version per runtime artifact kind (v0.1). */
+const KNOWN_RUNTIME_ARTIFACT_VERSIONS: Record<string, string> = {
+  runtime_trace: 'v0.1',
+  assurance: 'v0.1',
+};
+
 /** Bundle validation failure. */
 export class BundleRejected extends Error {
   readonly reason: string;
@@ -216,6 +222,80 @@ export function parseBundle(raw: unknown): WorkspaceBundle {
           `bundle contains a runtime artifact with unknown kind \`${String(kind)}\` ` +
             '(Issue #63: an unknown artifact kind must be rejected, not guessed)',
         );
+      }
+      const artifactRecord = artifact as unknown as Record<string, unknown>;
+      const version = artifactRecord['version'];
+      const expectedVersion = KNOWN_RUNTIME_ARTIFACT_VERSIONS[kind as string];
+      if (typeof version !== 'string' || version !== expectedVersion) {
+        fail(
+          `bundle runtime artifact \`${kind}\` has unsupported version \`${String(version)}\` ` +
+            `(expected ${expectedVersion}; an unknown version must not be silently treated as current)`,
+        );
+      }
+      const truncated = artifactRecord['truncated'];
+      const redacted = artifactRecord['redacted'];
+      if (truncated !== undefined && typeof truncated !== 'boolean') {
+        fail('runtime artifact `truncated` must be a boolean when present');
+      }
+      if (redacted !== undefined && typeof redacted !== 'boolean') {
+        fail('runtime artifact `redacted` must be a boolean when present');
+      }
+      const payload = artifactRecord['payload'];
+      if (kind === 'runtime_trace') {
+        const events = Array.isArray(payload)
+          ? payload
+          : isRecord(payload) && Array.isArray(payload['events'])
+            ? (payload['events'] as unknown[])
+            : undefined;
+        if (!events) {
+          fail('runtime_trace payload must be an array or an object with an `events` array');
+        }
+        const seen = new Set<string>();
+        for (const [index, event] of events.entries()) {
+          if (!isRecord(event)) {
+            fail(`runtime event at index ${index} must be an object`);
+          }
+          const eventId = event['event_id'];
+          const executionId = event['execution_id'];
+          const seq = event['seq'];
+          if (typeof eventId !== 'string' || eventId.length === 0) {
+            fail(`runtime event at index ${index} missing string event_id`);
+          }
+          if (typeof executionId !== 'string' || executionId.length === 0) {
+            fail(`runtime event at index ${index} missing string execution_id`);
+          }
+          if (typeof seq !== 'number' || !Number.isInteger(seq) || seq < 0) {
+            fail(`runtime event at index ${index} has invalid seq`);
+          }
+          const identity = `${executionId}\u0000${eventId}`;
+          if (seen.has(identity)) {
+            fail(
+              `duplicate runtime event for execution_id=\`${executionId}\` event_id=\`${eventId}\``,
+            );
+          }
+          seen.add(identity);
+          for (const field of ['event_time', 'observed_at']) {
+            const value = event[field];
+            if (value !== undefined && typeof value !== 'string') {
+              fail(`runtime event index ${index} field \`${field}\` must be a string when present`);
+            }
+          }
+        }
+      } else if (kind === 'assurance') {
+        if (!isRecord(payload) || typeof payload['status'] !== 'string') {
+          fail('assurance payload must be an object with a string status');
+        }
+        const status = payload['status'] as string;
+        if (!['CONFORMANT', 'NON_CONFORMANT', 'PARTIAL', 'INCONCLUSIVE'].includes(status)) {
+          fail(`unknown assurance status \`${status}\``);
+        }
+        const integrity = payload['evidence_integrity_status'];
+        if (
+          integrity !== undefined &&
+          !['VERIFIED', 'NOT_EVALUATED', 'FAILED', 'UNKNOWN'].includes(integrity as string)
+        ) {
+          fail(`unknown evidence_integrity_status \`${String(integrity)}\``);
+        }
       }
     }
   }

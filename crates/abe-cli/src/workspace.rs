@@ -273,6 +273,14 @@ pub struct EmbeddedArtifact {
     pub sha256: String,
     /// The verbatim JSON.
     pub payload: serde_json::Value,
+    /// Artifact contract version (`runtime_trace` / `assurance` v0.1).
+    pub version: String,
+    /// Whether the collection was truncated (visible prefix is not complete).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub truncated: bool,
+    /// Whether sensitive payload fields were redacted (never replaced with fabricated values).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub redacted: bool,
 }
 
 /// A single runtime event artifact, read-only, with stable correlation IDs for
@@ -684,15 +692,403 @@ fn embed_artifact(kind: &str, path: &Path) -> Result<EmbeddedArtifact, String> {
             path.display()
         )
     })?;
+    let version = match kind {
+        "runtime_trace" | "assurance" => RUNTIME_ARTIFACT_V01,
+        _ => {
+            return Err(format!(
+            "unsupported runtime artifact kind `{kind}` (expected `runtime_trace` or `assurance`)"
+        ))
+        }
+    };
+    validate_runtime_artifact(kind, version, &payload)?;
+    let truncated = payload
+        .get("truncated")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let redacted = payload
+        .get("redacted")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
     Ok(EmbeddedArtifact {
         kind: kind.to_string(),
         source_path: path.display().to_string(),
         sha256: Digest::of_bytes(&bytes).as_str().to_string(),
+        version: version.to_string(),
+        truncated,
+        redacted,
         payload,
     })
+}
+
+/// Contract version for runtime/assurance artifacts embedded in a workspace bundle.
+pub const RUNTIME_ARTIFACT_V01: &str = "v0.1";
+
+/// True when `(kind, version)` is a registered runtime artifact contract.
+pub fn supported_runtime_artifact(kind: &str, version: &str) -> bool {
+    matches!(
+        (kind, version),
+        ("runtime_trace", RUNTIME_ARTIFACT_V01) | ("assurance", RUNTIME_ARTIFACT_V01)
+    )
+}
+
+/// Validate a runtime/assurance artifact against its registered contract.
+///
+/// Rejects unknown kind/version pairs, malformed event identity/sequence fields,
+/// duplicate `(execution_id, event_id)` pairs, invalid RFC3339 timestamps when
+/// present, span-parent cycles, and unknown Assurance statuses/integrity states.
+pub fn validate_runtime_artifact(
+    kind: &str,
+    version: &str,
+    payload: &serde_json::Value,
+) -> Result<(), String> {
+    if !supported_runtime_artifact(kind, version) {
+        return Err(format!(
+            "unsupported runtime artifact `{kind}` version `{version}`; supported: \
+             runtime_trace={RUNTIME_ARTIFACT_V01}, assurance={RUNTIME_ARTIFACT_V01}"
+        ));
+    }
+    match kind {
+        "runtime_trace" => validate_trace_payload(payload),
+        "assurance" => validate_assurance_payload(payload),
+        _ => Err(format!("unknown runtime artifact kind `{kind}`")),
+    }
+}
+
+fn validate_trace_payload(payload: &serde_json::Value) -> Result<(), String> {
+    let events = match payload {
+        serde_json::Value::Array(_) => payload.as_array().expect("array checked"),
+        serde_json::Value::Object(root) => root
+            .get("events")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| {
+                "runtime_trace payload must be an array or an object with an `events` array"
+                    .to_string()
+            })?,
+        _ => return Err("runtime_trace payload must be a JSON array or object".to_string()),
+    };
+
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    let mut spans: Vec<(String, Option<String>)> = Vec::new();
+
+    for (index, event) in events.iter().enumerate() {
+        let object = event
+            .as_object()
+            .ok_or_else(|| format!("runtime event at index {index} is not an object"))?;
+        let event_id = object
+            .get("event_id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("runtime event at index {index} missing string event_id"))?;
+        let execution_id = object
+            .get("execution_id")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("runtime event at index {index} missing string execution_id"))?;
+        object
+            .get("seq")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| format!("runtime event at index {index} missing integer seq"))?;
+
+        if !seen.insert((execution_id.to_string(), event_id.to_string())) {
+            return Err(format!(
+                "duplicate runtime event (execution_id=`{execution_id}`, event_id=`{event_id}`) at index {index}"
+            ));
+        }
+
+        for field in ["event_time", "observed_at"] {
+            if let Some(value) = object.get(field) {
+                let text = value.as_str().ok_or_else(|| {
+                    format!("runtime event index {index} field `{field}` must be a string")
+                })?;
+                validate_rfc3339(text)
+                    .map_err(|e| format!("runtime event index {index} field `{field}`: {e}"))?;
+            }
+        }
+
+        if let Some(span) = object.get("span_id").and_then(serde_json::Value::as_str) {
+            let parent = object
+                .get("parent_span_id")
+                .and_then(serde_json::Value::as_str);
+            spans.push((span.to_string(), parent.map(str::to_string)));
+        }
+    }
+
+    detect_span_cycle(&spans)?;
+    Ok(())
+}
+
+fn validate_assurance_payload(payload: &serde_json::Value) -> Result<(), String> {
+    let object = payload
+        .as_object()
+        .ok_or("assurance payload must be a JSON object")?;
+    let status = object
+        .get("status")
+        .and_then(serde_json::Value::as_str)
+        .ok_or("assurance report missing string status")?;
+    if !matches!(
+        status,
+        "CONFORMANT" | "NON_CONFORMANT" | "PARTIAL" | "INCONCLUSIVE"
+    ) {
+        return Err(format!("unknown assurance status `{status}`"));
+    }
+    if let Some(integrity) = object.get("evidence_integrity_status") {
+        let text = integrity
+            .as_str()
+            .ok_or("evidence_integrity_status must be a string")?;
+        if !matches!(text, "VERIFIED" | "NOT_EVALUATED" | "FAILED" | "UNKNOWN") {
+            return Err(format!("unknown evidence_integrity_status `{text}`"));
+        }
+    }
+    Ok(())
+}
+
+/// Minimal RFC3339 check (calendar/time ranges + zone), without adding a dependency.
+fn validate_rfc3339(value: &str) -> Result<(), String> {
+    let bytes = value.as_bytes();
+    if bytes.len() < 20 {
+        return Err("timestamp is too short to be RFC3339".to_string());
+    }
+    if bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || bytes[10] != b'T'
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return Err("expected RFC3339 `YYYY-MM-DDTHH:MM:SS`".to_string());
+    }
+    let number = |range: std::ops::Range<usize>| -> Result<u32, String> {
+        let slice = value
+            .get(range)
+            .ok_or_else(|| "missing timestamp digits".to_string())?;
+        if !slice.bytes().all(|b| b.is_ascii_digit()) {
+            return Err("timestamp contains non-digit characters".to_string());
+        }
+        slice
+            .parse::<u32>()
+            .map_err(|_| "timestamp number out of range".to_string())
+    };
+
+    let month = number(5..7)?;
+    let day = number(8..10)?;
+    let hour = number(11..13)?;
+    let minute = number(14..16)?;
+    let second = number(17..19)?;
+    if !(1..=12).contains(&month) {
+        return Err("month out of range".to_string());
+    }
+    if !(1..=31).contains(&day) {
+        return Err("day out of range".to_string());
+    }
+    if hour > 23 || minute > 59 || second > 60 {
+        return Err("time out of range".to_string());
+    }
+
+    let mut index = 19;
+    if index < bytes.len() && bytes[index] == b'.' {
+        index += 1;
+        let start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if index == start {
+            return Err("fractional seconds missing digits".to_string());
+        }
+    }
+    match bytes.get(index) {
+        Some(b'Z') => {
+            if index + 1 != bytes.len() {
+                return Err("unexpected characters after `Z`".to_string());
+            }
+        }
+        Some(b'+') | Some(b'-') => {
+            if index + 6 != bytes.len() || bytes[index + 3] != b':' {
+                return Err("invalid timezone offset".to_string());
+            }
+            let offset_hour = value[index + 1..index + 3]
+                .parse::<u32>()
+                .map_err(|_| "invalid timezone offset".to_string())?;
+            let offset_minute = value[index + 4..index + 6]
+                .parse::<u32>()
+                .map_err(|_| "invalid timezone offset".to_string())?;
+            if offset_hour > 23 || offset_minute > 59 {
+                return Err("timezone offset out of range".to_string());
+            }
+        }
+        _ => return Err("missing timezone designator".to_string()),
+    }
+    Ok(())
+}
+
+fn detect_span_cycle(spans: &[(String, Option<String>)]) -> Result<(), String> {
+    let mut parents: std::collections::HashMap<&str, Option<&str>> =
+        std::collections::HashMap::new();
+    for (span, parent) in spans {
+        parents.insert(span.as_str(), parent.as_ref().map(|p| p.as_str()));
+    }
+    for start in parents.keys() {
+        let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        let mut current = Some(*start);
+        while let Some(node) = current {
+            if !seen.insert(node) {
+                return Err(format!("span parent cycle detected at `{node}`"));
+            }
+            current = parents.get(node).and_then(|parent| *parent);
+        }
+    }
+    Ok(())
 }
 
 /// Generate the stable JSON text of the read-only bundle for demo / CI use (pretty, key order determined by the structure).
 pub fn render_bundle(bundle: &WorkspaceBundle) -> Result<String, String> {
     serde_json::to_string_pretty(bundle).map_err(|e| format!("cannot serialize bundle: {e}"))
+}
+
+#[cfg(test)]
+mod runtime_artifact_contract_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn trace_event(event_id: &str, execution_id: &str, seq: u64) -> serde_json::Value {
+        json!({
+            "event_id": event_id,
+            "execution_id": execution_id,
+            "seq": seq,
+            "event_time": "2026-12-15T00:00:00Z",
+            "observed_at": "2026-12-15T00:00:01Z",
+        })
+    }
+
+    #[test]
+    fn accepts_registered_trace_and_assurance_contracts() {
+        assert!(
+            validate_runtime_artifact(
+                "runtime_trace",
+                RUNTIME_ARTIFACT_V01,
+                &json!([trace_event("tc-1", "exec-1", 0)])
+            )
+            .is_ok(),
+            "valid runtime_trace must be accepted"
+        );
+        assert!(validate_runtime_artifact(
+            "assurance",
+            RUNTIME_ARTIFACT_V01,
+            &json!({"status": "CONFORMANT", "evidence_integrity_status": "VERIFIED"})
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn rejects_unregistered_kind_or_version() {
+        assert!(
+            validate_runtime_artifact("runtime_trace", "v0.2", &json!([])).is_err(),
+            "unknown version must be rejected, not silently treated as current"
+        );
+        assert!(
+            validate_runtime_artifact("unknown_kind", RUNTIME_ARTIFACT_V01, &json!([])).is_err(),
+            "unknown kind must be rejected"
+        );
+    }
+
+    #[test]
+    fn rejects_missing_identity_or_sequence() {
+        let missing_id = json!({"execution_id": "exec-1", "seq": 0});
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!([missing_id]))
+                .is_err(),
+            "missing event_id must be rejected"
+        );
+        let missing_seq = json!({"event_id": "tc-1", "execution_id": "exec-1"});
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!([missing_seq]))
+                .is_err(),
+            "missing seq must be rejected"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_event_identity() {
+        let events = vec![
+            trace_event("tc-1", "exec-1", 0),
+            trace_event("tc-1", "exec-1", 1),
+        ];
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!(events))
+                .is_err(),
+            "duplicate (execution_id, event_id) must be rejected"
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_timestamps_and_allows_absent_ones() {
+        let invalid = json!({"event_id": "tc-1", "execution_id": "exec-1", "seq": 0, "event_time": "not-a-time"});
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!([invalid]))
+                .is_err(),
+            "invalid present timestamp must be rejected"
+        );
+        let absent = json!({"event_id": "tc-1", "execution_id": "exec-1", "seq": 0});
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!([absent]))
+                .is_ok(),
+            "absent timestamps must remain explicit, not fabricated"
+        );
+    }
+
+    #[test]
+    fn rejects_span_parent_cycle() {
+        let events = vec![
+            json!({"event_id": "a", "execution_id": "exec-1", "seq": 0, "span_id": "s1", "parent_span_id": "s2"}),
+            json!({"event_id": "b", "execution_id": "exec-1", "seq": 1, "span_id": "s2", "parent_span_id": "s1"}),
+        ];
+        assert!(
+            validate_runtime_artifact("runtime_trace", RUNTIME_ARTIFACT_V01, &json!(events))
+                .is_err(),
+            "cyclic span parent links must be rejected"
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_assurance_status_or_integrity() {
+        assert!(
+            validate_runtime_artifact(
+                "assurance",
+                RUNTIME_ARTIFACT_V01,
+                &json!({"status": "MAYBE"})
+            )
+            .is_err(),
+            "unknown assurance status must be rejected"
+        );
+        assert!(
+            validate_runtime_artifact(
+                "assurance",
+                RUNTIME_ARTIFACT_V01,
+                &json!({"status": "CONFORMANT", "evidence_integrity_status": "PROBABLY"})
+            )
+            .is_err(),
+            "unknown integrity state must be rejected"
+        );
+    }
+
+    #[test]
+    fn embed_artifact_populates_version_flags_and_digest() {
+        let bytes = br#"[{"event_id":"tc-1","execution_id":"exec-1","seq":0}]"#;
+        let path = std::env::temp_dir().join(format!(
+            "abe-runtime-artifact-{}-{}.json",
+            std::process::id(),
+            bytes.len()
+        ));
+        std::fs::write(&path, bytes).expect("temp artifact is writable");
+
+        let embedded = embed_artifact("runtime_trace", &path).expect("valid artifact embeds");
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(embedded.version, RUNTIME_ARTIFACT_V01);
+        assert!(
+            !embedded.truncated,
+            "absent truncation flag must default to explicit false"
+        );
+        assert!(
+            !embedded.redacted,
+            "absent redaction flag must default to explicit false"
+        );
+        assert_eq!(embedded.sha256.as_str(), Digest::of_bytes(bytes).as_str());
+    }
 }
