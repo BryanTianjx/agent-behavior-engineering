@@ -545,4 +545,240 @@ mod tests {
         let seqs: Vec<u64> = collector.collected().iter().map(|c| c.event.seq).collect();
         assert_eq!(seqs, vec![0, 1, 2]);
     }
+
+    fn test_execution_id_b() -> StableId {
+        StableId::new("exec-test-002").unwrap()
+    }
+
+    #[test]
+    fn cross_execution_complete_is_rejected_and_keeps_original_pending() {
+        let mut collector = ToolCallCollector::new();
+        let exec_a = test_execution_id();
+        let exec_b = test_execution_id_b();
+        let tc = test_tool_call_id();
+
+        collector.begin_tool_call(
+            exec_a.clone(),
+            tc.clone(),
+            None,
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        let before = collector.collected().len();
+
+        let rejected = collector.complete_tool_call(
+            exec_b.clone(),
+            tc.clone(),
+            "2026-12-07T10:00:01Z",
+            "2026-12-07T10:00:01Z",
+        );
+
+        assert_eq!(
+            rejected, None,
+            "cross-execution completion must be rejected"
+        );
+        assert_eq!(
+            collector.collected().len(),
+            before,
+            "no terminal event may be emitted"
+        );
+        assert!(
+            collector.pending_tool_calls().contains(&tc),
+            "original execution A must remain pending"
+        );
+
+        // The correct execution still resolves, and the event keeps A's identity.
+        let ok = collector.complete_tool_call(
+            exec_a.clone(),
+            tc.clone(),
+            "2026-12-07T10:00:02Z",
+            "2026-12-07T10:00:02Z",
+        );
+        assert!(ok.is_some());
+        let ev = &collector
+            .collected()
+            .last()
+            .expect("completion event")
+            .event;
+        assert_eq!(ev.execution_id, exec_a);
+        assert_eq!(ev.tool_call_id.as_ref().map(|s| s.as_str()), Some("tc-001"));
+    }
+
+    #[test]
+    fn cross_execution_fail_is_rejected_and_keeps_original_pending() {
+        let mut collector = ToolCallCollector::new();
+        let exec_a = test_execution_id();
+        let exec_b = test_execution_id_b();
+        let tc = test_tool_call_id();
+
+        collector.begin_tool_call(
+            exec_a.clone(),
+            tc.clone(),
+            None,
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        let before = collector.collected().len();
+
+        let rejected = collector.fail_tool_call(
+            exec_b.clone(),
+            tc.clone(),
+            "wrong_execution",
+            "2026-12-07T10:00:01Z",
+            "2026-12-07T10:00:01Z",
+        );
+
+        assert_eq!(rejected, None, "cross-execution failure must be rejected");
+        assert_eq!(
+            collector.collected().len(),
+            before,
+            "no terminal event may be emitted"
+        );
+        assert!(collector.pending_tool_calls().contains(&tc));
+
+        let ok = collector.fail_tool_call(
+            exec_a.clone(),
+            tc.clone(),
+            "capability_denied",
+            "2026-12-07T10:00:02Z",
+            "2026-12-07T10:00:02Z",
+        );
+        assert!(ok.is_some());
+        let ev = &collector.collected().last().expect("failure event").event;
+        assert_eq!(ev.execution_id, exec_a);
+        assert!(ev
+            .behavior_element_refs
+            .iter()
+            .any(|r| r == "error:capability_denied"));
+    }
+
+    #[test]
+    fn reused_tool_call_id_across_executions_does_not_overwrite_or_cross_resolve() {
+        let mut collector = ToolCallCollector::new();
+        let exec_a = test_execution_id();
+        let exec_b = test_execution_id_b();
+        let tc = test_tool_call_id();
+
+        collector.begin_tool_call(
+            exec_a.clone(),
+            tc.clone(),
+            None,
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        collector.begin_tool_call(
+            exec_b.clone(),
+            tc.clone(),
+            None,
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        assert_eq!(collector.collected().len(), 2);
+
+        // Resolving A must not resolve B, and B must remain independently resolvable.
+        assert!(collector
+            .complete_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                "2026-12-07T10:00:01Z",
+                "2026-12-07T10:00:01Z"
+            )
+            .is_some());
+        assert!(
+            collector.pending_tool_calls().contains(&tc),
+            "execution B must still be pending after A completed"
+        );
+
+        assert!(collector
+            .complete_tool_call(
+                exec_b.clone(),
+                tc.clone(),
+                "2026-12-07T10:00:02Z",
+                "2026-12-07T10:00:02Z"
+            )
+            .is_some());
+        let ev = &collector
+            .collected()
+            .last()
+            .expect("B completion event")
+            .event;
+        assert_eq!(ev.execution_id, exec_b);
+        assert_eq!(ev.tool_call_id.as_ref().map(|s| s.as_str()), Some("tc-001"));
+    }
+
+    #[test]
+    fn repeated_terminal_events_are_idempotent_for_both_paths() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc = test_tool_call_id();
+
+        collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            None,
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:00:01Z",
+                "2026-12-07T10:00:01Z"
+            )
+            .is_some());
+        let after_first = collector.collected().len();
+
+        // Duplicate completion and subsequent failure must emit nothing.
+        assert_eq!(
+            collector.complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:00:03Z",
+                "2026-12-07T10:00:03Z"
+            ),
+            None
+        );
+        assert_eq!(
+            collector.fail_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "too_late",
+                "2026-12-07T10:00:04Z",
+                "2026-12-07T10:00:04Z"
+            ),
+            None
+        );
+        assert_eq!(collector.collected().len(), after_first);
+
+        // A call that failed first cannot later be completed.
+        let tc2 = StableId::new("tc-002").unwrap();
+        collector.begin_tool_call(
+            exec.clone(),
+            tc2.clone(),
+            None,
+            "2026-12-07T10:00:10Z",
+            "2026-12-07T10:00:10Z",
+        );
+        assert!(collector
+            .fail_tool_call(
+                exec.clone(),
+                tc2.clone(),
+                "boom",
+                "2026-12-07T10:00:11Z",
+                "2026-12-07T10:00:11Z"
+            )
+            .is_some());
+        let after_fail = collector.collected().len();
+        assert_eq!(
+            collector.complete_tool_call(
+                exec.clone(),
+                tc2.clone(),
+                "2026-12-07T10:00:12Z",
+                "2026-12-07T10:00:12Z"
+            ),
+            None
+        );
+        assert_eq!(collector.collected().len(), after_fail);
+    }
 }
