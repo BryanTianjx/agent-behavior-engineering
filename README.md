@@ -123,7 +123,7 @@ Canonical Behavior IR --+----------------------+
 | Evidence / Conformance | 组织执行事件、证据并检查符合性 | 基础能力已实现；信任验证存在未关闭审计项 |
 | Storage / Project | 项目包、工件和相关数据管理 | 已实现；安全边界持续审计 |
 | CLI / API | 提供命令行和服务接口 | 已建立 |
-| Visualization | 从模型派生结构化可视化视图 | 已实现多种视图与输出格式 |
+| Visualization | 从模型派生结构化可视化视图 | 已实现多种视图与输出格式；Web 工作台已存在，TUI 仍为设计提案 |
 | Runtime Integrations | 对接外部 Agent Runtime 并采集执行事实 | 通用基础组件、接入契约与样例已存在；真实第三方 Runtime Hook / Adapter 尚未完成端到端验收 |
 
 ## 开发阶段与发布路线
@@ -314,7 +314,8 @@ ABE 将测试结果、CI 状态和安全结论视为工程证据，而不是文�
 | [ABE-ENG-001](docs/specifications/ABE-ENG-001_Independent_Project_Architecture_Technology_Engineering_Spec_R1.0.pdf) | 项目架构、技术选型与工程规范 |
 | [ABE-IMPL-001](docs/specifications/ABE-IMPL-001_Agent_Behavior_Engineering_Assurance_Implementation_R1.0.pdf) | 实施方案与工程分解 |
 | [ABE-DES-001](docs/architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 设计原则与架构边界 |
-| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统架构 |
+| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计（R1.0 历史基线） |
+| [ABE-VIS-005](docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口架构补充（待 ADR-014 评审） |
 | [Development & Release Roadmap](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) | 能力路线与发布里程碑 |
 | [Architecture Decision Records](docs/adr/) | 架构决策及其演进记录 |
 | [Engineering Audit Reports](docs/audits/) | 工程审计、风险发现与整改证据 |
