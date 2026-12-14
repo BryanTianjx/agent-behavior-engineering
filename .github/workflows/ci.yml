@@ -314,14 +314,23 @@ jobs:
           # Fail closed on digest mismatch: a versioned URL alone does not
           # guarantee artifact integrity (ABE-AUD-005 R1.0, Issue #78).
           echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla/tla2tools.jar" | sha256sum -c -
-          echo "TLA_JAR=$RUNNER_TEMP/tla/tla2tools.jar" >> "$GITHUB_ENV"
+          echo "ABE_TLA_JAR=$RUNNER_TEMP/tla/tla2tools.jar" >> "$GITHUB_ENV"
           echo "downloaded: $(wc -c < "$RUNNER_TEMP/tla/tla2tools.jar") bytes"
 
       - name: Build abe-formal-tla
         run: cargo build -p abe-formal-tla --locked
 
       - name: Run TLC integration tests (forward model verifies / negative model counterexamples)
-        run: cargo test -p abe-formal-tla --test tlc_integration --locked
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The integration test SKIPS when the JAR is absent. A skip must never be
+          # reported as a passing model check (Issue #45): fail closed instead.
+          if [ -z "${ABE_TLA_JAR:-}" ] || [ ! -f "${ABE_TLA_JAR}" ]; then
+            echo "::error::ABE_TLA_JAR is not set or the JAR file is missing — the TLC model check would be SKIPPED, not executed"
+            exit 1
+          fi
+          cargo test -p abe-formal-tla --test tlc_integration --locked
 
       - name: Upload TLC evidence (model, config, counterexample archives)
         if: always()
@@ -366,14 +375,23 @@ jobs:
           # Fail closed on digest mismatch: a versioned URL alone does not
           # guarantee artifact integrity (ABE-AUD-005 R1.0, Issue #78).
           echo "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d  $RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar" | sha256sum -c -
-          echo "ALLOY_JAR=$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar" >> "$GITHUB_ENV"
+          echo "ABE_ALLOY_JAR=$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar" >> "$GITHUB_ENV"
           echo "downloaded: $(wc -c < "$RUNNER_TEMP/alloy/org.alloytools.alloy.dist.jar") bytes"
 
       - name: Build abe-formal-alloy
         run: cargo build -p abe-formal-alloy --locked
 
       - name: Run Alloy integration tests (forward model verifies / negative model counterexamples)
-        run: cargo test -p abe-formal-alloy --test alloy_integration --locked
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The integration test SKIPS when the JAR is absent. A skip must never be
+          # reported as a passing model check (Issue #45): fail closed instead.
+          if [ -z "${ABE_ALLOY_JAR:-}" ] || [ ! -f "${ABE_ALLOY_JAR}" ]; then
+            echo "::error::ABE_ALLOY_JAR is not set or the JAR file is missing — the Alloy model check would be SKIPPED, not executed"
+            exit 1
+          fi
+          cargo test -p abe-formal-alloy --test alloy_integration --locked
 
       - name: Upload Alloy evidence (model, counterexample archives)
         if: always()

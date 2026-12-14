@@ -20,6 +20,22 @@
 - 明确 ABE 的 Runtime-independent 定位、Canonical IR 权威性、Evidence Trust 和第三方 Runtime 集成验收边界。
 - 修正形式化验证与 Runtime 集成限制的表述，使其与当前工程审计区分一致。
 
+### 形式化工具作业真实执行模型检查（Issue #45 / #78）
+
+> 整改基线：ABE-AUD-005 R1.0 §AUD5-F03 与 ABE-AUD-003 R1.0 §AUD3-F09。
+
+- **`TLA+ Model Check (TLC)` 与 `Alloy Model Check (Analyzer)` 此前是**空绿灯**：
+  作业导出的是 `TLA_JAR` / `ALLOY_JAR`，而集成测试读的是 `ABE_TLA_JAR` / `ABE_ALLOY_JAR`，
+  于是测试走 **skip 分支**直接返回——JAR 的 SHA-256 摘要被校验了，模型检查却从未真正执行。
+  现改为导出 `ABE_TLA_JAR` / `ABE_ALLOY_JAR`，与测试读取的变量名一致。
+- **skip 不再可能被读成 PASS**：两个作业在跑测试前显式断言 JAR 变量已设置且文件存在，
+  否则以 `::error::` 直接失败，而不是让测试静默跳过。
+  这正是本仓库「不得把 skipped / not run 记作 PASS」的治理要求。
+
+**门禁实测**（本地）：`python3 scripts/check_workflow_yaml.py .github/workflows/ci.yml` 通过（13 个作业）；
+上述 shell 守卫逻辑已单独验证（变量未设置时守卫如期触发）。
+真实 TLC / Alloy 执行需要 Java 与固定摘要的 JAR，需在 CI 额度恢复后由一次真实 run 证明。
+
 ### CI 门禁 fail-closed 收口（Issue #44 / #46 / #52 / #53）
 
 > 整改基线：ABE-AUD-003 R1.0 §AUD3-F01 / F09 / F10，ABE-AUD-002 F10。
