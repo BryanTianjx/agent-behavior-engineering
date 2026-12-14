@@ -226,4 +226,88 @@ describe('coveragePercent', () => {
     expect(coveragePercent(1, 3)).toBeCloseTo(33.3, 1);
     expect(coveragePercent(2, 4)).toBe(50);
   });
+
+  it('returns null when the numerator exceeds the denominator (Issue #62)', () => {
+    // An impossible ratio must not be displayed as a valid percentage.
+    expect(coveragePercent(5, 2)).toBeNull();
+  });
+
+  it('returns null for negative or non-finite values (Issue #62)', () => {
+    expect(coveragePercent(-1, 10)).toBeNull();
+    expect(coveragePercent(1, -10)).toBeNull();
+    expect(coveragePercent(Number.NaN, 10)).toBeNull();
+    expect(coveragePercent(1, Number.NaN)).toBeNull();
+    expect(coveragePercent(Number.POSITIVE_INFINITY, 10)).toBeNull();
+    expect(coveragePercent(1, Number.POSITIVE_INFINITY)).toBeNull();
+  });
+});
+
+describe('runtime artifact kinds (Issue #63)', () => {
+  it('accepts the declared runtime artifact kinds', () => {
+    for (const kind of ['runtime_trace', 'assurance']) {
+      const bundle = parseBundle(
+        minimalBundle({
+          runtime_artifacts: [
+            {
+              kind,
+              version: 'v0.1',
+              source_path: `artifacts/${kind}.json`,
+              sha256: 'd'.repeat(64),
+              payload: {},
+              truncated: false,
+              redacted: false,
+            },
+          ],
+        }),
+      );
+      expect(bundle.runtime_artifacts?.[0]?.kind).toBe(kind);
+    }
+  });
+
+  it('rejects a runtime artifact with an unknown kind (Issue #63)', () => {
+    // An unknown kind must be rejected, not guessed: the workbench never interprets
+    // an artifact it cannot identify.
+    expect(() =>
+      parseBundle(
+        minimalBundle({
+          runtime_artifacts: [
+            {
+              kind: 'totally_unknown_kind',
+              version: 'v0.1',
+              source_path: 'artifacts/unknown.json',
+              sha256: 'd'.repeat(64),
+              payload: { events: [] },
+              truncated: false,
+              redacted: false,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/unknown kind/);
+  });
+
+  it('rejects a runtime artifact with a missing kind (Issue #63)', () => {
+    expect(() =>
+      parseBundle(
+        minimalBundle({
+          runtime_artifacts: [
+            {
+              version: 'v0.1',
+              source_path: 'artifacts/kindless.json',
+              sha256: 'd'.repeat(64),
+              payload: {},
+              truncated: false,
+              redacted: false,
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/unknown kind/);
+  });
+
+  it('rejects runtime_artifacts that is not an array (Issue #63)', () => {
+    expect(() =>
+      parseBundle(minimalBundle({ runtime_artifacts: { kind: 'runtime_trace' } })),
+    ).toThrow(/runtime_artifacts must be an array/);
+  });
 });

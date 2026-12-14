@@ -20,6 +20,38 @@ function makeArtifact(
   };
 }
 
+describe('Runtime artifact kind guard (Issue #63)', () => {
+  it('reads an event list only from a runtime_trace artifact', () => {
+    // An `assurance` artifact is declared to carry assurance facts, not an event
+    // list; its payload must not be reinterpreted as one.
+    const artifacts = [
+      makeArtifact('runtime_trace', [
+        { event_id: 'e1', seq: 1, execution_id: 'exec-1', event_time: 't1', observed_at: 't1' },
+      ]),
+      makeArtifact('assurance', [
+        { event_id: 'not-an-event', seq: 2, execution_id: 'exec-1', event_time: 't2', observed_at: 't2' },
+      ]),
+    ];
+    const html = renderToStaticMarkup(<RuntimeExplorer artifacts={artifacts} />);
+    expect(html).toContain('e1');
+    expect(html).not.toContain('not-an-event');
+    expect(html).toContain('Total events: 1');
+  });
+
+  it('does not guess the semantics of an unknown artifact kind', () => {
+    const artifacts = [
+      makeArtifact('some_future_kind', [
+        { event_id: 'guessed-event', seq: 1, execution_id: 'exec-1', event_time: 't1', observed_at: 't1' },
+      ]),
+    ];
+    const html = renderToStaticMarkup(<RuntimeExplorer artifacts={artifacts} />);
+    expect(html).not.toContain('guessed-event');
+    expect(html).toContain('Total events: 0');
+    // The artifact is still listed as an artifact of its declared kind.
+    expect(html).toContain('some_future_kind: 1');
+  });
+});
+
 describe('Runtime Explorer vertical slice (VIS-R11-009 / Issue #68)', () => {
   it('shows execution summary with per-kind breakdown', () => {
     const artifacts = [

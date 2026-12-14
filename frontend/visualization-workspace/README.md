@@ -34,6 +34,31 @@ ABE-VIS-001 §9 的 **Phase 2 载体**：React Flow + ELK.js 的只读模型工�
 | 追溯关系展示 | 图上点选节点后的右侧面板 + 「追溯关系」页（跨视图反向索引） | `trace_index` / `nodes[].ir_element_ref` |
 | 诊断与验证结果展示 | 「诊断与验证」页：状态、阻断/警告数、Schema 校验口径、诊断条目 | `validation` |
 
+## 2.1 视图类型映射表（Issue #60）
+
+前端不自行命名视图：`src/types.ts` 的 `VIEW_KIND_REGISTRY` 是**唯一**映射表，
+每一行给出四个列——ViewKind、用户显示名、视图类别、artifact 形态。
+表项与 Rust 侧 `abe_model::visualization::ViewKind`（7 个变体）一一对应，
+`viewKindInfo()` 对未知 ViewKind **抛错**（fail-closed），不得静默映射为 MSC / SDL 原生视图。
+
+| ViewKind | 用户显示名 | 视图类别 | artifact 形态 |
+| --- | --- | --- | --- |
+| `sequence` | Sequence / Interaction | ir_derived | 派生图形投影（Interactive Graph Projection） |
+| `state` | State Machine | ir_derived | 派生图形投影（Interactive Graph Projection） |
+| `flowchart` | Flowchart | ir_derived | 派生图形投影（Interactive Graph Projection） |
+| `activity` | Activity | ir_derived | 派生图形投影（Interactive Graph Projection） |
+| `workflow` | Workflow | ir_derived | 派生图形投影（Interactive Graph Projection） |
+| `architecture` | Architecture | engineering_facts | 派生图形投影（Interactive Graph Projection） |
+| `dependency` | Dependency | engineering_facts | 派生图形投影（Interactive Graph Projection） |
+
+**原生工件与派生投影的区分**：原生模型工件（如 MSC / SDL / BPMN）由 `is_native_artifact`
+标志区分，画布与视图切换器据此标注「Native model artifact」或
+「Interactive Graph Projection」，任何 React Flow 关系图都**不得**显示为原生模型编辑器。
+
+> 契约边界：Bundle v0.1 **不携带**模型的原生工件族（MSC / SDL / BPMN 等）字段，
+> 因此该族无法出现在视图级映射表中；新增该字段属于契约升级，需要另立版本与 ADR
+> （见 Issue #60 的非目标约束）。工作台据此只区分「原生工件」与「派生投影」两态。
+
 ## 3. 运行
 
 前置：仓库根目录已构建 CLI（`cargo build -p abe-cli`）。
@@ -86,7 +111,7 @@ bundle 是派生数据，**不入库**（`.gitignore`）；缺失时 UI 显式�
 
 ```bash
 npm run typecheck       # tsc --noEmit
-npm run test            # vitest：bundle 契约校验 10 项
+npm run test            # vitest：8 个测试文件 / 78 项（含 bundle 契约校验与组件渲染测试）
 npm run check:read-only # 只读断言（判据 3，可在 CI 执行）
 npx vite build          # 静态站点产物 dist/
 ```
@@ -103,7 +128,7 @@ frontend/visualization-workspace/
 │   ├── build-bundle.mjs   # 生成只读 bundle（仅调用读接口）
 │   └── check-read-only.mjs# 只读断言（CI 可执行）
 ├── src/
-│   ├── bundle.ts          # 契约校验（版本必填 / 禁写回 / 锚点必填）
+│   ├── bundle.ts          # 契约校验（版本必填 / 禁写回 / 锚点必填 / artifact kind 已知）
 │   ├── types.ts           # 只读侧类型
 │   ├── layout.ts          # ELK 布局（只决定像素位置）
 │   └── components/        # 导航、图、追溯、比较、诊断

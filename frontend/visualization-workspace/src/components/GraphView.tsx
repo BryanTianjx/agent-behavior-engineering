@@ -228,7 +228,12 @@ export function GraphView({
           <ul className="losses-list">
             {view.artifact.known_semantic_losses.map((loss, index) => (
               <li key={loss ?? index} className="loss-item">
-                <div className="loss__ref">IR element mapping</div>
+                {/*
+                  The loss text is rendered verbatim. The authoritative form is the
+                  upstream backend descriptor's loss list (ABE-ENG-001 §8.2); the
+                  workbench does not invent a mapping kind or a reference that the
+                  data does not carry (Issue #61).
+                */}
                 <div className="loss__description">
                   <span className="loss__text">{loss}</span>
                   {loss.length > 120 ? (

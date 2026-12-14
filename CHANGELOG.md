@@ -20,6 +20,36 @@
 - 明确 ABE 的 Runtime-independent 定位、Canonical IR 权威性、Evidence Trust 和第三方 Runtime 集成验收边界。
 - 修正形式化验证与 Runtime 集成限制的表述，使其与当前工程审计区分一致。
 
+### 可视化工作台 VIS-R11-001…005 整改收口（Issue #60–#64，ABE-VIS-001 R1.1）
+
+> 整改基线：ABE-VIS-001 R1.0 / R1.1 §14 与 §3.2；Issue 为 ABE-VIS-001 R1.1 工程任务
+> `VIS-R11-001`…`VIS-R11-005` 的追踪条目，非新增架构决策。
+> 授权边界：只读工作台、Bundle v0.1 不升级、不写回 IR（ABE-ADR-012 决策 3 / 9）。
+
+- **视图映射表落到前端唯一注册表**（`src/types.ts` `VIEW_KIND_REGISTRY`）：ViewKind、
+  用户显示名、视图类别、artifact 形态四列齐全，与 Rust 侧 `ViewKind` 七个变体一一对应；
+  `viewKindInfo()` 对未知 ViewKind 抛错（fail-closed），不静默映射为 MSC / SDL 原生视图。
+  映射表与契约边界已写入 `frontend/visualization-workspace/README.md` §2.1。
+- **Bundle 契约校验补齐 fail-closed 分支**（`src/bundle.ts`）：
+  - **未知 Runtime artifact kind 被拒绝**（Issue #63）：此前任意 kind 的 artifact 都会被读取 `payload.events`；
+    现在只接受 `runtime_trace` 与 `assurance`，其余 kind 直接拒绝加载，不猜测语义。
+    `src/components/RuntimeExplorer.tsx` 同步只在 `runtime_trace` 上取事件列表。
+  - **Projection Coverage 非法比值不再显示为有效百分比**（Issue #62）：分子大于分母、
+    负数与非有限值一律返回 `null`；分母为 0 仍显式显示 N/A，不伪造 0%。
+- **语义损失展示不再伪造映射类别**（Issue #61）：删除每条损失下方硬编码的
+  「IR element mapping」标签——上游权威形态是后端描述符的损失文本本身
+  （ABE-ENG-001 §8.2），工作台不补造数据里没有的映射规则或引用。
+- **长文本语义损失真正可展开**（Issue #61）：补齐 `.loss__text` / `.loss__text--expanded` /
+  `.loss__toggle` 样式；此前展开按钮只改自身文案，截断文本无法真正展开，原始信息实际不可读。
+- **组件渲染测试补齐**（Issue #60 / #61 / #62 / #64）：新增
+  `src/components/GraphView.render.test.tsx`（11 项）与 `src/components/TraceExplorer.test.tsx`（3 项），覆盖视图切换器、
+  原生 / 派生标注、零分母 N/A、语义损失 0 / 多条 / 长文本、以及跨视图追溯
+  （同一 IR element 在两个视图中被引用）。
+- **门禁实测**（独占 `CARGO_TARGET_DIR`，`main@2e2d9fa`）：`npm run typecheck` 通过；
+  `npm run test` **78 passed / 0 failed**（基线 56，新增 22）；`npm run check:read-only` 通过；
+  `npx vite build` 通过。Rust 侧 `cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、
+  `cargo test --workspace --locked`（783 passed / 0 failed）未回归。
+
 ### F08 File Store 路径边界与符号链接安全（Issue #22，ABE-AUD-002-F08）
 
 > 整改基线：ABE-AUD-002 R1.0 §`ABE-AUD-002-F08`（审计基线 `a3c0b9f`）。

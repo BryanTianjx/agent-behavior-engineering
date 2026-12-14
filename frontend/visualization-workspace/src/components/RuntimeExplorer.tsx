@@ -5,8 +5,15 @@ interface RuntimeExplorerProps {
   artifacts: RuntimeArtifact[] | undefined;
 }
 
-/** Extract the event array from a runtime_trace artifact payload, if present. */
+/**
+ * Extract the event array from a runtime_trace artifact payload, if present.
+ *
+ * Only the `runtime_trace` kind is declared to carry an event list. Any other kind —
+ * including an unknown one — contributes no events rather than having its payload
+ * interpreted (Issue #63: an unknown artifact kind must not be guessed).
+ */
 function eventsFromArtifact(artifact: RuntimeArtifact): RuntimeEventRef[] {
+  if (artifact.kind !== 'runtime_trace') return [];
   const payload = artifact.payload as Record<string, unknown> | undefined;
   const events = payload?.['events'];
   if (!Array.isArray(events)) return [];

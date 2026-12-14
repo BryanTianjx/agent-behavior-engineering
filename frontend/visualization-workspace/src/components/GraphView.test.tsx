@@ -71,6 +71,30 @@ describe('GraphView view-kind mapping', () => {
     }
   });
 
+  it('covers every Rust-side ViewKind with a complete mapping row (Issue #60)', () => {
+    // The mapping table has four columns: ViewKind, user-facing label, view
+    // category, and artifact form (derived graph projection vs native model
+    // artifact). Every Rust-side ViewKind must have all four.
+    const rustViewKinds = [
+      'sequence',
+      'state',
+      'flowchart',
+      'activity',
+      'workflow',
+      'architecture',
+      'dependency',
+    ];
+    expect(Object.keys(VIEW_KIND_REGISTRY).sort()).toEqual([...rustViewKinds].sort());
+    for (const kind of rustViewKinds) {
+      const info = VIEW_KIND_REGISTRY[kind as ViewKind];
+      expect(info.kind).toBe(kind);
+      expect(info.label.length).toBeGreaterThan(0);
+      expect(['ir_derived', 'engineering_facts']).toContain(info.category);
+      expect(typeof info.is_interactive_graph_projection).toBe('boolean');
+      expect(typeof info.is_native_artifact).toBe('boolean');
+    }
+  });
+
   it('rejects unknown view kinds fail-closed', () => {
     expect(() => viewKindInfo('msc' as unknown as ViewKind)).toThrow();
     expect(() => viewKindInfo('sdl' as unknown as ViewKind)).toThrow();

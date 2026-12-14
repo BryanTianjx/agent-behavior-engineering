@@ -537,6 +537,35 @@ h4 {
   padding-left: 18px;
 }
 
+/* A long loss description is clamped; the toggle expands it in place.
+   Without these rules the toggle label changed but the text stayed clamped,
+   so a truncated loss could never actually be read (Issue #61). */
+.loss__description {
+  margin-top: 2px;
+}
+
+.loss__text {
+  display: block;
+  overflow: hidden;
+  max-height: 3.6em;
+}
+
+.loss__text--expanded {
+  max-height: none;
+  overflow: visible;
+}
+
+.loss__toggle {
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* ---------- Trace panel ---------- */
 
 .trace-panel {

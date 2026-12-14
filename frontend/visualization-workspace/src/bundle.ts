@@ -18,6 +18,15 @@ import type { WorkspaceBundle } from './types';
 /** The contract version supported by this workbench. */
 export const SUPPORTED_BUNDLE_SCHEMA_VERSION = 'abe-workspace-bundle/v0.1';
 
+/**
+ * Runtime artifact kinds this workbench understands.
+ *
+ * Mirrors the Rust-side emitter (`crates/abe-cli/src/workspace.rs`): `runtime_trace` carries
+ * an execution event list, `assurance` carries assurance facts. Any other kind is rejected
+ * rather than guessed (Issue #63: an unknown artifact kind must not be interpreted).
+ */
+export const KNOWN_RUNTIME_ARTIFACT_KINDS = ['runtime_trace', 'assurance'] as const;
+
 /** Bundle validation failure. */
 export class BundleRejected extends Error {
   readonly reason: string;
@@ -188,6 +197,29 @@ export function parseBundle(raw: unknown): WorkspaceBundle {
     }
   }
 
+  // --- runtime artifact kinds must be known (Issue #63) ---
+  // An unknown kind is rejected: the workbench never infers the semantics of an artifact
+  // it cannot identify, and never reads an event list out of an artifact that is not
+  // declared to be a runtime trace.
+  const runtimeArtifacts = bundle.runtime_artifacts;
+  if (runtimeArtifacts !== undefined) {
+    if (!Array.isArray(runtimeArtifacts)) {
+      fail('bundle runtime_artifacts must be an array (Issue #63)');
+    }
+    for (const artifact of runtimeArtifacts) {
+      const kind = isRecord(artifact) ? artifact['kind'] : undefined;
+      if (
+        typeof kind !== 'string' ||
+        !(KNOWN_RUNTIME_ARTIFACT_KINDS as readonly string[]).includes(kind)
+      ) {
+        fail(
+          `bundle contains a runtime artifact with unknown kind \`${String(kind)}\` ` +
+            '(Issue #63: an unknown artifact kind must be rejected, not guessed)',
+        );
+      }
+    }
+  }
+
   return bundle;
 }
 
@@ -202,11 +234,21 @@ export function parseBundleText(text: string): WorkspaceBundle {
   return parseBundle(raw);
 }
 
-/** Coverage percentage (one decimal place); returns `null` when the denominator is 0 (no fabricated 0%). */
+/**
+ * Coverage percentage (one decimal place); returns `null` when the percentage is not
+ * computable (no fabricated 0%).
+ *
+ * The denominator is 0 -> `null`: a zero denominator is not 0% coverage (Issue #62).
+ * A negative or non-finite value, or a numerator larger than the denominator, is also
+ * `null` rather than a number: an impossible coverage ratio must not be displayed as a
+ * valid percentage (Issue #62 / #63).
+ */
 export function coveragePercent(
   covered: number,
   total: number,
 ): number | null {
+  if (!Number.isFinite(covered) || !Number.isFinite(total)) return null;
   if (total <= 0) return null;
+  if (covered < 0 || covered > total) return null;
   return Math.round((covered / total) * 1000) / 10;
 }
