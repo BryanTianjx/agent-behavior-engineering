@@ -51,6 +51,8 @@ export interface DiagramArtifact {
   source_ir_digest?: string;
   source_facts_digest?: string;
   is_derived_view: boolean;
+  is_native_artifact: boolean;
+  /** Declared semantic losses (Rust-side `Vec<String>`; each entry is a loss description). */
   known_semantic_losses: string[];
 }
 
@@ -122,9 +124,97 @@ export interface WorkspaceModel {
   validation: ModelValidation;
 }
 
+/** Machine-readable view kind, aligned with Rust-side `abe_model::visualization::ViewKind`. */
+export type ViewKind =
+  | 'sequence'
+  | 'state'
+  | 'flowchart'
+  | 'activity'
+  | 'workflow'
+  | 'architecture'
+  | 'dependency';
+
+/** View category: IR-derived (nodes carry ir_element_ref) vs engineering-facts-derived. */
+export type ViewCategory = 'ir_derived' | 'engineering_facts';
+
+/** Registered metadata for a single view kind. */
+export interface ViewKindInfo {
+  kind: ViewKind;
+  /** User-facing display label. */
+  label: string;
+  /** Whether the view is derived from Canonical IR (vs engineering facts). */
+  category: ViewCategory;
+  /** Whether this view is rendered as an Interactive Graph Projection (React Flow). */
+  is_interactive_graph_projection: boolean;
+  /** Whether the artifact is a native model artifact (as opposed to a derived graph projection). */
+  is_native_artifact: boolean;
+}
+
+/** Authoritative registry of view kinds, labels and categories. */
+export const VIEW_KIND_REGISTRY: Record<ViewKind, ViewKindInfo> = {
+  sequence: {
+    kind: 'sequence',
+    label: 'Sequence / Interaction',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  state: {
+    kind: 'state',
+    label: 'State Machine',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  flowchart: {
+    kind: 'flowchart',
+    label: 'Flowchart',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  activity: {
+    kind: 'activity',
+    label: 'Activity',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  workflow: {
+    kind: 'workflow',
+    label: 'Workflow',
+    category: 'ir_derived',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  architecture: {
+    kind: 'architecture',
+    label: 'Architecture',
+    category: 'engineering_facts',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+  dependency: {
+    kind: 'dependency',
+    label: 'Dependency',
+    category: 'engineering_facts',
+    is_interactive_graph_projection: true,
+    is_native_artifact: false,
+  },
+};
+
+/** Look up view kind info by machine-readable name; throws on unknown kind (fail-closed). */
+export function viewKindInfo(view: string): ViewKindInfo {
+  const info = VIEW_KIND_REGISTRY[view as ViewKind];
+  if (!info) {
+    throw new Error(`Unknown view kind: ${view}`);
+  }
+  return info;
+}
+
 /** A single view. */
 export interface WorkspaceView {
-  view: string;
+  view: ViewKind;
   artifact: DiagramArtifact;
   trace_index: DiagramTraceIndex;
   projection_coverage: ProjectionCoverage;
@@ -169,12 +259,102 @@ export interface ModelComparison {
   views: ViewDiff[];
 }
 
-/** Runtime / Assurance artifacts embedded verbatim. */
+/** Runtime / Assurance artifacts embedded verbatim (read-only, no semantic parsing). */
 export interface EmbeddedArtifact {
   kind: string;
   source_path: string;
   sha256: string;
   payload: unknown;
+}
+
+/** A single runtime event artifact with stable correlation IDs for end-to-end traceability (Issue #67).
+ *
+ * Fields mirror Rust-side `RuntimeArtifact` in `crates/abe-cli/src/workspace.rs` so the frontend
+ * consumes them verbatim without re-deriving semantics (ABE-ADR-012 decision 7).
+ *
+ * Language semantics:
+ * - Sorting: events are emitted in `seq` order within an execution; do not re-sort by timestamp.
+ * - Duplicates: repeated (execution_id, event_id) pairs are duplicates; deduplicate by the pair.
+ * - Out-of-order delivery: `seq` gaps indicate missing events; report Inconclusive, never fabricate.
+ * - Truncation: `truncated = true` means the visible prefix is not complete.
+ * - Missing time: timestamps may be absent; absence is explicit, never fabricated as the epoch.
+ * - Redaction: `redacted = true` means sensitive content was withheld, never replaced with fabrications.
+ */
+export interface RuntimeArtifact extends EmbeddedArtifact {
+  /** Artifact format version (registry entry). */
+  version: string;
+  /** Whether the collection was truncated (visible prefix is not complete). */
+  truncated: boolean;
+  /** Whether sensitive payload fields were redacted (never replaced with fabrications). */
+  redacted: boolean;
+}
+
+/** Execution-scoped correlation for a single runtime event (Issue #67).
+ *
+ * Mirrors Rust-side `RuntimeEventRef` in `crates/abe-cli/src/workspace.rs`, aligned with
+ * `crate::conformance::events::RuntimeEvent` provenance fields.
+ */
+export interface RuntimeEventRef {
+  event_id: string;
+  seq: number;
+  execution_id: string;
+  attempt_id?: string;
+  tool_call_id?: string;
+  event_time: string;
+  observed_at: string;
+  persisted_at?: string;
+  clock_source?: string;
+  parent_span_id?: string;
+  span_id?: string;
+}
+
+/** Authoritative conformance four-state verdict (Rust-side `ConformanceStatus`, serialized verbatim).
+ *
+ * The frontend must **not** recompute the verdict from raw events; it renders
+ * `status` as decided by the Rust-side `ConformanceEngine` (ABE-ADR-012 decision 7).
+ */
+export type AssuranceStatus = 'CONFORMANT' | 'NON_CONFORMANT' | 'PARTIAL' | 'INCONCLUSIVE';
+
+/** Evidence integrity status (Rust-side `EvidenceIntegrityStatus`, serialized verbatim). */
+export type EvidenceIntegrityStatus =
+  | 'VERIFIED'
+  | 'NOT_EVALUATED'
+  | 'FAILED'
+  | 'UNKNOWN';
+
+/** A single violation record (Rust-side `Violation`, serialized verbatim). */
+export interface AssuranceViolation {
+  kind: string;
+  description: string;
+  event_id?: string | null;
+  element_refs: string[];
+}
+
+/** A single diagnostic (Rust-side `Diagnostic`, serialized verbatim). */
+export interface AssuranceDiagnostic {
+  code: string;
+  severity: string;
+  category: string;
+  message: string;
+  element_refs?: string[];
+  requirement_refs?: string[];
+  remediation_hint?: string | null;
+}
+
+/** Authoritative Assurance report (Rust-side `ConformanceReport`, serialized verbatim).
+ *
+ * The frontend only renders `status`, `evidence_integrity_status`, `violations`,
+ * `diagnostics`, `checked_events`, `checked_evidence` and `assurance_note`; it never
+ * recomputes the verdict (ABE-ADR-012 decision 7).
+ */
+export interface AssuranceReport {
+  status: AssuranceStatus;
+  evidence_integrity_status: EvidenceIntegrityStatus;
+  violations: AssuranceViolation[];
+  diagnostics: AssuranceDiagnostic[];
+  checked_events: number;
+  checked_evidence: number;
+  assurance_note: string | null;
 }
 
 /** Root object of the bundle. */
@@ -184,5 +364,5 @@ export interface WorkspaceBundle {
   read_only: ReadOnlyContract;
   models: WorkspaceModel[];
   comparisons: ModelComparison[];
-  runtime_artifacts?: EmbeddedArtifact[];
+  runtime_artifacts?: RuntimeArtifact[];
 }

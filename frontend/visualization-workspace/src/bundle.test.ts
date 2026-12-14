@@ -29,14 +29,27 @@ function minimalBundle(overrides: Record<string, unknown> = {}) {
           {
             view: 'state',
             artifact: {
+              diagram_id: 'diagram:test:state',
+              view: 'state',
+              backend_id: 'mermaid',
+              backend_version: '0.1.0',
               nodes: [{ node_id: 'state:INIT', node_type: 'state', label: 'INIT' }],
               edges: [],
+              content: 'stateDiagram-v2\n  [*] --> INIT',
+              content_digest: 'b'.repeat(64),
+              source_ir_digest: 'c'.repeat(64),
+              source_facts_digest: undefined,
+              is_derived_view: true,
+              is_native_artifact: false,
+              known_semantic_losses: ['Mermaid does not represent guards'],
             },
             trace_index: { node_to_element: {}, element_to_nodes: {} },
             projection_coverage: {
               covered_ir_elements: 1,
               model_element_total: 2,
               percent_basis_points: 5000,
+              denominator_basis: 'ir_elements',
+              counting_scope: 'all_states',
             },
           },
         ],
@@ -83,6 +96,107 @@ describe('parseBundle', () => {
 
   it('rejects an empty model set (the workbench has no other source of truth)', () => {
     expect(() => parseBundle(minimalBundle({ models: [] }))).toThrow(/contains no models/);
+  });
+
+  it('rejects a bundle with duplicate node_id within a view (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: { nodes: { node_id: string; node_type: string; label: string }[] } }> }>)[0]
+      .views;
+    views[0].artifact.nodes.push({ ...views[0].artifact.nodes[0] });
+    expect(() => parseBundle(raw)).toThrow(/duplicate node_id/);
+  });
+
+  it('rejects a bundle with duplicate edge_id within a view (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: { edges: unknown[] } }> }>)[0]
+      .views;
+    views[0].artifact.edges.push({
+      edge_id: 'edge-1',
+      source: 'state:INIT',
+      target: 'state:INIT',
+      relation: 'transition',
+    });
+    views[0].artifact.edges.push({
+      edge_id: 'edge-1',
+      source: 'state:INIT',
+      target: 'state:INIT',
+      relation: 'transition',
+    });
+    expect(() => parseBundle(raw)).toThrow(/duplicate edge_id/);
+  });
+
+  it('rejects an edge whose source references a nonexistent node (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: { edges: unknown[] } }> }>)[0]
+      .views;
+    views[0].artifact.edges.push({
+      edge_id: 'edge-bad',
+      source: 'state:DOES_NOT_EXIST',
+      target: 'state:INIT',
+      relation: 'transition',
+    });
+    expect(() => parseBundle(raw)).toThrow(/references a nonexistent node/);
+  });
+
+  it('rejects an edge whose target references a nonexistent node (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: { edges: unknown[] } }> }>)[0]
+      .views;
+    views[0].artifact.edges.push({
+      edge_id: 'edge-bad',
+      source: 'state:INIT',
+      target: 'state:DOES_NOT_EXIST',
+      relation: 'transition',
+    });
+    expect(() => parseBundle(raw)).toThrow(/references a nonexistent node/);
+  });
+
+  it('rejects trace_index.node_to_element referencing a nonexistent node (Issue #64)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ trace_index: unknown }> }>)[0].views;
+    views[0].trace_index = {
+      node_to_element: { 'state:GHOST': 'ir:element:999' },
+      element_to_nodes: {},
+    };
+    expect(() => parseBundle(raw)).toThrow(/references a nonexistent node/);
+  });
+
+  it('rejects trace_index.element_to_nodes with element not in node_to_element (Issue #64)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ trace_index: unknown }> }>)[0].views;
+    views[0].trace_index = {
+      node_to_element: {},
+      element_to_nodes: { 'ir:element:orphan': ['state:INIT'] },
+    };
+    expect(() => parseBundle(raw)).toThrow(/not present in node_to_element/);
+  });
+
+  it('rejects an IR-derived view missing source_ir_digest (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: unknown }> }>)[0].views;
+    delete (views[0].artifact as Record<string, unknown>)['source_ir_digest'];
+    expect(() => parseBundle(raw)).toThrow(/source_ir_digest/);
+  });
+
+  it('rejects a view missing known_semantic_losses (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ artifact: unknown }> }>)[0].views;
+    delete (views[0].artifact as Record<string, unknown>)['known_semantic_losses'];
+    expect(() => parseBundle(raw)).toThrow(/known_semantic_losses/);
+  });
+
+  it('rejects projection_coverage with covered exceeding total (Issue #63)', () => {
+    const raw = minimalBundle();
+    const views = (raw['models'] as Array<{ views: Array<{ projection_coverage: unknown }> }>)[0]
+      .views;
+    views[0].projection_coverage = {
+      covered_ir_elements: 5,
+      model_element_total: 2,
+      percent_basis_points: 25000,
+      denominator_basis: 'ir_elements',
+      counting_scope: 'all_states',
+    };
+    expect(() => parseBundle(raw)).toThrow(/exceeds/);
   });
 
   it('accepts a real generated bundle structure (when public/ exists)', async () => {

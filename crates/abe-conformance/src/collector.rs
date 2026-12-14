@@ -39,7 +39,10 @@ enum ToolCallState {
 /// - Never claims a feature is enforced unless an active hook produced the event.
 pub struct ToolCallCollector {
     collector: RuntimeEventCollector,
-    pending: HashMap<StableId, ToolCallState>,
+    /// Keyed by the composite identity `(execution_id, tool_call_id)` so that a
+    /// completion/failure from one execution can never resolve another execution's
+    /// pending call, and a reused `tool_call_id` cannot overwrite a live entry.
+    pending: HashMap<(StableId, StableId), ToolCallState>,
     next_seq: u64,
 }
 
@@ -93,7 +96,7 @@ impl ToolCallCollector {
         };
 
         self.pending.insert(
-            tool_call_id,
+            (execution_id.clone(), tool_call_id.clone()),
             ToolCallState::Pending {
                 execution_id,
                 action_id,
@@ -117,7 +120,9 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self.pending.get(&tool_call_id)?;
+        let state = self
+            .pending
+            .get(&(execution_id.clone(), tool_call_id.clone()))?;
         if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
             return None; // already resolved — idempotent ignore
         }
@@ -129,7 +134,7 @@ impl ToolCallCollector {
             event_id: StableId::new(format!("{tool_call_id}.completed")).ok()?,
             seq,
             kind: RuntimeEventKind::ToolCall,
-            execution_id,
+            execution_id: execution_id.clone(),
             attempt_id: None,
             tool_call_id: Some(tool_call_id.clone()),
             event_time: event_time.into(),
@@ -145,8 +150,10 @@ impl ToolCallCollector {
             },
         };
 
-        self.pending
-            .insert(tool_call_id.clone(), ToolCallState::Completed);
+        self.pending.insert(
+            (execution_id.clone(), tool_call_id.clone()),
+            ToolCallState::Completed,
+        );
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -163,7 +170,9 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self.pending.get(&tool_call_id)?;
+        let state = self
+            .pending
+            .get(&(execution_id.clone(), tool_call_id.clone()))?;
         if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
             return None;
         }
@@ -178,7 +187,7 @@ impl ToolCallCollector {
             event_id: StableId::new(format!("{tool_call_id}.failed")).ok()?,
             seq,
             kind: RuntimeEventKind::ToolCall,
-            execution_id,
+            execution_id: execution_id.clone(),
             attempt_id: None,
             tool_call_id: Some(tool_call_id.clone()),
             event_time: event_time.into(),
@@ -194,8 +203,10 @@ impl ToolCallCollector {
             },
         };
 
-        self.pending
-            .insert(tool_call_id.clone(), ToolCallState::Failed);
+        self.pending.insert(
+            (execution_id.clone(), tool_call_id.clone()),
+            ToolCallState::Failed,
+        );
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -301,9 +312,9 @@ impl ToolCallCollector {
     pub fn pending_tool_calls(&self) -> Vec<StableId> {
         self.pending
             .iter()
-            .filter_map(|(id, state)| {
+            .filter_map(|((_execution_id, tool_call_id), state)| {
                 if matches!(state, ToolCallState::Pending { .. }) {
-                    Some(id.clone())
+                    Some(tool_call_id.clone())
                 } else {
                     None
                 }

@@ -67,6 +67,27 @@ LIFECYCLE_ORDER = (
 )
 _ORDER_INDEX = {s: n for n, s in enumerate(LIFECYCLE_ORDER)}
 
+# Explicit legacy labels retained in older ADR status tables. These are
+# descriptive non-lifecycle states: they do not contribute to the index rank
+# and must never be inferred from arbitrary Chinese text.
+LEGACY_STATUS_LABELS = (
+    "不在仓库范围", "不在范围", "未实现", "不采纳", "部分", "已有",
+)
+
+
+def parse_lifecycle_status(raw_status: str) -> tuple[str, bool]:
+    """Return (canonical lifecycle status, valid); legacy labels have no rank."""
+    status = raw_status.replace("**", "").replace("`", "").strip()
+    suffix_boundaries = (" ", "（", "(", ":", "：")
+    for candidate in sorted(VALID_STATUSES, key=len, reverse=True):
+        if status == candidate or any(status.startswith(candidate + b) for b in suffix_boundaries):
+            return candidate, True
+    for legacy in LEGACY_STATUS_LABELS:
+        if status == legacy or any(status.startswith(legacy + b) for b in suffix_boundaries):
+            return "", True
+    return "", not status
+
+
 
 def fail(msg: str) -> None:
     print(f"::error::{msg}")
@@ -156,19 +177,10 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
         item = cells[COL_ITEM]
         status = cells[COL_STATUS]
 
-        # 提取纯状态关键字（用于合法性与证据检查）
-        pure_status = ""
-        for vs in ("Released", "Verified", "Tested", "Implemented", "Accepted",
-                   "Under Review", "Proposed", "Superseded"):
-            if vs in status:
-                pure_status = vs
-                break
-
-        # 1. 状态合法性：空、含 CJK 的中文旧态（视为未实施），或八种合法状态之一。
-        # 纯英文且非法（如 "BogusStatus"）应拒绝，fail-closed。
-        _has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in status)
-        status_is_valid = bool(pure_status) or _has_cjk
-        if status and not status_is_valid:
+        # Status validity is explicit and fail-closed. Legacy descriptive labels
+        # are allowlisted above; arbitrary CJK text is not a valid status.
+        pure_status, status_is_valid = parse_lifecycle_status(status)
+        if not status_is_valid:
             errors.append(
                 f"{path} §5 第 {i+1} 行（{item}）：非法状态 '{status}'"
             )
@@ -252,24 +264,14 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
         if len(cells) < COL_STATUS + 1:
             continue
         status_i = cells[COL_STATUS]
-        pure_i = ""
-        for vs in ("Released", "Verified", "Tested", "Implemented", "Accepted",
-                   "Under Review", "Proposed", "Superseded"):
-            if vs in status_i:
-                pure_i = vs
-                break
+        pure_i, _ = parse_lifecycle_status(status_i)
         if pure_i != "Superseded":
             continue
         for j, other in enumerate(data_rows):
             if j == i:
                 continue
             status_j = other[COL_STATUS]
-            pure_j = ""
-            for vs in ("Released", "Verified", "Tested", "Implemented", "Accepted",
-                       "Under Review", "Proposed", "Superseded"):
-                if vs in status_j:
-                    pure_j = vs
-                    break
+            pure_j, _ = parse_lifecycle_status(status_j)
             if pure_j in ("Implemented", "Tested", "Verified", "Released"):
                 errors.append(
                     f"{path} §5：Superseded 行（第 {i+1} 行）与活跃状态行（第 {j+1} 行，状态={status_j}）共存，Superseded ADR 不得再标记当前状态"

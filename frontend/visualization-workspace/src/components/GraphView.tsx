@@ -16,6 +16,7 @@ import '@xyflow/react/dist/style.css';
 import { coveragePercent } from '../bundle';
 import { layoutNodes, NODE_HEIGHT, NODE_WIDTH, type LayoutDirection } from '../layout';
 import type { DiagramNode, WorkspaceView } from '../types';
+import { viewKindInfo } from '../types';
 
 interface TraceNodeData {
   label: string;
@@ -152,27 +153,40 @@ export function GraphView({
   return (
     <div className="graph-view">
       <div className="view-switcher" role="tablist" aria-label="View switching">
-        {views.map((candidate) => (
-          <button
-            key={candidate.view}
-            type="button"
-            role="tab"
-            aria-selected={candidate.view === view.view}
-            className={`chip${candidate.view === view.view ? ' chip--active' : ''}`}
-            onClick={() => onSelectView(candidate.view)}
-          >
-            {candidate.view}
-            <span className="chip__count">
-              {candidate.artifact.nodes.length}n / {candidate.artifact.edges.length}e
-            </span>
-          </button>
-        ))}
+        {views.map((candidate) => {
+          const info = viewKindInfo(candidate.view);
+          return (
+            <button
+              key={candidate.view}
+              type="button"
+              role="tab"
+              aria-selected={candidate.view === view.view}
+              className={`chip${candidate.view === view.view ? ' chip--active' : ''}`}
+              onClick={() => onSelectView(candidate.view)}
+            >
+              {info.label}
+              <span className="chip__kind">{info.category}</span>
+              <span className="chip__count">
+                {candidate.artifact.nodes.length}n / {candidate.artifact.edges.length}e
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <div className="graph-meta">
         <span className="badge badge--derived">
           is_derived_view = {String(view.artifact.is_derived_view)}
         </span>
+        {view.artifact.is_native_artifact ? (
+          <span className="badge badge--native">
+            Native model artifact
+          </span>
+        ) : (
+          <span className="badge badge--projection">
+            Interactive Graph Projection
+          </span>
+        )}
         <span className="muted">
           Content digest <code>{view.artifact.content_digest.slice(0, 12)}…</code>
         </span>
@@ -181,7 +195,7 @@ export function GraphView({
           title={`Denominator basis: ${coverage.denominator_basis}\nNumerator scope: ${coverage.counting_scope}`}
         >
           Projection coverage {coverage.covered_ir_elements}/{coverage.model_element_total} IR elements
-          {percent === null ? '' : ` · ${percent}%`}
+          {percent === null ? ' · N/A (denominator is 0, coverage not computable)' : ` · ${percent}%`}
         </span>
       </div>
 
@@ -204,12 +218,41 @@ export function GraphView({
       </div>
 
       <details className="losses">
-        <summary>Known semantic losses ({view.artifact.known_semantic_losses.length})</summary>
-        <ul>
-          {view.artifact.known_semantic_losses.map((loss) => (
-            <li key={loss}>{loss}</li>
-          ))}
-        </ul>
+        <summary>
+          Known semantic losses{' '}
+          <span className="loss-count">{view.artifact.known_semantic_losses.length}</span>
+        </summary>
+        {view.artifact.known_semantic_losses.length === 0 ? (
+          <p className="losses-none">No semantic losses declared for this view.</p>
+        ) : (
+          <ul className="losses-list">
+            {view.artifact.known_semantic_losses.map((loss, index) => (
+              <li key={loss ?? index} className="loss-item">
+                <div className="loss__ref">IR element mapping</div>
+                <div className="loss__description">
+                  <span className="loss__text">{loss}</span>
+                  {loss.length > 120 ? (
+                    <button
+                      className="loss__toggle"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const el = e.currentTarget.parentElement as HTMLElement;
+                        const expanded = el.classList.toggle(
+                          'loss__text--expanded',
+                        );
+                        e.currentTarget.textContent = expanded
+                          ? 'Show less'
+                          : 'Show more';
+                      }}
+                    >
+                      Show more
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </details>
     </div>
   );

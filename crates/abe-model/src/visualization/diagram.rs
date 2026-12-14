@@ -298,6 +298,10 @@ pub struct DiagramArtifact {
     pub source_facts_digest: Option<Digest>,
     /// Whether this is a derived view (always `true`: visualization is not the source of truth).
     pub is_derived_view: bool,
+    /// Whether this artifact is a native model artifact (MSC/SDL/BPMN source file)
+    /// as opposed to a derived Interactive Graph Projection. All Mermaid-rendered views
+    /// are derived projections, not native artifacts.
+    pub is_native_artifact: bool,
     /// Semantics that cannot be expressed (**must** be non-empty).
     pub known_semantic_losses: Vec<String>,
 }

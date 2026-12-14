@@ -19,8 +19,8 @@ export default defineConfig({
     sourcemap: false,
   },
   test: {
-    // bundle validation is a pure-function test, no DOM needed
-    environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // Bundle validation is a pure-function test; component tests need DOM (jsdom)
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });
