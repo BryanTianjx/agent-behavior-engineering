@@ -922,6 +922,100 @@ fn conformance_status_name(status: abe_conformance::ConformanceStatus) -> String
 
 /// `abe assurance`: the behavior conformance and trust-assurance analysis view (ABE-VIS-001 Phase 4).
 ///
+/// Build the five coverage dimensions required by Issue #69 from the assurance
+/// analysis and its inputs. Each dimension is explicit: evaluated with data when
+/// available, otherwise `evaluated: false` with a note — never folded into a pass.
+/// Coverage is not a conformance state; `Uncovered` stays in the coverage view.
+fn five_dimensional_coverage(
+    executions: &[serde_json::Value],
+    formal_reports: &[abe_model::VerificationReport],
+) -> serde_json::Value {
+    let mut model_covered = 0u64;
+    let mut model_total = 0u64;
+    let mut runtime_covered = 0u64;
+    let mut runtime_total = 0u64;
+    let mut test_covered = 0u64;
+    let mut test_total = 0u64;
+
+    for execution in executions {
+        let analysis = &execution["analysis"];
+        if let Some(metrics) = analysis["coverage"]["metrics"].as_array() {
+            for metric in metrics {
+                model_covered += metric["covered"].as_u64().unwrap_or(0);
+                model_total += metric["model_element_total"].as_u64().unwrap_or(0);
+            }
+        }
+        if let Some(comparison) = analysis["design_to_runtime"].as_object() {
+            runtime_covered += comparison["mapped_events"].as_u64().unwrap_or(0);
+            runtime_total += comparison["runtime_events"].as_u64().unwrap_or(0);
+        }
+        if let Some(counts) = analysis["outcome_counts"].as_object() {
+            let conformant = counts["conformant"].as_u64().unwrap_or(0);
+            let checked = conformant
+                + counts["unexpected"].as_u64().unwrap_or(0)
+                + counts["violated"].as_u64().unwrap_or(0)
+                + counts["inconclusive"].as_u64().unwrap_or(0);
+            test_covered += conformant;
+            test_total += checked;
+        }
+    }
+
+    let dimension = |evaluated: bool, covered: Option<u64>, total: Option<u64>, note: &str| {
+        serde_json::json!({
+            "evaluated": evaluated,
+            "covered": covered,
+            "total": total,
+            "note": note,
+        })
+    };
+
+    serde_json::json!({
+        "projection": dimension(
+            false,
+            None,
+            None,
+            "not evaluated by `abe assurance`: no view projection inputs were supplied",
+        ),
+        "model": dimension(
+            model_total > 0,
+            Some(model_covered),
+            Some(model_total),
+            "state/transition/action coverage aggregated across executions",
+        ),
+        "requirement": if formal_reports.is_empty() {
+            dimension(
+                false,
+                None,
+                None,
+                "no --verification-report supplied; requirement coverage not evaluated",
+            )
+        } else {
+            let verified = formal_reports
+                .iter()
+                .filter(|report| report.outcome.is_verified())
+                .count() as u64;
+            dimension(
+                true,
+                Some(verified),
+                Some(formal_reports.len() as u64),
+                "formal verification reports supplied (Verified/total)",
+            )
+        },
+        "runtime": dimension(
+            runtime_total > 0,
+            Some(runtime_covered),
+            Some(runtime_total),
+            "runtime events mapped to the IR, aggregated across executions",
+        ),
+        "test": dimension(
+            test_total > 0,
+            Some(test_covered),
+            Some(test_total),
+            "conformance findings (conformant/total checked), aggregated across executions",
+        ),
+    })
+}
+
 /// Provides in one shot the five analysis result classes, coverage, authorization decisions, assurance evidence and regression deviation.
 /// The conformance verdict reuses the existing `ConformanceEngine`; `Uncovered` appears only in the coverage.
 fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process::ExitCode, String> {
@@ -1044,6 +1138,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
                 "digest": ir.digest().as_str(),
             },
             "executions": executions,
+            "coverage": five_dimensional_coverage(&executions, &formal_reports),
         });
         let text = serde_json::to_string_pretty(&value)
             .map_err(|e| format!("cannot serialise assurance output: {e}"))?;
@@ -1752,4 +1847,53 @@ fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCod
     })?;
 
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod coverage_dimension_tests {
+    use super::*;
+
+    #[test]
+    fn five_dimensions_are_explicit_and_data_sourced() {
+        let executions = vec![serde_json::json!({
+            "analysis": {
+                "coverage": {
+                    "metrics": [
+                        {"metric": "states", "covered": 8, "model_element_total": 10},
+                        {"metric": "transitions", "covered": 1, "model_element_total": 4},
+                        {"metric": "actions", "covered": 2, "model_element_total": 2},
+                    ]
+                },
+                "design_to_runtime": {"runtime_events": 20, "mapped_events": 18},
+                "outcome_counts": {
+                    "conformant": 7,
+                    "uncovered": 2,
+                    "unexpected": 1,
+                    "violated": 0,
+                    "inconclusive": 0,
+                },
+            }
+        })];
+
+        let coverage = five_dimensional_coverage(&executions, &[]);
+        let coverage = coverage.as_object().expect("coverage object");
+
+        assert_eq!(coverage["projection"]["evaluated"].as_bool(), Some(false));
+        assert_eq!(coverage["projection"]["covered"].as_u64(), None);
+
+        assert_eq!(coverage["model"]["evaluated"].as_bool(), Some(true));
+        assert_eq!(coverage["model"]["covered"].as_u64(), Some(11));
+        assert_eq!(coverage["model"]["total"].as_u64(), Some(16));
+
+        assert_eq!(coverage["runtime"]["evaluated"].as_bool(), Some(true));
+        assert_eq!(coverage["runtime"]["covered"].as_u64(), Some(18));
+        assert_eq!(coverage["runtime"]["total"].as_u64(), Some(20));
+
+        assert_eq!(coverage["test"]["evaluated"].as_bool(), Some(true));
+        assert_eq!(coverage["test"]["covered"].as_u64(), Some(7));
+        assert_eq!(coverage["test"]["total"].as_u64(), Some(8));
+
+        assert_eq!(coverage["requirement"]["evaluated"].as_bool(), Some(false));
+        assert_eq!(coverage["requirement"]["covered"].as_u64(), None);
+    }
 }
