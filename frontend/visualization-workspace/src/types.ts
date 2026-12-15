@@ -364,6 +364,23 @@ export interface AssuranceDiagnostic {
   remediation_hint?: string | null;
 }
 
+/** One coverage dimension. Coverage is not a conformance state. */
+export interface CoverageDimension {
+  evaluated: boolean;
+  covered: number | null;
+  total: number | null;
+  note: string | null;
+}
+
+/** The five coverage dimensions required by Issue #69. */
+export interface CoverageDimensions {
+  projection: CoverageDimension;
+  model: CoverageDimension;
+  requirement: CoverageDimension;
+  runtime: CoverageDimension;
+  test: CoverageDimension;
+}
+
 /** Authoritative Assurance report (Rust-side `ConformanceReport`, serialized verbatim).
  *
  * The frontend only renders `status`, `evidence_integrity_status`, `violations`,
@@ -378,6 +395,8 @@ export interface AssuranceReport {
   checked_events: number;
   checked_evidence: number;
   assurance_note: string | null;
+  /** Optional coverage dimensions; absent means "not evaluated", never a pass. */
+  coverage?: CoverageDimensions;
 }
 
 /** Root object of the bundle. */

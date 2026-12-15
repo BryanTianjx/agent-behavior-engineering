@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AssuranceReport } from '../types';
+import type { AssuranceReport, CoverageDimension } from '../types';
 
 interface AssuranceExplorerProps {
   report: AssuranceReport | undefined;
@@ -20,6 +20,29 @@ function verdictClass(status: string): string {
     default:
       return 'badge badge--caution';
   }
+}
+
+function coverageRow(label: string, dimension: CoverageDimension | undefined) {
+  if (!dimension) {
+    return (
+      <tr>
+        <td>{label}</td>
+        <td className="muted">not evaluated</td>
+        <td className="muted">—</td>
+        <td className="muted">not carried by this report</td>
+      </tr>
+    );
+  }
+  return (
+    <tr>
+      <td>{label}</td>
+      <td>{dimension.evaluated ? 'evaluated' : 'not evaluated'}</td>
+      <td>
+        {dimension.covered ?? '—'} / {dimension.total ?? '—'}
+      </td>
+      <td>{dimension.note ?? ''}</td>
+    </tr>
+  );
 }
 
 /** Badge class for diagnostic severity. */
@@ -89,6 +112,29 @@ export function AssuranceExplorer({ report }: AssuranceExplorerProps) {
         </dl>
         <p className="muted">{r.assurance_note ?? 'No assurance note.'}</p>
       </div>
+
+      <h3>Coverage dimensions (coverage ≠ conformance)</h3>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>State</th>
+            <th>Covered / total</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {coverageRow('Projection', r.coverage?.projection)}
+          {coverageRow('Model', r.coverage?.model)}
+          {coverageRow('Requirement', r.coverage?.requirement)}
+          {coverageRow('Runtime', r.coverage?.runtime)}
+          {coverageRow('Test', r.coverage?.test)}
+        </tbody>
+      </table>
+      <p className="muted">
+        Uncovered is a coverage metric, never one of the four conformance states; missing coverage
+        is rendered as "not evaluated", not as a pass.
+      </p>
 
       {r.violations.length > 0 && (
         <div className="assurance-explorer__violations">

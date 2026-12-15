@@ -116,7 +116,7 @@ describe('Assurance Explorer vertical slice (VIS-R11-011 / Issue #70)', () => {
 
     const unknownIntegrity = renderToStaticMarkup(
       <AssuranceExplorer
-        report={makeReport({ status: 'CONFORMANT', evidence_integrity_status: 'UNKNOWN' })}
+        report={makeReport({ status: 'PARTIAL', evidence_integrity_status: 'UNKNOWN' })}
       />,
     );
     expect(unknownIntegrity).toContain('badge badge--warn');
@@ -136,6 +136,32 @@ describe('Assurance Explorer vertical slice (VIS-R11-011 / Issue #70)', () => {
     expect(unknownIntegrity).toContain('UNKNOWN');
     expect(unknownIntegrity).toContain('badge badge--warn');
     expect(unknownIntegrity).not.toContain('badge badge--ok');
+  });
+
+  it('shows all five coverage dimensions as not evaluated when the report omits them', () => {
+    const html = renderToStaticMarkup(<AssuranceExplorer report={makeReport()} />);
+    expect(html).toContain('Coverage dimensions');
+    for (const dimension of ['Projection', 'Model', 'Requirement', 'Runtime', 'Test']) {
+      expect(html).toContain(dimension);
+    }
+    expect(html).toContain('not evaluated');
+    expect(html).not.toContain('PASS');
+  });
+
+  it('renders evaluated coverage values when supplied', () => {
+    const dimension = { evaluated: true, covered: 8, total: 10, note: null };
+    const report = makeReport({
+      coverage: {
+        projection: dimension,
+        model: dimension,
+        requirement: dimension,
+        runtime: dimension,
+        test: dimension,
+      },
+    });
+    const html = renderToStaticMarkup(<AssuranceExplorer report={report} />);
+    expect(html).toContain('8 / 10');
+    expect(html).toContain('evaluated');
   });
 
   it('renders diagnostic list row with code and message', () => {
