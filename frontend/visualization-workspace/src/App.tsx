@@ -8,6 +8,7 @@ import { ModelSidebar } from './components/ModelSidebar';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner';
 import { TraceExplorer } from './components/TraceExplorer';
 import { TracePanel } from './components/TracePanel';
+import { TraceMatrix } from './components/TraceMatrix';
 import type { WorkspaceBundle } from './types';
 
 /**
@@ -23,12 +24,13 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; bundle: WorkspaceBundle };
 
-type Tab = 'graph' | 'compare' | 'trace' | 'diagnostics';
+type Tab = 'graph' | 'compare' | 'trace' | 'matrix' | 'diagnostics';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'graph', label: 'Node relations' },
   { id: 'compare', label: 'Version comparison' },
   { id: 'trace', label: 'Traceability relations' },
+  { id: 'matrix', label: 'Trace matrix' },
   { id: 'diagnostics', label: 'Diagnostics and validation' },
 ];
 
@@ -181,6 +183,8 @@ export default function App() {
               ) : null}
 
               {tab === 'trace' ? <TraceExplorer model={model} /> : null}
+
+              {tab === 'matrix' ? <TraceMatrix model={model} /> : null}
 
               {tab === 'diagnostics' ? <DiagnosticsView model={model} /> : null}
             </>
