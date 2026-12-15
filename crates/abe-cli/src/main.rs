@@ -673,8 +673,15 @@ fn run_conformance(
 
     let evidence_raw = std::fs::read_to_string(&args.evidence)
         .map_err(|e| format!("cannot read {}: {e}", args.evidence))?;
-    let evidence: Vec<abe_evidence::EvidenceEnvelope> =
+    let mut evidence: Vec<abe_evidence::EvidenceEnvelope> =
         serde_json::from_str(&evidence_raw).map_err(|e| format!("invalid evidence json: {e}"))?;
+    // The CLI is a conformance consumer, not the verifier. Evidence read from a file carries
+    // producer claims; it must not be treated as consumer-verified unless a trusted verifier
+    // re-emitted it with the effective trust level.
+    for envelope in &mut evidence {
+        envelope.consumer_verified = false;
+        envelope.effective_trust_level = None;
+    }
 
     let engine = ConformanceEngine::new();
     let report = match args.payload_root.as_deref() {

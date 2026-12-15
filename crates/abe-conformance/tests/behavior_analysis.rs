@@ -638,6 +638,16 @@ fn assurance_of(
     })
 }
 
+/// Marks evidence as consumer-verified with the consumer's effective trust level.
+/// The fixture envelopes are producer artifacts; the assurance consumer must verify them
+/// before they can satisfy a requirement.
+fn verify_consumer_evidence(evidence: &mut [EvidenceEnvelope]) {
+    for envelope in evidence {
+        envelope.consumer_verified = true;
+        envelope.effective_trust_level = Some(envelope.trust_level);
+    }
+}
+
 #[test]
 fn unknown_formal_outcome_never_becomes_supported() {
     let timeline = success_timeline();
@@ -704,7 +714,8 @@ fn missing_formal_reports_are_unknown_not_passed() {
 #[test]
 fn full_evidence_and_verified_report_is_supported() {
     let timeline = success_timeline();
-    let evidence = fixture_evidence("success");
+    let mut evidence = fixture_evidence("success");
+    verify_consumer_evidence(&mut evidence);
     let reports = vec![formal_report(VerificationOutcome::Verified, true)];
     let view = assurance_of(&timeline, &evidence, &reports, true);
     // timeline was built without payloads, so conformance_status is Partial (F01).
@@ -733,6 +744,26 @@ fn full_evidence_and_verified_report_is_supported() {
         .evidence_gaps
         .iter()
         .any(|g| g.contains("conformance verdict is PARTIAL")));
+}
+
+#[test]
+fn unverified_evidence_does_not_satisfy_requirements() {
+    let timeline = success_timeline();
+    let evidence = fixture_evidence("success");
+    let reports = vec![formal_report(VerificationOutcome::Verified, true)];
+    let view = assurance_of(&timeline, &evidence, &reports, true);
+
+    assert!(
+        view.requirements.iter().any(|item| !item.satisfied),
+        "producer-only envelopes must not satisfy evidence requirements"
+    );
+    assert!(
+        view.evidence_gaps
+            .iter()
+            .any(|gap| gap.contains("verification")),
+        "the gap must name the consumer-verification dimension: {:?}",
+        view.evidence_gaps
+    );
 }
 
 /// Missing evidence must not be judged successful (`ABE-ENG-001 §8.3`).

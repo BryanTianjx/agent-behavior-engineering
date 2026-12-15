@@ -81,20 +81,25 @@ fn absent_payload_root_discloses_unverified_digest() {
     );
 }
 
-/// AC4: reverse guarantee - bytes covered by the declared digest must not be judged forged.
+/// AC4 reverse guarantee: an honest payload must not be reported forged, but producer-only
+/// evidence still leaves the verdict PARTIAL until the consumer verifies it.
 #[test]
-fn digest_matching_payload_is_conformant() {
+fn digest_matching_payload_does_not_forge_but_evidence_needs_verification() {
     let root = fixture_dir().join("digest-matching-payload");
     let output = run_conformance(Some(&root));
     let text = stdout(&output);
     assert!(output.status.success(), "stderr: {}", stderr(&output));
     assert!(
         !text.contains("ABE-CONF-016"),
-        "when the payload matches the declared digest, no forgery may be reported, actual output:\n{text}"
+        "when the payload matches the declared digest, no forgery may be reported, actual output:\\n{text}"
     );
     assert!(
-        text.contains("\"status\": \"CONFORMANT\""),
-        "an honest payload should be judged CONFORMANT, actual output:\n{text}"
+        text.contains("\"status\": \"PARTIAL\""),
+        "producer-only evidence must yield PARTIAL until the consumer verifies it, actual output:\\n{text}"
+    );
+    assert!(
+        text.contains("verification"),
+        "the report must name the consumer-verification gap, actual output:\\n{text}"
     );
 }
 

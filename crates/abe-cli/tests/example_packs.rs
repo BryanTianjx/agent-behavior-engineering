@@ -391,15 +391,23 @@ fn durable_toolcall_declares_unknown_outcome_without_automatic_retry() {
 }
 
 #[test]
-fn durable_toolcall_success_trajectory_conforms() {
+fn durable_toolcall_success_trajectory_is_partial_until_verified() {
     let report = check_trajectory("durable-toolcall", "success");
     assert_eq!(
         report.status,
-        ConformanceStatus::Conforming,
-        "a completed call with external confirmation must conform: {:?}",
+        ConformanceStatus::Partial,
+        "producer-only external confirmation must leave the trajectory Partial until the consumer verifies it: {:?}",
         report.diagnostics
     );
     assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-010" && d.message.contains("verification")),
+        "the external confirmation requirement must name the consumer-verification gap: {:?}",
+        report.diagnostics
+    );
     assert_payloads_were_verified("durable-toolcall/success", &report);
 }
 
@@ -447,28 +455,44 @@ fn durable_toolcall_unknown_outcome_is_not_conforming_and_is_not_retried() {
 }
 
 #[test]
-fn research_agent_success_trajectory_conforms() {
+fn research_agent_success_trajectory_is_partial_until_verified() {
     let report = check_trajectory("research-agent", "success");
     assert_eq!(
         report.status,
-        ConformanceStatus::Conforming,
-        "two corroborating sources plus aggregation evidence must conform: {:?}",
+        ConformanceStatus::Partial,
+        "producer-only source/aggregation evidence must leave the trajectory Partial until verified: {:?}",
         report.diagnostics
     );
     assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-010" && d.message.contains("verification")),
+        "the source/aggregate requirements must name the consumer-verification gap: {:?}",
+        report.diagnostics
+    );
     assert_payloads_were_verified("research-agent/success", &report);
 }
 
 #[test]
-fn research_agent_conflict_trajectory_conforms() {
+fn research_agent_conflict_trajectory_is_partial_until_verified() {
     let report = check_trajectory("research-agent", "conflict");
     assert_eq!(
         report.status,
-        ConformanceStatus::Conforming,
-        "a conflict resolved by explicit human approval must conform: {:?}",
+        ConformanceStatus::Partial,
+        "producer-only conflict evidence must leave the trajectory Partial until verified: {:?}",
         report.diagnostics
     );
     assert!(report.violations.is_empty(), "{:?}", report.violations);
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.code.to_string() == "ABE-CONF-010" && d.message.contains("verification")),
+        "the conflict evidence requirements must name the consumer-verification gap: {:?}",
+        report.diagnostics
+    );
     assert_eq!(
         report.checked_evidence, 4,
         "the conflict trajectory must carry the human approval evidence as well"

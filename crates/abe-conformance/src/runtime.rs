@@ -1675,15 +1675,19 @@ mod tests {
             )
             .is_allowed());
 
-        let envelope = runtime
+        let mut envelope = runtime
             .evidence()
             .iter()
             .find(|envelope| envelope.evidence_type == EvidenceType::ToolResult)
-            .expect("a successful dispatch must produce tool evidence");
+            .expect("a successful dispatch must produce tool evidence")
+            .clone();
         assert_eq!(
             envelope.producer, "read-only-tool",
             "the evidence self-name must take the contract-declared source, not the Runtime's internal code name"
         );
+        // The consumer must verify the runtime's evidence before it can satisfy a requirement.
+        envelope.consumer_verified = true;
+        envelope.effective_trust_level = Some(abe_evidence::TrustLevel::SelfReported);
         let binding = abe_evidence::EvidenceRequirementBinding {
             evidence_type: "tool_result",
             trust_level: "self_reported",
@@ -1691,8 +1695,17 @@ mod tests {
             source: "read-only-tool",
         };
         assert!(
-            binding.is_satisfied_by(envelope),
-            "evidence produced by the Reference Runtime itself must satisfy the contract requirements it consumes"
+            binding.is_satisfied_by(&envelope),
+            "consumer-verified runtime evidence must satisfy the contract requirements it consumes"
+        );
+
+        // The same envelope without consumer verification must not satisfy it (fail-closed).
+        let mut unverified = envelope.clone();
+        unverified.consumer_verified = false;
+        unverified.effective_trust_level = None;
+        assert!(
+            !binding.is_satisfied_by(&unverified),
+            "unverified runtime evidence must not satisfy a contract requirement"
         );
     }
 

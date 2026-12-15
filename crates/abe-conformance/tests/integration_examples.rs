@@ -428,7 +428,8 @@ fn reference_declaration_matches_generated_contract() {
 fn reference_sample_is_conformant_with_payloads() {
     let contract = shipped_contract();
     let events = load_events("runtime-contract");
-    let evidence = load_evidence("runtime-contract");
+    let mut evidence = load_evidence("runtime-contract");
+    verify_consumer_evidence(&mut evidence);
     let repository = DirectoryPayloadRepository::new(integration_dir("runtime-contract"));
 
     let report =
@@ -468,6 +469,15 @@ fn load_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     let raw = read_integration_file(name, "evidence.example.json");
     serde_json::from_str(&raw)
         .unwrap_or_else(|e| panic!("integrations/{name}: evidence failed to parse: {e}"))
+}
+
+/// Marks the reference example's evidence as consumer-verified with the consumer's effective
+/// trust level; the JSON fixture carries producer claims, not consumer verification.
+fn verify_consumer_evidence(evidence: &mut [EvidenceEnvelope]) {
+    for envelope in evidence {
+        envelope.consumer_verified = true;
+        envelope.effective_trust_level = Some(envelope.trust_level);
+    }
 }
 
 fn check_stable_id(dir: &str, field: &str, value: &str) {

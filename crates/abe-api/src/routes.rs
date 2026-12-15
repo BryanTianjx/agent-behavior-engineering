@@ -734,6 +734,15 @@ fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::V
             Ok(None) => Vec::new(),
             Err(response) => return response,
         };
+    // This endpoint is a conformance consumer, not the producer or the verifier.
+    // Client-supplied envelopes may carry consumer_verified/effective_trust_level claims;
+    // they must not be honored here. A trusted upstream must verify evidence and re-emit it
+    // with the consumer's effective trust level, or this endpoint will report a verification gap.
+    let mut evidence = evidence;
+    for envelope in &mut evidence {
+        envelope.consumer_verified = false;
+        envelope.effective_trust_level = None;
+    }
 
     let payloads = match payload.get("payloads") {
         None | Some(serde_json::Value::Null) => None,
@@ -1016,9 +1025,10 @@ mod tests {
         );
     }
 
-    /// AC4: reverse guarantee -- bytes covered by the declared digest must not be judged forged.
+    /// AC4 reverse guarantee: matching payloads do not forge a violation, but producer-supplied
+    /// evidence still cannot satisfy requirements without consumer verification.
     #[test]
-    fn digest_matching_payload_is_conformant() {
+    fn digest_matching_payload_does_not_forge_but_evidence_needs_verification() {
         let mut body = request();
         body["payloads"] = json!({
             "payload/capability.json": digest_matching_payload_text("capability.json"),
@@ -1035,7 +1045,55 @@ mod tests {
         );
         assert_eq!(
             response.get("status").and_then(|value| value.as_str()),
-            Some("CONFORMANT")
+            Some("PARTIAL"),
+            "producer-only evidence must leave the conformance result Partial until the consumer verifies it"
+        );
+        let messages: Vec<String> = response
+            .get("diagnostics")
+            .and_then(|value| value.as_array())
+            .map(|diagnostics| {
+                diagnostics
+                    .iter()
+                    .filter_map(|diagnostic| {
+                        diagnostic
+                            .get("message")
+                            .and_then(|m| m.as_str())
+                            .map(str::to_string)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("verification")),
+            "the report must name the consumer-verification gap: {messages:?}"
+        );
+    }
+
+    /// A client must not be able to self-verify evidence by setting verification fields in the request.
+    #[test]
+    fn client_supplied_verification_flags_are_not_trusted() {
+        let mut body = request();
+        if let Some(evidence) = body
+            .get_mut("evidence")
+            .and_then(|value| value.as_array_mut())
+        {
+            for envelope in evidence {
+                envelope["consumer_verified"] = json!(true);
+                envelope["effective_trust_level"] = json!("human_authorized");
+            }
+        }
+        let (status, response) = conformance_report(&body);
+        assert_eq!(status, StatusCode::OK);
+        assert_ne!(
+            response.get("status").and_then(|value| value.as_str()),
+            Some("CONFORMANT"),
+            "client-supplied verification flags must not produce a conformance verdict"
+        );
+        assert!(
+            codes(&response).iter().any(|code| code == "ABE-CONF-010"),
+            "unverified evidence must still trigger the mandatory evidence gap"
         );
     }
 

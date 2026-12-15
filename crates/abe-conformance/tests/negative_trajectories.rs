@@ -465,10 +465,15 @@ fn matching_payload_produces_no_forgery_diagnostic() {
             ),
         ],
     };
+    let mut evidence = load_evidence(name);
+    for envelope in &mut evidence {
+        envelope.consumer_verified = true;
+        envelope.effective_trust_level = Some(envelope.trust_level);
+    }
     let report = ConformanceEngine::new().check_with_payloads(
         &contract(),
         &load_events(name),
-        &load_evidence(name),
+        &evidence,
         &payloads,
     );
     assert!(

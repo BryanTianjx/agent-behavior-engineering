@@ -14,7 +14,7 @@
 //! | `evidence_type` | equal |
 //! | `producer_kind` | equal (**must be bound**; missing means unsatisfiable) |
 //! | `source` | equal, or the envelope's `source_ref` is prefixed by `source` (**must be bound**; missing means unsatisfiable) |
-//! | `trust_level` | envelope level >= required level (lower bound) |
+//! | `trust_level` | consumer-verified effective level >= required level (producer self-report is ignored unless `consumer_verified`) |
 //!
 //! "Treat a missing binding as unsatisfiable" is a fail-closed choice: a requirement that does not declare the expected producer
 //! cannot determine whether any record comes from the expected producer, so it must not be satisfied by any record.
@@ -59,6 +59,9 @@ pub enum BindingGap {
     Source,
     /// Trust level is below the requirement.
     TrustLevel,
+    /// The envelope was not independently consumer-verified, or has no effective
+    /// trust level; it cannot satisfy any trust requirement (fail-closed).
+    UnverifiedEvidence,
 }
 
 impl BindingGap {
@@ -71,6 +74,7 @@ impl BindingGap {
             BindingGap::UnboundSource | BindingGap::Source => "source",
             BindingGap::EvidenceType => "evidence_type",
             BindingGap::TrustLevel => "trust_level",
+            BindingGap::UnverifiedEvidence => "verification",
         }
     }
 
@@ -116,16 +120,23 @@ impl<'a> EvidenceRequirementBinding<'a> {
             return Some(BindingGap::Source);
         }
 
-        // 5. Trust level lower bound
+        // 5. Trust level: the consumer-verified effective level, never the producer's self-report.
+        if !envelope.consumer_verified {
+            return Some(BindingGap::UnverifiedEvidence);
+        }
+        let effective = match envelope.effective_trust_level {
+            Some(level) => level,
+            None => return Some(BindingGap::UnverifiedEvidence),
+        };
         match TrustLevel::parse(self.trust_level) {
             Some(required) => {
-                if envelope.trust_level < required {
+                if effective < required {
                     return Some(BindingGap::TrustLevel);
                 }
             }
             None => {
                 // Unknown level name: lexicographic comparison would give a meaningless result, so treat it as unsatisfied.
-                if envelope.trust_level.as_str() < self.trust_level {
+                if effective.as_str() < self.trust_level {
                     return Some(BindingGap::TrustLevel);
                 }
             }
@@ -205,8 +216,10 @@ mod tests {
 
     use abe_core::{Digest, StableId};
 
-    /// Constructs an envelope; `producer_kind` and `trust_level` are specified by the caller,
-    /// to facilitate constructing honest-overreach samples that are "within the policy ceiling but impersonating".
+    /// Constructs an envelope; `producer_kind` and `trust_level` are specified by the caller.
+    /// The helper models a consumer-verified envelope: `consumer_verified` is true and the
+    /// effective trust level equals the declared level. Producer-only samples are built in the
+    /// dedicated negative test by clearing those fields.
     fn envelope(
         evidence_type: EvidenceType,
         producer: &str,
@@ -226,6 +239,8 @@ mod tests {
             Digest::of_str("payload"),
         );
         envelope.trust_level = trust_level;
+        envelope.consumer_verified = true;
+        envelope.effective_trust_level = Some(trust_level);
         envelope
     }
 
@@ -233,6 +248,15 @@ mod tests {
         EvidenceRequirementBinding {
             evidence_type: "tool_result",
             trust_level: "self_reported",
+            producer_kind: Some("tool"),
+            source: "read-only-tool",
+        }
+    }
+
+    fn human_authorized_requirement() -> EvidenceRequirementBinding<'static> {
+        EvidenceRequirementBinding {
+            evidence_type: "tool_result",
+            trust_level: "human_authorized",
             producer_kind: Some("tool"),
             source: "read-only-tool",
         }
@@ -488,8 +512,69 @@ mod tests {
         assert_eq!(BindingGap::UnboundSource.dimension(), "source");
         assert_eq!(BindingGap::EvidenceType.dimension(), "evidence_type");
         assert_eq!(BindingGap::TrustLevel.dimension(), "trust_level");
+        assert_eq!(BindingGap::UnverifiedEvidence.dimension(), "verification");
         assert!(BindingGap::UnboundSource.is_unbound());
         assert!(!BindingGap::Source.is_unbound());
         assert!(!BindingGap::TrustLevel.is_unbound());
+        assert!(!BindingGap::UnverifiedEvidence.is_unbound());
+    }
+
+    /// The binding must not accept producer self-asserted trust: unverified envelopes and
+    /// producer-forged effective levels must fail closed, and the effective level must be used.
+    #[test]
+    fn consumer_verified_effective_trust_is_required() {
+        let requirement = human_authorized_requirement();
+
+        // Producer claims human_authorized, but the consumer did not verify it and no effective level exists.
+        let mut unverified = envelope(
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            "tool://read-only/result",
+            TrustLevel::HumanAuthorized,
+        );
+        unverified.consumer_verified = false;
+        unverified.effective_trust_level = None;
+        assert_eq!(
+            requirement.gap(&unverified),
+            Some(BindingGap::UnverifiedEvidence),
+            "producer self-asserted trust must not satisfy a high-trust requirement"
+        );
+
+        // Consumer-verified, but the effective level is capped at self_reported (identity/signature not verified).
+        let capped = envelope(
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            "tool://read-only/result",
+            TrustLevel::SelfReported,
+        );
+        assert_eq!(requirement.gap(&capped), Some(BindingGap::TrustLevel));
+
+        // Producer-forged effective level while consumer_verified=false is still rejected.
+        let mut forged_effective = envelope(
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            "tool://read-only/result",
+            TrustLevel::HumanAuthorized,
+        );
+        forged_effective.consumer_verified = false;
+        forged_effective.effective_trust_level = Some(TrustLevel::HumanAuthorized);
+        assert_eq!(
+            requirement.gap(&forged_effective),
+            Some(BindingGap::UnverifiedEvidence),
+            "consumer_verified=false must dominate any producer-supplied effective level"
+        );
+
+        // Genuinely consumer-verified with effective human_authorized satisfies.
+        let verified = envelope(
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            "tool://read-only/result",
+            TrustLevel::HumanAuthorized,
+        );
+        assert_eq!(requirement.gap(&verified), None);
     }
 }
