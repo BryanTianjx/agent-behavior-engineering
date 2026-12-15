@@ -11,6 +11,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "bench:perf": "vitest run src/bundle.perf.test.tsx",
+    "bench": "python3 ../../../scripts/bench_bundle.py && npm run bench:perf",
     "check:read-only": "node scripts/check-read-only.mjs",
     "verify": "npm run typecheck && npm run test && npm run check:read-only && vite build"
   },
