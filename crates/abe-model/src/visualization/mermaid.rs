@@ -245,6 +245,9 @@ impl MermaidBackend {
     }
 
     /// Assemble the artifact: derived-view declaration, node model, and source digests written in one go.
+    #[allow(clippy::too_many_arguments)]
+    /// The arguments are the artifact's orthogonal parts (view, nodes/edges, content,
+    /// digests, id, origin); they are kept explicit rather than hidden in a struct.
     fn assemble(
         &self,
         view: ViewKind,
