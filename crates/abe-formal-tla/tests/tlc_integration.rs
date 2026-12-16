@@ -36,8 +36,11 @@ fn tlc_forward_model_verifies() {
     );
 
     // A trivial conforming model: no invariant violations, no deadlocks.
-    let module = "\
+    // `EXTENDS Naturals` is required for the `+` operator; the artifact id must
+    // equal the top-level module name (TLC file stem requirement).
+    let module = "----
 ---- MODULE ForwardModel ----
+EXTENDS Naturals
 VARIABLE x
 Init == x = 0
 Next == x' = x + 1
@@ -79,8 +82,9 @@ fn tlc_negative_model_finds_counterexample() {
     assert!(runner.is_available());
 
     // Invariant `x = 0` is violated on the first step (x becomes 1).
-    let module = "\
+    let module = "----
 ---- MODULE NegativeModel ----
+EXTENDS Naturals
 VARIABLE x
 Init == x = 0
 Next == x' = x + 1
