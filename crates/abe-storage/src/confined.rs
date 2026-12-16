@@ -474,36 +474,44 @@ impl ConfinedResolver {
             next_temp_sequence()
         );
 
-        let write_result = (|| -> std::io::Result<()> {
-            let mut file = parent.create(&temp_name)?;
+        // The write discipline itself is the shared core
+        // (file_store::atomic_write_core); this backend only supplies the
+        // cap-std primitives, while its confinement — path validation,
+        // symlink refusal and the confined parent handle — is enforced above
+        // and is preserved.
+        let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
+            let mut file = parent.create(name)?;
             std::io::Write::write_all(&mut file, content)?;
             file.sync_all()?;
             Ok(())
-        })();
+        };
+        let rename = |from: &str, to: &str| -> std::io::Result<()> {
+            parent
+                .rename(from, &parent, to)
+                .map_err(std::io::Error::other)
+        };
+        let sync_dir = || -> std::io::Result<()> {
+            let _ = parent.try_clone().map(|f| f.into_std_file().sync_all());
+            Ok(())
+        };
+        let remove = |name: &str| -> std::io::Result<()> {
+            parent.remove_file(name).map_err(std::io::Error::other)
+        };
 
-        if let Err(error) = write_result {
-            let _ = parent.remove_file(&temp_name);
-            return Err(Error::Io(format!(
+        crate::file_store::atomic_write_core::<std::io::Error>(
+            temp_name.as_str(),
+            file_name.as_str(),
+            content,
+            write,
+            rename,
+            sync_dir,
+            remove,
+        )
+        .map_err(|error| {
+            Error::Io(format!(
                 "cannot write {relative_path} in project package: {error}"
-            )));
-        }
-
-        // `rename` is confined on both sides: source and destination are
-        // resolved relative to the same project handle. Renaming **over** a
-        // symlink replaces the symlink itself; it never writes through it.
-        if let Err(error) = parent.rename(&temp_name, &parent, &file_name) {
-            let _ = parent.remove_file(&temp_name);
-            return Err(Error::Io(format!(
-                "cannot replace {relative_path} in project package: {error}"
-            )));
-        }
-
-        // Directory fsync: persist the directory-entry change. The handle is
-        // opened read-only, so the fsync may fail; that does not change the
-        // fact that the content was replaced, so it is not raised as an error.
-        let _ = parent.try_clone().map(|f| f.into_std_file().sync_all());
-
-        Ok(())
+            ))
+        })
     }
 
     /// Remove a file inside `dir`.
