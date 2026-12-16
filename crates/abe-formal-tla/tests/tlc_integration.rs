@@ -28,24 +28,22 @@ fn tlc_forward_model_verifies() {
     let mut runner = TlcRunner::default()
         .with_jar(&jar)
         .with_workdir("/tmp/abe-tla-ci-forward");
-    runner.timeout_seconds = 60;
+    runner.timeout_seconds = 30;
 
     assert!(
         runner.is_available(),
         "TLC (java + tla2tools.jar) must be available for this test"
     );
 
-    // A trivial conforming model: no invariant violations, no deadlocks.
-    // `EXTENDS Naturals` is required for the `+` operator; the artifact id must
-    // equal the top-level module name (TLC file stem requirement).
+    // A finite two-state toggle: TLC verifies quickly without an infinite
+    // state space. The artifact id must equal the top-level module name
+    // (TLC file stem requirement).
     let module = r"----
 ---- MODULE ForwardModel ----
-EXTENDS Naturals
-VARIABLE x
-Init == x = 0
-Next == x' = x + 1
-Constraint == x < 5
-Spec == Init /\ [][Next]_x /\ Constraint
+VARIABLE b
+Init == b = FALSE
+Next == b' = ~b
+Spec == Init /\ [][Next]_b
 ====
 ";
 
@@ -78,20 +76,18 @@ fn tlc_negative_model_finds_counterexample() {
     let mut runner = TlcRunner::default()
         .with_jar(&jar)
         .with_workdir("/tmp/abe-tla-ci-negative");
-    runner.timeout_seconds = 60;
+    runner.timeout_seconds = 30;
 
     assert!(runner.is_available());
 
-    // Invariant `x = 0` is violated on the first step (x becomes 1).
+    // Invariant `b = FALSE` is violated on the first step (b becomes TRUE).
     let module = r"----
 ---- MODULE NegativeModel ----
-EXTENDS Naturals
-VARIABLE x
-Init == x = 0
-Next == x' = x + 1
-Constraint == x < 5
-Invariant_X_Is_Zero == x = 0
-Spec == Init /\ [][Next]_x /\ Constraint
+VARIABLE b
+Init == b = FALSE
+Next == b' = ~b
+Invariant_B_Is_False == b = FALSE
+Spec == Init /\ [][Next]_b
 ====
 ";
 
@@ -106,7 +102,7 @@ Spec == Init /\ [][Next]_x /\ Constraint
     );
 
     // The counterexample must be parseable into a trace.
-    let example = parse_output("Invariant_X_Is_Zero", "1.7.4", &output);
+    let example = parse_output("Invariant_B_Is_False", "1.7.4", &output);
     assert!(
         !example.trace.is_empty(),
         "counterexample trace must not be empty, render:\n{}",
