@@ -375,13 +375,12 @@ mod tests {
     fn exec_unsat_output_is_unsatisfiable() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = std::env::temp_dir().join(format!("abe-alloy-exec-unsat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch dir");
-        let model = dir.join("m.als");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let workdir = dir.path();
+        let model = workdir.join("m.als");
         std::fs::write(&model, "MODEL").expect("model");
-        std::fs::write(dir.join("org.alloytools.alloy.dist.jar"), b"jar").expect("jar");
-        let script = dir.join("fake-java.sh");
+        std::fs::write(workdir.join("org.alloytools.alloy.dist.jar"), b"jar").expect("jar");
+        let script = workdir.join("fake-java.sh");
         std::fs::write(
             &script,
             "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' '00. check oneA 0 UNSAT'\n",
@@ -391,11 +390,10 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).expect("chmod");
 
-        let mut runner = AlloyRunner::default().with_workdir(&dir);
+        let mut runner = AlloyRunner::default().with_workdir(workdir);
         runner.binary = script.to_string_lossy().to_string();
         let (outcome, output) = runner.run(&model, 30).expect("run");
         assert_eq!(outcome, AlloyOutcome::Unsatisfiable, "output: {output}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
@@ -403,13 +401,12 @@ mod tests {
     fn exec_sat_output_is_satisfiable() {
         use std::os::unix::fs::PermissionsExt;
 
-        let dir = std::env::temp_dir().join(format!("abe-alloy-exec-sat-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("scratch dir");
-        let model = dir.join("m.als");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let workdir = dir.path();
+        let model = workdir.join("m.als");
         std::fs::write(&model, "MODEL").expect("model");
-        std::fs::write(dir.join("org.alloytools.alloy.dist.jar"), b"jar").expect("jar");
-        let script = dir.join("fake-java.sh");
+        std::fs::write(workdir.join("org.alloytools.alloy.dist.jar"), b"jar").expect("jar");
+        let script = workdir.join("fake-java.sh");
         std::fs::write(
             &script,
             "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then exit 0; fi\nprintf '%s\\n' '00. check atMostOne 0/1     SAT'\n",
@@ -419,10 +416,9 @@ mod tests {
         perms.set_mode(0o755);
         std::fs::set_permissions(&script, perms).expect("chmod");
 
-        let mut runner = AlloyRunner::default().with_workdir(&dir);
+        let mut runner = AlloyRunner::default().with_workdir(workdir);
         runner.binary = script.to_string_lossy().to_string();
         let (outcome, output) = runner.run(&model, 30).expect("run");
         assert_eq!(outcome, AlloyOutcome::Satisfiable, "output: {output}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }
