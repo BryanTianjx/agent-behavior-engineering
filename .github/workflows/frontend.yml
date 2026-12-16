@@ -21,6 +21,9 @@ on:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
 
+permissions:
+  contents: read
+
 jobs:
   # The name matches the `frontend-quality` registered in the ABE-ENG-001 R1.1 revision registration (ABE-ENG-001-R1.1-REG §5.3).
   frontend-quality:
