@@ -134,12 +134,9 @@ impl<'a> EvidenceRequirementBinding<'a> {
                     return Some(BindingGap::TrustLevel);
                 }
             }
-            None => {
-                // Unknown level name: lexicographic comparison would give a meaningless result, so treat it as unsatisfied.
-                if effective.as_str() < self.trust_level {
-                    return Some(BindingGap::TrustLevel);
-                }
-            }
+            // Unknown level name is not orderable; fail closed instead of falling back to
+            // lexicographic string comparison (REV-017).
+            None => return Some(BindingGap::TrustLevel),
         }
 
         None
@@ -597,5 +594,29 @@ mod tests {
             TrustLevel::HumanAuthorized,
         );
         assert_eq!(requirement.gap(&verified), None);
+    }
+
+    /// REV-017: an unparseable required level must fail closed, never fall back to
+    /// lexicographic string comparison (e.g. "aaa" vs "runtime_observed").
+    #[test]
+    fn unknown_required_trust_level_fails_closed() {
+        let requirement = EvidenceRequirementBinding {
+            evidence_type: "tool_result",
+            trust_level: "aaa_not_a_level",
+            producer_kind: Some("tool"),
+            source: "tool://read-only/result",
+        };
+        let verified = envelope(
+            EvidenceType::ToolResult,
+            "read-only-tool",
+            ProducerKind::Tool,
+            "tool://read-only/result",
+            TrustLevel::RuntimeObserved,
+        );
+        assert_eq!(
+            requirement.gap(&verified),
+            Some(BindingGap::TrustLevel),
+            "an unknown required level must not be ordered against the effective level"
+        );
     }
 }
