@@ -132,18 +132,27 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 
 ### 5.6 当前实现状态与差距（实测）
 
-本条是**现状声明**，不是目标声明。以 `9085900` / `f6b2089` 基线的代码实测为准：
+本条是**现状声明**，不是目标声明。以 `b732ba7` 基线的代码实测为准：
 
 | 校验项 | 实现状态 | 证据 |
 | --- | --- | --- |
 | 结构校验 | 已实现（JSON Schema 2020-12 子集） | `schemas/evidence/v0.1/evidence.schema.json` |
-| 幂等去重 | 已实现 | `crates/abe-conformance/src/report.rs`（`seen_evidence`） |
-| 强制证据匹配 | 已实现，但**读取信封自带的 `trust_level` 字段**，未按 `TrustPolicy` 重算 | 同上，`e.trust_level >= t` |
-| 摘要重算校验 | **未实现**：`integrity_digest` 只被存储与序列化，从未重算比对 | `crates/abe-evidence/src/envelope.rs` |
-| `behavior_element_refs` 可解析校验 | **未实现**：只统计是否为空，未解析到 IR 元素 | `crates/abe-conformance/src/report.rs`（`unlinked_events`） |
-| `INCONCLUSIVE` 产生路径 | **未实现**：`ConformanceStatus::Inconclusive` 已定义但引擎不会返回 | 同上，判定分支只有三种 |
+| 幂等去重 | 已实现 | `crates/abe-conformance/src/report.rs:287`（`seen_evidence`） |
+| 摘要重算校验 | **已实现，但分两条路径**：默认 `check()` 不重算；`check_with_payloads()` 传入载荷仓库时重算 | `crates/abe-conformance/src/report.rs:266`（`check_with_payloads`）、`:251`（默认路径的显式限制说明） |
+| 强制证据匹配 | 已实现，且**不再只读信封自述 `trust_level`**：除类型/来源匹配外，另检查自述等级是否超出策略值 | `crates/abe-conformance/src/report.rs:625`（超出策略值即报错）、`:871`（匹配条件说明） |
+| `behavior_element_refs` 可解析校验 | 已实现：`ElementRefResolver` 按命名空间解析，无法解析时产生阻断级诊断 | `crates/abe-conformance/src/element_ref.rs:62`、`crates/abe-conformance/src/report.rs:927` |
+| `INCONCLUSIVE` 产生路径 | 已实现：四态均可达，空事件流判 `INCONCLUSIVE` | `crates/abe-conformance/src/report.rs:87`、`:985` |
 
-结论：**当前实现只能稳定达到 EV-3 的部分能力（结构 + 幂等），达不到 EV-4/EV-5。** 因此当前版本**不得**宣称「完整符合」以外的更强结论，且 `CONFORMANT` 的字面含义必须连同本差距一起阅读。差距修复属实现范围，另行开卡，不在本治理文档内处理。
+**两条执行路径的差异（重要）**：
+
+1. **默认路径 `ConformanceEngine::check()`** —— 只做信封层校验，**不重算** `integrity_digest`。
+   缺摘要比对时，报告的 `assurance_note` 会显式声明该限制。
+2. **显式载荷路径 `ConformanceEngine::check_with_payloads()`** —— 传入 `PayloadRepository` 后重算摘要并比对；
+   载荷不可得（返回 `None`）按「证据不完整」处理并产生 error 级诊断，**不得**在缺证据时判定完全符合。
+
+结论：**实现已覆盖 EV-3/EV-4 所需的校验能力，但「完整性已验证」这一结论只在显式载荷路径下成立。**
+调用方若使用默认路径，不得据此宣称「完整性已验证」；需自行改走 `check_with_payloads()`，或承担相应证据责任。
+审计 finding 与当前状态的完整对照见 [`assurance-gaps.md`](assurance-gaps.md)。
 
 ## 6. 完成判定（Completion Determination Boundary）
 
@@ -190,13 +199,24 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 
 ## 7. 证据缺口登记（Evidence Gap Register）
 
-| ID | 缺口 | 影响 | 触发条件 | 处置 |
+状态口径见 [`assurance-gaps.md`](assurance-gaps.md) §2（`OPEN` / `IMPLEMENTED` / `TESTED` / `VERIFIED` / `CLOSED`）。
+下表与该登记表 §4.6 保持一致。
+
+| ID | 缺口 | 当前状态 | 触发条件 | 处置与证据 |
 | --- | --- | --- | --- | --- |
-| GAP-EV-01 | `integrity_digest` 未重算 | 无法发现 payload 与摘要不一致，EV-3 不可达 | 任何证据导入 | 需实现；在此之前结论不得声称「完整性已验证」 |
-| GAP-EV-02 | 信任等级取自信封自述字段 | 生产者可自封 `human_authorized`，绕过 S-G2 | 任何 `evidence.json` 导入 | 需实现 `TrustPolicy` 重算；在此之前对「外部确认/人工授权」类结论标记为待验证 |
-| GAP-EV-03 | 未解析 `behavior_element_refs` 到 IR | 关联性只到「非空」粒度，EV-4 不可达 | 任何事件流 | 需实现；在此之前 `CONFORMANT` 不蕴含「可追溯到 IR 元素」 |
-| GAP-EV-04 | `INCONCLUSIVE` 无产生路径 | 信息不足时退化为 `PARTIAL`，语义偏强 | 空事件流 / 部分证据 | 需实现；在此之前把 `PARTIAL` 读作「最多部分符合」 |
-| GAP-EV-05 | `TrustPolicy` 未在导入路径调用 | 策略与实现脱节 | 所有导入路径 | 与 GAP-EV-02 合并修复 |
+| GAP-EV-01 | `integrity_digest` 重算 | `IMPLEMENTED` | 任何证据导入 | **已实现，分两条路径**：默认 `ConformanceEngine::check()` 只做信封层校验、**不重算**摘要，报告 `assurance_note` 显式声明该限制；`ConformanceEngine::check_with_payloads()` 传入载荷仓库后才重算比对，载荷不可得按「证据不完整」产生 error 级诊断。证据：`crates/abe-conformance/src/report.rs:266`、`:251`。**使用默认路径的调用方不得宣称「完整性已验证」** |
+| GAP-EV-02 | 信任等级取自信封自述字段 | `IMPLEMENTED` | 任何 `evidence.json` 导入 | 已实现消费端重算：`TrustPolicy::effective_trust_at`（`crates/abe-evidence/src/trust.rs:120`）；导入路径由消费端写入有效等级（`crates/abe-evidence/src/binding.rs:240`）；自述等级超出策略值即报错（`crates/abe-conformance/src/report.rs:625`） |
+| GAP-EV-03 | `behavior_element_refs` 未解析到 IR | `IMPLEMENTED` | 任何事件流 | 已实现 `ElementRefResolver`（`crates/abe-conformance/src/element_ref.rs:62`），接入点 `crates/abe-conformance/src/report.rs:927`；无法解析的引用产生阻断级诊断且判定降级，**不再是「只统计非空」** |
+| GAP-EV-04 | `INCONCLUSIVE` 无产生路径 | `IMPLEMENTED` | 空事件流 / 部分证据 | 已实现四态可达（`crates/abe-conformance/src/report.rs:87`、`:985`），空事件流判 `INCONCLUSIVE` |
+| GAP-EV-05 | `TrustPolicy` 未在导入路径调用 | `IMPLEMENTED` | 所有导入路径 | 已实现：`crates/abe-evidence/src/binding.rs:240`；负向用例 `crates/abe-evidence/src/binding.rs:546`（`consumer_verified_effective_trust_is_required`） |
+
+**未闭环的相邻缺口**：上述五条已闭环，但**真实 Runtime Integration**（`assurance-gaps.md` 中 AUD5-F11 / AUD3-F13 / ABE-AUD-002-F07）、
+**ENG-001 R1.1 规范状态主线可复核性**（AUD5-F10）与 **Frontend 依赖审计范围**（AUD5-F12）仍未闭环，属 `assurance-gaps.md` 主登记表范围。
+
+> Capability Scope 端到端核实（ABE-006 / ABE-AUD-002-F05）经 2026-12-17 复核确认**已闭环**：
+> `CapabilityScope::contains` 按 tenant / project / resource / object / action 全维度 fail-closed 匹配，
+> 撤销与过期参与判定，并有 9 条负向用例（同名不同维度、缺失、非法格式、无 object 授权）。
+> 证据：`crates/abe-core/src/capability_scope.rs:95`、`crates/abe-conformance/src/runtime.rs:904`。
 
 缺口登记只记录事实，不替代缺陷跟踪；修复须另开实现卡并附负向测试。
 

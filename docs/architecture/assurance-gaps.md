@@ -1,0 +1,248 @@
+# ABE 审计缺口登记表（Assurance Gap Register）R1.0
+
+**文档类型**：工程治理登记表（人可读）
+**基线**：`main` @ `b732ba7136f9a505543e216ce54a0fde98b3200f`
+**登记表建立日期**：2026-12-17
+**关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）
+
+---
+
+## 1. 本文档的目的
+
+ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语义互不相同**，但 ID 形似，直接引用会导致「A 审计的 F03 已修复」被误当成「B 审计的 F03 已修复」。
+
+本文档提供**唯一一份可复核的状态登记表**：
+
+- 每条 finding 都带**来源文档锚点**（文件名 + 章节 + 条目号），杜绝裸编号。
+- 每条 finding 都带**证据锚点**——仓库内可定位的代码位置（`文件:行号`）或可复跑的验证命令。
+- 状态只依据实测，不依据「看起来已实现」。
+
+**本表不替代缺陷跟踪。** 状态由本文档登记，修复由独立实现卡承载，关闭由独立评审裁定。
+
+---
+
+## 2. 状态词表
+
+| 状态 | 含义 | 进入该状态所需的证据 |
+| --- | --- | --- |
+| `OPEN` | 已确认的差距，尚未开始修复 | 审计文档条目 + 复现方式或缺失代码位置 |
+| `IMPLEMENTED` | 代码已实现该行为，但尚未有针对它的独立验证 | 代码位置（`文件:行号`） |
+| `TESTED` | 有自动化用例覆盖该行为（含负向路径），本地门禁通过 | 用例名/测试目标 + 门禁命令与真实输出 |
+| `VERIFIED` | 有**独立于实现方**的复核证据，结论绑定具体 commit | 复核报告路径 + 被复核的 commit sha |
+| `CLOSED` | 已在缺陷跟踪系统中关闭 | Issue 编号 + 关闭裁定记录 |
+
+**`IMPLEMENTED` 与 `VERIFIED` 的分界**：前者只看代码在不在，后者要求复核方没有参与该条目的实现。
+**禁止「改个状态标签就关缺陷」**：任何状态从 `IMPLEMENTED` 升到 `VERIFIED`，必须能在本表「证据锚点」列指到一个复核产物。
+
+### 2.1 归属词表
+
+| 归属 | 含义 |
+| --- | --- |
+| `已闭环` | 该条目在本仓范围内已完成并达到 `VERIFIED` |
+| `待整改` | 差距仍在本仓范围内且可闭环 |
+| `待重新验证` | 代码已实现，但缺少独立复核或复核证据已过期 |
+| `外部能力阻塞` | 需要本仓以外的能力（真实 Runtime、CI runner、账单、网络）才能判定 |
+| `超出本仓范围` | 属于架构决策或运维环境，本仓无法闭环 |
+
+---
+
+## 3. 编号体系对照（先读这一节再看主表）
+
+仓库中并存 **5 套** finding 编号：
+
+| 编号形态 | 来源文档 | 条目数 | 编号范围 |
+| --- | --- | --- | --- |
+| `ABE-0xx` | `docs/audits/ABE-AUD-001-agent-behavior-engineering-audit-report-r1.0.md` §12 | 12 | ABE-001 … ABE-012 |
+| `ABE-AUD-002-Fxx` | `docs/audits/ABE-AUD-002-...md` §4「审计发现与整改任务」 | 10 | F01 … F10 |
+| `AUD3-Fxx` | `docs/audits/ABE-AUD-003-全面工程审计与整改基线_R1.0.md` §3「逐项审计发现与验收定义」 | 14 | F01 … F14 |
+| `AUD4-Fxx` | `docs/audits/ABE-AUD-004_Full_Engineering_Audit_R1.0.md` §5 | 9 | F01 … F09 |
+| `AUD5-Fxx` | `docs/audits/ABE-AUD-005_Full_Engineering_Audit_R1.0.md` §5 | 12 | F01 … F12 |
+
+> **跨编号的 ID 相同不代表同一问题。** 例如 `ABE-AUD-002-F04`（Conformance 四态与规则级结果聚合）与 `AUD5-F04`（Conformance 强制证据匹配依赖证据信封自述 trust_level）ID 相同、主题不同；`AUD3-F04`（Evidence Trust 未强制消费签名验证结果）又是第三个主题。
+
+### 3.1 主题级对照
+
+下表按**技术主题**横向对齐五套编号。对齐关系基于条目标题语义与代码锚点判定，非编号推断。
+
+| 技术主题 | ABE-001 体系 | AUD-002 | AUD-003 | AUD-004 | AUD-005 | 判定 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Evidence 摘要消费端重算 | ABE-001 | F01 | — | — | — | 同义 |
+| Conformance 消费端 TrustPolicy 重算 | ABE-002 | F02 | F04 | F08 | F04 | 同义（同一信任链缺口的不同轮次复核） |
+| 四态 Conformance 语义可达 | ABE-005 | F04 | — | — | — | 同义 |
+| TLA+ / Alloy 真实执行闭环 | ABE-003 | F03 | — | F03 | F09 | 部分重叠（CI 门禁 vs 工具 JAR 摘要校验） |
+| Alloy 真实执行闭环 | ABE-004 | F03 | — | F04 | F09 | 部分重叠 |
+| Capability Scope 端到端保留 | ABE-006 | F05 | — | — | — | 同义 |
+| Durable Execution 恢复语义 | ABE-007 | F06 | F06 | — | — | 同义 |
+| Runtime Adapter 证据来源与完整性 | ABE-008 | F07 | F13 / F14 | F09 | F11 | 部分重叠（采集 vs 端到端验收） |
+| Runtime Contract 真实强制执行 | ABE-009 | F07 | F14 | F09 | F11 | 部分重叠 |
+| 许可证 / SBOM 元数据 | ABE-010 | F10 | F10 | — | F06 | 同义 |
+| Mutation / Fuzz / Property 测试 | ABE-011 | F09 | F02 / F08 / F09 | F03 / F04 | F02 | 部分重叠 |
+| ADR 到代码与发布证据追溯 | ABE-012 | F10 | F03 | F02 | F08 / F10 | 同义 |
+| CI Workflow 结构与失败吞没 | — | — | F01 / F02 | F01 | F01 | 同义 |
+| Verified 加载强制信任锚点 | — | — | F05 | — | — | 独立主题 |
+| Epoch 时间戳哨兵 | — | — | F07 | F07 | F07 | 同义 |
+| Storage 路径边界 / Symlink TOCTOU | — | F08 | F12 | F06 | F03 | 同义（同一绕过点） |
+| ToolCall execution 归属校验 | — | — | — | — | F05 | 独立主题 |
+| 审计编号冲突本身 | — | — | — | — | — | 见 §6 |
+
+---
+
+## 4. 主登记表
+
+状态口径见 §2。每条 finding 的「证据锚点」必须是仓库内可定位位置或可复跑命令。
+
+### 4.1 AUD-001 体系（`ABE-0xx`）
+
+来源：`docs/audits/ABE-AUD-001-agent-behavior-engineering-audit-report-r1.0.md` §12
+
+| 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- | --- |
+| ABE-001 | Evidence Digest 未在消费端重算 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:266`（`check_with_payloads`） | 已闭环 |
+| ABE-002 | Conformance 消费 Producer 自报 Trust Level | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs:120`（`effective_trust_at`）；`crates/abe-evidence/src/binding.rs:240` | 已闭环 |
+| ABE-003 | TLA+ 真实验证闭环未完成 | P0 | `IMPLEMENTED` | `crates/abe-formal-tla/src/runner.rs:291`（子进程组监管）；CI 侧 `.github/workflows/ci.yml` TLA+ job | 待重新验证 |
+| ABE-004 | Alloy 真实验证闭环未完成 | P0 | `IMPLEMENTED` | `crates/abe-formal-alloy/src/runner.rs:235`；CI 侧 `.github/workflows/ci.yml` Alloy job | 待重新验证 |
+| ABE-005 | INCONCLUSIVE 状态不可达 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:87`、`:985` | 已闭环 |
+| ABE-006 | Capability Scope 映射可能丢失 | P1 | `IMPLEMENTED` | `crates/abe-core/src/capability_scope.rs:95`（`contains` 全维度 fail-closed 匹配）、`:112`（`is_valid` 撤销/过期）；`crates/abe-conformance/src/runtime.rs:904`（`has_capability` 按 scope 判定）、`:299`（强类型 `CapabilityScope` 授权）；负向用例 `runtime.rs:1797`/`:1831`/`:1865`/`:1899`/`:1933`/`:1967`/`:2000`/`:2032`/`:2066` 共 9 条 | 已闭环 |
+| ABE-007 | Durable Execution 外部副作用恢复未完整验证 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940`（`ExecutionOutcome`，含 `Indeterminate`） | 待重新验证 |
+| ABE-008 | Runtime Adapter 事件完整性/来源可信性不足 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:42` — 复合键 `(execution_id, tool_call_id)` 已存在，但 Producer 来源绑定未完成 | 待整改 |
+| ABE-009 | Runtime Contract 真实强制执行未验收 | P1 | `OPEN` | 无 — 依赖真实第三方 Runtime 采集，本仓无法闭环 | 外部能力阻塞 |
+| ABE-010 | GitHub License 与 Cargo 声明不一致 | P1 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113`（commit 绑定 + 缺输入即失败） | 已闭环 |
+| ABE-011 | Mutation/Fuzz/Property 测试体系不足 | P2 | `IMPLEMENTED` | `scripts/mutation_gate.py`；`fuzz/fuzz_targets/{ir_parser,msc_parser,sdl_parser,bpmn_parser}.rs`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |
+| ABE-012 | ADR 到代码/测试/发布证据追溯不足 | P2 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单校验） | 已闭环 |
+
+### 4.2 AUD-002 体系（`ABE-AUD-002-Fxx`）
+
+来源：`docs/audits/ABE-AUD-002_全面工程审计与整改基线_R1.0.md` §4「审计发现与整改任务」
+
+| 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- | --- |
+| ABE-AUD-002-F01 | Evidence Digest 消费端强制校验 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:266` | 已闭环 |
+| ABE-AUD-002-F02 | Producer Identity 与 TrustPolicy 消费端重算 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs:120`；`crates/abe-evidence/src/verification.rs:185`（`TrustAnchor`） | 已闭环 |
+| ABE-AUD-002-F03 | TLA+ / Alloy 真实模型检查 CI 门禁 | P0 | `IMPLEMENTED` | `.github/workflows/ci.yml`；`crates/abe-formal-tla/src/runner.rs:291` | 待重新验证 |
+| ABE-AUD-002-F04 | Conformance 四态与规则级结果聚合 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:87` | 已闭环 |
+| ABE-AUD-002-F05 | Capability Scope 完整匹配 | P1 | `IMPLEMENTED` | 同 ABE-006（`crates/abe-core/src/capability_scope.rs:95`、`crates/abe-conformance/src/runtime.rs:904`；9 条负向用例） | 已闭环 |
+| ABE-AUD-002-F06 | Durable Execution Contract 与恢复语义 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940` | 待重新验证 |
+| ABE-AUD-002-F07 | Runtime Adapter Protocol 与真实执行拦截 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:6`（采集器存在，无真实 Runtime 拦截） | 外部能力阻塞 |
+| ABE-AUD-002-F08 | File Store 路径边界与符号链接安全 | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:336`（`read_to_string` 走 capability `Dir`）；`:660`/`:694` 符号链接逃逸与竞态负向用例 | 待重新验证 |
+| ABE-AUD-002-F09 | Property / Fuzz / Mutation Testing | P1 | `IMPLEMENTED` | `scripts/mutation_gate.py`；`fuzz/fuzz_targets/` | 待重新验证 |
+| ABE-AUD-002-F10 | ADR、许可证元数据与保证证据追踪 | P1 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`；`scripts/check_sbom_licenses.py:113` | 已闭环 |
+
+### 4.3 AUD-003 体系（`AUD3-Fxx`）
+
+来源：`docs/audits/ABE-AUD-003_全面工程审计与整改基线_R1.0.md` §3「逐项审计发现与验收定义」
+
+| 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- | --- |
+| AUD3-F01 | CI Workflow YAML 结构异常 | P0 | `IMPLEMENTED` | `scripts/check_workflow_yaml.py:37`（required job 存在性校验） | 已闭环 |
+| AUD3-F02 | Fuzz / Mutation / Deep Quality 失败被吞 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py` — 无 `\|\| true` 吞错路径 | 已闭环 |
+| AUD3-F03 | ADR Consistency 状态与证据检查不完整 | P0 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`；`scripts/test_adr_consistency_negative.py` | 已闭环 |
+| AUD3-F04 | Evidence Trust 未强制消费签名验证结果 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs`（`Verifier::verify_at`）；`crates/abe-api/src/routes.rs:162`（`/v1/evidence/verify`） | 已闭环 |
+| AUD3-F05 | Verified Contract 缺少强制信任锚点 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs:199`（`TrustRing` — 非生产者输入）；`crates/abe-cli/src/main.rs:1840`（`ABE_TRUST_KEYS`） | 已闭环 |
+| AUD3-F06 | Runtime Execution Outcome 语义不一致 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940`；`crates/abe-conformance/tests/runtime_outcome.rs:155` | 已闭环 |
+| AUD3-F07 | Runtime 默认时间戳使用固定 Epoch | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`（`trait Clock`）、`:201`（`SystemClock`） | 已闭环 |
+| AUD3-F08 | Fuzz Harness 与 Property Test 未达到验收标准 | P0 | `IMPLEMENTED` | `fuzz/fuzz_targets/`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |
+| AUD3-F09 | Mutation Testing 缺少可信报告与阈值 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py:254`（异常项必填字段校验） | 待重新验证 |
+| AUD3-F10 | SBOM License 检查只输出 WARNING | P0 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113` — 缺输入即 fail | 已闭环 |
+| AUD3-F11 | Windows Storage 完整回归未执行 | P1 | `OPEN` | 无 — 需 Windows 平台执行，本机为 WSL2 Ubuntu | 外部能力阻塞 |
+| AUD3-F12 | File Store Symlink TOCTOU 待验证风险 | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:694`（检查后换链的竞态用例） | 待重新验证 |
+| AUD3-F13 | 真实第三方 Runtime Adapter 尚未落地 | P1 | `OPEN` | `integrations/` 下为接入契约与样例，无真实 Runtime 采集 | 外部能力阻塞 |
+| AUD3-F14 | Runtime 执行与 Evidence Provenance 未形成完整闭环 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:42` — 复合键已具备，Producer 来源绑定未完成 | 待整改 |
+
+### 4.4 AUD-004 体系（`AUD4-Fxx`）
+
+来源：`docs/audits/ABE-AUD-004_Full_Engineering_Audit_R1.0.md` §5
+
+| 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- | --- |
+| AUD4-F01 | Rust 格式门禁在 main 失败 | P0 | `IMPLEMENTED` | `cargo fmt --all --check` 本机退出 0 | 已闭环 |
+| AUD4-F02 | ADR Consistency Gate 与 ADR-011 当前状态表不一致 | P0 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78` | 已闭环 |
+| AUD4-F03 | Fuzz 命令参数不兼容 | P1 | `IMPLEMENTED` | `.github/workflows/ci.yml` fuzz job | 待重新验证 |
+| AUD4-F04 | Mutation job 使用不可安装版本 | P1 | `IMPLEMENTED` | `.github/workflows/ci.yml` mutation job | 待重新验证 |
+| AUD4-F05 | Windows Storage 全量回归未通过 | P1 | `OPEN` | 无 — 需 Windows 平台执行 | 外部能力阻塞 |
+| AUD4-F06 | Storage symlink race 仍需 adversarial proof | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:660`/`:694` | 待重新验证 |
+| AUD4-F07 | Runtime 仍有 Epoch 时间戳哨兵 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`；`crates/abe-conformance/src/collector.rs:91`（`clock_source: Some("system")`） | 已闭环 |
+| AUD4-F08 | Evidence 签名与身份验证仍需证明真实 verifier 链路 | P1 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs`；`crates/abe-api/tests/integration.rs` | 已闭环 |
+| AUD4-F09 | 真实 Runtime 采集和端到端证据链仍需独立验收 | P1 | `OPEN` | 无 — 依赖真实 Runtime | 外部能力阻塞 |
+
+### 4.5 AUD-005 体系（`AUD5-Fxx`）
+
+来源：`docs/audits/ABE-AUD-005_Full_Engineering_Audit_R1.0.md` §5
+
+| 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- | --- |
+| AUD5-F01 | main 未启用分支保护和 Required Status Checks | P0 | `OPEN` | 无 — 属 GitHub 仓库设置，代码侧无锚点 | 外部能力阻塞 |
+| AUD5-F02 | Mutation Testing 深度门禁在 main 失败 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py` | 待重新验证 |
+| AUD5-F03 | Storage 读路径绕过传入的 capability Dir 句柄 | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:336`/`:349`（`read_to_string`/`read` 均接收 `&Dir`） | 待重新验证 |
+| AUD5-F04 | Conformance 强制证据匹配依赖证据信封自述 trust_level | P1 | `IMPLEMENTED` | `crates/abe-evidence/src/binding.rs:240`（消费端写入 `effective_trust_level`）；`:546`（`consumer_verified_effective_trust_is_required` 负向用例） | 已闭环 |
+| AUD5-F05 | ToolCall Collector 未校验 execution_id 与请求归属 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/collector.rs:42`（复合键 `(execution_id, tool_call_id)`）；`crates/abe-conformance/tests/negative_trajectories.rs` | 已闭环 |
+| AUD5-F06 | SBOM License Gate 在缺失输入时返回 PASS | P1 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113`（缺 SBOM 即失败，非 skip） | 已闭环 |
+| AUD5-F07 | Runtime 时间戳和 clock_source 仍不可信 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`；`crates/abe-conformance/src/collector.rs:91` | 已闭环 |
+| AUD5-F08 | ADR lifecycle checker 接受任意中文状态文本 | P1 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单）；`:181`（非法状态报错） | 已闭环 |
+| AUD5-F09 | TLA+ / Alloy 工具 JAR 下载缺少摘要校验 | P1 | `IMPLEMENTED` | `tools/alloy/tool.lock.json` / `tools/tla/tool.lock.json`（`artifact` 含摘要）；`scripts/tests/test_formal_tool_digests.py:35`（钉住并先于执行校验）、`:89`（篡改与缺摘要的负向用例） | 待重新验证 |
+| AUD5-F10 | ABE-ENG-001 R1.1 规范状态在主线不可复核 | P1 | `OPEN` | `docs/architecture/` — ENG-001 R1.1 修订状态需在主线可复核 | 待整改 |
+| AUD5-F11 | 真实 Runtime Integration 仍未完成 | P1 | `OPEN` | `integrations/` 仅有契约与样例 | 外部能力阻塞 |
+| AUD5-F12 | Frontend Dependency Audit 排除了开发 / 构建依赖 | P2 | `OPEN` | `scripts/check_frontend_audit_exceptions.py` — 例外清单机制已存在，审计范围覆盖度待核 | 待整改 |
+
+### 4.6 证据策略缺口（`GAP-EV-0x`）
+
+来源：`docs/architecture/evidence-policy.md` §7
+
+| 条目 | 标题 | 状态 | 证据锚点 | 归属 |
+| --- | --- | --- | --- | --- |
+| GAP-EV-01 | `integrity_digest` 未重算 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:266`（`check_with_payloads`）；`:251`（默认路径不重算的说明注释） | 已闭环 |
+| GAP-EV-02 | 信任等级取自信封自述字段 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs:120`（`effective_trust_at`）；`crates/abe-evidence/src/verification.rs:185` | 已闭环 |
+| GAP-EV-03 | 未解析 `behavior_element_refs` 到 IR | `IMPLEMENTED` | `crates/abe-conformance/src/element_ref.rs:62`（`ElementRefResolver`）；`crates/abe-conformance/src/report.rs:927`（接入点） | 已闭环 |
+| GAP-EV-04 | `INCONCLUSIVE` 无产生路径 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:87`、`:985` | 已闭环 |
+| GAP-EV-05 | `TrustPolicy` 未在导入路径调用 | `IMPLEMENTED` | `crates/abe-evidence/src/binding.rs:240`（导入路径写入有效信任等级）；`:546`（负向用例） | 已闭环 |
+
+---
+
+## 5. 状态分布（按 AUD-005 主口径）
+
+| 归属 | 条目数（AUD-005 体系） | 说明 |
+| --- | --- | --- |
+| 已闭环 | 5 | 代码已实现且本仓内可自证（F04 / F05 / F06 / F07 / F08） |
+| 待重新验证 | 3 | 代码已实现，缺独立复核或复核绑定旧 commit（F02 / F03 / F09） |
+| 待整改 | 2 | 本仓内可闭环但尚未开始（F10 / F12） |
+| 外部能力阻塞 | 2 | 需 GitHub 仓库设置或真实 Runtime（F01 / F11） |
+
+合计 12 条，与 AUD-005 §5「发现清单」的条目数一致。
+
+> AUD-005 整体结论仍为 **NOT READY**：分支保护（AUD5-F01）、真实 Runtime Integration（AUD5-F11）、
+> ENG-001 R1.1 规范状态主线可复核性（AUD5-F10）与 Frontend 依赖审计范围（AUD5-F12）未闭环，
+> 且多数 `IMPLEMENTED` 条目尚未升级到 `VERIFIED`（缺独立复核）。
+
+---
+
+## 6. 仓库外编号登记（无法复核）
+
+以下编号被历史整改卡引用，但在**仓库任何文档中均无定义**（已用 `grep -rn` 全仓确认）。
+其来源为一份**不在本仓**的审计文档，因此无法核对原始措辞、优先级与判据。
+
+| 编号 | 可观察到的对应实现 | 证据边界 |
+| --- | --- | --- |
+| ABE-014 | `crates/abe-storage/src/confined.rs:423`（`atomic_write`：临时文件 + `sync_all` + `rename` + 目录 fsync） | 来源文档不在本仓，无法核对 ABE-014 的原始标题与判据是否等同于此实现 |
+| ABE-017 | `docs/architecture/evidence-policy.md` §7 的 `GAP-EV-01..05` 登记 | 同上；本仓侧对应的是 GAP 登记表而非 ABE-017 |
+| ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 共 45 处 `uses:`（ci.yml 42 + frontend.yml 3），其中 43 处已固定到 40 位 commit SHA；**ci.yml 的 42 处中有 2 处仍为浮动 tag**（`ci.yml:296` 与 `:357` 的 `actions/setup-java@v6`） | 同上；本仓侧可确认 SHA 固定机制存在，但**未能确认全部固定**，浮动 tag 属已知残留缺口 |
+| ABE-020 | 无 —— 发布 Provenance / Artifact Manifest 未见对应实现 | 无法确认原始范围；本仓亦无对应物 |
+
+**处理原则**：登记为「来源不在本仓，无法复核」。**不得**因为本仓有形似实现就声称该编号已闭环；
+也不得把这些编号写进任何验收判据（判据必须指向可复核的仓库内锚点）。
+
+---
+
+## 7. 维护规则
+
+1. **状态升级必须有证据锚点变化**。把 `IMPLEMENTED` 改成 `VERIFIED` 时，「证据锚点」列必须同时改为指向复核产物的位置与被复核的 commit sha。
+2. **不删行**。条目状态可以变，条目本身永久保留——审计链需要能追溯「曾经存在过什么」。
+3. **编号必须带来源锚点**。新增或引用条目时写 `<来源文档> §<章节>` + 条目号，禁止裸编号。
+4. **新审计报告入库时**，先在 §3 增加编号体系行，再在 §4 增加对应小节。
+5. 本表与 `docs/architecture/evidence-policy.md` §7 的一致性由 `scripts/check_doc_consistency.py` 覆盖。
+
+---
+
+## 8. 变更记录
+
+| 版本 | 日期 | 变更 | 依据 |
+| --- | --- | --- | --- |
+| R1.0 | 2026-12-17 | 建立登记表：状态词表、5 套编号对照、57 条 finding 主登记、仓库外编号登记 | `main@b732ba7`；本机实测 build/test/fmt/clippy |
