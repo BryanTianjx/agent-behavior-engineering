@@ -125,8 +125,38 @@ pub fn router(state: ApiState) -> Router {
 }
 
 /// Start serving the ABE REST API on the bound TCP listener.
+///
+/// Fail-closed binding guard (REV-019): a non-loopback listener must have a
+/// bearer token configured. Without one the process refuses to serve rather
+/// than exposing an unauthenticated API on a network interface. Loopback
+/// remains unauthenticated local mode.
 pub async fn serve(listener: tokio::net::TcpListener, state: ApiState) -> std::io::Result<()> {
+    let addr = listener
+        .local_addr()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    ensure_strong_auth_for_bind(addr, state.bearer_token.as_deref())
+        .map_err(|msg| std::io::Error::new(std::io::ErrorKind::PermissionDenied, msg))?;
     axum::serve(listener, router(state)).await
+}
+
+/// Reject non-loopback binds without a bearer token (REV-019).
+///
+/// This is a pure policy function so it can be unit-tested without opening a
+/// socket. `127.0.0.1`/`::1` are local mode; any other bind address requires a
+/// token. When a token is present, `/v1/*` is protected by
+/// [`require_bearer_auth`]; `/health` remains public by design.
+fn ensure_strong_auth_for_bind(
+    addr: std::net::SocketAddr,
+    bearer_token: Option<&str>,
+) -> Result<(), String> {
+    if !addr.ip().is_loopback() && bearer_token.is_none() {
+        return Err(
+            "refusing to serve ABE API on non-loopback address without a bearer token; \
+             bind to 127.0.0.1 or pass --bearer-token"
+                .to_string(),
+        );
+    }
+    Ok(())
 }
 
 async fn require_bearer_auth(
@@ -896,6 +926,18 @@ mod tests {
             .join(name);
         std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("{} is readable: {e}", path.display()))
+    }
+
+    #[test]
+    fn non_loopback_requires_bearer_token() {
+        use std::net::SocketAddr;
+
+        let any = SocketAddr::from(([0, 0, 0, 0], 8080));
+        assert!(ensure_strong_auth_for_bind(any, None).is_err());
+        assert!(ensure_strong_auth_for_bind(any, Some("token")).is_ok());
+
+        let loopback = SocketAddr::from(([127, 0, 0, 1], 8080));
+        assert!(ensure_strong_auth_for_bind(loopback, None).is_ok());
     }
 
     fn codes(body: &serde_json::Value) -> Vec<String> {
