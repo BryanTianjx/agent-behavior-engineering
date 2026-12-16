@@ -92,7 +92,11 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         "`-jar` must receive the registered artifact, never the model"
     );
     assert_eq!(
-        argv[4],
+        argv[4], "exec",
+        "Alloy 6.x requires the exec subcommand before the model path"
+    );
+    assert_eq!(
+        argv[5],
         model.to_string_lossy(),
         "the model must be the last argument"
     );
@@ -168,10 +172,11 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
             .to_string_lossy(),
         "the jar must be the registered artifact under the workdir"
     );
+    assert_eq!(seen[3], "exec", "Alloy 6.x requires the exec subcommand");
     assert!(
-        seen[3].ends_with(".als"),
+        seen[4].ends_with(".als"),
         "the model must be the last argument, got: {}",
-        seen[3]
+        seen[4]
     );
 
     let _ = std::fs::remove_dir_all(&dir);

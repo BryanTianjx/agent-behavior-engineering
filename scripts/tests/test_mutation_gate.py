@@ -276,6 +276,28 @@ def test_v27_baseline_outcome_is_not_a_mutant():
     assert rc == 0, f"expected baseline outcome to be ignored, got rc={rc}: {stderr}"
 
 
+def test_v27_string_baseline_is_skipped():
+    # cargo-mutants 27.x CI output emits the baseline as a string scenario, not an
+    # object; it must be skipped without hiding a real mutant schema violation.
+    outcomes = [{"scenario": "Baseline", "summary": "Success"}]
+    outcomes += [v27_outcome(f"m{i}", "CaughtMutant") for i in range(1, 10)]
+    outcomes.append(v27_outcome("m10", "UnviableMutant"))
+    rc, _, stderr = run_gate(make_v27_report(10, 9, 0, outcomes, unviable=1))
+    assert rc == 0, f"expected string baseline to be ignored, got rc={rc}: {stderr}"
+
+
+def test_v27_unknown_string_scenario_fails():
+    # Only the baseline label may be a string; a malformed non-mutant string must
+    # fail closed rather than being silently skipped.
+    outcomes = [
+        {"scenario": "NotAMutant", "summary": "Success"},
+        v27_outcome("m1", "CaughtMutant"),
+    ]
+    rc, _, stderr = run_gate(make_v27_report(1, 1, 0, outcomes))
+    assert rc != 0, f"expected unknown string scenario to fail, got rc={rc}"
+    assert "must be an object" in stderr
+
+
 if __name__ == "__main__":
     import traceback
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

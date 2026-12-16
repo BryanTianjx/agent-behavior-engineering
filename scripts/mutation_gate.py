@@ -125,8 +125,14 @@ def _mutants_from_outcomes_v27(report: dict) -> list[dict]:
                 f"mutation report outcomes[{index}] is missing the 'scenario' field"
             )
         if not isinstance(scenario, dict):
+            # cargo-mutants 27.x emits a non-mutant "Baseline" entry with a string
+            # scenario. Only that non-mutant label is skippable; any other string is
+            # a schema violation and must fail closed (Issue #52).
+            if scenario.strip().lower() in {"baseline", "unmutated", "success"}:
+                continue
             raise MutationReportError(
-                f"mutation report outcomes[{index}].scenario must be an object, got {type(scenario).__name__}"
+                f"mutation report outcomes[{index}].scenario must be an object, "
+                f"got string {scenario!r} (only Baseline/Unmutated/Success may be strings)"
             )
         if "Mutant" not in scenario:
             # Baseline / non-mutant outcome — legitimately not a mutant. It is

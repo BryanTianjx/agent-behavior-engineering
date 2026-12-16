@@ -164,6 +164,10 @@ impl AlloyRunner {
                 format!("-Xmx{}M", self.memory_limit_mb),
                 "-jar".to_string(),
                 self.jar_path().to_string_lossy().to_string(),
+                // Alloy 6.x CLI uses subcommands; `exec` runs the model and
+                // writes solutions/receipt.json. A bare path is treated as a
+                // command name and yields "no such command" (CI 49810957279).
+                "exec".to_string(),
                 model,
             ],
             AlloyLaunch::Direct => vec![self.binary.clone(), model],
@@ -302,6 +306,7 @@ mod tests {
                     .join("org.alloytools.alloy.dist.jar")
                     .to_string_lossy()
                     .to_string(),
+                "exec".to_string(),
                 model.to_string_lossy().to_string(),
             ]
         );
@@ -315,7 +320,8 @@ mod tests {
         assert_eq!(runner.jar_path(), PathBuf::from("/opt/alloy/alloy.jar"));
         let argv = runner.command_argv(Path::new("/tmp/m.als"));
         assert_eq!(argv[3], "/opt/alloy/alloy.jar");
-        assert_eq!(argv[4], "/tmp/m.als");
+        assert_eq!(argv[4], "exec");
+        assert_eq!(argv[5], "/tmp/m.als");
     }
 
     #[test]

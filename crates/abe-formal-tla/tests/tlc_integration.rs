@@ -46,7 +46,7 @@ Spec == Init /\\ [][Next]_x
 ";
 
     let materialized = runner
-        .materialize("test:forward", module, &[])
+        .materialize("ForwardModel", module, &[])
         .expect("materialize must succeed");
     let (outcome, output) = runner
         .run(&materialized.module, &materialized.config, 30)
@@ -89,7 +89,7 @@ Spec == Init /\\ [][Next]_x
 ====
 ";
 
-    let materialized = runner.materialize("test:negative", module, &[]).unwrap();
+    let materialized = runner.materialize("NegativeModel", module, &[]).unwrap();
     let (outcome, output) = runner
         .run(&materialized.module, &materialized.config, 30)
         .unwrap();
