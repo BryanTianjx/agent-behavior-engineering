@@ -17,14 +17,14 @@
 | main 保护 | `main.protected=false`，未启用（#77） |
 | 开放 Issue | 3（#45/#75/#77） |
 | 开放 PR | 0 |
-| 最新 CI | run `49796894458`，`failure`，17 个 job 均 `not started`，steps 为空；原因为账户支付失败/消费上限 |
+| 最新 CI | run `49810957279`（8c94634）首次实际执行：TLA+/Alloy job `failure`（exit 101），run 仍 in_progress；此前 `49796894458` 全部 not started（账户计费） |
 | 本轮动态测试 | 未执行并发攻击/真实 Hermes 运行/完整 E2E；仅执行本地构建与单元/集成测试 |
 
 ## 2. 发现与状态
 
 | 编号 | 优先级 | 问题 | 当前状态 | 证据/位置 | 关闭标准 |
 | --- | --- | --- | --- | --- | --- |
-| REV-014 | P0 | CI 无有效执行证据（17 job 全部 not started） | 未解决（外部计费/运行限制） | run 49796894458；gh run view 无 steps | 账户/限额解除后实际执行 17 个 job，真实 steps/日志/artifacts，run URL/SHA 保留；区分 PASS/FAIL/SKIPPED/NOT STARTED |
+| REV-014 | P0 | CI 无有效执行证据（首次执行出现 TLA+/Alloy 失败，run 仍进行中） | 未解决（CI 首次执行，形式化 job 失败） | run `49810957279`（8c94634）：TLA+/Alloy `failure` exit 101，其他 job 待完；run `49796894458` 曾全部 not started | 全部 17 job 真实 steps/logs/artifacts 且通过；或明确 NOT_STARTED/NOT_SUPPORTED 语义；run URL/SHA 保留 |
 | REV-015 | P0 | main 无强制保护 | 未解决（GitHub Free/Pro 限制） | `main.protected=false`；`.github/BRANCH-PROTECTION-MAIN.md` 仅文档 | GitHub 实际 ruleset/protection 已应用，required checks 运行，#77 关闭；或替代治理机制 |
 | REV-016 | P1 | 缺少真实密码学 Producer 验证闭环 | 未解决（REV-001 的字段门禁已修复，但非密码学验证） | `abe-evidence/src/trust.rs` `effective_trust_at` 只检查 metadata；无签名验证器/公钥/Key Resolver；Cargo 无 crypto 依赖 | Trust Anchor/Key Resolver/Verifier/Revocation/Expiry/Canonicalization/Receipt + 伪造/过期/吊销/错误密钥/重放负向测试；`VerifiedEvidence` 内部类型 |
 | REV-017 | P1 | 未知 trust_level 字典序回退 | **Fixed in Code + Tests Passed**（`6d9a893`） | `abe-evidence/src/binding.rs` gap() 未知 level 直接 `BindingGap::TrustLevel`；新增 `unknown_required_trust_level_fails_closed` | API/CLI/Conformance/IR 统一 fail-closed；直接 Binding 负向测试绿；CI/独立复核后关闭 |
@@ -40,7 +40,7 @@
 ## 3. 上一轮 P0 复核
 
 - **ABE-REV-001 Evidence Binding**：`b2cb810` 已进入 main。`gap()` 要求 `consumer_verified == true` 且 `effective_trust_level` 存在，并比较 Consumer 有效级别；API/CLI 入口清空客户端/文件自证字段；新增未验证/伪造 effective/降级/客户端自证负向测试。本地 `cargo test --workspace` 全绿、clippy `-D warnings`、fmt 通过。独立复核：静态复核 + 本地测试通过，**但未取得 CI 绿/第三方独立复核**；`Effective_trust_at` 仍非真实密码学（REV-016）。
-- **ABE-REV-002 CI**：未解决；run 49796894458 仍全部 not started（计费）。
+- **ABE-REV-002 CI**：首次实际执行 `49810957279` 已开始（TLA+/Alloy 失败 exit 101，run in_progress）；此前 `49796894458` 全部 not started（计费）。REV-014 未解决（CI 非全绿）。
 - **ABE-REV-003 Branch Protection**：未解决；`main.protected=false`。
 
 ## 4. REV-017 修复（本轮实际落地）
@@ -94,10 +94,10 @@ None => return Some(BindingGap::TrustLevel),
 
 ## 7. 下一步
 
-1. 解除账户计费/运行限制后 re-run `49796894458`（或新 run），取得真实 steps/logs/artifacts；复核 `6d9a893` 与 `b2cb810`，再关 #45/#75 证据部分（#77 需 Pro/公开）。
+1. 查看 `49810957279` 完成后的 TLA+/Alloy 日志与 artifacts，根因是 REV-020（形式化性质/模型/artifact 缺口）还是 CI 路径/工具问题；若需修复，进入 Phase 0/3 后 re-run。解除账户计费/运行限制（如仍受限）并 re-run `49796894458` 作为兜底；取得全绿/明确 NOT_STARTED 证据后复核 `6d9a893` 与 `b2cb810`，再关 #45/#75 证据部分（#77 需 Pro/公开）。
 2. Phase 1：REV-016 真实签名验证/Trust Anchor/VerifiedEvidence/Revocation/重放测试；REV-018/019 句柄级打开与非 Loopback 强认证。
 3. Phase 3/4/5：Property IR、Hermes Adapter、freshness/Durable/Bundle/TUI、Issue 统一状态。
-4. 本报告作为整改输入；#45/#75/#77 复用，不重复创建。任何 commit/push/merge/release 需维护者批准（本轮修复 `6d9a893` 已提交本地，推送需批准；CI 仍被计费阻塞）。
+4. 本报告作为整改输入；#45/#75/#77 复用，不重复创建。`6d9a893`（REV-017）与本报告已推送（`8c94634`）；CI `49810957279` 首次执行，TLA+/Alloy 失败、run in_progress，非全绿。任何进一步 push/merge/release 需维护者批准。
 
 ## 8. Not checked
 
