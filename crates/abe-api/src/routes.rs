@@ -131,9 +131,7 @@ pub fn router(state: ApiState) -> Router {
 /// than exposing an unauthenticated API on a network interface. Loopback
 /// remains unauthenticated local mode.
 pub async fn serve(listener: tokio::net::TcpListener, state: ApiState) -> std::io::Result<()> {
-    let addr = listener
-        .local_addr()
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+    let addr = listener.local_addr().map_err(std::io::Error::other)?;
     ensure_strong_auth_for_bind(addr, state.bearer_token.as_deref())
         .map_err(|msg| std::io::Error::new(std::io::ErrorKind::PermissionDenied, msg))?;
     axum::serve(listener, router(state)).await
