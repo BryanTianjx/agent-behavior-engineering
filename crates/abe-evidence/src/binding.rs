@@ -253,6 +253,30 @@ mod tests {
         }
     }
 
+    /// Constructs a producer-only envelope: no consumer verification and no effective
+    /// trust level. Use this for negative cases; the positive helper models verifier output.
+    fn producer_envelope(
+        evidence_type: EvidenceType,
+        producer: &str,
+        producer_kind: ProducerKind,
+        source_ref: &str,
+        trust_level: TrustLevel,
+    ) -> EvidenceEnvelope {
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev-binding").expect("valid id"),
+            evidence_type,
+            producer,
+            producer_kind,
+            StableId::new("exec-1").expect("valid id"),
+            "2026-11-28T10:00:00Z",
+            "tc-1",
+            source_ref,
+            Digest::of_str("payload"),
+        );
+        envelope.trust_level = trust_level;
+        envelope
+    }
+
     fn human_authorized_requirement() -> EvidenceRequirementBinding<'static> {
         EvidenceRequirementBinding {
             evidence_type: "tool_result",
@@ -526,15 +550,13 @@ mod tests {
         let requirement = human_authorized_requirement();
 
         // Producer claims human_authorized, but the consumer did not verify it and no effective level exists.
-        let mut unverified = envelope(
+        let unverified = producer_envelope(
             EvidenceType::ToolResult,
             "read-only-tool",
             ProducerKind::Tool,
             "tool://read-only/result",
             TrustLevel::HumanAuthorized,
         );
-        unverified.consumer_verified = false;
-        unverified.effective_trust_level = None;
         assert_eq!(
             requirement.gap(&unverified),
             Some(BindingGap::UnverifiedEvidence),
@@ -552,14 +574,13 @@ mod tests {
         assert_eq!(requirement.gap(&capped), Some(BindingGap::TrustLevel));
 
         // Producer-forged effective level while consumer_verified=false is still rejected.
-        let mut forged_effective = envelope(
+        let mut forged_effective = producer_envelope(
             EvidenceType::ToolResult,
             "read-only-tool",
             ProducerKind::Tool,
             "tool://read-only/result",
             TrustLevel::HumanAuthorized,
         );
-        forged_effective.consumer_verified = false;
         forged_effective.effective_trust_level = Some(TrustLevel::HumanAuthorized);
         assert_eq!(
             requirement.gap(&forged_effective),
