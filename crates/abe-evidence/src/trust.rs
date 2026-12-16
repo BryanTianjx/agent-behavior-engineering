@@ -246,7 +246,7 @@ impl ProducerIdentity {
 /// Accepts `YYYY-MM-DDTHH:MM:SSZ` and `YYYY-MM-DDTHH:MM:SS±HH:MM` (fractional
 /// seconds optional). Any deviation from RFC 3339 fails closed (expired = true)
 /// so a malformed producer timestamp can never be used to extend trust.
-fn is_expired_rfc3339(expires_at: &str, now: i64) -> bool {
+pub(crate) fn is_expired_rfc3339(expires_at: &str, now: i64) -> bool {
     match parse_rfc3339(expires_at) {
         Some(expires) => expires <= now,
         None => true, // invalid timestamp → fail-closed (expired)
@@ -257,7 +257,7 @@ fn is_expired_rfc3339(expires_at: &str, now: i64) -> bool {
 ///
 /// Handles `YYYY-MM-DDTHH:MM:SSZ`, `YYYY-MM-DDTHH:MM:SS±HH:MM`, and an
 /// optional fractional-seconds fragment. Returns `None` for any malformed input.
-fn parse_rfc3339(s: &str) -> Option<i64> {
+pub(crate) fn parse_rfc3339(s: &str) -> Option<i64> {
     let s = s.trim();
     // Minimum valid length: "YYYY-MM-DDTHH:MM:SSZ" = 20 chars.
     if s.len() < 20 {

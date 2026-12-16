@@ -515,3 +515,93 @@ async fn bearer_token_protects_v1_routes_while_health_stays_open() {
     let ok_resp = app.oneshot(ok_req).await.unwrap();
     assert_eq!(ok_resp.status(), StatusCode::OK);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn evidence_verify_endpoint_verifies_signed_envelope_and_rejects_tampering() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use ed25519_dalek::{SigningKey, VerifyingKey};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    use abe_core::{Digest, StableId};
+    use abe_evidence::verification::{TrustRing, Verifier};
+    use abe_evidence::{
+        sign_envelope, EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus,
+    };
+
+    let signing = SigningKey::from_bytes(&[7u8; 32]);
+    let verifying = VerifyingKey::from(&signing);
+    let ring = TrustRing::parse(
+        &serde_json::json!({
+            "keys": [{
+                "key_id": "key:test",
+                "key_version": 1,
+                "algorithm": "Ed25519",
+                "public_key_hex": hex::encode(verifying.to_bytes()),
+                "expires_at": null,
+                "revoked": false,
+            }]
+        })
+        .to_string(),
+    )
+    .expect("test ring parses");
+
+    let payload = br#"{"ok":true}"#;
+    let mut envelope = EvidenceEnvelope::new(
+        StableId::new("ev-api").expect("evidence id"),
+        EvidenceType::ExternalConfirmation,
+        "external-system",
+        ProducerKind::ExternalSystem,
+        StableId::new("exec-api").expect("execution id"),
+        "2026-12-16T00:00:00Z",
+        "corr-api",
+        "src://test/api",
+        Digest::of_bytes(payload),
+    );
+    envelope.payload_media_type = "application/json".to_string();
+    envelope.payload_ref = "payload-api".to_string();
+    envelope.verification_status = VerificationStatus::Verified;
+    sign_envelope(&mut envelope, "key:test", 1, &signing).expect("sign");
+
+    let app = router(ApiState::default().with_verifier(Arc::new(Verifier::new(ring))));
+
+    let body = serde_json::json!({
+        "envelope": envelope,
+        "payload": String::from_utf8_lossy(payload),
+    })
+    .to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/evidence/verify")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let value: Value = serde_json::from_slice(&bytes).expect("json response");
+    assert_eq!(value["verified"], true);
+    assert_eq!(value["trust_level"], "externally_confirmed");
+    assert_eq!(value["receipt"]["verifier"], "abe-evidence/ed25519");
+
+    let mut tampered = envelope.clone();
+    tampered.producer = "evil-producer".to_string();
+    let body = serde_json::json!({ "envelope": tampered }).to_string();
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/evidence/verify")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let value: Value = serde_json::from_slice(&bytes).expect("json response");
+    assert_eq!(value["verified"], false);
+    assert_eq!(value["code"], "invalid_signature");
+}

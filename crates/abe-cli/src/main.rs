@@ -1837,6 +1837,15 @@ fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCod
     {
         state = state.with_bearer_token(token);
     }
+    if let Ok(path) = std::env::var("ABE_TRUST_KEYS") {
+        if !path.is_empty() {
+            let ring = abe_evidence::verification::TrustRing::from_path(&path)
+                .map_err(|e| format!("cannot load ABE_TRUST_KEYS {path}: {e}"))?;
+            state = state.with_verifier(std::sync::Arc::new(
+                abe_evidence::verification::Verifier::new(ring),
+            ));
+        }
+    }
 
     let rt = tokio::runtime::Runtime::new()
         .map_err(|e| format!("cannot initialize async runtime: {e}"))?;

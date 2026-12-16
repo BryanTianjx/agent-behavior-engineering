@@ -29,6 +29,10 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "s
 tower = { version = "0.5.3", features = ["util"] }
 http-body-util = "0.1.5"
 abe-storage = { path = "../abe-storage", version = "0.1.0" }
+abe-core = { path = "../abe-core", version = "0.1.0" }
+abe-evidence = { path = "../abe-evidence", version = "0.1.0" }
+ed25519-dalek = "2"
+hex = "0.4.3"
 
 [lints]
 workspace = true

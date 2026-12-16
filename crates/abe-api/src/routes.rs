@@ -17,6 +17,8 @@ use abe_compiler::{CompilationGate, Compiler};
 use abe_conformance::{ConformanceEngine, InlinePayloadRepository};
 use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{StableId, Version};
+use abe_evidence::verification::Verifier;
+use abe_evidence::EvidenceEnvelope;
 use abe_project::{
     ArtifactPaths, AssurancePolicy, BehaviorProfileRef, ProjectManifest, ProjectPackage,
     ToolchainVersions,
@@ -42,6 +44,10 @@ pub struct ApiState {
     pub index: Option<Arc<std::sync::Mutex<SqliteIndex>>>,
     /// Optional bearer token protecting `/v1/*` routes (`None` = unauthenticated local mode).
     pub bearer_token: Option<String>,
+    /// Optional consumer-side cryptographic verifier (REV-016). `None` means
+    /// `/v1/evidence/verify` is unavailable (503) and no producer-asserted
+    /// trust is elevated.
+    pub verifier: Option<Arc<Verifier>>,
 }
 
 impl ApiState {
@@ -57,6 +63,12 @@ impl ApiState {
     /// Require `Authorization: Bearer <token>` on `/v1/*` routes.
     pub fn with_bearer_token(mut self, token: impl Into<String>) -> Self {
         self.bearer_token = Some(token.into());
+        self
+    }
+
+    /// Attach the consumer-side cryptographic verifier (REV-016).
+    pub fn with_verifier(mut self, verifier: Arc<Verifier>) -> Self {
+        self.verifier = Some(verifier);
         self
     }
 
@@ -112,6 +124,7 @@ pub fn router(state: ApiState) -> Router {
         .route("/v1/projects/{id}/validate", post(validate_project))
         .route("/v1/projects/{id}/contracts", post(create_contract))
         .route("/v1/conformance/checks", post(conformance_check))
+        .route("/v1/evidence/verify", post(verify_evidence))
         .route("/v1/jobs/{job_id}", get(get_job))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -122,6 +135,68 @@ pub fn router(state: ApiState) -> Router {
         .merge(protected)
         .route("/health", get(health))
         .with_state(state)
+}
+
+#[derive(serde::Deserialize)]
+struct VerifyEvidenceRequest {
+    envelope: EvidenceEnvelope,
+    /// Optional UTF-8 payload bytes; when supplied, the envelope's SHA-256
+    /// integrity digest is rechecked before the signature is trusted.
+    #[serde(default)]
+    payload: Option<String>,
+}
+
+fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// Consumer-side verification boundary (REV-016).
+///
+/// The producer's `authenticated` / `signature_valid` / `effective_trust_level`
+/// fields are never read: the verifier recomputes the Ed25519 signature over
+/// the canonical claim, checks the trust anchor (version/revocation/expiry),
+/// optional payload integrity, and replay, then returns a consumer receipt.
+async fn verify_evidence(
+    State(state): State<ApiState>,
+    Json(request): Json<VerifyEvidenceRequest>,
+) -> Response {
+    let Some(verifier) = &state.verifier else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({
+                "verified": false,
+                "code": "verification_unavailable",
+                "error": "no cryptographic verifier configured; set ABE_TRUST_KEYS",
+            })),
+        )
+            .into_response();
+    };
+
+    let payload = request.payload.map(|text| text.into_bytes());
+    match verifier.verify_at(&request.envelope, payload.as_deref(), now_unix()) {
+        Ok(verified) => (
+            StatusCode::OK,
+            Json(serde_json::json!({
+                "verified": true,
+                "consumer_verified": true,
+                "trust_level": verified.receipt.trust_level,
+                "receipt": verified.receipt,
+            })),
+        )
+            .into_response(),
+        Err(error) => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(serde_json::json!({
+                "verified": false,
+                "code": error.code(),
+                "error": error.to_string(),
+            })),
+        )
+            .into_response(),
+    }
 }
 
 /// Start serving the ABE REST API on the bound TCP listener.

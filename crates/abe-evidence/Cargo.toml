@@ -12,6 +12,8 @@ description = "ABE abe-evidence: see ABE-ENG-001 R1.0 §5 for crate responsibili
 abe-core = { path = "../abe-core", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+ed25519-dalek = "2"
+hex = "0.4.3"
 
 [lints]
 workspace = true
