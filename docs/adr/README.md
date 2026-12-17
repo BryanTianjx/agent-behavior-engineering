@@ -59,7 +59,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-006](ABE-ADR-006-formal-tool-execution.md) | 形式化工具运行方式 | `Implemented` | `code_path=crates/abe-formal-*/src/, commit=1949cf8c, test_path=crates/abe-formal-*/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-007](ABE-ADR-007-runtime-contract-responsibility.md) | Runtime Contract 责任 | `Implemented` | `code_path=crates/abe-contract/src/contract.rs, commit=1949cf8c, test_path=crates/abe-contract/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-008](ABE-ADR-008-evidence-trust-model.md) | Evidence 信任模型 | `Implemented` | `code_path=crates/abe-evidence/src/, commit=1949cf8c, test_path=crates/abe-evidence/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
-| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/negative_trajectories.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
+| [ABE-ADR-009](ABE-ADR-009-conformance-four-state.md) | Conformance 四态 | `Tested` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/negative_trajectories.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-010](ABE-ADR-010-mcp-interface-priority.md) | MCP 接口优先级 | `Implemented` | `code_path=crates/abe-cli/src/main.rs, commit=1949cf8c, test_path=crates/abe-cli/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Implemented` | `code_path=crates/abe-ir/src/package.rs, commit=1949cf8c, test_path=crates/abe-ir/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Implemented` | `code_path=crates/abe-cli/src/, commit=1949cf8c, test_path=crates/abe-cli/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
@@ -92,7 +92,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-006 | Accepted（附隔离手段注记） | BryanTianjx | 2026-11-29 |
 | ABE-ADR-007 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-008 | Accepted（附整改条件：GAP-EV-01/02） | BryanTianjx | 2026-11-29 |
-| ABE-ADR-009 | Accepted（附整改条件：`INCONCLUSIVE` 不可达） | BryanTianjx | 2026-11-29 |
+| ABE-ADR-009 | Accepted（附整改条件：`INCONCLUSIVE` 不可达 —— 整改条件已于 `787700e` 闭环，见 ADR §5「`INCONCLUSIVE` 产生路径」行与 §6 整改闭环注记） | BryanTianjx | 2026-11-29 |
 | ABE-ADR-010 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-012 | Accepted（附评审人裁定条件） | BryanTianjx | 2026-11-29 |

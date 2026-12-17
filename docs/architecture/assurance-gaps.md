@@ -1,7 +1,8 @@
 # ABE 审计缺口登记表（Assurance Gap Register）R1.0
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `b732ba7136f9a505543e216ce54a0fde98b3200f`
+**建表基线**：`main` @ `b732ba7136f9a505543e216ce54a0fde98b3200f`
+**最近校正**：`main` @ `755955c`（R1.1，校正与实测不符的登记条目；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）
 
@@ -246,4 +247,4 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
 | R1.0 | 2026-12-17 | 建立登记表：状态词表、5 套编号对照、57 条 finding 主登记、仓库外编号登记 | `main@b732ba7`；本机实测 build/test/fmt/clippy |
-| R1.1 | 2026-12-17 | 校正 6 处与实测不符的登记：ABE-018 行（浮动 tag 缺口已由 `9a8314e` 修复）、AUD5-F03（Storage 读路径仍走环境绝对路径 → 改回 `OPEN`）、AUD5-F12（`npm audit` 已覆盖 devDependencies → `IMPLEMENTED`/已闭环）、ABE-AUD-002-F08 / AUD3-F12 / AUD4-F06 的读路径证据锚点、§5 状态分布计数、§7 维护规则 5（两表一致性无自动门禁） | `main@894779a`；实测 45 uses / 0 浮动、confined.rs:371/:406 源码核对、`git log -S'--omit=dev'`、`check_doc_consistency.py` 源码核对 |
+| R1.1 | 2026-12-17 | 校正 6 处与实测不符的登记：ABE-018 行（浮动 tag 缺口已由 `9a8314e` 修复）、AUD5-F03（Storage 读路径仍走环境绝对路径 → 改回 `OPEN`）、AUD5-F12（`npm audit` 已覆盖 devDependencies → `IMPLEMENTED`/已闭环）、ABE-AUD-002-F08 / AUD3-F12 / AUD4-F06 的读路径证据锚点、§5 状态分布计数、§7 维护规则 5（两表一致性无自动门禁） | 校正提交 `755955c`（基线 `b732ba7`，前序提交 `894779a`）；实测 45 uses / 0 浮动、confined.rs:371/:406 源码核对、`git log -S'--omit=dev'`、`check_doc_consistency.py` 源码核对 |

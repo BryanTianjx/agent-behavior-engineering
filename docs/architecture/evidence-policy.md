@@ -132,7 +132,8 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 
 ### 5.6 当前实现状态与差距（实测）
 
-本条是**现状声明**，不是目标声明。以 `b732ba7` 基线的代码实测为准：
+本条是**现状声明**，不是目标声明。原始实测基线为 `b732ba7`；下表各项已于 `755955c` 重新核对当前 `main`，
+锚点行号以当前 `main` 为准（`b732ba7` 之后的 `9a8314e`、`b2b336e` 等提交未改动下表所述实现路径）：
 
 | 校验项 | 实现状态 | 证据 |
 | --- | --- | --- |
@@ -226,4 +227,4 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
 | 1.0 | 2026-11-28 | 初版：证据等级 / 来源分级 / 完整性校验 / 完成判定边界；登记 5 项实现差距 | ENG-001 §7.3 / §8.3 / §11 / §12.4 / §12.5 / §17；ADR-008 / ADR-009 |
-| 1.1 | 2026-12-17 | §6.1 判定表「INCONCLUSIVE」行更正为「当前引擎已实现该状态；空事件流会产生 `INCONCLUSIVE`」；§7 未闭环相邻缺口由「Frontend 依赖审计范围（AUD5-F12）」改为「Storage 句柄级读取（AUD5-F03）」并注明 F12 已闭环 | `main@894779a`；`crates/abe-conformance/src/report.rs:87`/`:985`、实测 `empty_event_stream_is_inconclusive_not_conformant`、`frontend.yml:73`、confined.rs:371/:406 |
+| 1.1 | 2026-12-17 | §6.1 判定表「INCONCLUSIVE」行更正为「当前引擎已实现该状态；空事件流会产生 `INCONCLUSIVE`」；§7 未闭环相邻缺口由「Frontend 依赖审计范围（AUD5-F12）」改为「Storage 句柄级读取（AUD5-F03）」并注明 F12 已闭环 | 校正提交 `755955c`（基线 `b732ba7`，前序提交 `894779a`）；`crates/abe-conformance/src/report.rs:87`/`:985`、实测 `empty_event_stream_is_inconclusive_not_conformant`、`frontend.yml:73`、confined.rs:371/:406 |

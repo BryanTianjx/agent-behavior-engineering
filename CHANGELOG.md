@@ -22,7 +22,8 @@
 
 ### 形式化工具作业真实执行模型检查（Issue #45 / #78）
 
-> 整改基线：ABE-AUD-005 R1.0 §AUD5-F03 与 ABE-AUD-003 R1.0 §AUD3-F09。
+> 整改基线：ABE-AUD-005 R1.0 §AUD5-F09（TLA+ / Alloy 工具 JAR 缺少摘要校验）与
+> ABE-AUD-003 R1.0 §AUD3-F02（Fuzz / Mutation / Deep Quality 失败被吞）。
 
 - **`TLA+ Model Check (TLC)` 与 `Alloy Model Check (Analyzer)` 此前是**空绿灯**：
   作业导出的是 `TLA_JAR` / `ALLOY_JAR`，而集成测试读的是 `ABE_TLA_JAR` / `ABE_ALLOY_JAR`，

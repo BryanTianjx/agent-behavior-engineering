@@ -46,10 +46,12 @@
 | 强制证据缺失 → `PARTIAL` + 阻塞诊断 | Implemented | 同上（`ABE-CONF-10`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 事件无法关联 IR → 至少 `PARTIAL` | Implemented | 同上（`unlinked_events`，`ABE-CONF-11`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 统计与说明字段 | Implemented | `checked_events` / `checked_evidence` / `assurance_note` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `INCONCLUSIVE` 产生路径 | **未实现**：枚举存在但引擎不会返回 | 见证据策略 GAP-EV-04 |
+| `INCONCLUSIVE` 产生路径 | Tested | `crates/abe-conformance/src/report.rs:985`（空事件流 → `ConformanceStatus::Inconclusive`）；`crates/abe-conformance/tests/element_reference_and_empty_stream.rs:59`、`crates/abe-conformance/tests/poc_conformance.rs:218`（空事件流判 `INCONCLUSIVE` 并附阻断级诊断） | 787700e | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 负向轨迹用例（POC-008..011） | Implemented | `crates/abe-conformance/tests/poc_conformance.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 
-> 差距说明：当前 `INCONCLUSIVE` 不可达，信息不足时退化为 `PARTIAL`（语义偏强）。修复前，`PARTIAL` 应读作「最多部分符合」。
+> 差距说明（已于 `787700e` 闭环，2026-12-17 复核）：`INCONCLUSIVE` 现已有产生路径——空事件流判 `INconclusive`
+> 并附阻断级诊断，不再退化为 `PARTIAL`。上表「`INCONCLUSIVE` 产生路径」行已据此更新为 `Tested`。
+> 本 ADR 的签署附注（下方 §6）保留签署当时的原文，作为决策历史。
 
 ## 6. 评审记录
 
@@ -80,7 +82,12 @@
 | 评审人署名 | BryanTianjx |
 | 日期 | 2026-11-29 |
 
-> **签署附注**：整改条件：`INCONCLUSIVE` 状态当前不可达（`ConformanceEngine::check` 只返回三种状态，信息不足时退化为 `PARTIAL`）。补齐不可判定路径后，四态才完整可用。
+> **签署附注**（2026-11-29 签署原文，保留不改）：整改条件：`INCONCLUSIVE` 状态当前不可达（`ConformanceEngine::check` 只返回三种状态，信息不足时退化为 `PARTIAL`）。补齐不可判定路径后，四态才完整可用。
+>
+> **整改条件闭环（2026-12-17 复核）**：该条件已于 `787700e` 落实并有实测覆盖——
+> 空事件流判 `INconclusive` 并附阻断级诊断（`crates/abe-conformance/src/report.rs:985`；
+> 用例 `crates/abe-conformance/tests/element_reference_and_empty_stream.rs:59`、
+> `crates/abe-conformance/tests/poc_conformance.rs:218`）。四态现已完整可用。
 
 ### 签署来源与授权依据
 
