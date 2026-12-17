@@ -223,7 +223,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | --- | --- | --- |
 | ABE-014 | `crates/abe-storage/src/confined.rs:423`（`atomic_write`：临时文件 + `sync_all` + `rename` + 目录 fsync） | 来源文档不在本仓，无法核对 ABE-014 的原始标题与判据是否等同于此实现 |
 | ABE-017 | `docs/architecture/evidence-policy.md` §7 的 `GAP-EV-01..05` 登记 | 同上；本仓侧对应的是 GAP 登记表而非 ABE-017 |
-| ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 共 45 处 `uses:`（ci.yml 42 + frontend.yml 3），其中 43 处已固定到 40 位 commit SHA；**ci.yml 的 42 处中有 2 处仍为浮动 tag**（`ci.yml:296` 与 `:357` 的 `actions/setup-java@v6`） | 同上；本仓侧可确认 SHA 固定机制存在，但**未能确认全部固定**，浮动 tag 属已知残留缺口 |
+| ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 的历史 45 处 `uses:`（ci.yml 42 + frontend.yml 3）在 `main@ba79931` 时有 2 处浮动 tag；现状 `main@b2b336e` 经 `9a8314e` 后，当前 45 处 `uses:`（ci.yml 42 + frontend.yml 3）均固定到 40 位 commit SHA，两个 workflow 均设顶层及逐 job `permissions: contents: read` | 同上；本仓侧可复核当前配置与 `main@9a8314e` 修复；原始 ABE-018 来源文档仍不在本仓 |
 | ABE-020 | 无 —— 发布 Provenance / Artifact Manifest 未见对应实现 | 无法确认原始范围；本仓亦无对应物 |
 
 **处理原则**：登记为「来源不在本仓，无法复核」。**不得**因为本仓有形似实现就声称该编号已闭环；

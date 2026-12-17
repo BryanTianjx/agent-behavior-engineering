@@ -163,7 +163,7 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 | 出现禁止行为 / 非法状态转换 / 非授权动作 | `NON_CONFORMANT` | 「基本符合」「只是个别偏差」 |
 | 强制证据缺失、事件无法关联 IR、可观测性不足 | `PARTIAL` | 「完整符合」「成功」（ENG-001 §12.4 POC-010） |
 | 事件全部在允许行为内且强制证据齐备 | `CONFORMANT` | 「业务完成」「外部系统正确」 |
-| 信息不足以判断（当前引擎尚未产生） | `INCONCLUSIVE` | 任何肯定结论 |
+| 信息不足以判断（当前引擎已实现该状态；空事件流会产生 `INCONCLUSIVE`） | `INCONCLUSIVE` | 任何肯定结论 |
 | 未执行证据检查 | 不得给出符合性结论 | 默认通过 |
 
 ### 6.2 结论用语边界
