@@ -21,11 +21,12 @@ enum ToolCallState {
         execution_id: StableId,
         action_id: Option<StableId>,
         observed_at: String,
+        begin_seq: u64,
     },
     /// The ToolCall completed successfully; a response event has been emitted.
-    Completed,
+    Completed { begin_seq: u64 },
     /// The ToolCall failed; an error event has been emitted.
-    Failed,
+    Failed { begin_seq: u64 },
 }
 
 /// Correlates ToolCall requests and responses into [`RuntimeEvent`]s.
@@ -67,6 +68,15 @@ impl ToolCallCollector {
     /// Emits a [`RuntimeEventKind::ToolCall`] event with `kind = ToolCall` and returns
     /// the assigned sequence number. The call is tracked as pending until
     /// [`complete_tool_call`] or [`fail_tool_call`] is called with the same `tool_call_id`.
+    ///
+    /// Duplicate policy (deterministic, order-independent): a second `begin` for
+    /// the same `(execution_id, tool_call_id)` while the call is live is
+    /// **idempotently ignored** — it does not emit an event, does not replace the
+    /// pending `action_id`/`observed_at`, and returns the sequence of the
+    /// original begin. A duplicate begin after a terminal event is likewise
+    /// ignored and returns the original begin sequence. This prevents a late or
+    /// retried begin from overwriting live correlation state or creating an
+    /// ambiguous second lifecycle for the same ToolCall.
     pub fn begin_tool_call(
         &mut self,
         execution_id: StableId,
@@ -75,6 +85,16 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> u64 {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        if let Some(state) = self.pending.get(&key) {
+            // Duplicate begin: never overwrite the live/original correlation.
+            return match state {
+                ToolCallState::Pending { begin_seq, .. }
+                | ToolCallState::Completed { begin_seq }
+                | ToolCallState::Failed { begin_seq } => *begin_seq,
+            };
+        }
+
         let seq = self.next_seq;
         self.next_seq += 1;
 
@@ -96,11 +116,12 @@ impl ToolCallCollector {
         };
 
         self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
+            key,
             ToolCallState::Pending {
                 execution_id,
                 action_id,
                 observed_at: event.observed_at.clone(),
+                begin_seq: seq,
             },
         );
 
@@ -120,12 +141,22 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self
-            .pending
-            .get(&(execution_id.clone(), tool_call_id.clone()))?;
-        if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        let state = self.pending.get(&key)?;
+        if matches!(
+            state,
+            ToolCallState::Completed { .. } | ToolCallState::Failed { .. }
+        ) {
             return None; // already resolved — idempotent ignore
         }
+        let begin_seq = match state {
+            ToolCallState::Pending { begin_seq, .. } => *begin_seq,
+            _ => return None,
+        };
+        let action_id = match state {
+            ToolCallState::Pending { action_id, .. } => action_id.clone(),
+            _ => None,
+        };
 
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -144,16 +175,11 @@ impl ToolCallCollector {
             behavior_element_refs: Vec::new(),
             source_state: None,
             target_state: None,
-            action_id: match state {
-                ToolCallState::Pending { action_id, .. } => action_id.clone(),
-                _ => None,
-            },
+            action_id,
         };
 
-        self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
-            ToolCallState::Completed,
-        );
+        self.pending
+            .insert(key, ToolCallState::Completed { begin_seq });
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -170,12 +196,22 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self
-            .pending
-            .get(&(execution_id.clone(), tool_call_id.clone()))?;
-        if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        let state = self.pending.get(&key)?;
+        if matches!(
+            state,
+            ToolCallState::Completed { .. } | ToolCallState::Failed { .. }
+        ) {
             return None;
         }
+        let begin_seq = match state {
+            ToolCallState::Pending { begin_seq, .. } => *begin_seq,
+            _ => return None,
+        };
+        let action_id = match state {
+            ToolCallState::Pending { action_id, .. } => action_id.clone(),
+            _ => None,
+        };
 
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -197,16 +233,11 @@ impl ToolCallCollector {
             behavior_element_refs,
             source_state: None,
             target_state: None,
-            action_id: match state {
-                ToolCallState::Pending { action_id, .. } => action_id.clone(),
-                _ => None,
-            },
+            action_id,
         };
 
-        self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
-            ToolCallState::Failed,
-        );
+        self.pending
+            .insert(key, ToolCallState::Failed { begin_seq });
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -780,5 +811,180 @@ mod tests {
             None
         );
         assert_eq!(collector.collected().len(), after_fail);
+    }
+
+    #[test]
+    fn duplicate_begin_while_pending_is_idempotent_and_preserves_original_action() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc = test_tool_call_id();
+        let act_a = StableId::new("act-original").unwrap();
+        let act_b = StableId::new("act-duplicate").unwrap();
+
+        let first = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(act_a),
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        let duplicate = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(act_b),
+            "2026-12-07T10:01:00Z",
+            "2026-12-07T10:01:00Z",
+        );
+
+        assert_eq!(first, 0);
+        assert_eq!(
+            duplicate, first,
+            "a duplicate begin must return the original begin sequence"
+        );
+        assert_eq!(
+            collector.collected().len(),
+            1,
+            "a duplicate begin must not emit an event"
+        );
+
+        assert!(collector
+            .complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:02:00Z",
+                "2026-12-07T10:02:00Z"
+            )
+            .is_some());
+        let ev = &collector
+            .collected()
+            .last()
+            .expect("completion event")
+            .event;
+        assert_eq!(
+            ev.action_id.as_ref().map(|s| s.as_str()),
+            Some("act-original"),
+            "a duplicate begin must not overwrite the original action"
+        );
+        assert_eq!(ev.execution_id, exec);
+    }
+
+    #[test]
+    fn duplicate_begin_after_terminal_is_idempotent_and_does_not_resurrect() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc = test_tool_call_id();
+
+        assert_eq!(
+            collector.begin_tool_call(
+                exec.clone(),
+                tc.clone(),
+                Some(StableId::new("act-original").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            0
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:01:00Z",
+                "2026-12-07T10:01:00Z"
+            )
+            .is_some());
+        let after_complete = collector.collected().len();
+
+        let duplicate = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(StableId::new("act-late").unwrap()),
+            "2026-12-07T10:05:00Z",
+            "2026-12-07T10:05:00Z",
+        );
+        assert_eq!(
+            duplicate, 0,
+            "a duplicate begin after a terminal event must return the original begin sequence"
+        );
+        assert_eq!(
+            collector.collected().len(),
+            after_complete,
+            "a duplicate begin after a terminal event must not emit"
+        );
+
+        // The call stays terminal; a late failure must not create a second,
+        // ambiguous terminal event.
+        assert_eq!(
+            collector.fail_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "late_failure",
+                "2026-12-07T10:06:00Z",
+                "2026-12-07T10:06:00Z"
+            ),
+            None
+        );
+        assert_eq!(collector.collected().len(), after_complete);
+        assert!(collector.pending_tool_calls().is_empty());
+    }
+
+    #[test]
+    fn duplicate_begin_in_one_execution_does_not_affect_cross_execution_reuse() {
+        let mut collector = ToolCallCollector::new();
+        let exec_a = test_execution_id();
+        let exec_b = test_execution_id_b();
+        let tc = test_tool_call_id();
+
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                Some(StableId::new("act-a").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            0
+        );
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_b.clone(),
+                tc.clone(),
+                Some(StableId::new("act-b").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            1
+        );
+
+        // Duplicate begin in A must not alter B's independent pending entry.
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                Some(StableId::new("act-a2").unwrap()),
+                "2026-12-07T10:02:00Z",
+                "2026-12-07T10:02:00Z"
+            ),
+            0
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec_b.clone(),
+                tc.clone(),
+                "2026-12-07T10:03:00Z",
+                "2026-12-07T10:03:00Z"
+            )
+            .is_some());
+        assert!(
+            collector.pending_tool_calls().contains(&tc),
+            "execution A must remain pending after B completed"
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                "2026-12-07T10:04:00Z",
+                "2026-12-07T10:04:00Z"
+            )
+            .is_some());
     }
 }
