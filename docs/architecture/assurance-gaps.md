@@ -224,7 +224,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | --- | --- | --- |
 | ABE-014 | `crates/abe-storage/src/confined.rs:423`（`atomic_write`：临时文件 + `sync_all` + `rename` + 目录 fsync） | 来源文档不在本仓，无法核对 ABE-014 的原始标题与判据是否等同于此实现 |
 | ABE-017 | `docs/architecture/evidence-policy.md` §7 的 `GAP-EV-01..05` 登记 | 同上；本仓侧对应的是 GAP 登记表而非 ABE-017 |
-| ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 的历史 45 处 `uses:`（ci.yml 42 + frontend.yml 3）在 `main@ba79931` 时有 2 处浮动 tag；现状 `main@b2b336e` 经 `9a8314e` 后，当前 45 处 `uses:`（ci.yml 42 + frontend.yml 3）均固定到 40 位 commit SHA，两个 workflow 均设顶层及逐 job `permissions: contents: read` | 同上；本仓侧可复核当前配置与 `main@9a8314e` 修复；原始 ABE-018 来源文档仍不在本仓 |
+| ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 的历史 45 处 `uses:`（ci.yml 42 + frontend.yml 3）在 `main@ba79931` 时有 2 处浮动 tag；现状 `main@b2b336e` 经 `9a8314e` 后，当前 45 处 `uses:`（ci.yml 42 + frontend.yml 3）均固定到 40 位 commit SHA，两个 workflow 均设顶层及逐 job `permissions: contents: read` | 同上；本仓侧可复核当前配置与 `main@9a8314e` 修复；原始 ABE-018 来源文档仍不在本仓。**非阻断观察**：`scripts/check_workflow_yaml.py` 只校验 YAML 结构与必需作业，既不强制 SHA 固定，也不校验 permissions，且无负向用例（见独立复核 caveat），故本项的复核依赖人工/外部断言，回归防线缺失；2026-12-17 独立复核（subagent `deleg_12cd0ee1`）以 45/45 SHA 固定、13+1 job 权限、`9a8314e` 为 HEAD 祖先、仓库门禁双 PASS 复核为 VERIFIED，未执行 CI |
 | ABE-020 | 无 —— 发布 Provenance / Artifact Manifest 未见对应实现 | 无法确认原始范围；本仓亦无对应物 |
 
 **处理原则**：登记为「来源不在本仓，无法复核」。**不得**因为本仓有形似实现就声称该编号已闭环；
@@ -248,3 +248,4 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | --- | --- | --- | --- |
 | R1.0 | 2026-12-17 | 建立登记表：状态词表、5 套编号对照、57 条 finding 主登记、仓库外编号登记 | `main@b732ba7`；本机实测 build/test/fmt/clippy |
 | R1.1 | 2026-12-17 | 校正 6 处与实测不符的登记：ABE-018 行（浮动 tag 缺口已由 `9a8314e` 修复）、AUD5-F03（Storage 读路径仍走环境绝对路径 → 改回 `OPEN`）、AUD5-F12（`npm audit` 已覆盖 devDependencies → `IMPLEMENTED`/已闭环）、ABE-AUD-002-F08 / AUD3-F12 / AUD4-F06 的读路径证据锚点、§5 状态分布计数、§7 维护规则 5（两表一致性无自动门禁） | 校正提交 `755955c`（基线 `b732ba7`，前序提交 `894779a`）；实测 45 uses / 0 浮动、confined.rs:371/:406 源码核对、`git log -S'--omit=dev'`、`check_doc_consistency.py` 源码核对 |
+| R1.2 | 2026-12-17 | 在 ABE-018 行加注非阻断观察：`check_workflow_yaml.py` 无 SHA 固定 / permissions 规则与负向用例，回归防线缺失；记录独立复核 `deleg_12cd0ee1` 的 VERIFIED 证据（45/45、13+1 job、`9a8314e` 为祖先、未执行 CI） | `main@d06e7e2`；`scripts/check_workflow_yaml.py:37-81` 源码核对；45 uses / 0 未固定 复测 |
