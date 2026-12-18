@@ -24,7 +24,6 @@ import json
 import pathlib
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -68,6 +67,7 @@ def _installer_run(sandbox: pathlib.Path, tool: str, timeout: int = 120) -> subp
     return subprocess.run(
         ["bash", str(installer), tool],
         cwd=sandbox,
+        check=False,
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -239,6 +239,7 @@ class InstallerSuccessPathTests(unittest.TestCase):
             jar = tmp / "org.alloytools.alloy.dist.jar"
             download = subprocess.run(
                 ["curl", "-fsSL", "--max-time", "300", "-o", str(jar), lock["artifact"]["url"]],
+                check=False,
                 capture_output=True,
                 text=True,
                 timeout=320,
