@@ -13,6 +13,11 @@ ABE-AUD-005 #F09 (QA-001 / QA-004 / QA-007).  The installer must fail closed:
   * missing `artifact.name`             -> rc 5;
   * a valid SHA-256 lock                -> rc 0 and the verified artifact present.
 
+On any checksum failure (rc 3/4/unsupported algorithm) a pre-existing JAR in
+`artifacts/` is quarantined to a temp directory outside `artifacts/`, so the
+install directory is empty even when the sandbox already contained a stale
+install from an earlier run.
+
 Both tool locks must carry a 64-hex SHA-256 value (the TLA lock was SHA-1 and
 the Alloy lock had `value: null`).
 """
@@ -21,6 +26,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -61,9 +67,17 @@ def _fixture_jar(sandbox: pathlib.Path, name: str, payload: bytes) -> pathlib.Pa
     return jar
 
 
-def _installer_run(sandbox: pathlib.Path, tool: str, timeout: int = 120) -> subprocess.CompletedProcess:
+def _installer_run(
+    sandbox: pathlib.Path,
+    tool: str,
+    timeout: int = 120,
+    env_extra: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess:
     """Run the sandbox copy of the installer so it installs into the sandbox."""
     installer = sandbox / "tools" / "scripts" / "install-tool.sh"
+    env = dict(os.environ)
+    if env_extra:
+        env.update(env_extra)
     return subprocess.run(
         ["bash", str(installer), tool],
         cwd=sandbox,
@@ -71,6 +85,7 @@ def _installer_run(sandbox: pathlib.Path, tool: str, timeout: int = 120) -> subp
         capture_output=True,
         text=True,
         timeout=timeout,
+        env=env,
     )
 
 
@@ -88,6 +103,17 @@ def _sandbox_with_fixture(tmp: pathlib.Path, tool: str, lock: dict, payload: byt
     lock["artifact"]["url"] = jar.resolve().as_uri()
     _write_lock(tmp, tool, lock)
     return tmp
+
+
+def _pre_populate_artifacts(
+    sandbox: pathlib.Path, tool: str, artifact_name: str, payload: bytes
+) -> pathlib.Path:
+    """Leave a stale JAR in the install directory, simulating an earlier install."""
+    artifacts = sandbox / "tools" / tool / "artifacts"
+    artifacts.mkdir(parents=True, exist_ok=True)
+    target = artifacts / artifact_name
+    target.write_bytes(payload)
+    return target
 
 
 class InstallerChecksumFailClosedTests(unittest.TestCase):
@@ -148,6 +174,91 @@ class InstallerChecksumFailClosedTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 4, proc.stderr)
             self.assertIn("sha1 mismatch", proc.stderr)
             self.assertEqual(_artifacts(tmp, "tla"), [])
+
+    def test_null_checksum_with_pre_existing_artifact_is_quarantined(self) -> None:
+        """QA follow-up: a stale JAR must not survive an unpinned checksum."""
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            (tmp / "tmp").mkdir()
+            stale = b"pre-existing-jar-that-must-not-be-executable\n"
+            lock = _load_lock(ALLOY_LOCK)
+            lock["artifact"]["checksum"]["value"] = None
+            _sandbox_with_fixture(tmp, "alloy", lock, b"downloaded-bytes-that-must-not-install\n")
+            artifact_name = lock["artifact"]["name"]
+            _pre_populate_artifacts(tmp, "alloy", artifact_name, stale)
+
+            proc = _installer_run(tmp, "alloy", env_extra={"TMPDIR": str(tmp / "tmp")})
+
+            self.assertEqual(proc.returncode, 3, proc.stderr)
+            self.assertIn("NOT trusted", proc.stderr)
+            self.assertIn("contains no installed artifact", proc.stderr)
+            self.assertEqual(_artifacts(tmp, "alloy"), [], "stale artifact left in the install directory")
+            self.assertEqual(list((tmp / "tools" / "alloy" / "artifacts").glob("*.part")), [])
+            quarantined = list((tmp / "tmp").rglob(artifact_name))
+            self.assertEqual(len(quarantined), 1, "pre-existing artifact was not quarantined")
+            self.assertEqual(quarantined[0].read_bytes(), stale)
+
+    def test_empty_checksum_with_pre_existing_artifact_is_quarantined(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            (tmp / "tmp").mkdir()
+            stale = b"pre-existing-jar-that-must-not-be-executable\n"
+            lock = _load_lock(ALLOY_LOCK)
+            lock["artifact"]["checksum"]["value"] = ""
+            _sandbox_with_fixture(tmp, "alloy", lock, b"downloaded-bytes-that-must-not-install\n")
+            artifact_name = lock["artifact"]["name"]
+            _pre_populate_artifacts(tmp, "alloy", artifact_name, stale)
+
+            proc = _installer_run(tmp, "alloy", env_extra={"TMPDIR": str(tmp / "tmp")})
+
+            self.assertEqual(proc.returncode, 3, proc.stderr)
+            self.assertEqual(_artifacts(tmp, "alloy"), [])
+            quarantined = list((tmp / "tmp").rglob(artifact_name))
+            self.assertEqual(len(quarantined), 1)
+            self.assertEqual(quarantined[0].read_bytes(), stale)
+
+    def test_wrong_sha256_with_pre_existing_artifact_is_quarantined(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            (tmp / "tmp").mkdir()
+            stale = b"pre-existing-jar-that-must-not-be-executable\n"
+            lock = _load_lock(ALLOY_LOCK)
+            lock["artifact"]["checksum"]["value"] = "0" * 64
+            _sandbox_with_fixture(tmp, "alloy", lock, b"downloaded-bytes-that-do-not-match\n")
+            artifact_name = lock["artifact"]["name"]
+            _pre_populate_artifacts(tmp, "alloy", artifact_name, stale)
+
+            proc = _installer_run(tmp, "alloy", env_extra={"TMPDIR": str(tmp / "tmp")})
+
+            self.assertEqual(proc.returncode, 4, proc.stderr)
+            self.assertIn("sha256 mismatch", proc.stderr)
+            self.assertEqual(_artifacts(tmp, "alloy"), [], "stale artifact left in the install directory")
+            self.assertEqual(list((tmp / "tools" / "alloy" / "artifacts").glob("*.part")), [])
+            quarantined = list((tmp / "tmp").rglob(artifact_name))
+            self.assertEqual(len(quarantined), 1)
+            self.assertEqual(quarantined[0].read_bytes(), stale)
+
+    def test_unsupported_algorithm_with_pre_existing_artifact_is_quarantined(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = pathlib.Path(td)
+            (tmp / "tmp").mkdir()
+            stale = b"pre-existing-jar-that-must-not-be-executable\n"
+            lock = _load_lock(ALLOY_LOCK)
+            lock["artifact"]["checksum"]["algorithm"] = "md5"
+            lock["artifact"]["checksum"]["value"] = hashlib.md5(b"whatever").hexdigest()
+            _sandbox_with_fixture(tmp, "alloy", lock, b"alloy-bytes\n")
+            artifact_name = lock["artifact"]["name"]
+            _pre_populate_artifacts(tmp, "alloy", artifact_name, stale)
+
+            proc = _installer_run(tmp, "alloy", env_extra={"TMPDIR": str(tmp / "tmp")})
+
+            self.assertEqual(proc.returncode, 5, proc.stderr)
+            self.assertIn("unsupported checksum algorithm 'md5'", proc.stderr)
+            self.assertEqual(_artifacts(tmp, "alloy"), [])
+            self.assertEqual(list((tmp / "tools" / "alloy" / "artifacts").glob("*.part")), [])
+            quarantined = list((tmp / "tmp").rglob(artifact_name))
+            self.assertEqual(len(quarantined), 1)
+            self.assertEqual(quarantined[0].read_bytes(), stale)
 
     def test_malformed_json_exits_5(self) -> None:
         """QA-007: the documented exit code for an unparseable lock is 5."""
@@ -286,7 +397,14 @@ class ToolLockStaticTests(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8")
         block = script.split('if [[ -z "$checksum_value" ]]; then', 1)[1].split("\nfi", 1)[0]
         self.assertNotIn('mv "$target.part" "$target"', block)
+        self.assertNotIn('mv "$target"', block)
         self.assertIn('rm -f "$target.part"', block)
+        self.assertIn('quarantine_artifact "$target"', block)
+
+    def test_all_checksum_failure_branches_quarantine_target(self) -> None:
+        """rc 3, rc 4 and the unsupported-algorithm rc 5 all purge the install path."""
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(script.count('quarantine_artifact "$target"'), 3)
 
 
 if __name__ == "__main__":
