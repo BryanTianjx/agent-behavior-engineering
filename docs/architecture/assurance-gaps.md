@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.8
+# ABE 审计缺口登记表（Assurance Gap Register）R1.9
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `25158a9`
-**最近校正**：`main` @ `25158a9`（R1.8：基线/版本对齐到本次登记提交；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**基线**：`main` @ `90e51d6`
+**最近校正**：`main` @ `90e51d6`（R1.9：基线/版本对齐到本次提交；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -261,3 +261,4 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.6 | 2026-12-18 | 登记独立复核卡：`t_b15fc085`（F03 re-validation，qa-reviewer，running）、`t_e5cd9e3d`（F02/F09 re-validation，qa-reviewer，running）、`t_67eb07f2`（Windows Storage 全量/负向，software-engineer，blocked 需 Windows 执行）；更新结论说明为「F03/F02/F09 待复核卡执行」 | `df59c59`；`/home/bryan/.hermes/kanban/boards/abe/kanban.db` |
 | R1.7 | 2026-12-18 | 收尾 R1.6：更新结论说明（F03/F02/F09 待复核卡、Windows 卡 BLOCKED）并登记 R1.7 | `df59c59`；`t_b15fc085` / `t_e5cd9e3d` / `t_67eb07f2` |
 | R1.8 | 2026-12-18 | 基线/版本对齐到本次登记提交 `25158a9` | `25158a9` |
+| R1.9 | 2026-12-18 | 基线/版本对齐到本次提交 `90e51d6` | `90e51d6` |
