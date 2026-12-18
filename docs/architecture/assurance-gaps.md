@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.5
+# ABE 审计缺口登记表（Assurance Gap Register）R1.7
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `31198c0`
-**最近校正**：`main` @ `31198c0`（R1.5：收尾 R1.4，更新 AUD-005 结论并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10 状态与锚点；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**基线**：`main` @ `df59c59`
+**最近校正**：`main` @ `df59c59`（R1.7：收尾 R1.6，登记独立复核卡与 BLOCKED 状态；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -210,13 +210,14 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 合计 12 条，与 AUD-005 §5「发现清单」的条目数一致。
 
 > AUD-005 整体结论仍为 **NOT READY**：分支保护（AUD5-F01）、真实 Runtime Integration（AUD5-F11）、
-> Storage 句柄级读取的独立复核（AUD5-F03，代码已修复待复核）与变异/形式化门禁的独立复核
-> （AUD3-F09 / AUD5-F02）缺证据；AUD5-F10 已通过登记与引用对齐闭环，多数 `IMPLEMENTED`
-> 条目尚未升级到 `VERIFIED`（缺独立复核）。
+> Storage 句柄级读取的独立复核（AUD5-F03）、变异门禁与工具摘要的独立复核（AUD5-F02 / AUD5-F09）
+> 及 Windows 全量回归（AUD3-F11 / AUD4-F05，外部阻塞）缺证据；AUD5-F10 已通过登记与引用对齐闭环，
+> 多数 `IMPLEMENTED` 条目尚未升级到 `VERIFIED`（缺独立复核）。
 >
 > 2026-12-18 补充：`014a4a2` 已修复 AUD5-F03 的代码缺口（句柄级 no-follow 打开），
-> 该条目改为 `IMPLEMENTED`/`待重新验证`，但独立复核与门禁证据尚未补齐；
-> AUD5-F10 已闭环（R1.4：登记与引用对齐，R1.1 正文并入为 §9/T1 独立待办）。
+> 该条目改为 `IMPLEMENTED`/`待重新验证`，由复核卡 `t_b15fc085` 执行；F02/F09 复核卡为 `t_e5cd9e3d`；
+> Windows 回归卡 `t_67eb07f2` 因本机无 Windows 工具链而 BLOCKED。AUD5-F10 已闭环（R1.4：登记与引用对齐，
+> R1.1 正文并入为 §9/T1 独立待办）。AUD-005 整体结论不变。
 
 ---
 
@@ -257,3 +258,5 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.3 | 2026-12-18 | 登记 `ABE-REV-012-REVIEW-REMEDIATION`（`014a4a2`，merge `6ab501c`）的整改：AUD5-F03 由 `OPEN`/`待整改` 改为 `IMPLEMENTED`/`待重新验证`（代码已改为 `Dir::open_with` + `FollowSymlinks::No`，旧绝对路径已移除）；AUD3-F12 / AUD4-F06 更新竞态用例与根因锚点（`:698`/`:799`），并注明根因已由 `014a4a2` 修复；§5 状态分布更新为 已闭环 6 / 待重新验证 3 / 待整改 1 / 外部阻塞 2；补充 AUD-005 结论说明 | `014a4a2` / `6ab501c`；`crates/abe-storage/src/confined.rs:336-391,698-851`；独立 QA 报告 `ABE-REV-012-QA-REPORT.md`（PASS，P3 仅） |
 | R1.4 | 2026-12-18 | 校正 AUD5-F10：`OPEN`/`待整改` 改为 `IMPLEMENTED`/`已闭环`，锚点改为 `ABE-ENG-001-R1.1-revision-register.md` §2/§8.5 与 `README.md:322`、`docs/adr/README.md:109`，并注明 R1.1 正文未修订、R1.0 为现行基线；§5 状态分布更新为 已闭环 6 / 待重新验证 2 / 待整改 2 / 外部阻塞 2 | `6ab501c`..`f3ac20a`；`ABE-ENG-001-R1.1-revision-register.md` §2/§8.5；`sha256sum docs/specifications/ABE-ENG-001_*.pdf` |
 | R1.5 | 2026-12-18 | 收尾 R1.4：更新 AUD-005 结论说明（F10 已闭环、F03 待独立复核，并补 F02/F09 门禁复核缺口）；同步 `evidence-policy.md` 陈述；更新基线/最近校正至 `f3ac20a` | `f3ac20a`；`evidence-policy.md:214-215` |
+| R1.6 | 2026-12-18 | 登记独立复核卡：`t_b15fc085`（F03 re-validation，qa-reviewer，running）、`t_e5cd9e3d`（F02/F09 re-validation，qa-reviewer，running）、`t_67eb07f2`（Windows Storage 全量/负向，software-engineer，blocked 需 Windows 执行）；更新结论说明为「F03/F02/F09 待复核卡执行」 | `df59c59`；`/home/bryan/.hermes/kanban/boards/abe/kanban.db` |
+| R1.7 | 2026-12-18 | 收尾 R1.6：更新结论说明（F03/F02/F09 待复核卡、Windows 卡 BLOCKED）并登记 R1.7 | `df59c59`；`t_b15fc085` / `t_e5cd9e3d` / `t_67eb07f2` |
