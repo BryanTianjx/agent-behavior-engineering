@@ -211,8 +211,10 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 | GAP-EV-04 | `INCONCLUSIVE` 无产生路径 | `IMPLEMENTED` | 空事件流 / 部分证据 | 已实现四态可达（`crates/abe-conformance/src/report.rs:87`、`:985`），空事件流判 `INCONCLUSIVE` |
 | GAP-EV-05 | `TrustPolicy` 未在导入路径调用 | `IMPLEMENTED` | 所有导入路径 | 已实现：`crates/abe-evidence/src/binding.rs:240`；负向用例 `crates/abe-evidence/src/binding.rs:546`（`consumer_verified_effective_trust_is_required`） |
 
-**未闭环的相邻缺口**：上述五条已闭环，但**真实 Runtime Integration**（`assurance-gaps.md` 中 AUD5-F11 / AUD3-F13 / ABE-AUD-002-F07）、
-**ENG-001 R1.1 规范状态主线可复核性**（AUD5-F10）与 **Storage 句柄级读取**（AUD5-F03）仍未闭环，属 `assurance-gaps.md` 主登记表范围。
+**未闭环的相邻缺口**：上述五条已闭环，但**真实 Runtime Integration**（`assurance-gaps.md` 中 AUD5-F11 / AUD3-F13 / ABE-AUD-002-F07）与
+**Storage 句柄级读取**（AUD5-F03，代码已修复，待独立复核）仍未闭环，属 `assurance-gaps.md` 主登记表范围。
+**ENG-001 R1.1 规范状态主线可复核性**（AUD5-F10）已通过登记与引用对齐闭环（`assurance-gaps.md` R1.4/R1.5）；
+R1.1 正文并入另列为独立待办（`ABE-ENG-001-R1.1-revision-register.md` §9/T1）。
 （AUD5-F12 Frontend 依赖审计范围已闭环：`frontend.yml` 现为 `npm audit --json`，覆盖 devDependencies。）
 
 > Capability Scope 端到端核实（ABE-006 / ABE-AUD-002-F05）经 2026-12-17 复核确认**已闭环**：
@@ -228,3 +230,4 @@ Contract 中 `evidence_requirements[].required_for_completion = true` 的条目�
 | --- | --- | --- | --- |
 | 1.0 | 2026-11-28 | 初版：证据等级 / 来源分级 / 完整性校验 / 完成判定边界；登记 5 项实现差距 | ENG-001 §7.3 / §8.3 / §11 / §12.4 / §12.5 / §17；ADR-008 / ADR-009 |
 | 1.1 | 2026-12-17 | §6.1 判定表「INCONCLUSIVE」行更正为「当前引擎已实现该状态；空事件流会产生 `INCONCLUSIVE`」；§7 未闭环相邻缺口由「Frontend 依赖审计范围（AUD5-F12）」改为「Storage 句柄级读取（AUD5-F03）」并注明 F12 已闭环 | 校正提交 `755955c`（基线 `b732ba7`，前序提交 `894779a`）；`crates/abe-conformance/src/report.rs:87`/`:985`、实测 `empty_event_stream_is_inconclusive_not_conformant`、`frontend.yml:73`、confined.rs:371/:406 |
+| 1.2 | 2026-12-18 | §7 相邻缺口同步 `assurance-gaps.md` R1.5：AUD5-F03 注明代码已修复待独立复核；AUD5-F10 改为已闭环（登记与引用对齐），R1.1 正文并入另列为 §9/T1 独立待办 | `f3ac20a`；`assurance-gaps.md` R1.4/R1.5；`ABE-ENG-001-R1.1-revision-register.md` §9 |

@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.3
+# ABE 审计缺口登记表（Assurance Gap Register）R1.4
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `6ab501cedd145ce3ac549d077f22bbf73d1f45ad`
-**最近校正**：`main` @ `6ab501c`（R1.3，登记 ABE-REV-012 整改并校正 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**基线**：`main` @ `f3ac20a`
+**最近校正**：`main` @ `f3ac20a`（R1.5：收尾 R1.4，更新 AUD-005 结论并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10 状态与锚点；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -180,7 +180,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | AUD5-F07 | Runtime 时间戳和 clock_source 仍不可信 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`；`crates/abe-conformance/src/collector.rs:91` | 已闭环 |
 | AUD5-F08 | ADR lifecycle checker 接受任意中文状态文本 | P1 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单）；`:181`（非法状态报错） | 已闭环 |
 | AUD5-F09 | TLA+ / Alloy 工具 JAR 下载缺少摘要校验 | P1 | `IMPLEMENTED` | `tools/alloy/tool.lock.json` / `tools/tla/tool.lock.json`（`artifact` 含摘要）；`scripts/tests/test_formal_tool_digests.py:35`（钉住并先于执行校验）、`:89`（篡改与缺摘要的负向用例） | 待重新验证 |
-| AUD5-F10 | ABE-ENG-001 R1.1 规范状态在主线不可复核 | P1 | `OPEN` | `docs/architecture/` — ENG-001 R1.1 修订状态需在主线可复核 | 待整改 |
+| AUD5-F10 | ABE-ENG-001 R1.1 规范状态在主线不可复核 | P1 | `IMPLEMENTED` | `docs/architecture/ABE-ENG-001-R1.1-revision-register.md`（登记完成；§2 强制口径「R1.0 PDF 不改写，只登记」、§8.5「不宣告 R1.1 发布」）；`README.md:322` 与 `docs/adr/README.md:109` 已登记并注明「R1.1 正文未修订、当前主线规范仍为 R1.0」；ADR-012 §2.1 授权窗口口径与之一致。可复核：`sha256sum docs/specifications/ABE-ENG-001_*.pdf` = `f35b7869…8dae` | 已闭环 |
 | AUD5-F11 | 真实 Runtime Integration 仍未完成 | P1 | `OPEN` | `integrations/` 仅有契约与样例 | 外部能力阻塞 |
 | AUD5-F12 | Frontend Dependency Audit 排除了开发 / 构建依赖 | P2 | `IMPLEMENTED` | 审计范围已覆盖 devDependencies：`.github/workflows/frontend.yml:73` 为 `npm audit --json`（**无** `--omit=dev`；该参数已在 `002c159` 移除）；例外机制 `scripts/check_frontend_audit_exceptions.py` + `config/frontend-audit-exceptions.json`（含 devDependencies 条目，均带 owner / rationale / expiry） | 已闭环 |
 
@@ -203,18 +203,20 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | 归属 | 条目数（AUD-005 体系） | 说明 |
 | --- | --- | --- |
 | 已闭环 | 6 | 代码已实现且本仓内可自证（F04 / F05 / F06 / F07 / F08 / F12） |
-| 待重新验证 | 3 | 代码已实现，缺独立复核或复核绑定旧 commit（F02 / F03 / F09） |
-| 待整改 | 1 | 本仓内可闭环但尚未开始（F10） |
+| 待重新验证 | 2 | 代码已实现，缺独立复核或复核绑定旧 commit（F02 / F09） |
+| 待整改 | 2 | 本仓内可闭环但尚未开始（F03 句柄级读取 / F10） |
 | 外部能力阻塞 | 2 | 需 GitHub 仓库设置或真实 Runtime（F01 / F11） |
 
 合计 12 条，与 AUD-005 §5「发现清单」的条目数一致。
 
 > AUD-005 整体结论仍为 **NOT READY**：分支保护（AUD5-F01）、真实 Runtime Integration（AUD5-F11）、
-> ENG-001 R1.1 规范状态主线可复核性（AUD5-F10）与 Storage 句柄级读取（AUD5-F03）未闭环，
-> 且多数 `IMPLEMENTED` 条目尚未升级到 `VERIFIED`（缺独立复核）。
+> Storage 句柄级读取的独立复核（AUD5-F03，代码已修复待复核）与变异/形式化门禁的独立复核
+> （AUD3-F09 / AUD5-F02）缺证据；AUD5-F10 已通过登记与引用对齐闭环，多数 `IMPLEMENTED`
+> 条目尚未升级到 `VERIFIED`（缺独立复核）。
 >
 > 2026-12-18 补充：`014a4a2` 已修复 AUD5-F03 的代码缺口（句柄级 no-follow 打开），
-> 该条目改为 `IMPLEMENTED`/`待重新验证`，但独立复核与门禁证据尚未补齐；AUD-005 整体结论不变。
+> 该条目改为 `IMPLEMENTED`/`待重新验证`，但独立复核与门禁证据尚未补齐；
+> AUD5-F10 已闭环（R1.4：登记与引用对齐，R1.1 正文并入为 §9/T1 独立待办）。
 
 ---
 
@@ -253,3 +255,5 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.1 | 2026-12-17 | 校正 6 处与实测不符的登记：ABE-018 行（浮动 tag 缺口已由 `9a8314e` 修复）、AUD5-F03（Storage 读路径仍走环境绝对路径 → 改回 `OPEN`）、AUD5-F12（`npm audit` 已覆盖 devDependencies → `IMPLEMENTED`/已闭环）、ABE-AUD-002-F08 / AUD3-F12 / AUD4-F06 的读路径证据锚点、§5 状态分布计数、§7 维护规则 5（两表一致性无自动门禁） | 校正提交 `755955c`（基线 `b732ba7`，前序提交 `894779a`）；实测 45 uses / 0 浮动、confined.rs:371/:406 源码核对、`git log -S'--omit=dev'`、`check_doc_consistency.py` 源码核对 |
 | R1.2 | 2026-12-17 | 在 ABE-018 行加注非阻断观察：`check_workflow_yaml.py` 无 SHA 固定 / permissions 规则与负向用例，回归防线缺失；记录独立复核 `deleg_12cd0ee1` 的 VERIFIED 证据（45/45、13+1 job、`9a8314e` 为祖先、未执行 CI） | `main@d06e7e2`；`scripts/check_workflow_yaml.py:37-81` 源码核对；45 uses / 0 未固定 复测 |
 | R1.3 | 2026-12-18 | 登记 `ABE-REV-012-REVIEW-REMEDIATION`（`014a4a2`，merge `6ab501c`）的整改：AUD5-F03 由 `OPEN`/`待整改` 改为 `IMPLEMENTED`/`待重新验证`（代码已改为 `Dir::open_with` + `FollowSymlinks::No`，旧绝对路径已移除）；AUD3-F12 / AUD4-F06 更新竞态用例与根因锚点（`:698`/`:799`），并注明根因已由 `014a4a2` 修复；§5 状态分布更新为 已闭环 6 / 待重新验证 3 / 待整改 1 / 外部阻塞 2；补充 AUD-005 结论说明 | `014a4a2` / `6ab501c`；`crates/abe-storage/src/confined.rs:336-391,698-851`；独立 QA 报告 `ABE-REV-012-QA-REPORT.md`（PASS，P3 仅） |
+| R1.4 | 2026-12-18 | 校正 AUD5-F10：`OPEN`/`待整改` 改为 `IMPLEMENTED`/`已闭环`，锚点改为 `ABE-ENG-001-R1.1-revision-register.md` §2/§8.5 与 `README.md:322`、`docs/adr/README.md:109`，并注明 R1.1 正文未修订、R1.0 为现行基线；§5 状态分布更新为 已闭环 6 / 待重新验证 2 / 待整改 2 / 外部阻塞 2 | `6ab501c`..`f3ac20a`；`ABE-ENG-001-R1.1-revision-register.md` §2/§8.5；`sha256sum docs/specifications/ABE-ENG-001_*.pdf` |
+| R1.5 | 2026-12-18 | 收尾 R1.4：更新 AUD-005 结论说明（F10 已闭环、F03 待独立复核，并补 F02/F09 门禁复核缺口）；同步 `evidence-policy.md` 陈述；更新基线/最近校正至 `f3ac20a` | `f3ac20a`；`evidence-policy.md:214-215` |
