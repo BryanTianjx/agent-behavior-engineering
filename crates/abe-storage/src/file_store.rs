@@ -187,12 +187,8 @@ impl FileStore {
             .resolver()
             .open_project(project_id)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
-        let raw = ConfinedResolver::read_to_string(
-            &self.project_dir(project_id),
-            &dir,
-            MANIFEST_FILE_NAME,
-        )
-        .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+        let raw = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME)
+            .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
 
@@ -259,7 +255,7 @@ impl FileStore {
         // invalid regardless of whether the project directory exists.
         ConfinedResolver::validate_relative_path(relative_path)?;
         let dir = self.resolver().open_project(project_id)?;
-        ConfinedResolver::read_to_string(&self.project_dir(project_id), &dir, relative_path)
+        ConfinedResolver::read_to_string(&dir, relative_path)
     }
 
     /// Remove an artifact file within a project package.
@@ -302,11 +298,7 @@ impl FileStore {
             Err(_) => return Ok(()),
         };
 
-        if let Ok(yaml) = ConfinedResolver::read_to_string(
-            &self.project_dir(project_id.as_str()),
-            &dir,
-            MANIFEST_FILE_NAME,
-        ) {
+        if let Ok(yaml) = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME) {
             index.upsert(
                 project_id,
                 &IndexRow {

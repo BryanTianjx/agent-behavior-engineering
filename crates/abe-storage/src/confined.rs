@@ -328,15 +328,15 @@ impl ConfinedResolver {
 
     /// Read a file inside `dir` as UTF-8 text.
     ///
-    /// The file is opened atomically without following symlinks (`O_NOFOLLOW` on
-    /// Unix via `OpenOptions::custom_flags`), so a symlink swapped in between the
-    /// metadata check and the open cannot be followed — the open fails with `ELOOP`
-    /// and the operation is refused. On non-Unix platforms the lexical gate plus
-    /// cap-std's handle-relative confinement is the defense.
-    pub fn read_to_string(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<String> {
+    /// The file is opened through the already-open directory handle with symlink
+    /// following disabled, so neither the path resolution nor the final open can
+    /// leave the project root and a symlink cannot be followed (including one
+    /// swapped in concurrently). The `project_path` argument from the previous
+    /// implementation (which enabled an ambient absolute open) is gone by design.
+    pub fn read_to_string(dir: &Dir, relative_path: &str) -> Result<String> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+        Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = String::new();
             use std::io::Read;
             file.read_to_string(&mut contents)
@@ -346,10 +346,10 @@ impl ConfinedResolver {
     }
 
     /// Read a file inside `dir` as raw bytes.
-    pub fn read(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
+    pub fn read(dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+        Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = Vec::new();
             use std::io::Read;
             file.read_to_end(&mut contents)
@@ -358,56 +358,36 @@ impl ConfinedResolver {
         })
     }
 
-    /// Open a file and verify it is not a symlink.
+    /// Open a file inside `dir` without following symlinks.
     ///
-    /// The caller has already applied the lexical gate (`refuse_symlink_components`)
-    /// which rejects symlinks in every path component via cap-std's handle-relative
-    /// confinement. This function opens the file and then verifies via
-    /// `read_link` that the path is not a symlink, providing defense in depth
-    /// against a symlink swapped in after the lexical check. `read_link` does
-    /// not follow the symlink, so a link whose target does not exist is still
-    /// detected — unlike `symlink_metadata`, which may fail on some hosts (e.g.
-    /// WSL) when the symlink target is missing.
-    fn open_file_no_follow(
-        project_path: &Path,
-        _dir: &Dir,
-        relative_path: &str,
-    ) -> Result<std::fs::File> {
-        let full_path = project_path.join(relative_path);
-        // Detect a symlink without following it, so a link whose target does not
-        // exist is still refused with a clear message rather than a confusing
-        // "No such file or directory" from the open attempt.
-        match std::fs::read_link(&full_path) {
-            Ok(_) => {
-                return Err(reject(
-                    CODE_ESCAPES_PROJECT_ROOT,
-                    relative_path,
-                    "the path resolves through a symbolic link",
-                ));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
-                // Not a symlink, proceed to open.
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                // Path does not exist at all; fall through to open which will
-                // report the missing file.
-            }
-            // Windows: read_link on a non-reparse-point file fails with
-            // ERROR_NOT_A_REPARSE_POINT (os error 4390). Treat as "not a
-            // symlink" regardless of ErrorKind (Windows may report Other or
-            // another kind for this error).
-            Err(e) if e.raw_os_error() == Some(4390) => {
-                // Not a symlink, proceed to open.
-            }
-            Err(e) => {
-                return Err(Self::map_io_error("readlink", relative_path, e));
-            }
-        }
-        let file = std::fs::File::open(&full_path)
+    /// The open is performed **relative to the already-open directory handle**
+    /// (`Dir::open_with`), never through an ambient absolute path, and the final
+    /// component is opened with symlink following disabled (`O_NOFOLLOW` on
+    /// Unix). On Windows, cap-primitives opens with `follow=No` and then refuses
+    /// a symlink via a post-open check; it does not set
+    /// `FILE_FLAG_OPEN_REPARSE_POINT` and does not claim junction/other-reparse
+    /// rejection here. Windows reparse-point confinement is therefore exercised
+    /// only by the Windows-hosted positive test below; the Linux CI does not
+    /// claim that negative coverage.
+    ///
+    /// `refuse_symlink_components` has already rejected any symlink in any
+    /// component, and cap-std's confinement keeps the resolution inside `dir`,
+    /// so a symlink swapped in after that check cannot be followed for the
+    /// final component. Intermediate components are checked before the open;
+    /// the kernel independently refuses a resolution that would leave `dir`.
+    fn open_file_no_follow(dir: &Dir, relative_path: &str) -> Result<std::fs::File> {
+        use cap_fs_ext::{FollowSymlinks, OpenOptions, OpenOptionsFollowExt};
+
+        let mut options = OpenOptions::new();
+        options.read(true);
+        // Do not follow a symlink in the final component. Intermediate
+        // components were checked by `refuse_symlink_components`; cap-std's
+        // confinement still refuses any resolution that leaves `dir`.
+        options.follow(FollowSymlinks::No);
+        let file = dir
+            .open_with(relative_path, &options)
             .map_err(|e| Self::map_io_error("open", relative_path, e))?;
-        #[cfg(not(unix))]
-        let _ = _dir;
-        Ok(file)
+        Ok(file.into_std())
     }
 
     /// Atomically replace `relative_path` inside `dir` with `content`.
@@ -587,7 +567,11 @@ impl ConfinedResolver {
     /// would be indistinguishable from a permission error.
     fn map_io_error(action: &str, relative_path: &str, error: std::io::Error) -> Error {
         let text = error.to_string();
-        if text.contains("outside of the filesystem") {
+        #[cfg(unix)]
+        let is_symlink_loop = error.raw_os_error() == Some(40); // ELOOP
+        #[cfg(windows)]
+        let is_symlink_loop = false; // cap-primitives rejects reparse points explicitly
+        if text.contains("outside of the filesystem") || is_symlink_loop {
             return reject(
                 CODE_ESCAPES_PROJECT_ROOT,
                 relative_path,
@@ -617,12 +601,15 @@ fn next_temp_sequence() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::physical_project_dir_name;
-
-    #[cfg(unix)]
     use super::ConfinedResolver;
 
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
     #[cfg(unix)]
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::os::unix::fs::symlink;
 
     #[cfg(unix)]
     #[test]
@@ -661,103 +648,242 @@ mod tests {
         assert_eq!(physical_project_dir_name("pro<ject>name"), "pro_ject_name");
     }
 
-    // ---- Issue #55 / AUD3-F12: symlink race resistance ----
+    // ---- Issue #55 / AUD3-F12 + REV-012: handle-relative, no-follow reads ----
+
+    /// A throw-away storage root containing one project directory.
+    struct TestProject {
+        root: PathBuf,
+        physical: String,
+    }
+
+    impl TestProject {
+        fn new(label: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock after epoch")
+                .as_nanos();
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!(
+                "abe-test-{label}-{}-{nanos}-{seq}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&root).unwrap();
+            let physical = physical_project_dir_name("test-project");
+            std::fs::create_dir_all(root.join(&physical)).unwrap();
+            Self { root, physical }
+        }
+
+        fn dir(&self) -> cap_std::fs::Dir {
+            cap_std::fs::Dir::open_ambient_dir(
+                self.root.join(&self.physical),
+                cap_std::ambient_authority(),
+            )
+            .unwrap()
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.root.join(&self.physical).join(name)
+        }
+    }
+
+    impl Drop for TestProject {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
 
     #[cfg(unix)]
     #[test]
     fn read_rejects_symlink_pointing_outside_project_root() {
-        use std::os::unix::fs::symlink;
+        let project = TestProject::new("symlink-out");
+        symlink("/etc/passwd", project.path("evil-link")).unwrap();
 
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
-
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-
-        // Create a symlink inside the project pointing outside the root.
-        symlink("/etc/passwd", root.join(&physical).join("evil-link")).unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "evil-link");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "evil-link").unwrap_err();
+        let text = err.to_string();
         assert!(
-            result.is_err(),
-            "reading a symlink to /etc/passwd must be refused"
-        );
-        let err = result.unwrap_err().to_string();
-        assert!(
-            err.contains("symbolic link") || err.contains("symlink"),
-            "error should mention symlink, got: {err}"
+            text.contains("ABE-STOR-002") && text.contains("symbolic link"),
+            "symlink escape must be a confinement rejection, got: {text}"
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn read_rejects_symlink_swapped_in_after_metadata_check() {
-        use std::os::unix::fs::symlink;
+    fn read_rejects_symlink_pointing_inside_root() {
+        // Policy: no symlink is traversed, even when its target stays inside
+        // the root — the recorded path would not match the bytes read.
+        let project = TestProject::new("symlink-in");
+        std::fs::write(project.path("real.txt"), "inside").unwrap();
+        symlink("real.txt", project.path("alias")).unwrap();
 
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
-
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-
-        // Create a regular file first.
-        std::fs::write(root.join(&physical).join("target.txt"), "safe content").unwrap();
-
-        // Atomically replace it with a symlink to outside (simulates the TOCTOU race).
-        std::fs::remove_file(root.join(&physical).join("target.txt")).unwrap();
-        symlink("/etc/hostname", root.join(&physical).join("target.txt")).unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "target.txt");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "alias").unwrap_err();
         assert!(
-            result.is_err(),
-            "reading a path that is now a symlink must be refused"
+            err.to_string().contains("ABE-STOR-002"),
+            "in-root symlink must still be refused, got: {err}"
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn read_allows_regular_file_inside_project() {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
+    fn read_rejects_symlink_intermediate_component() {
+        let project = TestProject::new("symlink-mid");
+        std::fs::create_dir_all(project.root.join("outside")).unwrap();
+        std::fs::write(project.root.join("outside/secret.txt"), "outside").unwrap();
+        symlink(project.root.join("outside"), project.path("link")).unwrap();
 
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-        std::fs::write(root.join(&physical).join("hello.txt"), "hello world").unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "hello.txt");
-        assert!(result.is_ok(), "reading a regular file must succeed");
-        assert_eq!(result.unwrap(), "hello world");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "link/secret.txt").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-002"),
+            "symlink in a path component must be refused, got: {err}"
+        );
     }
 
-    /// RAII guard that removes a temp directory on drop.
-    struct TempDirGuard<'a>(&'a std::path::Path);
-    impl Drop for TempDirGuard<'_> {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(self.0);
+    #[cfg(unix)]
+    #[test]
+    fn read_allows_regular_nested_file() {
+        let project = TestProject::new("nested-ok");
+        std::fs::create_dir_all(project.path("sub/deeper")).unwrap();
+        std::fs::write(project.path("sub/deeper/ok.txt"), "nested content").unwrap();
+
+        let dir = project.dir();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "sub/deeper/ok.txt").unwrap(),
+            "nested content"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_missing_file_is_unresolvable_not_skipped() {
+        let project = TestProject::new("missing");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "missing.txt").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-003"),
+            "a missing file must be an explicit I/O failure, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_directory_is_unresolvable() {
+        let project = TestProject::new("directory");
+        std::fs::create_dir_all(project.path("adir")).unwrap();
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "adir").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-003"),
+            "opening a directory as a file must fail explicitly, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_rejects_symlink_loop() {
+        let project = TestProject::new("symlink-loop");
+        symlink("loop", project.path("loop")).unwrap();
+
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "loop").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-002") && err.to_string().contains("symbolic link"),
+            "symlink loop must be a confinement rejection, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_bounded_replacement_race_never_returns_outside_content() {
+        // Bounded regression canary, not a proof: the final component is swapped
+        // between a regular file and a symlink to an outside file while reads
+        // are in flight. The guarantee is the handle-relative no-follow open
+        // (O_NOFOLLOW) plus cap-std confinement; this loop only catches a
+        // regression that follows the swapped link. The loop runs for a bounded
+        // window and asserts the switcher actually performed replacements, so
+        // the test cannot pass without exercising the race.
+        let project = TestProject::new("race");
+        let outside = project.root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-SECRET").unwrap();
+        let target = project.path("target.txt");
+        std::fs::write(&target, b"REGULAR-CONTENT").unwrap();
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let swaps = Arc::new(AtomicUsize::new(0));
+        let stop_thread = Arc::clone(&stop);
+        let swaps_thread = Arc::clone(&swaps);
+        let target_thread = target.clone();
+        let secret_thread = secret.clone();
+        let tmp_thread = project.path("target.txt.switch");
+        let switcher = std::thread::spawn(move || {
+            // Replace atomically (write temp + rename) so a reader never sees a
+            // partial or empty regular file; only the two full states exist.
+            let mut as_symlink = false;
+            while !stop_thread.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&tmp_thread);
+                if as_symlink {
+                    let _ = symlink(&secret_thread, &tmp_thread);
+                    let _ = std::fs::rename(&tmp_thread, &target_thread);
+                    swaps_thread.fetch_add(1, Ordering::Relaxed);
+                    as_symlink = false;
+                } else {
+                    let _ = std::fs::write(&tmp_thread, b"REGULAR-CONTENT");
+                    let _ = std::fs::rename(&tmp_thread, &target_thread);
+                    swaps_thread.fetch_add(1, Ordering::Relaxed);
+                    as_symlink = true;
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            let _ = std::fs::remove_file(&tmp_thread);
+        });
+
+        let dir = project.dir();
+        let started = std::time::Instant::now();
+        let mut reads = 0usize;
+        while started.elapsed() < Duration::from_millis(100) || reads < 500 {
+            if let Ok(content) = ConfinedResolver::read_to_string(&dir, "target.txt") {
+                assert_eq!(
+                    content, "REGULAR-CONTENT",
+                    "a swapped-in symlink must never be followed"
+                );
+            }
+            reads += 1;
         }
+        let swaps_during = swaps.load(Ordering::Relaxed);
+        assert!(
+            swaps_during > 0,
+            "the bounded race must actually swap the target during the read loop (swaps={swaps_during})"
+        );
+
+        stop.store(true, Ordering::Relaxed);
+        switcher.join().unwrap();
+        let _ = std::fs::remove_file(&target);
+        std::fs::write(&target, b"REGULAR-CONTENT").unwrap();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "target.txt").unwrap(),
+            "REGULAR-CONTENT"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_allows_regular_file_through_handle_on_windows() {
+        // Windows positive path: a regular file is read through the handle with
+        // symlink following disabled. Reparse-point refusal is delegated to
+        // cap-std/cap-primitives (FILE_FLAG_OPEN_REPARSE_POINT + reparse tag
+        // check) and to the pre-open component walk; exercising a junction or
+        // symlink here requires developer mode/admin privileges, so this
+        // Linux-hosted CI run does not claim that negative coverage.
+        let project = TestProject::new("windows-regular");
+        std::fs::write(project.path("hello.txt"), "hello").unwrap();
+        let dir = project.dir();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "hello.txt").unwrap(),
+            "hello"
+        );
     }
 }

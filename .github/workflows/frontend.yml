@@ -49,6 +49,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Bundle contract tests. Includes the Issue #72 performance smoke test, which
+      # reads the checked-in 20x fixture
+      # (frontend/visualization-workspace/fixtures/bench/workspace-bundle.large.json);
+      # no target/bench generation is required in CI and a missing/corrupt fixture
+      # fails the test explicitly.
       - name: Bundle contract tests
         run: npm run test
 
