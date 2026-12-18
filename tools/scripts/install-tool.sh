@@ -9,7 +9,8 @@
 # Exit codes:
 #   0  downloaded and verified
 #   2  no download tool (curl/wget) or network unavailable
-#   3  artifact checksum not yet pinned (only prints a digest after download; not treated as installed)
+#   3  artifact checksum not yet pinned (only prints a digest after download; the
+#      partial download is removed and the tool is not treated as installed)
 #   4  verification failed (downloaded content does not match the registered value)
 #   5  manifest missing / unparseable
 #
@@ -30,6 +31,18 @@ lock="$tool_dir/tool.lock.json"
 
 if [[ ! -f "$lock" ]]; then
   echo "FAIL: no lock manifest at tools/$tool/tool.lock.json" >&2
+  exit 5
+fi
+
+# Parse the manifest once so malformed JSON maps to the documented exit 5
+# instead of leaking a Python traceback/exit 1 through read_field below.
+if ! python3 - "$lock" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as fh:
+    json.load(fh)
+PY
+then
+  echo "FAIL: tools/$tool/tool.lock.json is not valid JSON" >&2
   exit 5
 fi
 
@@ -98,10 +111,13 @@ case "${checksum_alg:-sha256}" in
 esac
 
 if [[ -z "$checksum_value" ]]; then
-  mv "$target.part" "$target"
+  # Fail closed: an unpinned checksum must never place the downloaded bytes in
+  # the install directory, even though the caller may ignore the exit code.
+  rm -f "$target.part"
   echo "WARN: no checksum is pinned for $artifact_name — the download is NOT trusted." >&2
   echo "      observed ${checksum_alg:-sha256}: $actual" >&2
-  echo "      record it in tools/$tool/tool.lock.json and re-run verify-tool.sh" >&2
+  echo "      removed the unverified download; tools/$tool/artifacts/ stays empty" >&2
+  echo "      record it in tools/$tool/tool.lock.json and re-run install-tool.sh" >&2
   exit 3
 fi
 

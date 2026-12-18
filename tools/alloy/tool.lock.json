@@ -9,8 +9,8 @@
     "url": "https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar",
     "checksum": {
       "algorithm": "sha256",
-      "value": null,
-      "source": "upstream publishes no checksum for v6.2.0; the installer must record the observed digest before the tool counts as installed"
+      "value": "6b8c1cb5bc93bedfc7c61435c4e1ab6e688a242dc702a394628d9a9801edb78d",
+      "source": "SHA-256 computed from the official v6.2.0 release download (https://github.com/AlloyTools/org.alloytools.alloy/releases/download/v6.2.0/org.alloytools.alloy.dist.jar) and verified on 2026-12-18"
     }
   },
   "requirements": {
