@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.4
+# ABE 审计缺口登记表（Assurance Gap Register）R1.5
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `f3ac20a`
-**最近校正**：`main` @ `f3ac20a`（R1.5：收尾 R1.4，更新 AUD-005 结论并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10 状态与锚点；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**基线**：`main` @ `31198c0`
+**最近校正**：`main` @ `31198c0`（R1.5：收尾 R1.4，更新 AUD-005 结论并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10 状态与锚点；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
