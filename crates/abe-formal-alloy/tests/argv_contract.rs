@@ -71,9 +71,12 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     let argv = runner.command_argv(&model);
 
     let expected = expand_invocation(invocation, &workdir, &model, runner.memory_limit_mb);
+    // The manifest uses `/` separators; Windows paths carry `\`. Compare with
+    // separators normalized so the token contract holds on every platform.
+    let norm = |s: &str| s.replace('\\', "/");
     assert_eq!(
-        argv.join(" "),
-        expected,
+        norm(&argv.join(" ")),
+        norm(&expected),
         "the argv built by the runner must be exactly the registered invocation"
     );
 
@@ -85,10 +88,11 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     );
     assert_eq!(argv[2], "-jar");
     assert_eq!(
-        argv[3],
+        argv[3].replace('\\', "/"),
         workdir
             .join(manifest["artifact"]["name"].as_str().expect("artifact"))
-            .to_string_lossy(),
+            .to_string_lossy()
+            .replace('\\', "/"),
         "`-jar` must receive the registered artifact, never the model"
     );
     assert_eq!(
@@ -96,8 +100,8 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         "Alloy 6.x requires the exec subcommand before the model path"
     );
     assert_eq!(
-        argv[5],
-        model.to_string_lossy(),
+        argv[5].replace('\\', "/"),
+        model.to_string_lossy().replace('\\', "/"),
         "the model must be the last argument"
     );
 }

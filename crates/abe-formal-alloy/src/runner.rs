@@ -156,14 +156,19 @@ impl AlloyRunner {
     /// This is the **only** construction point aligned with the `invocation` in `tools/alloy/tool.lock.json`:
     /// `run()` builds the `Command` directly from it, and the contract test asserts it as well.
     pub fn command_argv(&self, model: &Path) -> Vec<String> {
-        let model = model.to_string_lossy().to_string();
+        // The registered invocation uses `/` as the path separator; Java accepts
+        // `/` on Windows, so emit forward slashes to keep the argv token-stable
+        // across platforms (otherwise Windows emits `\\` and the argv contract
+        // test fails).
+        let model = Self::normalize_sep(&model.to_string_lossy());
+        let jar = Self::normalize_sep(&self.jar_path().to_string_lossy());
         match self.launch {
             AlloyLaunch::Pinned => vec![
                 self.binary.clone(),
                 // ABE-010: `java [options] -jar …`; the heap limit follows the launcher, before `-jar`.
                 format!("-Xmx{}M", self.memory_limit_mb),
                 "-jar".to_string(),
-                self.jar_path().to_string_lossy().to_string(),
+                jar,
                 // Alloy 6.x CLI uses subcommands; `exec` runs the model and
                 // writes solutions/receipt.json. A bare path is treated as a
                 // command name and yields "no such command" (CI 49810957279).
@@ -172,6 +177,12 @@ impl AlloyRunner {
             ],
             AlloyLaunch::Direct => vec![self.binary.clone(), model],
         }
+    }
+
+    /// Normalize path separators to `/` so argv tokens match the registered
+    /// invocation on every platform (Java accepts `/` on Windows).
+    fn normalize_sep(path: &str) -> String {
+        path.replace('\\', "/")
     }
 
     /// Write the projected model to disk and return an executable path.
@@ -304,18 +315,16 @@ mod tests {
         let workdir = PathBuf::from("/tmp/abe-alloy-argv");
         let runner = AlloyRunner::default().with_workdir(&workdir);
         let model = workdir.join("alloy_pkg.als");
+        let norm = |p: &Path| p.to_string_lossy().replace('\\', "/");
         assert_eq!(
             runner.command_argv(&model),
             vec![
                 "java".to_string(),
                 format!("-Xmx{}M", runner.memory_limit_mb),
                 "-jar".to_string(),
-                workdir
-                    .join("org.alloytools.alloy.dist.jar")
-                    .to_string_lossy()
-                    .to_string(),
+                norm(&workdir.join("org.alloytools.alloy.dist.jar")),
                 "exec".to_string(),
-                model.to_string_lossy().to_string(),
+                norm(&model),
             ]
         );
     }
@@ -347,9 +356,11 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch dir");
 
         let mut runner = AlloyRunner::default().with_workdir(&dir);
-        // `/bin/true` exits 0 on `-version`, used to verify the "launcher available" and "artifact present"
-        // conditions separately.
-        runner.binary = "/bin/true".to_string();
+        // Portable no-op launcher that exits 0 on `-version`, used to verify the
+        // "launcher available" and "artifact present" conditions separately.
+        // `/bin/true` is Unix-only; on Windows a `.bat` is used instead because
+        // `Command::new` cannot execute it directly otherwise.
+        runner.binary = noop_launcher(&dir).to_string_lossy().into_owned();
         assert!(
             !runner.is_available(),
             "a missing jar must not count as an available tool"
@@ -368,6 +379,21 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Write a launcher that exits 0 for any argument, returning its path.
+    fn noop_launcher(dir: &std::path::Path) -> std::path::PathBuf {
+        let path = dir.join(if cfg!(windows) { "noop.bat" } else { "noop.sh" });
+        #[cfg(windows)]
+        std::fs::write(&path, "@exit /b 0\r\n").expect("write no-op launcher");
+        #[cfg(unix)]
+        {
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").expect("write no-op launcher");
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod no-op launcher");
+        }
+        path
     }
 
     #[cfg(unix)]
