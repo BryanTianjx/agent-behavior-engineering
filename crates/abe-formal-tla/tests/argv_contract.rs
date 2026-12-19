@@ -90,9 +90,12 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         &module,
         runner.memory_limit_mb,
     );
+    // The manifest uses `/` separators; Windows paths carry `\\`. Compare with
+    // separators normalized so the token contract holds on every platform.
+    let norm = |s: &str| s.replace('\\', "/");
     assert_eq!(
-        argv.join(" "),
-        expected,
+        norm(&argv.join(" ")),
+        norm(&expected),
         "the argv built by the runner must be exactly the registered invocation"
     );
 
@@ -195,8 +198,8 @@ fn config_argument_is_the_generated_cfg_not_the_property_id() {
         .position(|arg| arg == "-config")
         .expect("argv must carry -config");
     assert_eq!(
-        argv[index + 1],
-        materialized.config.to_string_lossy(),
+        argv[index + 1].replace('\\', "/"),
+        materialized.config.to_string_lossy().replace('\\', "/"),
         "`-config` must receive the cfg path"
     );
     assert!(

@@ -209,17 +209,23 @@ impl TlcRunner {
                 // before `-cp` -- `java [options] -cp …` is the legal order.
                 argv.push(format!("-Xmx{}M", self.memory_limit_mb));
                 argv.push("-cp".to_string());
-                argv.push(self.jar_path().to_string_lossy().to_string());
+                argv.push(Self::normalize_sep(&self.jar_path().to_string_lossy()));
                 argv.push(main_class);
             }
             TlcLaunch::Direct => argv.push(self.binary.clone()),
         }
         argv.push("-config".to_string());
-        argv.push(config.to_string_lossy().to_string());
+        argv.push(Self::normalize_sep(&config.to_string_lossy()));
         argv.push("-workers".to_string());
         argv.push("1".to_string());
-        argv.push(module.to_string_lossy().to_string());
+        argv.push(Self::normalize_sep(&module.to_string_lossy()));
         argv
+    }
+
+    /// Normalize path separators to `/` so argv tokens match the registered
+    /// invocation on every platform (Java accepts `/` on Windows).
+    fn normalize_sep(path: &str) -> String {
+        path.replace('\\', "/")
     }
 
     /// Write the tool input to disk (the `.tla` module + its paired `.cfg` configuration).
@@ -581,19 +587,20 @@ Next == TRUE
         let config = workdir.join("tla_pkg.cfg");
         let module = workdir.join("tla_pkg.tla");
         let argv = runner.command_argv(&config, &module);
+        let norm = |p: &Path| p.to_string_lossy().replace('\\', "/");
         assert_eq!(
             argv,
             vec![
                 "java".to_string(),
                 format!("-Xmx{}M", runner.memory_limit_mb),
                 "-cp".to_string(),
-                workdir.join("tla2tools.jar").to_string_lossy().to_string(),
+                norm(&workdir.join("tla2tools.jar")),
                 "tlc2.TLC".to_string(),
                 "-config".to_string(),
-                config.to_string_lossy().to_string(),
+                norm(&config),
                 "-workers".to_string(),
                 "1".to_string(),
-                module.to_string_lossy().to_string(),
+                norm(&module),
             ]
         );
         // `-deadlock` in TLC means "do not check for deadlock", and `-timeout` is not a TLC 1.7.4
@@ -676,9 +683,9 @@ Next == TRUE
         std::fs::create_dir_all(&dir).expect("scratch dir");
 
         let mut runner = TlcRunner::default().with_workdir(&dir);
-        // `/bin/true` always exists and exits 0 on `-version`, used to verify the "launcher available" and
-        // "artifact present" conditions separately.
-        runner.binary = "/bin/true".to_string();
+        // Portable no-op launcher that exits 0 on `-version` (`/bin/true` is
+        // Unix-only; on Windows a `.bat` is used instead).
+        runner.binary = noop_launcher(&dir).to_string_lossy().into_owned();
         assert!(
             !runner.is_available(),
             "a missing jar must not count as an available tool"
@@ -697,5 +704,20 @@ Next == TRUE
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Write a launcher that exits 0 for any argument, returning its path.
+    fn noop_launcher(dir: &std::path::Path) -> std::path::PathBuf {
+        let path = dir.join(if cfg!(windows) { "noop.bat" } else { "noop.sh" });
+        #[cfg(windows)]
+        std::fs::write(&path, "@exit /b 0\r\n").expect("write no-op launcher");
+        #[cfg(unix)]
+        {
+            std::fs::write(&path, "#!/bin/sh\nexit 0\n").expect("write no-op launcher");
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod no-op launcher");
+        }
+        path
     }
 }

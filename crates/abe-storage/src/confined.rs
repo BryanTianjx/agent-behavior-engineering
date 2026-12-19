@@ -604,9 +604,14 @@ mod tests {
     use super::ConfinedResolver;
 
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+    #[cfg(unix)]
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    #[cfg(unix)]
     use std::sync::Arc;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    #[cfg(unix)]
+    use std::time::Duration;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
@@ -867,6 +872,70 @@ mod tests {
             ConfinedResolver::read_to_string(&dir, "target.txt").unwrap(),
             "REGULAR-CONTENT"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_rejects_junction_pointing_outside_project_root() {
+        // Windows negative path (AC-1): a directory junction (reparse point)
+        // pointing outside the project root must be refused with ABE-STOR-002,
+        // and the outside target bytes must remain unchanged. Junctions are
+        // created with `mklink /J`, which does not require admin or developer
+        // mode; if neither a junction nor a directory symlink can be created we
+        // panic rather than skip, so the gap cannot silently disappear.
+        let project = TestProject::new("junction-out");
+        let outside = project.root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-SECRET").unwrap();
+
+        let link = project.path("junction-out");
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            // Fallback: directory symlink (needs developer mode/admin).
+            #[cfg(windows)]
+            let sym = std::os::windows::fs::symlink_dir(&link, &outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "junction-out").unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("ABE-STOR-002"),
+            "junction escape must be a confinement rejection, got: {text}"
+        );
+        assert!(
+            !text.contains("OUTSIDE-JUNCTION-SECRET"),
+            "must never return outside content through a junction: {text}"
+        );
+
+        // Positive control: outside bytes unchanged and still readable.
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-SECRET"
+        );
+
+        // Positive control 2: the junction is live and really resolves outside
+        // the root (read ambiently, bypassing confinement). Without this the
+        // negative test above could pass vacuously against a dead link.
+        let ambient = std::fs::read_to_string(project.path("junction-out/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-SECRET");
+
+        // Cleanup: remove the reparse point before dropping the project.
+        let _ = std::fs::remove_dir(&link);
     }
 
     #[cfg(windows)]
