@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.17
+# ABE 审计缺口登记表（Assurance Gap Register）R1.18
 
 **文档类型**：工程治理登记表（人可读）
 **基线**：`main` @ `2190c0d`（tree `b5f9d81eb83168d5ea5da732bedc547841ff5f94`）
-**最近校正**：`main` @ `2190c0d`（R1.17：按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**最近校正**：`main` @ `2190c0d`（R1.18：AC-3 锚点/证据补齐（AUD3-F11/F12、AUD4-F05/F06、ABE-AUD-002-F08 记载 Linux 基线与 Windows 未执行边界）；R1.17 按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -124,7 +124,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | ABE-AUD-002-F05 | Capability Scope 完整匹配 | P1 | `IMPLEMENTED` | 同 ABE-006（`crates/abe-core/src/capability_scope.rs:95`、`crates/abe-conformance/src/runtime.rs:904`；9 条负向用例） | 待重新验证 |
 | ABE-AUD-002-F06 | Durable Execution Contract 与恢复语义 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940` | 待重新验证 |
 | ABE-AUD-002-F07 | Runtime Adapter Protocol 与真实执行拦截 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:6`（采集器存在，无真实 Runtime 拦截） | 外部能力阻塞 |
-| ABE-AUD-002-F08 | File Store 路径边界与符号链接安全 | P1 | `IMPLEMENTED` | 词法门禁与符号链接负向用例在 `crates/abe-storage/src/confined.rs:336`（`read_to_string`）、`:349`（`read`）、`:698`（外指向 symlink 拒绝）、`:799`（bounded replacement 竞态用例）；读路径已改为句柄级 no-follow（`:378-391`），旧绝对路径 `File::open(&full_path)` 与忽略 `_dir` 的签名已移除（见 AUD5-F03） | 待重新验证 |
+| ABE-AUD-002-F08 | File Store 路径边界与符号链接安全 | P1 | `IMPLEMENTED` | 词法门禁与负向用例在 `crates/abe-storage/src/confined.rs:336`（`read_to_string`）、`:349`（`read`）、`:698`（外指向 symlink 拒绝）、`:799`（bounded replacement 竞态）；读路径已改为句柄级 no-follow（`:378-391`）。Linux 独立复核：`docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`（`t_b15fc085`，`6ab501c`，853 passed / 0 failed，含 15 项对抗测试）。未覆盖 Windows junction/reparse 负向 | 待重新验证 |
 | ABE-AUD-002-F09 | Property / Fuzz / Mutation Testing | P1 | `IMPLEMENTED` | `scripts/mutation_gate.py`；`fuzz/fuzz_targets/` | 待重新验证 |
 | ABE-AUD-002-F10 | ADR、许可证元数据与保证证据追踪 | P1 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`；`scripts/check_sbom_licenses.py:113` | 待重新验证 |
 
@@ -144,8 +144,8 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | AUD3-F08 | Fuzz Harness 与 Property Test 未达到验收标准 | P0 | `IMPLEMENTED` | `fuzz/fuzz_targets/`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |
 | AUD3-F09 | Mutation Testing 缺少可信报告与阈值 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py:254`（异常项必填字段校验） | 待重新验证 |
 | AUD3-F10 | SBOM License 检查只输出 WARNING | P0 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113` — 缺输入即 fail | 待重新验证 |
-| AUD3-F11 | Windows Storage 完整回归未执行 | P1 | `OPEN` | 无 — 需 Windows 平台执行，本机为 WSL2 Ubuntu | 外部能力阻塞 |
-| AUD3-F12 | File Store Symlink TOCTOU 待验证风险 | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:698`（外指向 symlink 拒绝）、`:799`（bounded replacement 竞态用例）；竞态窗口的根因（最终打开走绝对路径）已由 `014a4a2` 修复，见 AUD5-F03 | 待重新验证 |
+| AUD3-F11 | Windows Storage 完整回归未执行 | P1 | `OPEN` | 无 Windows 执行证据（本机 WSL2 Ubuntu，无 MSVC/mingw 链接器；`rustup target list --installed` 仅有目标，无法链接）；仅有 Linux 基线 `cargo test --workspace --locked` 838 passed / 0 failed（2026-12-19），不能证明 Windows 行为。Windows 执行与负向映射待卡 `t_67eb07f2` | 外部能力阻塞 |
+| AUD3-F12 | File Store Symlink TOCTOU 待验证风险 | P1 | `IMPLEMENTED` | Linux 已由独立复核覆盖：`docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`（卡 `t_b15fc085`，对象 `6ab501c`）记载 `confined.rs:698`（外指向 symlink 拒绝）、`:799`（bounded replacement 竞态），复核方 15 项对抗测试含父目录/项目目录替换；`014a4a2` 已修复绝对路径根因（见 AUD5-F03）。未覆盖：Windows junction/reparse 负向（需 `t_67eb07f2`） | 待重新验证 |
 | AUD3-F13 | 真实第三方 Runtime Adapter 尚未落地 | P1 | `OPEN` | `integrations/` 下为接入契约与样例，无真实 Runtime 采集 | 外部能力阻塞 |
 | AUD3-F14 | Runtime 执行与 Evidence Provenance 未形成完整闭环 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:42` — 复合键已具备，Producer 来源绑定未完成 | 待整改 |
 
@@ -159,8 +159,8 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | AUD4-F02 | ADR Consistency Gate 与 ADR-011 当前状态表不一致 | P0 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78` | 待重新验证 |
 | AUD4-F03 | Fuzz 命令参数不兼容 | P1 | `IMPLEMENTED` | `.github/workflows/ci.yml` fuzz job | 待重新验证 |
 | AUD4-F04 | Mutation job 使用不可安装版本 | P1 | `IMPLEMENTED` | `.github/workflows/ci.yml` mutation job | 待重新验证 |
-| AUD4-F05 | Windows Storage 全量回归未通过 | P1 | `OPEN` | 无 — 需 Windows 平台执行 | 外部能力阻塞 |
-| AUD4-F06 | Storage symlink race 仍需 adversarial proof | P1 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs:698`/`:799`（竞态用例）；竞态窗口的根因（最终打开走绝对路径）已由 `014a4a2` 修复，见 AUD5-F03 | 待重新验证 |
+| AUD4-F05 | Windows Storage 全量回归未通过 | P1 | `OPEN` | 同 AUD3-F11：无 Windows 执行证据；Linux 基线 838 passed / 0 failed 仅作基线，不构成 Windows 回归结论 | 外部能力阻塞 |
+| AUD4-F06 | Storage symlink race 仍需 adversarial proof | P1 | `IMPLEMENTED` | 同 AUD3-F12：Linux 复核记录 `confined.rs:698`/`:799` 与 15 项对抗测试（`docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`，`6ab501c`）；Windows 侧竞态/替换未执行 | 待重新验证 |
 | AUD4-F07 | Runtime 仍有 Epoch 时间戳哨兵 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`；`crates/abe-conformance/src/collector.rs:91`（`clock_source: Some("system")`） | 待重新验证 |
 | AUD4-F08 | Evidence 签名与身份验证仍需证明真实 verifier 链路 | P1 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs`；`crates/abe-api/tests/integration.rs` | 待重新验证 |
 | AUD4-F09 | 真实 Runtime 采集和端到端证据链仍需独立验收 | P1 | `OPEN` | 无 — 依赖真实 Runtime | 外部能力阻塞 |
@@ -281,5 +281,6 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.13 | 2026-12-18 | 校正 §5 状态分布：F10 已闭环、F03 已修复待复核（转卡 `t_b15fc085`），计数改为 已闭环 7 / 待重新验证 2 / 待整改 1 / 外部阻塞 2；登记 R1.13 | `bba6613`；`t_b15fc085` |
 | R1.14 | 2026-12-18 | 收敛 §5 计数：F03 计入待重新验证（3），待整改 0；登记 R1.14 | `b56d34d`；`t_b15fc085` |
 | R1.15 | 2026-12-18 | 整改 AUD5-F09（QA-001/002/003/004）：Alloy 锁 `value` 填入官方 v6.2.0 下载的 SHA-256 `6b8c1cb5…78d`（source 记录官方 release URL 与 2026-12-18 校验）；TLA 锁 `algorithm` 由 `sha1` 改为 `sha256`、`value` 改为 `936a2620…88`（source 保留 legacy SHA-1 溯源）；`install-tool.sh` 空摘要分支删除 `mv`、移除未验证 `.part` 并 exit 3（`artifacts` 保持为空），malformed JSON 统一返回文档化的 exit 5；新增 `scripts/tests/test_install_tool.py`（13 项）；校正 `:175`/`:182` 锚点并登记 R1.15 | 整改提交 `086d6fc`；`tools/alloy/tool.lock.json`、`tools/tla/tool.lock.json`、`tools/scripts/install-tool.sh`、`scripts/tests/test_install_tool.py`、本表 |
+| R1.18 | 2026-12-19 | 按 AC-3 补齐 5 条证据锚点：AUD3-F11 / AUD4-F05 维持 `OPEN`/外部能力阻塞，但把「无」改为记载 Linux 基线（`cargo test --workspace --locked` 838 passed / 0 failed，2026-12-19）并显式说明该基线不能证明 Windows 行为、且本机无 Windows 链接器；AUD3-F12 / AUD4-F06 / ABE-AUD-002-F08 补齐 `docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`（`t_b15fc085`，`6ab501c`，853 passed / 0 failed，15 项对抗测试）与 `:698`/`:799` 覆盖范围，并显式写明未覆盖 Windows junction/reparse 负向；状态与归属未变，仅证据锚点与执行边界 | 实测：`cargo test --workspace --locked` 838/0（2026-12-19）、`rustup target list --installed`（仅目标无 linker）、`git diff` 确认仅证据锚点列变动；依据：卡 `t_7186ff40` AC-3、`docs/reviews/` |
 | R1.17 | 2026-12-19 | 按 §2.1 校正归属：29 条 `IMPLEMENTED` + `已闭环` 改为 `待重新验证`（AUD-002-F01/F02/F04/F05/F10、AUD3-F01/F02/F03/F04/F05/F06/F07/F10、AUD4-F01/F02/F07/F08、AUD5-F04/F05/F06/F07/F08/F10/F12、GAP-EV-01..05），因均无独立复核证据不得标 `已闭环`；状态列与证据锚点未变；§5 AUD-005 计数随之 已闭环 9→2 / 待重新验证 1→8（合计 12 不变），并注明全表 50 条分布（已闭环 2 / 待重新验证 40 / 待整改 1 / 外部阻塞 7）；§7 维护规则补充「归属必须与状态一致」；版本升 R1.17 | 逐条核验 29 条证据锚点无复核/卡号痕迹（`t_`/`复核` 命中均为子串误报）；`git diff` 确认仅归属一列变动；依据：注册表 §2.1、§7 规则 1、`git diff` |
 | R1.16 | 2026-12-19 | 登记 F02/F03/F09 三条独立复核结论并重算 §5：F02 / F09 升 `VERIFIED`/已闭环（复核卡 `t_e5cd9e3d` / `t_cd3e0a01`，复核对象 `823ba42` / `d60b6a9`，tree 与 `2190c0d` 相同）；F03 维持 `IMPLEMENTED`/待重新验证，写实 Linux PASS（`t_b15fc085`，`6ab501c`，tree `ec7420eb…c3d674`）与 Windows 负向未执行的边界，**不整行标 `VERIFIED`**；§5 重算为 已闭环 9 / 待重新验证 1 / 待整改 0 / 外部阻塞 2 = 12；§5 结论说明新增 2026-12-19 段落；校正 §4.2 F08 行中 `:371`/`:406` 的陈旧指向（现为 `:336`/`:349`、`:403`/`:501`/`:513`）与 AUD3-F12 / AUD4-F06 中 `:660`/`:694`（现为 `:698`/`:799`）；新增 `docs/reviews/` 下三份复核记录（F02/F09 首轮、F09 R2、F03 交接归档）；R1.15「13 项」与 HEAD 18 项的差异由本行更正（R1.15 行保留历史，不删） | 实测：`cargo test --workspace --locked`（2026-12-19 复跑 838 passed / 0 failed）、`git rev-parse d60b6a9^{tree}` / `2190c0d^{tree}` / `6ab501c^{tree}`、`git diff` 锚点校验、`git show --stat`、复核记录 sha256 与看板交接核对；复核卡 `t_e5cd9e3d` / `t_cd3e0a01` / `t_b15fc085`、`docs/reviews/` 新 3 文件（sha256 `bad5708c…a0c01`、`e1d86b69…0f640315e6f7`、`202f7f39…a2f513`）、`t_cd3e0a01` 评论（d60b6a9→2190c0d tree 相同、18 项/60 项/formal 89 测试） |
