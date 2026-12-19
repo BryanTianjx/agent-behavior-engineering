@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.14
+# ABE 审计缺口登记表（Assurance Gap Register）R1.15
 
 **文档类型**：工程治理登记表（人可读）
 **基线**：`main` @ `bba6613`
-**最近校正**：`main` @ `bba6613`（R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**最近校正**：`main` @ `bba6613`（R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；R1.15 整改 AUD5-F09（提交 `086d6fc`）；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -172,14 +172,14 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
 | --- | --- | --- | --- | --- | --- |
 | AUD5-F01 | main 未启用分支保护和 Required Status Checks | P0 | `OPEN` | 无 — 属 GitHub 仓库设置，代码侧无锚点 | 外部能力阻塞 |
-| AUD5-F02 | Mutation Testing 深度门禁在 main 失败 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py` | 待重新验证 |
+| AUD5-F02 | Mutation Testing 深度门禁在 main 失败 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py`（门禁逻辑/JSON 解析/失败关闭）；`.github/workflows/ci.yml:627-657`（mutation-testing 作业：`mkdir -p target/cargo-mutants`、`cargo mutants --output target/cargo-mutants`、`--min-score 80`、`if: always()` 上传） | 待重新验证；独立复核卡 `t_e5cd9e3d` 结论 PASS（2026-12-18：真实 cargo-mutants 27.1.0 34 mutants/33 caught/1 unviable → 97.1% PASS，27/27 门禁单测、26/26 对抗用例、Python 42 项）；P3 success 旗/证据包另议，本卡不改门禁逻辑 |
 | AUD5-F03 | Storage 读路径绕过传入的 capability Dir 句柄 | P1 | `IMPLEMENTED` | `014a4a2`/`6ab501c` 已改为 `open_file_no_follow(dir: &Dir, ...)` 通过 `Dir::open_with` + `FollowSymlinks::No` 打开，旧 `project_path`/绝对路径 `std::fs::File::open(&full_path)` 已移除（`crates/abe-storage/src/confined.rs:378-391`）；`read_to_string`/`read` 均走该路径（`:336`/`:349`）。独立复核/门禁待补 | 待重新验证 |
 | AUD5-F04 | Conformance 强制证据匹配依赖证据信封自述 trust_level | P1 | `IMPLEMENTED` | `crates/abe-evidence/src/binding.rs:240`（消费端写入 `effective_trust_level`）；`:546`（`consumer_verified_effective_trust_is_required` 负向用例） | 已闭环 |
 | AUD5-F05 | ToolCall Collector 未校验 execution_id 与请求归属 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/collector.rs:42`（复合键 `(execution_id, tool_call_id)`）；`crates/abe-conformance/tests/negative_trajectories.rs` | 已闭环 |
 | AUD5-F06 | SBOM License Gate 在缺失输入时返回 PASS | P1 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113`（缺 SBOM 即失败，非 skip） | 已闭环 |
 | AUD5-F07 | Runtime 时间戳和 clock_source 仍不可信 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`；`crates/abe-conformance/src/collector.rs:91` | 已闭环 |
 | AUD5-F08 | ADR lifecycle checker 接受任意中文状态文本 | P1 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单）；`:181`（非法状态报错） | 已闭环 |
-| AUD5-F09 | TLA+ / Alloy 工具 JAR 下载缺少摘要校验 | P1 | `IMPLEMENTED` | `tools/alloy/tool.lock.json` / `tools/tla/tool.lock.json`（`artifact` 含摘要）；`scripts/tests/test_formal_tool_digests.py:35`（钉住并先于执行校验）、`:89`（篡改与缺摘要的负向用例） | 待重新验证 |
+| AUD5-F09 | TLA+ / Alloy 工具 JAR 下载缺少摘要校验 | P1 | `IMPLEMENTED` | `tools/alloy/tool.lock.json:10-14` 与 `tools/tla/tool.lock.json:12-16`（`artifact.checksum.algorithm = sha256`；Alloy `6b8c1cb5…78d`、TLA `936a2620…88`；source 记录官方 release URL/校验日期，TLA 保留 legacy SHA-1 供溯源）；`.github/workflows/ci.yml:310-321`（TLC 钉值 + `sha256sum -c`）与 `:371-382`（Alloy 同）—— 钉值与校验均在 `ABE_*_JAR` 导出/执行之前；`scripts/tests/test_formal_tool_digests.py:35`（CI 钉值/先于执行）、`:89`（篡改/缺摘要负向）；`scripts/tests/test_install_tool.py`（null/空摘要 rc=3 且 artifacts 为空、错误 sha256/sha1 rc=4、malformed JSON/md5/缺 name rc=5、真实 Alloy 锁端到端 rc=0、预存 JAR 在校验失败时被移出 artifacts/ 并隔离到临时目录）。CI 路径以 ci.yml 钉值为准，本地安装路径以锁 checksum 为准；两者均为 SHA-256，install-tool.sh 空摘要/摘要不符/不支持算法分支均移除 `.part`，并将预存目标移出 `artifacts/` 到临时隔离目录（`tools/scripts/install-tool.sh:90-105,129-157`） | 待重新验证；整改提交 `086d6fc`，独立复核待执行 |
 | AUD5-F10 | ABE-ENG-001 R1.1 规范状态在主线不可复核 | P1 | `IMPLEMENTED` | `docs/architecture/ABE-ENG-001-R1.1-revision-register.md`（登记完成；§2 强制口径「R1.0 PDF 不改写，只登记」、§8.5「不宣告 R1.1 发布」）；`README.md:322` 与 `docs/adr/README.md:109` 已登记并注明「R1.1 正文未修订、当前主线规范仍为 R1.0」；ADR-012 §2.1 授权窗口口径与之一致。可复核：`sha256sum docs/specifications/ABE-ENG-001_*.pdf` = `f35b7869…8dae` | 已闭环 |
 | AUD5-F11 | 真实 Runtime Integration 仍未完成 | P1 | `OPEN` | `integrations/` 仅有契约与样例 | 外部能力阻塞 |
 | AUD5-F12 | Frontend Dependency Audit 排除了开发 / 构建依赖 | P2 | `IMPLEMENTED` | 审计范围已覆盖 devDependencies：`.github/workflows/frontend.yml:73` 为 `npm audit --json`（**无** `--omit=dev`；该参数已在 `002c159` 移除）；例外机制 `scripts/check_frontend_audit_exceptions.py` + `config/frontend-audit-exceptions.json`（含 devDependencies 条目，均带 owner / rationale / expiry） | 已闭环 |
@@ -218,6 +218,8 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 > 该条目改为 `IMPLEMENTED`/`待重新验证`，由复核卡 `t_b15fc085` 执行；F02/F09 复核卡为 `t_e5cd9e3d`；
 > Windows 回归卡 `t_67eb07f2` 因本机无 Windows 工具链而 BLOCKED。AUD5-F10 已闭环（R1.4：登记与引用对齐，
 > R1.1 正文并入为 §9/T1 独立待办）。AUD-005 整体结论不变。
+> 2026-12-18 补充：F09 整改提交 `086d6fc`（两锁 SHA-256、install-tool.sh 失败关闭、13 项回归测试、
+> 登记锚点校正）已提交至分支 `abe/t_550353cc`，待独立复核；F02 已由 `t_e5cd9e3d` 复核 PASS（P3 另议）。
 
 ---
 
@@ -267,3 +269,4 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.12 | 2026-12-18 | 基线/版本对齐到本次提交 `bba6613` | `bba6613` |
 | R1.13 | 2026-12-18 | 校正 §5 状态分布：F10 已闭环、F03 已修复待复核（转卡 `t_b15fc085`），计数改为 已闭环 7 / 待重新验证 2 / 待整改 1 / 外部阻塞 2；登记 R1.13 | `bba6613`；`t_b15fc085` |
 | R1.14 | 2026-12-18 | 收敛 §5 计数：F03 计入待重新验证（3），待整改 0；登记 R1.14 | `b56d34d`；`t_b15fc085` |
+| R1.15 | 2026-12-18 | 整改 AUD5-F09（QA-001/002/003/004）：Alloy 锁 `value` 填入官方 v6.2.0 下载的 SHA-256 `6b8c1cb5…78d`（source 记录官方 release URL 与 2026-12-18 校验）；TLA 锁 `algorithm` 由 `sha1` 改为 `sha256`、`value` 改为 `936a2620…88`（source 保留 legacy SHA-1 溯源）；`install-tool.sh` 空摘要分支删除 `mv`、移除未验证 `.part` 并 exit 3（`artifacts` 保持为空），malformed JSON 统一返回文档化的 exit 5；新增 `scripts/tests/test_install_tool.py`（13 项）；校正 `:175`/`:182` 锚点并登记 R1.15 | 整改提交 `086d6fc`；`tools/alloy/tool.lock.json`、`tools/tla/tool.lock.json`、`tools/scripts/install-tool.sh`、`scripts/tests/test_install_tool.py`、本表 |
