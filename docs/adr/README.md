@@ -108,6 +108,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [版本兼容与迁移策略](../architecture/versioning-and-migration-policy.md) | 八类版本对象的独立演进规则、执行期版本固定、迁移报告要求 | 生效 |
 | [ABE-ENG-001 R1.1 修订登记](../architecture/ABE-ENG-001-R1.1-revision-register.md) | 由 ABE-ADR-012 触发的规范修订登记：§5 / §6 / §14 / §18 四处条款的修订前后对照、处置方式、生效边界（R1.0 PDF 不改写）与完成判据；标识 `ABE-ENG-001-R1.1-REG` | 登记完成（R1.1 正文未修订） |
 | [ABE-DES-001 设计原则与架构边界](../architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 汇总 Canonical IR、Runtime 边界、Enforcement、Evidence Trust、Provenance、Fail-Closed 与 Conformance 判据；不替代上位规范或 ADR | 补充性设计基线（待评审） |
+| [独立复核记录集](../reviews/README.md) | 独立复核产物归档：ABE-REV-012-F03（Linux PASS / Windows 未执行）、AUD5-F02/F09 首轮、AUD5-F09 R2（PASS）；含原件缺失与 sha256 记录 | 生效（R1.16 入库） |
 
 ## 设计原则评审
 
