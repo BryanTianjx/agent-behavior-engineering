@@ -2,7 +2,7 @@
 
 **文档类型**：工程治理登记表（人可读）
 **基线**：`main` @ `2190c0d`（tree `b5f9d81eb83168d5ea5da732bedc547841ff5f94`）
-**最近校正**：`main` @ `2190c0d`（R1.19：Windows 执行环境就绪（Windows 11 + cargo 1.98.1，可经 `cmd.exe` 从 WSL 调用），AC-1 完成——新增 junction 负向测试并在 Windows 全量 800 passed / 0 failed，修掉 3 个预存的 Unix 假设（`/bin/true`、argv 路径分隔、`/bin/sh` 测试桩），R1.18 之后无状态升级；R1.18：AC-3 锚点/证据补齐（AUD3-F11/F12、AUD4-F05/F06、ABE-AUD-002-F08 记载 Linux 基线与 Windows 未执行边界）；R1.17 按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**最近校正**：`main` @ `4eb90fb`（R1.19：Windows 执行环境就绪（Windows 11 + cargo 1.98.1，可经 `cmd.exe` 从 WSL 调用），AC-1 完成——新增 junction 负向测试并在 Windows 全量 800 passed / 0 failed，修掉 3 个预存的 Unix 假设（`/bin/true`、argv 路径分隔、`/bin/sh` 测试桩），R1.18 之后无状态升级；R1.18：AC-3 锚点/证据补齐（AUD3-F11/F12、AUD4-F05/F06、ABE-AUD-002-F08 记载 Linux 基线与 Windows 未执行边界）；R1.17 按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
