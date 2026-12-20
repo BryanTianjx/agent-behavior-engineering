@@ -1326,7 +1326,7 @@ mod tests {
         assert_ne!(report.status, ConformanceStatus::Conforming);
     }
 
-    ///     /// AUD3-F14 pipeline negative (QA-001-R1): an empty event stream emits the
+    /// AUD3-F14 pipeline negative (QA-001-R1): an empty event stream emits the
     /// blocking no-observation diagnostic (019) exactly once and must NOT also
     /// emit the provenance diagnostic (025).
     #[test]
