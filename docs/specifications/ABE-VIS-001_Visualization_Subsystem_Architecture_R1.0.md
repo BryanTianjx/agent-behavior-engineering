@@ -254,9 +254,9 @@ Execution
 > ABE 已有对应机制：`abe-conformance` 对重复 Evidence ID 做幂等处理
 > （诊断码 `ABE-CONF-012`），对无法关联 IR 元素的事件给出 `PARTIAL`
 > （`ABE-CONF-011`）。`abe-conformance` 还会从同一批 contract / events / evidence 推导 8 阶段
-> provenance 链：链 `Contradiction` 时报告至多 `PARTIAL` 并附 `ABE-CONF-019`；链仅不完整
-> （缺 tool_call 绑定 / producer 未绑定）时同样附 `ABE-CONF-019` 但不据此降级。
-> 可视化层必须复用这些判定（含 `provenance_verdict` 与 `ABE-CONF-019`），**不得**另起一套。
+> provenance 链：链 `Contradiction` 时报告至多 `PARTIAL` 并附 `ABE-CONF-025`；链仅不完整
+> （缺 tool_call 绑定 / producer 未绑定）时同样附 `ABE-CONF-025` 但不据此降级。
+> 可视化层必须复用这些判定（含 `provenance_verdict` 与 `ABE-CONF-025`），**不得**另起一套。
 
 ### 3.4 V04 — Security Visualization
 

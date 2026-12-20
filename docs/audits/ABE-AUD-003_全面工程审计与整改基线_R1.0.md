@@ -238,10 +238,10 @@ PR 合并仅证明代码进入主分支，不自动证明生产验收完成。�
 - 分类：历史问题 / 整改不完整；级别：P1。
 - 位置：crates/abe-evidence/、crates/abe-conformance/、integrations/*；依赖 F04/F05/F06/F13。
 - 问题：digest 只能证明被摘要覆盖的数据一致，不能自动证明 producer 身份真实；Reference Runtime E2E 不能证明真实第三方 ToolCall 与 Evidence 一一对应。
-- 整改：建立 IR → Contract → Runtime Binding → ToolCall → Runtime Event → Evidence Envelope → Consumer Verification → Conformance Result provenance chain；每个节点有稳定关联 ID 和信任边界；无法证明时返回 Unknown / Inconclusive，不得推导 Verified。
+- 整改：建立 IR → Contract → Runtime Binding → ToolCall → Runtime Event → Evidence Envelope → Consumer Verification → Conformance Result provenance chain；每个节点有稳定关联 ID 和信任边界；无法证明时不得在 provenance 层报告 Verified（链不完整以诊断/备注报告，状态结论按 ADR-009：仅 Contradiction 降至至多 PARTIAL）。
 - 负向测试：替换链路 ID、contract digest、IR digest、tool_call_id；缺 runtime event；伪造 producer；过期 key；事件重放、跨 execution 混用和乱序。
 - CI 证据：真实 Runtime 端到端正向/负向 fixture、provenance graph、消费者独立验证报告。
-- 关闭条件：至少一个真实 Runtime 的完整 provenance chain 可复核；任何断链都不能产生 Verified。
+- 关闭条件：至少一个真实 Runtime 的完整 provenance chain 可复核；provenance 任何断链都不能产生 Verified（状态结论另按 ADR-009 判定）。
 
 ---
 
