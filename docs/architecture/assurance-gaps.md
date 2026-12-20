@@ -1,8 +1,8 @@
-# ABE 审计缺口登记表（Assurance Gap Register）R1.19
+# ABE 审计缺口登记表（Assurance Gap Register）R1.20
 
 **文档类型**：工程治理登记表（人可读）
-**基线**：`main` @ `2190c0d`（tree `b5f9d81eb83168d5ea5da732bedc547841ff5f94`）
-**最近校正**：`main` @ `4eb90fb`（R1.19：Windows 执行环境就绪（Windows 11 + cargo 1.98.1，可经 `cmd.exe` 从 WSL 调用），AC-1 完成——新增 junction 负向测试并在 Windows 全量 800 passed / 0 failed，修掉 3 个预存的 Unix 假设（`/bin/true`、argv 路径分隔、`/bin/sh` 测试桩），R1.18 之后无状态升级；R1.18：AC-3 锚点/证据补齐（AUD3-F11/F12、AUD4-F05/F06、ABE-AUD-002-F08 记载 Linux 基线与 Windows 未执行边界）；R1.17 按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；条目状态以 §8 变更记录与各行「证据锚点」列为准）
+**基线**：`main` @ `4e50264`（tree `36cb4a431dc17affdd5b90b191fd3212bafca2b9`；原基线 `2190c0d` / `b5f9d81` 已过期，复核方 P3-4 已登记并修正）
+**最近校正**：`main` @ `4eb90fb`（R1.20：修复 R1.17 / R1.19 遗漏 §4.1 造成的登记缺陷——§4.1 的 ABE-001/002/005/006/010/012 六行 `IMPLEMENTED` + `已闭环` 违反 §7 规则 6，改为 `待重新验证`；§5 补「全表当前口径」全表 62 条（= 57 finding + 5 GAP-EV；已闭环 2 / 待重新验证 52 / 待整改 2 / 外部能力阻塞 6），更正 R1.17 / R1.19 的「全表 50 条」口径；`evidence-policy.md` §7 散文与登记表对齐；新增 `scripts/check_assurance_register.py` 门禁（规则 1/2/6 + 两表一致 + §5 分布一致）与 16 项负向用例，接入 CI。R1.19：Windows 执行环境就绪（Windows 11 + cargo 1.98.1，可经 `cmd.exe` 从 WSL 调用），AC-1 完成——新增 junction 负向测试并在 Windows 全量 800 passed / 0 failed，修掉 3 个预存的 Unix 假设（`/bin/true`、argv 路径分隔、`/bin/sh` 测试桩），R1.18 之后无状态升级；R1.18：AC-3 锚点/证据补齐（AUD3-F11/F12、AUD4-F05/F06、ABE-AUD-002-F08 记载 Linux 基线与 Windows 未执行边界）；R1.17 按 §2.1 校正 29 条 `IMPLEMENTED` + `已闭环` 的归属为 `待重新验证`，补 §7 规则 6；R1.16 登记 F02/F03/F09 三条独立复核结论、重算 §5 计数、修表头基线；R1.15 整改 AUD5-F09（提交 `086d6fc`）；R1.14：收敛 §5 计数并登记 R1.14；R1.13 校正状态分布；R1.12 对齐 `bba6613`；R1.10 对齐 `e784555`；R1.9 对齐 `90e51d6`；R1.8 对齐 `25158a9`；R1.7 收尾 R1.6 并登记复核卡；R1.5 收尾 R1.4 并同步 `evidence-policy.md`；R1.4 校正 AUD5-F10；R1.3 登记 ABE-REV-012 整改与 Storage 读路径锚点；R1.20 复核登记：独立复核 `ABE-REV-016`（复核方未参与实现；`docs/reviews/README.md` 清单已登记，临时工作区原件已归档进仓）PASS AC-1/AC-2/AC-3，P0/P1 = 0、P2 = 2（P2-1 Windows clippy 未拦截、P2-2 junction 后文件负向待入 suite）、P3 = 5；**不整行升 `VERIFIED`**——Windows 写/删/改名与其他 reparse 负向未覆盖，F03 维持 `待重新验证`；审计源 `docs/audits/` 字节未变；P3-4 表头基线修正到 `4e50264`；P2-1 已按 R1.21 修复（`process.rs::terminate` 改为每平台自包含，Windows clippy 中 `abe-model` 错误 = 0；剩余 5 处 error 为 `abe-formal-alloy` 预存 unused），Windows clippy 门本身**仍未**接入 CI；P3-1 exit-5 注释与 R1.16 引用属已接受范围边界（row 182 已登记）；条目状态以 §8 变更记录与各行「证据锚点」列为准）
 **登记表建立日期**：2026-12-17
 **关联 Work Item**：`ABE-REV-011-GAP-REGISTRY`（`wi_2a771d2194224bc3`）；本次登记补充对应 `ABE-REV-012-REVIEW-REMEDIATION`（`wi_f57323c2e0e9412a`）
 
@@ -98,18 +98,18 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 
 | 条目 | 标题 | 优先级 | 状态 | 证据锚点 | 归属 |
 | --- | --- | --- | --- | --- | --- |
-| ABE-001 | Evidence Digest 未在消费端重算 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:266`（`check_with_payloads`） | 已闭环 |
-| ABE-002 | Conformance 消费 Producer 自报 Trust Level | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs:120`（`effective_trust_at`）；`crates/abe-evidence/src/binding.rs:240` | 已闭环 |
+| ABE-001 | Evidence Digest 未在消费端重算 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:266`（`check_with_payloads`） | 待重新验证 |
+| ABE-002 | Conformance 消费 Producer 自报 Trust Level | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs:120`（`effective_trust_at`）；`crates/abe-evidence/src/binding.rs:240` | 待重新验证 |
 | ABE-003 | TLA+ 真实验证闭环未完成 | P0 | `IMPLEMENTED` | `crates/abe-formal-tla/src/runner.rs:291`（子进程组监管）；CI 侧 `.github/workflows/ci.yml` TLA+ job | 待重新验证 |
 | ABE-004 | Alloy 真实验证闭环未完成 | P0 | `IMPLEMENTED` | `crates/abe-formal-alloy/src/runner.rs:235`；CI 侧 `.github/workflows/ci.yml` Alloy job | 待重新验证 |
-| ABE-005 | INCONCLUSIVE 状态不可达 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:87`、`:985` | 已闭环 |
-| ABE-006 | Capability Scope 映射可能丢失 | P1 | `IMPLEMENTED` | `crates/abe-core/src/capability_scope.rs:95`（`contains` 全维度 fail-closed 匹配）、`:112`（`is_valid` 撤销/过期）；`crates/abe-conformance/src/runtime.rs:904`（`has_capability` 按 scope 判定）、`:299`（强类型 `CapabilityScope` 授权）；负向用例 `runtime.rs:1797`/`:1831`/`:1865`/`:1899`/`:1933`/`:1967`/`:2000`/`:2032`/`:2066` 共 9 条 | 已闭环 |
+| ABE-005 | INCONCLUSIVE 状态不可达 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/report.rs:87`、`:985` | 待重新验证 |
+| ABE-006 | Capability Scope 映射可能丢失 | P1 | `IMPLEMENTED` | `crates/abe-core/src/capability_scope.rs:95`（`contains` 全维度 fail-closed 匹配）、`:112`（`is_valid` 撤销/过期）；`crates/abe-conformance/src/runtime.rs:904`（`has_capability` 按 scope 判定）、`:299`（强类型 `CapabilityScope` 授权）；负向用例 `runtime.rs:1797`/`:1831`/`:1865`/`:1899`/`:1933`/`:1967`/`:2000`/`:2032`/`:2066` 共 9 条 | 待重新验证 |
 | ABE-007 | Durable Execution 外部副作用恢复未完整验证 | P1 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940`（`ExecutionOutcome`，含 `Indeterminate`） | 待重新验证 |
 | ABE-008 | Runtime Adapter 事件完整性/来源可信性不足 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:42` — 复合键 `(execution_id, tool_call_id)` 已存在，但 Producer 来源绑定未完成 | 待整改 |
 | ABE-009 | Runtime Contract 真实强制执行未验收 | P1 | `OPEN` | 无 — 依赖真实第三方 Runtime 采集，本仓无法闭环 | 外部能力阻塞 |
-| ABE-010 | GitHub License 与 Cargo 声明不一致 | P1 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113`（commit 绑定 + 缺输入即失败） | 已闭环 |
+| ABE-010 | GitHub License 与 Cargo 声明不一致 | P1 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113`（commit 绑定 + 缺输入即失败） | 待重新验证 |
 | ABE-011 | Mutation/Fuzz/Property 测试体系不足 | P2 | `IMPLEMENTED` | `scripts/mutation_gate.py`；`fuzz/fuzz_targets/{ir_parser,msc_parser,sdl_parser,bpmn_parser}.rs`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |
-| ABE-012 | ADR 到代码/测试/发布证据追溯不足 | P2 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单校验） | 已闭环 |
+| ABE-012 | ADR 到代码/测试/发布证据追溯不足 | P2 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`（`parse_lifecycle_status` 白名单校验） | 待重新验证 |
 
 ### 4.2 AUD-002 体系（`ABE-AUD-002-Fxx`）
 
@@ -144,10 +144,10 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | AUD3-F08 | Fuzz Harness 与 Property Test 未达到验收标准 | P0 | `IMPLEMENTED` | `fuzz/fuzz_targets/`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |
 | AUD3-F09 | Mutation Testing 缺少可信报告与阈值 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py:254`（异常项必填字段校验） | 待重新验证 |
 | AUD3-F10 | SBOM License 检查只输出 WARNING | P0 | `IMPLEMENTED` | `scripts/check_sbom_licenses.py:113` — 缺输入即 fail | 待重新验证 |
-| AUD3-F11 | Windows Storage 完整回归未执行 | P1 | `IMPLEMENTED` | **Windows 已执行（2026-12-19，R1.19）**：Windows 11 主机（cargo 1.98.1，经 `cmd.exe` 从 WSL 调用）`cargo test --workspace --locked` → **800 passed / 0 failed**，94 个 test 目标全 ok；含新增 junction 负向测试。修掉 3 个此前阻塞 Windows 的预存 Unix 假设：`/bin/true` 硬编码 → 临时 `.bat`/`.sh` 无操作启动器（`abe-formal-alloy/src/runner.rs:375-395`、`abe-formal-tla/src/runner.rs:703-725`）、argv 路径分隔符 `\` vs `/`（`command_argv` 经 `Self::normalize_sep` 输出 `/`，与登记的 `invocation` 一致）、`/bin/sh` 测试桩 → 平台化 `shell()`（`abe-model/src/process.rs:283-300`）+ Windows 树杀 `taskkill /T /F`（`:268-290`）。Linux 仍 838+/0。残余：实现侧自跑，非独立复核 | 待重新验证 |
+| AUD3-F11 | Windows Storage 完整回归未执行 | P1 | `IMPLEMENTED` | **Windows 已执行（2026-12-19，R1.19）**：Windows 11 主机（cargo 1.98.1，经 `cmd.exe` 从 WSL 调用）`cargo test --workspace --locked` → **800 passed / 0 failed**，94 个 test 目标全 ok；含新增 junction 负向测试。修掉 3 个此前阻塞 Windows 的预存 Unix 假设：`/bin/true` 硬编码 → 临时 `.bat`/`.sh` 无操作启动器（`abe-formal-alloy/src/runner.rs:375-395`、`abe-formal-tla/src/runner.rs:703-725`）、argv 路径分隔符 `\` vs `/`（`command_argv` 经 `Self::normalize_sep` 输出 `/`，与登记的 `invocation` 一致）、`/bin/sh` 测试桩 → 平台化 `shell()` 测试辅助（`abe-model/src/process.rs` 测试模块，`:300`/`:307`）+ Windows 树杀 `taskkill /T /F`（`terminate` 内 `:279-290`）。Linux 仍 838+/0。残余：实现侧自跑，非独立复核 | 待重新验证 |
 | AUD3-F12 | File Store Symlink TOCTOU 待验证风险 | P1 | `IMPLEMENTED` | Linux 已由独立复核覆盖：`docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`（卡 `t_b15fc085`，对象 `6ab501c`）记载 `confined.rs:698`（外指向 symlink 拒绝）、`:799`（bounded replacement 竞态），复核方 15 项对抗测试含父目录/项目目录替换；`014a4a2` 已修复绝对路径根因（见 AUD5-F03）。**Windows 已执行（2026-12-19，R1.19）**：junction 负向测试在 Windows 11 上通过（全量 800/0），mutant（跳过词法拒绝 + follow=Yes）下失败，证明断言敏感；正向对照确认 junction 确实指向根外 | 待重新验证 |
 | AUD3-F13 | 真实第三方 Runtime Adapter 尚未落地 | P1 | `OPEN` | `integrations/` 下为接入契约与样例，无真实 Runtime 采集 | 外部能力阻塞 |
-| AUD3-F14 | Runtime 执行与 Evidence Provenance 未形成完整闭环 | P1 | `OPEN` | `crates/abe-conformance/src/collector.rs:42` — 复合键已具备，Producer 来源绑定未完成 | 待整改 |
+| AUD3-F14 | Runtime 执行与 Evidence Provenance 未形成完整闭环 | P1 | `OPEN` | 部分推进（非整改完成）：Runtime Event 节点的 Producer 来源绑定已补 — `crates/abe-conformance/src/events.rs:104`（`RuntimeEvent.producer`，`#[serde(default)]` 向后兼容）、`crates/abe-conformance/src/collector.rs:1000`（`producer_is_bound_and_survives_collection_and_dedup`：贯穿采集、重复 event_id 拒绝且不覆盖原绑定、None 省略与往返）。**但 AUD3 原文（:236-241）要求 8 阶段 provenance chain（IR→Contract→Runtime Binding→ToolCall→Runtime Event→Evidence Envelope→Consumer Verification→Conformance Result）+ `crates/abe-evidence/src/trust.rs:148-176` ProducerIdentity 验证，均未完成，故整条 finding 仍 `OPEN`/待整改，未标 `IMPLEMENTED`（避免把子节点完成当成整条完成） | 待整改 |
 
 ### 4.4 AUD-004 体系（`AUD4-Fxx`）
 
@@ -209,8 +209,20 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 
 合计 12 条，与 AUD-005 §5「发现清单」的条目数一致。
 
+**全表当前口径（R1.20）**：全表 **62** 条 = 57 条 finding（ABE-0xx 12 + ABE-AUD-002-Fxx 10 + AUD3-Fxx 14 +
+AUD4-Fxx 9 + AUD5-Fxx 12）+ 5 条 GAP-EV；归属分布 **已闭环 2 / 待重新验证 52 / 待整改 2 / 外部能力阻塞 6**。
+（R1.17 / R1.19 两轮登记所用的「50 条」口径把 §4.1 的 12 条 AUD-001 体系整体排除在计数之外，
+该口径已由本轮更正；两轮的原值保留在下方带日期的补充段落中作为历史，不回改。）
+
 > AUD-005 整体结论仍为 **NOT READY**（12 条：F01/F11 外部能力阻塞；F03 / F04 / F05 / F06 / F07 / F08 / F10 / F12 待重新验证；F02 / F09 已 `VERIFIED`）。
 > 下一步验收：F01 由 GitHub/CI 侧真实实测（非仅代码）验收；F11（真实 Runtime Integration）仍需真实 Runtime 环境。Windows 全量已由 AUD3-F11 / AUD4-F05 执行（800/0），但升档需独立复核；F03 的 Windows 覆盖尚需独立复核与写/删/改名侧补齐后再升档。
+>
+> 2026-12-19 补充（R1.17）：按 §2.1「已闭环 = 已达到 `VERIFIED`」逐条校正归属——
+> 29 条 `IMPLEMENTED` + `已闭环` 的条目改为 `待重新验证`（AUD-002-F01/F02/F04/F05/F10、
+> AUD3-F01/F02/F03/F04/F05/F06/F07/F10、AUD4-F01/F02/F07/F08、AUD5-F04/F05/F06/F07/F08/F10/F12、
+> GAP-EV-01..05），因无独立复核证据不得标 `已闭环`；本轮仅归属调整，状态列与证据锚点未变。
+> AUD-005 因此 已闭环 9→2、待重新验证 1→8，合计仍 12；全表 50 条中 已闭环 2 / 待重新验证 40 /
+> 待整改 1 / 外部能力阻塞 7。
 >
 > 2026-12-18 补充：`014a4a2` 已修复 AUD5-F03 的代码缺口（句柄级 no-follow 打开），
 > 该条目改为 `IMPLEMENTED`/`待重新验证`，由复核卡 `t_b15fc085` 执行；F02/F09 复核卡为 `t_e5cd9e3d`；
@@ -224,12 +236,6 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 > 「复核报告路径 + 被复核 commit sha」在仓内可复核；据此 F02/F09 升 `VERIFIED`/已闭环，F03 维持
 > `IMPLEMENTED` 并写实 Linux PASS / Windows 未执行的边界。§5 重算：已闭环 9 / 待重新验证 1 /
 > 待整改 0 / 外部阻塞 2 = 12。
-> 2026-12-19 补充（R1.17）：按 §2.1「已闭环 = 已达到 `VERIFIED`」逐条校正归属——
-> 29 条 `IMPLEMENTED` + `已闭环` 的条目改为 `待重新验证`（AUD-002-F01/F02/F04/F05/F10、
-> AUD3-F01/F02/F03/F04/F05/F06/F07/F10、AUD4-F01/F02/F07/F08、AUD5-F04/F05/F06/F07/F08/F10/F12、
-> GAP-EV-01..05），因无独立复核证据不得标 `已闭环`；本轮仅归属调整，状态列与证据锚点未变。
-> AUD-005 因此 已闭环 9→2、待重新验证 1→8，合计仍 12；全表 50 条中 已闭环 2 / 待重新验证 40 /
-> 待整改 1 / 外部能力阻塞 7。
 
 ---
 
@@ -240,7 +246,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 
 | 编号 | 可观察到的对应实现 | 证据边界 |
 | --- | --- | --- |
-| ABE-014 | `crates/abe-storage/src/confined.rs:423`（`atomic_write`：临时文件 + `sync_all` + `rename` + 目录 fsync） | 来源文档不在本仓，无法核对 ABE-014 的原始标题与判据是否等同于此实现 |
+| ABE-014 | 原子写纪律（同目录临时文件 → 写满 + `sync_all` → `rename` → 目录 `fsync`；失败清理临时文件；目标只呈旧或新内容、无中间态） | P1 | `IMPLEMENTED` | `crates/abe-storage/tests/integration.rs:355`（内容整体替换 + 成功不留临时文件）、`:380`（失败保留旧目标 + 无临时文件）、`crates/abe-storage/src/file_store.rs:89`（`atomic_write` 编排）、`crates/abe-storage/src/confined.rs:403`（句柄相对原子写）；原审计文件未入仓，标题/判据以代码 + 测试 + `CHANGELOG.md:123` 确认为准（P1 按数据完整性重建） | 待重新验证 |
 | ABE-017 | `docs/architecture/evidence-policy.md` §7 的 `GAP-EV-01..05` 登记 | 同上；本仓侧对应的是 GAP 登记表而非 ABE-017 |
 | ABE-018 | `.github/workflows/ci.yml` 与 `frontend.yml` 的历史 45 处 `uses:`（ci.yml 42 + frontend.yml 3）在 `main@ba79931` 时有 2 处浮动 tag；现状 `main@b2b336e` 经 `9a8314e` 后，当前 45 处 `uses:`（ci.yml 42 + frontend.yml 3）均固定到 40 位 commit SHA，两个 workflow 均设顶层及逐 job `permissions: contents: read` | 同上；本仓侧可复核当前配置与 `main@9a8314e` 修复；原始 ABE-018 来源文档仍不在本仓。**非阻断观察**：`scripts/check_workflow_yaml.py` 只校验 YAML 结构与必需作业，既不强制 SHA 固定，也不校验 permissions，且无负向用例（见独立复核 caveat），故本项的复核依赖人工/外部断言，回归防线缺失；2026-12-17 独立复核（subagent `deleg_12cd0ee1`）以 45/45 SHA 固定、13+1 job 权限、`9a8314e` 为 HEAD 祖先、仓库门禁双 PASS 复核为 VERIFIED，未执行 CI |
 | ABE-020 | 无 —— 发布 Provenance / Artifact Manifest 未见对应实现 | 无法确认原始范围；本仓亦无对应物 |
@@ -256,8 +262,8 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 2. **不删行**。条目状态可以变，条目本身永久保留——审计链需要能追溯「曾经存在过什么」。
 3. **编号必须带来源锚点**。新增或引用条目时写 `<来源文档> §<章节>` + 条目号，禁止裸编号。
 4. **新审计报告入库时**，先在 §3 增加编号体系行，再在 §4 增加对应小节。
-5. 本表与 `docs/architecture/evidence-policy.md` §7 的一致性目前**没有自动门禁**：`scripts/check_doc_consistency.py` 只检查 README / ADR 索引 / ENG-VIS 规范 / CI workflow，**不读**本表与 `evidence-policy.md`。两表的一致性依赖人工复核（§7 登记表 ↔ `evidence-policy.md` §7 的 GAP-EV-01..05）；新增或改写条目时须同步核对另一张表。
-6. **归属必须与状态一致**：`已闭环` 仅可用于 `VERIFIED`；`IMPLEMENTED`/`TESTED` 条目的归属一律为 `待重新验证`（或 `外部能力阻塞`）。新增或改写条目时先核对本条，违者视为登记缺陷，须在同轮修正（见 R1.17：29 条 `IMPLEMENTED` + `已闭环` 被逐条校正）。
+5. **本表与 `docs/architecture/evidence-policy.md` §7 的一致性已有自动门禁**（R1.20 起）：`scripts/check_assurance_register.py` 校验两表的 GAP-EV-01..05 状态一致、§5 分布与 AUD-005 行一致、以及本表 §7 规则 1/2/6 的归属↔状态一致性，并以 `assurance-register` job 接入 CI（负向用例见 `scripts/tests/test_check_assurance_register.py`）。`scripts/check_doc_consistency.py` 仍**不读**本表与 `evidence-policy.md`（它只检查 README / ADR 索引 / ENG-VIS 规范 / CI workflow），因此**两表的散文与引用块**（表格单元格之外的口径表述）不在该门禁覆盖范围内，须人工核对；新增或改写条目时仍须同步核对另一张表的表格与散文。
+6. **归属必须与状态一致**：`已闭环` 仅可用于 `VERIFIED`；`IMPLEMENTED`/`TESTED` 条目的归属一律为 `待重新验证`（或 `外部能力阻塞`）。新增或改写条目时先核对本条，违者视为登记缺陷，须在同轮修正（见 R1.17：29 条 `IMPLEMENTED` + `已闭环` 被逐条校正；见 R1.20：§4.1 的 6 条因 R1.17 清单漏掉该节而漏改，本轮补正）。
 
 ---
 
@@ -281,6 +287,8 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | R1.13 | 2026-12-18 | 校正 §5 状态分布：F10 已闭环、F03 已修复待复核（转卡 `t_b15fc085`），计数改为 已闭环 7 / 待重新验证 2 / 待整改 1 / 外部阻塞 2；登记 R1.13 | `bba6613`；`t_b15fc085` |
 | R1.14 | 2026-12-18 | 收敛 §5 计数：F03 计入待重新验证（3），待整改 0；登记 R1.14 | `b56d34d`；`t_b15fc085` |
 | R1.15 | 2026-12-18 | 整改 AUD5-F09（QA-001/002/003/004）：Alloy 锁 `value` 填入官方 v6.2.0 下载的 SHA-256 `6b8c1cb5…78d`（source 记录官方 release URL 与 2026-12-18 校验）；TLA 锁 `algorithm` 由 `sha1` 改为 `sha256`、`value` 改为 `936a2620…88`（source 保留 legacy SHA-1 溯源）；`install-tool.sh` 空摘要分支删除 `mv`、移除未验证 `.part` 并 exit 3（`artifacts` 保持为空），malformed JSON 统一返回文档化的 exit 5；新增 `scripts/tests/test_install_tool.py`（13 项）；校正 `:175`/`:182` 锚点并登记 R1.15 | 整改提交 `086d6fc`；`tools/alloy/tool.lock.json`、`tools/tla/tool.lock.json`、`tools/scripts/install-tool.sh`、`scripts/tests/test_install_tool.py`、本表 |
+| R1.20 | 2026-12-20 | 修复 R1.17 / R1.19 遗漏 §4.1 导致的登记缺陷：(1) §4.1 的 ABE-001 / ABE-002 / ABE-005 / ABE-006 / ABE-010 / ABE-012 六行状态为 `IMPLEMENTED` 却标 `已闭环`，违反 §7 规则 6（`已闭环` 仅可用于 `VERIFIED`），且 `docs/reviews/` 无对应独立复核产物；本轮一律改为 `待重新验证`（自 `ba79931` R1.0 建表起即为此状态，从未被独立复核过）。(2) §5 新增「全表当前口径」：全表 **62** 条 = 57 条 finding（ABE-0xx 12 + ABE-AUD-002-Fxx 10 + AUD3-Fxx 14 + AUD4-Fxx 9 + AUD5-Fxx 12）+ 5 条 GAP-EV，归属分布 已闭环 2 / 待重新验证 52 / 待整改 2 / 外部能力阻塞 6；R1.17 / R1.19 所用的「全表 50 条」= 62 − 12，即把 §4.1 整节排除在计数之外，与缺陷 (1) 同源，两轮原值作为历史保留在带日期的补充段落中不回改。(3) 新增 `scripts/check_assurance_register.py` 门禁 + `scripts/tests/test_check_assurance_register.py`（16 项负向用例），把 §7 规则 1/2/6 与「§4.6 ↔ `evidence-policy.md` §7 两表一致」「§5 分布 ↔ AUD-005 行」变成 CI 可执行检查——此前 `check_doc_consistency.py` 不读本表且从未接入 CI，这正是缺陷存活四个版本的原因。(4) `evidence-policy.md` §7 散文原称「上述五条已闭环」，与登记表 `待重新验证` 矛盾，改为「已实现但待重新验证」；§7 的 ABE-006 引用同步改为实现已核 + `待重新验证` 口径。**状态与优先级未变**（除 §4.1 六行归属外无状态升级；AUD-005 结论仍为 NOT READY） | 实测：门禁在本轮修复前报 10 项问题（§4.1 6 行规则 6 违规 + 两表散文矛盾 1 项 + 全表计数 3 处），修复后 PASS（62 行）；`python3 scripts/tests/test_check_assurance_register.py` 16/16 OK；`python3 -m unittest discover -s scripts/tests` 78 项全绿（18 项本门禁用例）；Linux `cargo test --workspace --locked` 838 passed / 0 failed（与 R1.19 基线相同，文档与脚本改动不触及 Rust 源码）；**本轮连带修正**：`evidence-policy.md` §8 补 1.3 变更记录（此前其 §7 散文被改却无变更记录，与登记表「§7 规则 5」的历史留痕口径不一致）；门禁规则 5b 的扫描范围由「全文」收窄为「§7 散文行」——原范围会把 §8 变更记录里**引用被更正原文**的合法表述误判为缺陷（实测本轮因此误报 1 项，已加 2 项回归用例锁定该行为：§8 引用旧措辞应放行、§7 表格行内的同措辞不构成散文主张）；**§7 规则 5 的表述同步更正**——原文写「两表的一致性目前**没有自动门禁**……依赖人工复核」，本轮加了门禁后该表述已不成立，改为说明门禁覆盖范围（两表表格状态、§5 分布、规则 1/2/6）与**不在覆盖范围内**的部分（两表的散文与引用块），避免规则自身变成新的过期陈述；`.gitignore` 补 `__pycache__/` 与 `*.py[cod]`（本轮门禁脚本运行时产生 Python 字节码缓存，此前未放行会污染 `git status`）；依据：§2.1 归属词表、§7 规则 1/2/5/6、`git show ba79931:docs/architecture/assurance-gaps.md`（证实六行自建表起即为 `IMPLEMENTED`+`已闭环`）、`docs/reviews/` 检索（无对应复核产物） |
+| R1.21 | 2026-12-20 | 复核 `ABE-REV-016` 结论后的跟进修复（P2-1 / P2-2，均非 AC 判据但属实缺陷）：(1) **P2-1** `ce985b0` 引入的 Windows-only clippy 错误（`abe-model/src/process.rs::terminate`：`#[cfg(windows)]` 块 `return true` 使尾部不可达 → `unreachable_code`；门控尾部后又暴露 `needless_return`）**已修复**——函数重写为每平台自包含：Unix 分支「进程组 TERM→KILL→wait→true」+ 尾部分支「direct kill/wait→false」，Windows 分支整树杀（/PID /T /F）→ wait → 块值 `true`（无 `return`），无跨块尾部。(2) **P2-2** 既有 junction 测试读"junction 根（目录）"作文件、mutant 下 `ABE-STOR-003` 部分为偶然（目录-as-file）→ 新增 `read_rejects_junction_to_outside_file_through_lexical_walk`，断言**经 junction 的文件**（`junction-file/payload.txt`）被 `ABE-STOR-002` 拒绝且不泄露，并以 ambient 只读作正向对照。(3) 修正登记表头基线至 `4e50264`（原 `2190c0d`/`4eb90fb` 已过期，复核方 P3-4）。**未实施**：Windows clippy 门仍未接入 CI（CI `quality` 仍 ubuntu-only）——接入前须先处理 `abe-formal-alloy` 测试辅助函数的 5 处预存 unused（`argv_contract.rs:8/10/26/33/42`），否则新门会红，属独立范围。**状态/优先级未变**：F03 维持 `IMPLEMENTED`/待重新验证，**不整行升 `VERIFIED`**（Windows 写/删/改名与其他 reparse 负向未覆盖，复核方独立覆盖仅读侧 junction）。本轮未 commit / 未 push / 未合并 | 实测：Linux `cargo clippy --workspace --all-targets -- -D warnings` 0 warning、`cargo test --workspace --locked` 838 passed / 0 failed、`check_assurance_register.py` PASS（62 行）、`unittest discover -s scripts/tests` 78 OK；Windows 原生（D: 工作区 `abe-r120-win2`，cargo 1.98.1）：`cargo clippy --workspace --all-targets --locked -- -D warnings` → `CLIPPY_RC=101` 但 `abe-model` 相关 error 数 = **0**，剩余 5 处 error 全为 `abe-formal-alloy` 预存 unused；`cargo test -p abe-storage -p abe-model` → 29/6/6/7/8/8/12/11/4 passed / 0 failed，含新 junction-文件测试 `... ok`。注：Windows 全量 1 项失败 `baseline_can_be_resolved_from_git_ref` 系验证副本因排除 `.git` 导致 `not a git checkout`，与代码改动无关 | 依据：复核报告 §5 P2-1/P2-2、`crates/abe-model/src/process.rs::terminate`、`crates/abe-storage/src/confined.rs` 测试模块、`cargo clippy`/`cargo test` Windows 原生输出 |
 | R1.19 | 2026-12-19 | AC-1 完成：Windows 执行环境就绪（Windows 11 + cargo 1.98.1，经 `cmd.exe` 从 WSL 调用；无需 mingw，Windows 本机原生 toolchain），新增 `read_rejects_junction_pointing_outside_project_root`（`crates/abe-storage/src/confined.rs` 测试模块，`mklink /J` 建 junction，正向对照 2 条：无约束读取可读到根外密文、根外字节不变），Windows 全量 **800 passed / 0 failed**（94 目标）。同时修 3 个此前阻塞 Windows 的预存 Unix 假设：①`/bin/true` 硬编码 → 临时无操作启动器（`.bat`/`.sh`），`abe-formal-alloy/src/runner.rs:375-395`、`abe-formal-tla/src/runner.rs:703-725`；②argv 路径分隔：`command_argv` 经 `Self::normalize_sep` 统一输出 `/`，与 `tools/*/tool.lock.json` 的 `invocation` 令牌一致，`abe-formal-alloy/src/runner.rs:158-190`、`abe-formal-tla/src/runner.rs:200-230`，两套 `argv_contract` 测试与 lib 单测同步改为分隔归一化比较；③`/bin/sh` 测试桩 → 平台化 `shell()`（`abe-model/src/process.rs:283-300`），Windows 并加 `taskkill /T /F` 整树杀（`:268-290`）以免 `cmd`→`ping` 孙进程占管道把 300 ms 超时拖成 30 s。大输出测试改为 40000 行 × 40 字符（~1.6 MiB，超过 1 MiB 上限但秒级完成）。敏感性实测：mutant「跳过 `refuse_symlink_components` + `FollowSymlinks::Yes`」下 junction 测试**失败**（返回 `ABE-STOR-003` 访问拒绝），证明断言确实绑定防御；Linux 回归 838+/0、clippy `-D warnings` 0、fmt 干净。**未升状态**：本执行为实现侧自跑，非独立复核；F03 仍 `IMPLEMENTED`/待重新验证，其他行仅补证据锚点与执行边界，状态/归属未变（R1.17 规则 6 保持） | 实测：Windows 11 `cargo test --workspace --locked` 800 passed / 0 failed（`C:\abe-ac1` 副本，git 对象取自主仓）、`cargo test -p abe-storage` 7/7 含新 junction 测试、mutant 失败记录、Linux `cargo test --workspace --locked` 与 `clippy --workspace --all-targets -D warnings` 全绿；`git diff --stat` 仅 6 个源/测试文件；全表 50 条重算：已闭环 2 / 待重新验证 42 / 待整改 1 / 外部能力阻塞 5（AUD3-F11 与 AUD4-F05 由 OPEN/外部能力阻塞 改为 IMPLEMENTED/待重新验证，仅因执行证据出现，状态未升 VERIFIED） |
 | R1.18 | 2026-12-19 | 按 AC-3 补齐 5 条证据锚点：AUD3-F11 / AUD4-F05 维持 `OPEN`/外部能力阻塞，但把「无」改为记载 Linux 基线（`cargo test --workspace --locked` 838 passed / 0 failed，2026-12-19）并显式说明该基线不能证明 Windows 行为、且本机无 Windows 链接器；AUD3-F12 / AUD4-F06 / ABE-AUD-002-F08 补齐 `docs/reviews/ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md`（`t_b15fc085`，`6ab501c`，853 passed / 0 failed，15 项对抗测试）与 `:698`/`:799` 覆盖范围，并显式写明未覆盖 Windows junction/reparse 负向；状态与归属未变，仅证据锚点与执行边界 | 实测：`cargo test --workspace --locked` 838/0（2026-12-19）、`rustup target list --installed`（仅目标无 linker）、`git diff` 确认仅证据锚点列变动；依据：卡 `t_7186ff40` AC-3、`docs/reviews/` |
 | R1.17 | 2026-12-19 | 按 §2.1 校正归属：29 条 `IMPLEMENTED` + `已闭环` 改为 `待重新验证`（AUD-002-F01/F02/F04/F05/F10、AUD3-F01/F02/F03/F04/F05/F06/F07/F10、AUD4-F01/F02/F07/F08、AUD5-F04/F05/F06/F07/F08/F10/F12、GAP-EV-01..05），因均无独立复核证据不得标 `已闭环`；状态列与证据锚点未变；§5 AUD-005 计数随之 已闭环 9→2 / 待重新验证 1→8（合计 12 不变），并注明全表 50 条分布（已闭环 2 / 待重新验证 40 / 待整改 1 / 外部阻塞 7）；§7 维护规则补充「归属必须与状态一致」；版本升 R1.17 | 逐条核验 29 条证据锚点无复核/卡号痕迹（`t_`/`复核` 命中均为子串误报）；`git diff` 确认仅归属一列变动；依据：注册表 §2.1、§7 规则 1、`git diff` |
