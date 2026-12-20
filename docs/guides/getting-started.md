@@ -130,6 +130,15 @@ abe conformance \
 证据不完整，不得判为符合。
 只接受根目录内的相对引用：绝对路径、`..` 段以及指向根外的软链接都按「载荷不可得」处理。
 
+此外，`abe-conformance` 会从同一批 contract / events / evidence 推导 8 阶段 provenance 链
+（IR → Contract → Runtime Binding → ToolCall → Runtime Event → Evidence Envelope →
+Consumer Verification → Conformance Result），并把链结论随报告返回
+（`provenance_verdict`）。链出现**矛盾**（例如证据与运行事件冲突）时，
+报告最多只给 `PARTIAL`——不得以矛盾报告为 `CONFORMANT`；这类情况附诊断 `ABE-CONF-019`。
+链仅**不完整**（缺 tool_call 绑定、producer 未绑定）时也会附 `ABE-CONF-019` 诊断与备注，
+但不因此把既有执行（producer 字段上轮才引入、多数为 None）全部降级——
+`CONFORMANT` 与 `PARTIAL` 的边界仍由 ADR-009 决策 2 的其他条件决定。
+
 REST 入口 `POST /v1/conformance/checks` 语义相同，但载荷随请求内联传入
 （不按客户端给出的路径读服务器文件，以免暴露任意文件读取）：
 
