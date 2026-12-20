@@ -1001,6 +1001,20 @@ mod tests {
     ///
     /// The caller must assert the link was created: a silently missing link
     /// would make every negative test below pass vacuously.
+    ///
+    /// The hazards these tests guard are real: a scratch probe on native
+    /// Windows (2026-12-20) showed that an UNCONFINED `std::fs::write` through
+    /// such a junction creates the file outside the project root
+    /// (`OUTSIDE_GAINED_FILE=true`, `OUTSIDE_BYTES=ATTACKER-CONTENT`). The
+    /// negative assertions below are therefore not vacuous.
+    ///
+    /// Note that a junction escape is blocked by MORE THAN ONE independent
+    /// layer: this module's lexical component walk (`ABE-STOR-002`),
+    /// cap-primitives' parent-directory creation (`ABE-STOR-003`) and
+    /// cap-primitives' confined open (`ABE-STOR-002`). Removing any single
+    /// layer still refuses the escape (verified by mutation on 2026-12-20), so
+    /// the assertions are written against the security property rather than
+    /// one specific layer.
     #[cfg(windows)]
     fn create_junction_to_outside(
         project: &TestProject,
@@ -1068,6 +1082,11 @@ mod tests {
             ConfinedResolver::atomic_write(&dir, "junction-write/new.txt", b"ATTACKER-CONTENT")
                 .unwrap_err();
         let text = err.to_string();
+        // The refusal may come from any of the independent confinement layers
+        // (this module's lexical component walk, cap-primitives' parent
+        // directory creation, or cap-primitives' confined open). The assertion
+        // is therefore on the SECURITY PROPERTY, not on one specific layer:
+        // the write is refused and the outside target is untouched.
         assert!(
             text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
             "writing through a junction-to-outside must be a confinement rejection, got: {text}"
@@ -1135,6 +1154,8 @@ mod tests {
                 "a refused delete must be a confinement rejection, got: {text}"
             );
         }
+        // Whether the delete is refused or succeeds on the link itself, the
+        // outside target must survive. That is the property under test.
 
         // Positive control: the outside bytes survive and are still readable.
         assert!(
