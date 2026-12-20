@@ -1054,4 +1054,58 @@ mod tests {
             "producer=None must survive round-trip"
         );
     }
+
+    #[test]
+    fn provenance_chain_threads_runtime_event_producer() {
+        let make_event = |producer: Option<&str>| RuntimeEvent {
+            event_id: StableId::new("evt-e2e").unwrap(),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: StableId::new("exe-e2e").unwrap(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-e2e").unwrap()),
+            event_time: "2026-12-20T00:00:00Z".to_string(),
+            observed_at: "2026-12-20T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: Some("system".to_string()),
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: None,
+            producer: producer.map(|s| StableId::new(s).unwrap()),
+        };
+        let evt = make_event(Some("rt:adapter"));
+        let p = evt.producer.as_ref().map(ToString::to_string);
+        let chain = crate::ProvenanceChain::from_runtime_stages(
+            "ir-1",
+            "contract-1",
+            "binding-1",
+            "tc-e2e",
+            "evt-e2e",
+            "ev-1",
+            "verify-1",
+            "report-1",
+            Some("rt:adapter"),
+            p.as_deref(),
+        );
+        assert_eq!(chain.verdict(), crate::ChainVerdict::Verified);
+        assert!(chain.is_fully_verified());
+
+        let unbound = make_event(None);
+        let p2 = unbound.producer.as_ref().map(ToString::to_string);
+        let chain2 = crate::ProvenanceChain::from_runtime_stages(
+            "ir-1",
+            "contract-1",
+            "binding-1",
+            "tc-e2e",
+            "evt-e2e",
+            "ev-1",
+            "verify-1",
+            "report-1",
+            Some("rt:adapter"),
+            p2.as_deref(),
+        );
+        assert_ne!(chain2.verdict(), crate::ChainVerdict::Verified);
+        assert_eq!(chain2.verdict(), crate::ChainVerdict::PartiallyVerified);
+    }
 }
