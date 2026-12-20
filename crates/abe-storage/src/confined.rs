@@ -995,6 +995,38 @@ mod tests {
         let _ = std::fs::remove_dir(&link);
     }
 
+    /// Creates a Windows directory junction (reparse point) pointing at
+    /// `outside`, falling back to a directory symlink when `mklink /J` is not
+    /// available. Returns the link path and whether a link was created.
+    ///
+    /// The caller must assert the link was created: a silently missing link
+    /// would make every negative test below pass vacuously.
+    #[cfg(windows)]
+    fn create_junction_to_outside(
+        project: &TestProject,
+        link_name: &str,
+        outside: &std::path::Path,
+    ) -> std::path::PathBuf {
+        let link = project.path(link_name);
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            let sym = std::os::windows::fs::symlink_dir(&link, outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+        link
+    }
+
     #[cfg(windows)]
     #[test]
     fn read_allows_regular_file_through_handle_on_windows() {
@@ -1011,5 +1043,171 @@ mod tests {
             ConfinedResolver::read_to_string(&dir, "hello.txt").unwrap(),
             "hello"
         );
+    }
+
+    /// F03 gap (Windows write side): writing a file *through* a junction that
+    /// points outside the project root must be refused fail-closed, and the
+    /// outside target must not gain any bytes.
+    ///
+    /// The read side of the same escape is already covered by
+    /// `read_rejects_junction_to_outside_file_through_lexical_walk`; this test
+    /// covers the write side, which had no Windows negative coverage.
+    #[cfg(windows)]
+    #[test]
+    fn write_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-write");
+        let outside = project.root.join("outside-write");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-WRITE-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-write", &outside);
+
+        let dir = project.dir();
+        let err =
+            ConfinedResolver::atomic_write(&dir, "junction-write/new.txt", b"ATTACKER-CONTENT")
+                .unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+            "writing through a junction-to-outside must be a confinement rejection, got: {text}"
+        );
+        assert!(
+            !text.contains("ATTACKER-CONTENT"),
+            "the rejected write must not echo the injected content: {text}"
+        );
+
+        // The outside target must be untouched: no new file, original bytes intact.
+        assert!(
+            !outside.join("new.txt").exists(),
+            "a write through a junction-to-outside must not create a file outside the project root"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-WRITE-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+
+        // Positive control: the junction really resolves outside the root, so
+        // the negative above cannot have passed against a dead link.
+        let ambient = std::fs::read_to_string(project.path("junction-write/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-WRITE-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// F03 gap (Windows delete side): deleting a file *through* a junction that
+    /// points outside the project root must not delete the outside file.
+    ///
+    /// `remove_file` deliberately does not refuse symlink components (removing
+    /// a link must remove the link, never its target), so the confinement for
+    /// the delete side is enforced by the confined handle itself. This test
+    /// pins that the outside target survives.
+    #[cfg(windows)]
+    #[test]
+    fn delete_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-delete");
+        let outside = project.root.join("outside-delete");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-DELETE-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-delete", &outside);
+
+        let dir = project.dir();
+        let outcome = ConfinedResolver::remove_file(&dir, "junction-delete/secret.txt");
+
+        // Whether the delete is refused or succeeds *on the link itself*, the
+        // outside target must survive. A deletion of the outside file is the
+        // failure this test exists to catch.
+        if let Ok(()) = outcome {
+            // Removing a path through the junction may remove the link, never
+            // the target; that is acceptable only if the target still exists.
+            assert!(
+                secret.exists(),
+                "deleting through a junction-to-outside must never delete the outside file"
+            );
+        } else {
+            let text = outcome.unwrap_err().to_string();
+            assert!(
+                text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+                "a refused delete must be a confinement rejection, got: {text}"
+            );
+        }
+
+        // Positive control: the outside bytes survive and are still readable.
+        assert!(
+            secret.exists(),
+            "the outside file must still exist after the delete attempt"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-DELETE-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+
+        // Positive control 2: the junction really resolves outside the root.
+        let ambient = std::fs::read_to_string(project.path("junction-delete/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-DELETE-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// F03 gap (Windows rename side): renaming a file *through* a junction that
+    /// points outside the project root must not move the outside file.
+    ///
+    /// `rename` refuses symlink components lexically; this test pins that the
+    /// outside target is neither moved nor duplicated.
+    #[cfg(windows)]
+    #[test]
+    fn rename_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-rename");
+        let outside = project.root.join("outside-rename");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-RENAME-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-rename", &outside);
+
+        let dir = project.dir();
+        let outcome = ConfinedResolver::rename(
+            &dir,
+            "junction-rename/secret.txt",
+            "junction-rename/renamed.txt",
+        );
+
+        // The outside file must still exist under its original name, with its
+        // original bytes. A move of the outside file is the failure this test
+        // exists to catch.
+        assert!(
+            secret.exists(),
+            "renaming through a junction-to-outside must not move the outside file"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-RENAME-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+        if outcome.is_ok() {
+            assert!(
+                !outside.join("renamed.txt").exists(),
+                "renaming through a junction-to-outside must not create a file outside the project root"
+            );
+        } else {
+            let text = outcome.unwrap_err().to_string();
+            assert!(
+                text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+                "a refused rename must be a confinement rejection, got: {text}"
+            );
+        }
+
+        // Positive control: the junction really resolves outside the root.
+        let ambient = std::fs::read_to_string(project.path("junction-rename/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-RENAME-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
     }
 }
