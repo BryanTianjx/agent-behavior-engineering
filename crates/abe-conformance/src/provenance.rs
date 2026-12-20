@@ -11,10 +11,13 @@
 //! Each link is tagged with its source kind (Adapter observation vs Runtime self-assertion)
 //! and whether the consumer has independently verified it.
 //!
-//! Key rule (ABE-ENG-001 §11, §14): **missing or contradictory links yield `Inconclusive` —
-//! never `Conforming`.** The chain can only be fully verified when every link is present
-//! and independently verified by the consumer. Adapter observations are treated as external
-//! claims and do not elevate trust beyond what `TrustPolicy` permits.
+//! Key rule (ABE-ENG-001 §11, §14): the chain can only be `Verified` when every link is
+//! present and independently verified by the consumer. A missing link, an unbound producer or
+//! a contradiction means the chain is **not closed** and it never reports `Verified`.
+//! How that affects the conformance *status* is decided by the report layer (ADR-009 decision
+//! 7): only an explicit contradiction downgrades the status to at most `PARTIAL`; an merely
+//! incomplete chain is a diagnostic + assurance note. Adapter observations are treated as
+//! external claims and do not elevate trust beyond what `TrustPolicy` permits.
 
 use abe_contract::RuntimeContract;
 use abe_evidence::{EvidenceEnvelope, TrustLevel, VerificationStatus};
@@ -270,8 +273,10 @@ impl ProvenanceChain {
         // The tool_call / runtime_event pair comes from the first runtime event
         // that is actually associated with a tool call. A tool-call event
         // without a `tool_call_id` cannot be linked, so it is skipped rather
-        // than guessed.
-        if let Some(event) = events.iter().find(|event| event.tool_call_id.is_some()) {
+        // than guessed. Bound to a variable so the evidence cross-check below
+        // can use the same event.
+        let linked_event = events.iter().find(|event| event.tool_call_id.is_some());
+        if let Some(event) = linked_event {
             let tool_call_id = event
                 .tool_call_id
                 .as_ref()
@@ -312,6 +317,29 @@ impl ProvenanceChain {
             ));
         }
 
+        // Contradiction detector (QA-003): the linked evidence envelope must be
+        // evidence for the linked tool call. If the envelope names a different
+        // tool_call_id than the linked runtime event, the chain contradicts
+        // itself — that is a real contradiction, not an incomplete chain.
+        if let (Some(event), Some(envelope)) = (linked_event, evidence.first()) {
+            if let (Some(event_tc), Some(env_tc)) =
+                (event.tool_call_id.as_ref(), envelope.tool_call_id.as_ref())
+            {
+                if event_tc != env_tc {
+                    chain.mark_contradiction(
+                        5,
+                        format!(
+                            "evidence envelope {} references tool_call {}, but the linked runtime event \
+                             tool_call is {}",
+                            envelope.evidence_id,
+                            env_tc,
+                            event_tc
+                        ),
+                    );
+                }
+            }
+        }
+
         chain.add_link(ProvenanceChain::conformance_result(report_id, true));
         chain
     }
@@ -330,6 +358,16 @@ impl ProvenanceChain {
     pub fn missing_positions(&self) -> Vec<u8> {
         let present: Vec<u8> = self.links.iter().map(|l| l.position).collect();
         (0u8..=7).filter(|p| !present.contains(p)).collect()
+    }
+
+    /// Marks the link at `position` as contradicting its predecessor, with a
+    /// human-readable reason. This is how `from_execution` turns a detected
+    /// inconsistency (e.g. evidence for a different tool call) into a
+    /// `Contradiction` verdict instead of silently ignoring it (AUD3-F14).
+    pub fn mark_contradiction(&mut self, position: u8, reason: String) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.position == position) {
+            link.contradiction = Some(reason);
+        }
     }
 
     /// Returns all contradictions found in the chain.
@@ -375,8 +413,10 @@ impl ProvenanceChain {
     /// Returns `true` when the chain has any gap (missing link, contradiction,
     /// or an unbound required producer).
     ///
-    /// When this is `true`, the conformance verdict must **not** be `Conforming` —
-    /// it can at most be `Partial` or `Inconclusive`.
+    /// When this is `true`, the chain is not closed and never reports `Verified`.
+    /// This does not by itself force the conformance status away from
+    /// `Conforming`: per ADR-009 decision 7 only a `Contradiction` downgrades the
+    /// status (to at most `PARTIAL`); an incomplete chain is a diagnostic + note.
     pub fn has_gap(&self) -> bool {
         !matches!(self.verdict(), ChainVerdict::Verified)
     }

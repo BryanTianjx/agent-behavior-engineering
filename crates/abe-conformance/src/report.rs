@@ -23,6 +23,10 @@ const CONF_TRUST_ESCALATION: u16 = 17;
 const CONF_UNRESOLVED_ELEMENT_REF: u16 = 18;
 /// No runtime observation at all: an empty event stream cannot serve as evidence of "conformant" (ABE-006).
 const CONF_NO_OBSERVATION: u16 = 19;
+/// Provenance chain is not closed (missing link, unbound producer, or a
+/// contradiction). Emitted as a warning; see the message for whether it also
+/// gates the status (only a `Contradiction` does).
+const CONF_PROVENANCE_NOT_CLOSED: u16 = 25;
 /// Action dispatched or executed in a state forbidden by `action_constraints.allowed_in_states`.
 const CONF_ACTION_DISALLOWED_IN_STATE: u16 = 21;
 /// Executed behavior explicitly matched a declared `prohibited_behaviors` entry.
@@ -205,8 +209,10 @@ pub struct ConformanceReport {
     ///
     /// `None` only when the chain could not be built at all. A chain that is
     /// not `Verified` (missing link, unbound producer, contradiction) means the
-    /// execution's provenance is NOT closed, and the report status is then at
-    /// most `PARTIAL` — a broken chain must never yield `CONFORMANT`.
+    /// execution's provenance is NOT closed: the report never claims `Verified`
+    /// provenance. It does not by itself lower the conformance status — only a
+    /// `Contradiction` does (to at most `PARTIAL`); an incomplete chain is a
+    /// diagnostic + assurance note (ADR-009 decision 7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provenance_verdict: Option<crate::provenance::ChainVerdict>,
     /// Assurance-level note for the evaluation.
@@ -1011,12 +1017,18 @@ impl ConformanceEngine {
         if !provenance_closed {
             diagnostics.push(
                 Diagnostic::warning(
-                    DiagnosticCode::new(DiagnosticCategory::Conformance, 19),
+                    DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_PROVENANCE_NOT_CLOSED),
                     format!(
                         "the provenance chain is not closed ({provenance_verdict:?}): missing stages {:?}, \
-                         contradictions {:?}; conformance can at most be PARTIAL",
+                         contradictions {:?}; recorded as a diagnostic + assurance note and does not by \
+                         itself lower the report status{}",
                         provenance_chain.missing_positions(),
                         provenance_chain.contradictions().len(),
+                        if provenance_contradicted {
+                            " (a Contradiction downgrades the report to at most PARTIAL)"
+                        } else {
+                            ""
+                        },
                     ),
                 )
                 .element_ref("conformance:provenance-chain")
@@ -1243,6 +1255,74 @@ mod tests {
         );
     }
 
+    /// AUD3-F14 pipeline negative (QA-003): the linked evidence envelope names a
+    /// different tool_call than the linked runtime event, so the chain contradicts
+    /// itself -> Contradiction (not merely incomplete), surfaced with ABE-CONF-025.
+    #[test]
+    fn provenance_chain_with_mismatched_tool_call_id_is_contradiction() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let envelope_raw =
+            include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
+        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+            serde_json::from_str(envelope_raw).expect("evidence parses");
+        let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
+        let exec = abe_core::StableId::new("exec:local").expect("valid");
+        // The fixture envelope (ev-1) is for tool call "tc-1"; this event claims
+        // "tc-other", so the linked pair does not agree.
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:mismatch").expect("valid"),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-other").expect("valid")),
+            event_time: "2026-11-28T10:00:00Z".to_string(),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
+        };
+
+        let chain = crate::provenance::ProvenanceChain::from_execution(
+            &contract,
+            std::slice::from_ref(&event),
+            env_refs.as_slice(),
+            "conformance:report",
+        );
+        assert_eq!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::Contradiction,
+            "evidence for a different tool call is a contradiction, not an incomplete chain"
+        );
+        assert!(
+            chain
+                .contradictions()
+                .iter()
+                .any(|(_, reason)| reason.contains("tc-other")),
+            "the contradiction reason must name the mismatched tool call"
+        );
+
+        let report =
+            ConformanceEngine::new().check(&contract, std::slice::from_ref(&event), &envelopes);
+        assert_eq!(
+            report.provenance_verdict,
+            Some(crate::provenance::ChainVerdict::Contradiction)
+        );
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
+            "the report must carry the provenance diagnostic"
+        );
+        assert_ne!(report.status, ConformanceStatus::Conforming);
+    }
+
     /// AUD3-F14 pipeline negative: a runtime event WITHOUT a producer leaves the
     /// source nodes unbound, so the chain is not closed and the report must not
     /// claim a fully verified provenance.
@@ -1300,7 +1380,7 @@ mod tests {
             report
                 .diagnostics
                 .iter()
-                .any(|d| d.code.to_string() == "ABE-CONF-019"),
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
             "the report must carry a diagnostic naming the open chain"
         );
         assert!(
@@ -1314,8 +1394,9 @@ mod tests {
     }
 
     /// AUD3-F14 pipeline negative: an execution with NO event linked to a tool
-    /// call has no tool_call / runtime_event nodes at all -> MissingLink, and
-    /// the report must not be CONFORMANT.
+    /// call has no tool_call / runtime_event nodes at all -> MissingLink and an
+    /// `ABE-CONF-025` diagnostic. (The missing chain is a diagnostic; the
+    /// status is governed by the other rules, not by this gap alone.)
     #[test]
     fn provenance_chain_without_tool_call_link_is_missing_link() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -1366,7 +1447,7 @@ mod tests {
             report
                 .diagnostics
                 .iter()
-                .any(|d| d.code.to_string() == "ABE-CONF-019"),
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
             "a missing link must be reported as an open provenance chain"
         );
     }

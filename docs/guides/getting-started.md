@@ -134,8 +134,8 @@ abe conformance \
 （IR → Contract → Runtime Binding → ToolCall → Runtime Event → Evidence Envelope →
 Consumer Verification → Conformance Result），并把链结论随报告返回
 （`provenance_verdict`）。链出现**矛盾**（例如证据与运行事件冲突）时，
-报告最多只给 `PARTIAL`——不得以矛盾报告为 `CONFORMANT`；这类情况附诊断 `ABE-CONF-019`。
-链仅**不完整**（缺 tool_call 绑定、producer 未绑定）时也会附 `ABE-CONF-019` 诊断与备注，
+报告最多只给 `PARTIAL`——不得以矛盾报告为 `CONFORMANT`；这类情况附诊断 `ABE-CONF-025`。
+链仅**不完整**（缺 tool_call 绑定、producer 未绑定）时也会附 `ABE-CONF-025` 诊断与备注，
 但不因此把既有执行（producer 字段上轮才引入、多数为 None）全部降级——
 `CONFORMANT` 与 `PARTIAL` 的边界仍由 ADR-009 决策 2 的其他条件决定。
 

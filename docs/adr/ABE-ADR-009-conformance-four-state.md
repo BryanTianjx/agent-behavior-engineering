@@ -23,7 +23,7 @@
 6. **报告必须携带统计与说明。** `checked_events`、`checked_evidence`、`assurance_note` 为必填语义字段，用于解释结论强度。
 7. **provenance 链矛盾不得报告为符合。** 从同一批 contract / events / evidence 推导的 8 阶段
    provenance 链（`ProvenanceChain::from_execution`）出现 `Contradiction` 时，报告最多为 `PARTIAL`；
-   仅不完整（缺 tool_call 绑定 / producer 未绑定）时附 `ABE-CONF-019` 诊断与备注，不据此
+   仅不完整（缺 tool_call 绑定 / producer 未绑定）时附 `ABE-CONF-025` 诊断与备注，不据此
    降级（该字段上轮才引入，既有执行多为 `None`）。
 
 ## 3. 备选方案与冲突处置
@@ -50,7 +50,7 @@
 | 强制证据缺失 → `PARTIAL` + 阻塞诊断 | Implemented | 同上（`ABE-CONF-10`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 事件无法关联 IR → 至少 `PARTIAL` | Implemented | 同上（`unlinked_events`，`ABE-CONF-11`） | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 统计与说明字段 | Implemented | `checked_events` / `checked_evidence` / `assurance_note` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
-| provenance 链矛盾 → 至多 `PARTIAL`（`ABE-CONF-019`） | Implemented | `crates/abe-conformance/src/report.rs` `evaluate` 中 `provenance_contradicted` 分支；链由 `ProvenanceChain::from_execution` 推导 | 4abbceb | .github/workflows/ci.yml#quality | | v0.1.0 |
+| provenance 链矛盾 → 至多 `PARTIAL`（`ABE-CONF-025`） | Implemented | `crates/abe-conformance/src/report.rs` `evaluate` 中 `provenance_contradicted` 分支；链由 `ProvenanceChain::from_execution` 推导 | 4abbceb | .github/workflows/ci.yml#quality | | v0.1.0 |
 | `INCONCLUSIVE` 产生路径 | Tested | `crates/abe-conformance/src/report.rs:985`（空事件流 → `ConformanceStatus::Inconclusive`）；`crates/abe-conformance/tests/element_reference_and_empty_stream.rs:59`、`crates/abe-conformance/tests/poc_conformance.rs:218`（空事件流判 `INCONCLUSIVE` 并附阻断级诊断） | 787700e | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 负向轨迹用例（POC-008..011） | Implemented | `crates/abe-conformance/tests/poc_conformance.rs` | 1949cf8c | .github/workflows/ci.yml#quality | | v0.1.0 |
 
@@ -99,7 +99,7 @@
 签署后实施 AUD3-F14 时，8 阶段 provenance 链接入真实报告管线，发现仅凭"证据齐备"不足以
 允许 `CONFORMANT`：链自身的矛盾是独立的、不得以证据齐备掩盖的信号。故以**新增决策 7**
 （不修改 1–6，不改四态、不改优先级既有分支）补充：链 `Contradiction` → 至多 `PARTIAL`，
-并附 `ABE-CONF-019`；链仅不完整时同样附诊断但不据此降级。
+并附 `ABE-CONF-025`；链仅不完整时同样附诊断但不据此降级。
 实施：`crates/abe-conformance/src/report.rs`（`evaluate` 末段）与
 `crates/abe-conformance/src/provenance.rs`（`from_execution`）；测试见
 `report::tests::provenance_chain_*`（3 条，真实契约与 evidence 样例）。
