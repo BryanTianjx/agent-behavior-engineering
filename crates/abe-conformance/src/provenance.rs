@@ -16,9 +16,12 @@
 //! and independently verified by the consumer. Adapter observations are treated as external
 //! claims and do not elevate trust beyond what `TrustPolicy` permits.
 
-use abe_evidence::{TrustLevel, VerificationStatus};
+use abe_contract::RuntimeContract;
+use abe_evidence::{EvidenceEnvelope, TrustLevel, VerificationStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+
+use crate::events::RuntimeEvent;
 
 /// A link in the provenance chain.
 ///
@@ -212,6 +215,104 @@ impl ProvenanceChain {
         if let Some(p) = stages.runtime_event_producer.as_deref() {
             chain.bind_producer(4, p);
         }
+        chain
+    }
+
+    /// Builds the provenance chain from a REAL execution: a runtime contract,
+    /// the collected runtime events and the evidence envelopes (AUD3-F14
+    /// pipeline wiring).
+    ///
+    /// This is the production path: the chain is derived from the same data the
+    /// conformance engine judges, so a broken association shows up in the
+    /// verdict instead of being asserted by hand.
+    ///
+    /// Rules (ABE-AUD-003 §AUD3-F14):
+    /// - The `tool_call` (3) and `runtime_event` (4) nodes require a runtime
+    ///   event that carries a `tool_call_id`; when no such event exists the
+    ///   nodes are absent, and the verdict is `MissingLink` — never `Verified`.
+    /// - The producer of those nodes is the event's `RuntimeEvent.producer`.
+    ///   A missing producer leaves the node unbound, and the verdict is
+    ///   `PartiallyVerified` — never `Verified`.
+    /// - The `consumer_verification` (6) node is verified only when the
+    ///   evidence envelope is itself verified by the consumer; an unverified
+    ///   envelope yields `PartiallyVerified`.
+    /// - The `conformance_result` (7) node carries the report identifier the
+    ///   caller passes in, so the chain ends at the produced report.
+    ///
+    /// The IR element (0) is the contract's source IR, the contract
+    /// declaration (1) and runtime binding (2) are the contract itself.
+    pub fn from_execution(
+        contract: &RuntimeContract,
+        events: &[RuntimeEvent],
+        evidence: &[&EvidenceEnvelope],
+        report_id: &str,
+    ) -> Self {
+        let rt = LinkSourceKind::Runtime;
+        let mut chain = ProvenanceChain::new();
+
+        chain.add_link(ProvenanceChain::ir_element(
+            contract.source_ir_id.as_str(),
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::contract_declaration(
+            contract.contract_id.as_str(),
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::runtime_binding(
+            contract.contract_id.as_str(),
+            rt,
+            true,
+            None,
+        ));
+
+        // The tool_call / runtime_event pair comes from the first runtime event
+        // that is actually associated with a tool call. A tool-call event
+        // without a `tool_call_id` cannot be linked, so it is skipped rather
+        // than guessed.
+        if let Some(event) = events.iter().find(|event| event.tool_call_id.is_some()) {
+            let tool_call_id = event
+                .tool_call_id
+                .as_ref()
+                .map(|id| id.as_str().to_string())
+                .unwrap_or_default();
+            chain.add_link(ProvenanceChain::tool_call(&tool_call_id, rt, true));
+            chain.add_link(ProvenanceChain::runtime_event(
+                event.event_id.as_str(),
+                rt,
+                true,
+            ));
+            // The producer is the origin of the runtime event; it is bound on
+            // both nodes because the tool call is emitted by the same source.
+            if let Some(producer) = event.producer.as_ref() {
+                let producer = producer.as_str().to_string();
+                chain.bind_producer(3, producer.clone());
+                chain.bind_producer(4, producer);
+            }
+        }
+
+        // The evidence envelope (5) and the consumer verification (6) come
+        // from the first envelope; the consumer verification node is verified
+        // only when the envelope itself is verified.
+        if let Some(envelope) = evidence.first() {
+            let envelope_id = envelope.evidence_id.as_str().to_string();
+            let consumer_verified = envelope.verification_status == VerificationStatus::Verified;
+            chain.add_link(ProvenanceChain::evidence_envelope(
+                &envelope_id,
+                rt,
+                consumer_verified,
+                Some(envelope.trust_level),
+                envelope.verification_status,
+            ));
+            chain.add_link(ProvenanceChain::consumer_verification(
+                &format!("consumer:{}", envelope_id),
+                consumer_verified,
+                Some(envelope.trust_level),
+            ));
+        }
+
+        chain.add_link(ProvenanceChain::conformance_result(report_id, true));
         chain
     }
 
