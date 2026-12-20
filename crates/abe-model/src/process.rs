@@ -263,6 +263,10 @@ fn terminate(child: &mut std::process::Child, process_group: bool) -> bool {
                 return true;
             }
         }
+        // Fallback on Unix: terminate the direct child only.
+        let _ = child.kill();
+        let _ = child.wait();
+        false
     }
     #[cfg(windows)]
     {
@@ -279,11 +283,8 @@ fn terminate(child: &mut std::process::Child, process_group: bool) -> bool {
             .stderr(Stdio::null())
             .status();
         let _ = child.wait();
-        return true;
+        true
     }
-    let _ = child.kill();
-    let _ = child.wait();
-    false
 }
 
 /// Whether process-group termination is enabled on the current platform (Unix uses `process_group(0)` to make the child a leader).

@@ -25,6 +25,7 @@
 | [ABE-REV-012-F03 独立复核 R1.0](ABE-REV-012-F03-INDEPENDENT-REVIEW_R1.0.md) | `6ab501c` / `ec7420eb1a091a86aec0216c96d5e8115ec3d674` | PASS（Linux 范围），P0/P1/P2 = 0，P3 = 2 | Windows 负向（junction/其他 reparse）未执行 |
 | [AUD5-F02 / AUD5-F09 独立复核 R1.0](ABE-AUD-005-F02-F09-INDEPENDENT-REVIEW_R1.0.md) | `823ba42` | PASS（F02），F09 FAIL（首轮，已由 R2 复核通过） | — |
 | [AUD5-F09 独立复核 R2 R1.0](ABE-AUD-005-F09-INDEPENDENT-REVIEW-R2_R1.0.md) | `d60b6a9` | PASS（0 P0/P1/P2），P3 = 2（非阻塞） | 官方下载 E2E 1 项跳过（curl TLS 35）；`d60b6a9` 与 `2190c0d` tree 相同 |
+| [ABE-REV-016 Windows Storage / API 路径可移植性独立复核 R1.0](ABE-REV-016-WIN-STORAGE-INDEPENDENT-REVIEW_R1.0.md) | `ce985b0` / `4b9fdcc` / `a340db1` / `4e50264`（tree `36cb4a431dc17affdd5b90b191fd3212bafca2b9`） | AC-1 PASS / AC-2 PASS / AC-3 PASS（附 P3-1 说明）；P0/P1 = 0，P2 = 2（非阻塞），P3 = 5 | 1) Windows 写/删/改名侧负向未逐项执行（仅读侧 junction）；2) 仅覆盖 junction（`/J`），`/D` 符号链接、one-way/reparse point、cloud-placeholder 未覆盖——不暗示所有 reparse tag 已覆盖；3) 18 项 installer 的独立 E2E 复核未做（仅本地重跑 18 项 OK 佐证计数，需网络）；4) Windows clippy 门失败（P2-1）不在三条 AC 判据内 |
 
 ## 归档说明
 

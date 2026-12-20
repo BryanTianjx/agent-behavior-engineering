@@ -938,6 +938,63 @@ mod tests {
         let _ = std::fs::remove_dir(&link);
     }
 
+    /// P2-2 regression: the existing junction test reads the junction *root*
+    /// as a file, which fails for a partly accidental reason (a directory
+    /// cannot be opened as a file, so a mutant that skipped the lexical
+    /// refusal would still surface `ABE-STOR-003`). This test reads a *file*
+    /// reached through the junction, so the rejection must come from the
+    /// confinement walk itself rather than from directory-as-file semantics.
+    #[cfg(windows)]
+    #[test]
+    fn read_rejects_junction_to_outside_file_through_lexical_walk() {
+        let project = TestProject::new("junction-file");
+        let outside = project.root.join("outside-file");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("payload.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-FILE-SECRET").unwrap();
+
+        let link = project.path("junction-file");
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            #[cfg(windows)]
+            let sym = std::os::windows::fs::symlink_dir(&link, &outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+
+        let dir = project.dir();
+        // Read a FILE *through* the junction, not the junction itself.
+        let err = ConfinedResolver::read_to_string(&dir, "junction-file/payload.txt").unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("ABE-STOR-002"),
+            "reading a file through a junction-to-outside must be ABE-STOR-002, got: {text}"
+        );
+        assert!(
+            !text.contains("OUTSIDE-JUNCTION-FILE-SECRET"),
+            "must never return outside file content through a junction: {text}"
+        );
+
+        // Positive control: the same bytes are readable ambiently, so the
+        // negative cannot pass against a dead or truncated link.
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-FILE-SECRET"
+        );
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
     #[cfg(windows)]
     #[test]
     fn read_allows_regular_file_through_handle_on_windows() {

@@ -508,6 +508,25 @@ jobs:
       - name: Run ADR consistency negative tests
         run: python3 scripts/test_adr_consistency_negative.py
 
+  # Assurance gap register consistency gate (ABE-AUD-005 governance).
+  #
+  # The register's own maintenance rules (§7 rules 1/2/6) plus the two-table
+  # agreement with evidence-policy.md §7 were previously enforced only by human
+  # review: check_doc_consistency.py reads neither table, and it was never
+  # wired into CI. That is how six `IMPLEMENTED` rows stayed marked `已闭环`
+  # and how the "全表 50 条" total drifted from the real 62 rows across R1.17
+  # to R1.19.
+  assurance-register:
+    name: Assurance Register Consistency
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Run assurance gap register consistency gate
+        run: python3 scripts/check_assurance_register.py
+
   # Gate self-tests: a gate is only evidence if its own tests actually run.
   # These Python suites were previously dead code in CI (Issue #45, #52, #53).
   gate-self-tests:
@@ -561,6 +580,9 @@ jobs:
 
       - name: Run formatting gate negative tests (Issue #74)
         run: python3 scripts/tests/test_format_gate_negative.py
+
+      - name: Run assurance register gate tests (ABE-AUD-005 governance)
+        run: python3 scripts/tests/test_check_assurance_register.py
 
   # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
   # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.

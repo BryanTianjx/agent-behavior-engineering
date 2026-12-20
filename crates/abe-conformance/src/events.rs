@@ -95,6 +95,13 @@ pub struct RuntimeEvent {
     /// Action identifier (action / tool call events).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_id: Option<StableId>,
+    /// Producing component/source that emitted this event (Evidence Provenance).
+    /// `None` when the producer is not asserted; a consumer MUST treat a missing
+    /// producer as unverified rather than assume the runtime itself produced the
+    /// event. This closes AUD3-F14 ("Producer 来源绑定未完成"): without it an
+    /// event's origin could not be bound, so provenance could not be established.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub producer: Option<StableId>,
 }
 
 impl RuntimeEvent {
@@ -123,6 +130,7 @@ impl RuntimeEvent {
             source_state: Some(source_state),
             target_state: Some(target_state),
             action_id: None,
+            producer: None,
         }
     }
 
@@ -151,6 +159,7 @@ impl RuntimeEvent {
             source_state: None,
             target_state: None,
             action_id: Some(action_id),
+            producer: None,
         }
     }
 
@@ -178,6 +187,7 @@ impl RuntimeEvent {
             source_state: None,
             target_state: None,
             action_id: Some(action_id),
+            producer: None,
         }
     }
 }

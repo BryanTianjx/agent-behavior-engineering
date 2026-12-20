@@ -430,6 +430,7 @@ impl ReferenceRuntime {
             source_state: Some(source),
             target_state: Some(target_state.clone()),
             action_id: None,
+            producer: None,
         });
         DispatchDecision::Allow
     }
@@ -700,6 +701,7 @@ impl ReferenceRuntime {
             source_state: Some(self.state.current_state.clone()),
             target_state: Some(self.state.current_state.clone()),
             action_id: Some(action_id.clone()),
+            producer: None,
         });
 
         // Execute the tool (may fail or return indeterminate)
@@ -898,6 +900,7 @@ impl ReferenceRuntime {
             source_state: Some(self.state.current_state.clone()),
             target_state: None,
             action_id,
+            producer: None,
         });
     }
 
