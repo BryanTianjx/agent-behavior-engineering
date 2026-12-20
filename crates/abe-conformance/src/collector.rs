@@ -113,6 +113,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: action_id.clone(),
+            producer: None,
         };
 
         self.pending.insert(
@@ -176,6 +177,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id,
+            producer: None,
         };
 
         self.pending
@@ -234,6 +236,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id,
+            producer: None,
         };
 
         self.pending
@@ -281,6 +284,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: None,
         };
 
         self.collector.collect_one(event);
@@ -323,6 +327,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: None,
         };
 
         self.collector.collect_one(event);
@@ -986,5 +991,67 @@ mod tests {
                 "2026-12-07T10:04:00Z"
             )
             .is_some());
+    }
+
+    /// AUD3-F14: producer/source binding is representable and survives collection
+    /// and duplicate rejection; a missing producer stays `None` and is omitted
+    /// from the JSON form (wire format not weakened).
+    #[test]
+    fn producer_is_bound_and_survives_collection_and_dedup() {
+        use crate::trace::RuntimeEventCollector;
+
+        let base = || RuntimeEvent {
+            event_id: StableId::new("ev-prod").unwrap(),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: test_execution_id(),
+            attempt_id: None,
+            tool_call_id: None,
+            event_time: "2026-12-20T00:00:00Z".to_string(),
+            observed_at: "2026-12-20T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: Some("system".to_string()),
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: None,
+            producer: Some(StableId::new("rt:adapter").unwrap()),
+        };
+
+        let mut rc = RuntimeEventCollector::new();
+        assert!(rc.collect_one(base()));
+
+        // duplicate event_id from a DIFFERENT producer must be rejected and must
+        // not overwrite the originally bound producer (provenance stays honest)
+        let mut spoof = base();
+        spoof.producer = Some(StableId::new("rt:INTRUDER").unwrap());
+        assert!(!rc.collect_one(spoof));
+
+        let collected = rc.collected();
+        assert_eq!(collected.len(), 1);
+        assert_eq!(
+            collected[0]
+                .event
+                .producer
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("rt:adapter"),
+            "producer must remain the originally bound one, not the spoof"
+        );
+
+        // backward compat: producer None round-trips as None and is omitted from JSON
+        let mut none_prod = base();
+        none_prod.producer = None;
+        let json = serde_json::to_string(&none_prod).expect("serialize");
+        assert!(
+            !json.contains("\"producer\""),
+            "None producer must be omitted from the wire form: {json}"
+        );
+        let back: RuntimeEvent = serde_json::from_str(&json).expect("deserialize");
+        assert!(
+            back.producer.is_none(),
+            "producer=None must survive round-trip"
+        );
     }
 }

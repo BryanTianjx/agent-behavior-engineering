@@ -1163,6 +1163,7 @@ mod tests {
             source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
             target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
             action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1218,6 +1219,7 @@ mod tests {
             source_state: Some(abe_core::StableId::new("READY").expect("valid")),
             target_state: Some(abe_core::StableId::new("READY").expect("valid")),
             action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1255,6 +1257,7 @@ mod tests {
             source_state: None,
             target_state: None,
             action_id: Some(abe_core::StableId::new("authorize_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1289,6 +1292,7 @@ mod tests {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert!(!report
@@ -1323,6 +1327,7 @@ mod tests {
             source_state: Some(StableId::new("CREATED").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: None,
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:no-payloads").expect("valid"),
@@ -1371,6 +1376,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:mismatch").expect("valid"),
@@ -1437,6 +1443,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:unavailable").expect("valid"),
@@ -1512,6 +1519,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
 
         let mut repository = InlinePayloadRepository::new();
@@ -1591,6 +1599,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
 
         let mut repository = InlinePayloadRepository::new();
@@ -1637,6 +1646,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:no-identity").expect("valid"),
@@ -1685,6 +1695,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:not-verified").expect("valid"),
@@ -1745,6 +1756,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:revoked").expect("valid"),
@@ -1805,6 +1817,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:nosig").expect("valid"),
@@ -1865,6 +1878,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:good").expect("valid"),

@@ -269,6 +269,7 @@ mod tests {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: None,
         }
     }
 
