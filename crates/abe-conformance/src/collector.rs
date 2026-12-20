@@ -1076,35 +1076,35 @@ mod tests {
         };
         let evt = make_event(Some("rt:adapter"));
         let p = evt.producer.as_ref().map(ToString::to_string);
-        let chain = crate::ProvenanceChain::from_runtime_stages(
-            "ir-1",
-            "contract-1",
-            "binding-1",
-            "tc-e2e",
-            "evt-e2e",
-            "ev-1",
-            "verify-1",
-            "report-1",
-            Some("rt:adapter"),
-            p.as_deref(),
-        );
+        let chain = crate::ProvenanceChain::from_runtime_stages(crate::ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-e2e".to_string(),
+            runtime_event_id: "evt-e2e".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: p.clone(),
+        });
         assert_eq!(chain.verdict(), crate::ChainVerdict::Verified);
         assert!(chain.is_fully_verified());
 
         let unbound = make_event(None);
         let p2 = unbound.producer.as_ref().map(ToString::to_string);
-        let chain2 = crate::ProvenanceChain::from_runtime_stages(
-            "ir-1",
-            "contract-1",
-            "binding-1",
-            "tc-e2e",
-            "evt-e2e",
-            "ev-1",
-            "verify-1",
-            "report-1",
-            Some("rt:adapter"),
-            p2.as_deref(),
-        );
+        let chain2 = crate::ProvenanceChain::from_runtime_stages(crate::ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-e2e".to_string(),
+            runtime_event_id: "evt-e2e".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: p2.clone(),
+        });
         assert_ne!(chain2.verdict(), crate::ChainVerdict::Verified);
         assert_eq!(chain2.verdict(), crate::ChainVerdict::PartiallyVerified);
     }

@@ -104,6 +104,35 @@ impl Default for ProvenanceChain {
     }
 }
 
+/// The stable identifiers of the eight provenance stages plus the producing
+/// sources for the `tool_call` (3) and `runtime_event` (4) nodes.
+///
+/// Used by [`ProvenanceChain::from_runtime_stages`] to build a full chain from
+/// runtime execution data (AUD3-F14 producer-through-chain).
+#[derive(Clone, Debug, Default)]
+pub struct ChainStageIds {
+    /// IR element identifier (stage 0).
+    pub ir_element_id: String,
+    /// Contract declaration identifier (stage 1).
+    pub contract_id: String,
+    /// Runtime binding contract identifier (stage 2).
+    pub binding_contract_id: String,
+    /// Tool call identifier (stage 3).
+    pub tool_call_id: String,
+    /// Runtime event identifier (stage 4).
+    pub runtime_event_id: String,
+    /// Evidence envelope identifier (stage 5).
+    pub evidence_id: String,
+    /// Consumer verification reference (stage 6).
+    pub verification_ref: String,
+    /// Conformance result report identifier (stage 7).
+    pub report_id: String,
+    /// Producer of the tool call (stage 3), if known.
+    pub tool_call_producer: Option<String>,
+    /// Producer of the runtime event (stage 4), if known.
+    pub runtime_event_producer: Option<String>,
+}
+
 impl ProvenanceChain {
     /// Creates an empty provenance chain.
     pub fn new() -> Self {
@@ -143,47 +172,44 @@ impl ProvenanceChain {
     ///
     /// Pass `None` for a producer to leave that node unbound; the verdict then
     /// becomes `PartiallyVerified` (never `Verified`).
-    pub fn from_runtime_stages(
-        ir_element_id: &str,
-        contract_id: &str,
-        binding_contract_id: &str,
-        tool_call_id: &str,
-        runtime_event_id: &str,
-        evidence_id: &str,
-        verification_ref: &str,
-        report_id: &str,
-        tool_call_producer: Option<&str>,
-        runtime_event_producer: Option<&str>,
-    ) -> Self {
+    pub fn from_runtime_stages(stages: ChainStageIds) -> Self {
         let rt = LinkSourceKind::Runtime;
         let mut chain = ProvenanceChain::new();
-        chain.add_link(ProvenanceChain::ir_element(ir_element_id, rt, true));
-        chain.add_link(ProvenanceChain::contract_declaration(contract_id, rt, true));
+        chain.add_link(ProvenanceChain::ir_element(&stages.ir_element_id, rt, true));
+        chain.add_link(ProvenanceChain::contract_declaration(
+            &stages.contract_id,
+            rt,
+            true,
+        ));
         chain.add_link(ProvenanceChain::runtime_binding(
-            binding_contract_id,
+            &stages.binding_contract_id,
             rt,
             true,
             None,
         ));
-        chain.add_link(ProvenanceChain::tool_call(tool_call_id, rt, true));
-        chain.add_link(ProvenanceChain::runtime_event(runtime_event_id, rt, true));
+        chain.add_link(ProvenanceChain::tool_call(&stages.tool_call_id, rt, true));
+        chain.add_link(ProvenanceChain::runtime_event(
+            &stages.runtime_event_id,
+            rt,
+            true,
+        ));
         chain.add_link(ProvenanceChain::evidence_envelope(
-            evidence_id,
+            &stages.evidence_id,
             rt,
             true,
             None,
             VerificationStatus::Verified,
         ));
         chain.add_link(ProvenanceChain::consumer_verification(
-            verification_ref,
+            &stages.verification_ref,
             true,
             None,
         ));
-        chain.add_link(ProvenanceChain::conformance_result(report_id, true));
-        if let Some(p) = tool_call_producer {
+        chain.add_link(ProvenanceChain::conformance_result(&stages.report_id, true));
+        if let Some(p) = stages.tool_call_producer.as_deref() {
             chain.bind_producer(3, p);
         }
-        if let Some(p) = runtime_event_producer {
+        if let Some(p) = stages.runtime_event_producer.as_deref() {
             chain.bind_producer(4, p);
         }
         chain
@@ -477,18 +503,18 @@ mod tests {
 
     #[test]
     fn from_runtime_stages_binds_producers_yields_verified() {
-        let chain = ProvenanceChain::from_runtime_stages(
-            "ir-1",
-            "contract-1",
-            "binding-1",
-            "tc-1",
-            "evt-1",
-            "ev-1",
-            "verify-1",
-            "report-1",
-            Some("rt:adapter"),
-            Some("rt:adapter"),
-        );
+        let chain = ProvenanceChain::from_runtime_stages(ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-1".to_string(),
+            runtime_event_id: "evt-1".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: Some("rt:adapter".to_string()),
+        });
         assert_eq!(chain.verdict(), ChainVerdict::Verified);
         assert!(chain.is_fully_verified());
         assert!(!chain.has_gap());
@@ -496,18 +522,18 @@ mod tests {
 
     #[test]
     fn from_runtime_stages_unbound_runtime_event_is_not_verified() {
-        let chain = ProvenanceChain::from_runtime_stages(
-            "ir-1",
-            "contract-1",
-            "binding-1",
-            "tc-1",
-            "evt-1",
-            "ev-1",
-            "verify-1",
-            "report-1",
-            Some("rt:adapter"),
-            None,
-        );
+        let chain = ProvenanceChain::from_runtime_stages(ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-1".to_string(),
+            runtime_event_id: "evt-1".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: None,
+        });
         assert_ne!(chain.verdict(), ChainVerdict::Verified);
         assert_eq!(chain.verdict(), ChainVerdict::PartiallyVerified);
         assert!(chain.has_gap());
