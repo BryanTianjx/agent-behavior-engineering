@@ -1014,7 +1014,10 @@ impl ConformanceEngine {
         // conforming execution.
         let provenance_contradicted =
             provenance_verdict == crate::provenance::ChainVerdict::Contradiction;
-        if !provenance_closed {
+        // An empty stream is already judged Inconclusive with the blocking
+        // no-observation diagnostic (019); it must not additionally emit the
+        // provenance diagnostic (025). QA-001-R1.
+        if !provenance_closed && !events.is_empty() {
             diagnostics.push(
                 Diagnostic::warning(
                     DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_PROVENANCE_NOT_CLOSED),
@@ -1321,6 +1324,29 @@ mod tests {
             "the report must carry the provenance diagnostic"
         );
         assert_ne!(report.status, ConformanceStatus::Conforming);
+    }
+
+    ///     /// AUD3-F14 pipeline negative (QA-001-R1): an empty event stream emits the
+    /// blocking no-observation diagnostic (019) exactly once and must NOT also
+    /// emit the provenance diagnostic (025).
+    #[test]
+    fn empty_stream_emits_only_the_no_observation_diagnostic() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let report = ConformanceEngine::new().check(&contract, &[], &[]);
+        assert_eq!(report.status, ConformanceStatus::Inconclusive);
+        let d019 = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code.to_string() == "ABE-CONF-019")
+            .count();
+        let d025 = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code.to_string() == "ABE-CONF-025")
+            .count();
+        assert_eq!(d019, 1, "empty stream emits 019 exactly once");
+        assert_eq!(d025, 0, "empty stream must not also emit 025");
     }
 
     /// AUD3-F14 pipeline negative: a runtime event WITHOUT a producer leaves the

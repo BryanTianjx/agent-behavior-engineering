@@ -15,7 +15,7 @@
 //! present and independently verified by the consumer. A missing link, an unbound producer or
 //! a contradiction means the chain is **not closed** and it never reports `Verified`.
 //! How that affects the conformance *status* is decided by the report layer (ADR-009 decision
-//! 7): only an explicit contradiction downgrades the status to at most `PARTIAL`; an merely
+//! 7): only an explicit contradiction downgrades the status to at most `PARTIAL`; a merely
 //! incomplete chain is a diagnostic + assurance note. Adapter observations are treated as
 //! external claims and do not elevate trust beyond what `TrustPolicy` permits.
 
