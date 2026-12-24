@@ -1,0 +1,100 @@
+name: Negtest Skip
+
+# Frontend gate (ABE-ADR-012 Decision 5): an independent job, filtered by `paths: frontend/**`,
+# running in parallel with the Rust CI job. It **does not replace or relax** the Rust gate — the Rust gate remains a required condition for merging.
+#
+# One implementation difference from the ABE-ENG-001 R1.1 revision registration (`ABE-ENG-001-R1.1-REG` §5.3):
+# The registration says "a job alongside quality in ci.yml", but here it lives in a separate workflow file.
+# Reason: GitHub Actions path filters can only be declared at the workflow trigger level, not per job;
+# a separate file is a locally reproducible equivalent. The substantive criteria (independent, `frontend/**` filtering,
+# Rust gate not replaced or relaxed) are all satisfied.
+
+on:
+  push:
+    branches: ['negtest/**']
+    paths:
+      - 'frontend/**'
+      - 'negtest_probe.txt'
+      - '.github/workflows/negtest-skip.yml'
+  pull_request:
+    branches: ['negtest/**']
+    paths:
+      - 'frontend/**'
+      - 'negtest_probe.txt'
+      - '.github/workflows/negtest-skip.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # The name matches the `frontend-quality` registered in the ABE-ENG-001 R1.1 revision registration (ABE-ENG-001-R1.1-REG §5.3).
+  negtest-quality:
+    name: Schema Fixtures
+    if: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: frontend/visualization-workspace
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/visualization-workspace/package-lock.json
+
+      - name: Install (locked)
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # Bundle contract tests. Includes the Issue #72 performance smoke test, which
+      # reads the checked-in 20x fixture
+      # (frontend/visualization-workspace/fixtures/bench/workspace-bundle.large.json);
+      # no target/bench generation is required in CI and a missing/corrupt fixture
+      # fails the test explicitly.
+      - name: Bundle contract tests
+        run: npm run test
+
+      # Criterion 3: the assertion that the frontend has no IR write-back channel must be executable, not merely written in prose
+      - name: Read-only assertion (no write-back to Canonical IR)
+        run: npm run check:read-only
+
+      - name: Build static site
+        run: npx vite build
+
+      - name: Frontend audit gate regression tests
+        run: python3 ../../scripts/tests/test_frontend_audit_exceptions.py
+
+      - name: Dependency audit (full graph incl. devDependencies)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # npm audit exits 1 when it successfully finds vulnerabilities. Capture
+          # that status so the exception checker can distinguish known findings
+          # from an audit/network/report failure.
+          set +e
+          npm audit --json > audit-report.json
+          audit_status=$?
+          set -e
+          if [ ! -s audit-report.json ]; then
+            echo "::error::npm audit did not produce a JSON report"
+            exit 1
+          fi
+          python3 ../../scripts/check_frontend_audit_exceptions.py audit-report.json ../../config/frontend-audit-exceptions.json
+          if [ "$audit_status" -gt 1 ]; then
+            echo "::error::npm audit failed unexpectedly (exit=$audit_status)"
+            exit "$audit_status"
+          fi
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: frontend-dependency-audit
+          path: frontend/visualization-workspace/audit-report.json
+          if-no-files-found: warn
