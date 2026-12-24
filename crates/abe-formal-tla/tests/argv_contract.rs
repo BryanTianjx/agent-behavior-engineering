@@ -6,12 +6,17 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_formal_tla::{
-    declared_module_name, module_name, project_to_tla, TlaVerifier, TlcLaunch, TlcOutcome,
-    TlcRunner,
-};
+use abe_formal_tla::{declared_module_name, module_name, project_to_tla, TlcLaunch, TlcRunner};
+// The verification half of this contract only runs where a POSIX shell stub can
+// stand in for the JVM launcher. On Windows those items are unreachable, and an
+// un-gated import would be an `unused_imports` warning there — which is exactly
+// what a Windows clippy gate must not turn into a red build.
+#[cfg(unix)]
+use abe_formal_tla::{TlaVerifier, TlcOutcome};
 use abe_ir::CanonicalIrPackage;
-use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
+use abe_model::Property;
+#[cfg(unix)]
+use abe_model::{FormalVerifier, VerificationLimits, VerificationOutcome};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -48,6 +48,35 @@ jobs:
           cargo install cargo-audit
           cargo audit
 
+  # Windows lint gate: the Linux `quality` job cannot see platform-specific
+  # lints. A `cfg(windows)` branch that never compiles on Linux produces no
+  # warning there, and a Unix-only test helper that becomes dead code on
+  # Windows produces none either — which is exactly how the five pre-existing
+  # `unused` diagnostics in `abe-formal-alloy`'s argv contract survived: no CI
+  # job ever ran clippy against a Windows target.
+  #
+  # Clippy only, not the full suite: the test suites already run on both
+  # platforms through `path-safety` (matrix os: ubuntu + windows), and the
+  # Windows execution evidence is recorded in the assurance register.
+  windows-clippy:
+    name: Clippy (Windows, deny warnings)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.98.1
+          components: clippy
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - name: Clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
   # Storage path safety: the File Store must confine every resolved path to
   # the project root (ABE-AUD-002-F08, Issue #22).
   #
@@ -549,6 +578,7 @@ jobs:
           set -euo pipefail
           python3 scripts/check_workflow_yaml.py .github/workflows/ci.yml \
             --require-job quality \
+            --require-job windows-clippy \
             --require-job path-safety \
             --require-job schema-fixtures \
             --require-job ir-schema-compatibility \

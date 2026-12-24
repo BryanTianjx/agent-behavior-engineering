@@ -5,8 +5,17 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_formal_alloy::{AlloyLaunch, AlloyRunner, AlloyVerifier};
+use abe_formal_alloy::{AlloyLaunch, AlloyRunner};
+#[cfg(unix)]
 use abe_ir::CanonicalIrPackage;
+// The verification half of this contract only runs where a POSIX shell stub can
+// stand in for the JVM launcher (the launcher is spawned by the runner, so the
+// stub is a shell script). On Windows those items are unreachable, and an
+// un-gated import would be a `dead_code`/`unused_imports` warning there —
+// which is exactly what a Windows clippy gate must not turn into a red build.
+#[cfg(unix)]
+use abe_formal_alloy::AlloyVerifier;
+#[cfg(unix)]
 use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
 
 fn repo_root() -> PathBuf {
@@ -23,6 +32,7 @@ fn lock_manifest() -> serde_json::Value {
     serde_json::from_str(&raw).expect("tool.lock.json is valid json")
 }
 
+#[cfg(unix)]
 fn example_ir() -> CanonicalIrPackage {
     let path = repo_root().join("examples/tool-agent/canonical-ir.json");
     let raw = std::fs::read_to_string(&path)
@@ -30,6 +40,7 @@ fn example_ir() -> CanonicalIrPackage {
     CanonicalIrPackage::from_json(&raw).expect("example IR parses")
 }
 
+#[cfg(unix)]
 fn property(id: &str, kind: &str) -> Property {
     Property {
         property_id: id.to_string(),
@@ -39,6 +50,7 @@ fn property(id: &str, kind: &str) -> Property {
     }
 }
 
+#[cfg(unix)]
 fn scratch_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("abe-alloy-argv-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

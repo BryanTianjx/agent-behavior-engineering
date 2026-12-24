@@ -1211,17 +1211,18 @@ mod tests {
             "OUTSIDE-JUNCTION-RENAME-SECRET",
             "the outside file bytes must remain unchanged"
         );
-        if outcome.is_ok() {
-            assert!(
+        match outcome {
+            Ok(()) => assert!(
                 !outside.join("renamed.txt").exists(),
                 "renaming through a junction-to-outside must not create a file outside the project root"
-            );
-        } else {
-            let text = outcome.unwrap_err().to_string();
-            assert!(
-                text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
-                "a refused rename must be a confinement rejection, got: {text}"
-            );
+            ),
+            Err(err) => {
+                let text = err.to_string();
+                assert!(
+                    text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+                    "a refused rename must be a confinement rejection, got: {text}"
+                );
+            }
         }
 
         // Positive control: the junction really resolves outside the root.

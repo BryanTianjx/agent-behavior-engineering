@@ -78,6 +78,23 @@
   Windows 行为未验证、真实第三方 Runtime 采集未验证（仍属 AUD3-F13 / AUD5-F11 外部能力阻塞）；
   producer 为发起方**自述**，本条证明「来源已被绑定/断言」而非「来源已被独立核验」。
 
+### Windows clippy 门接入 CI（登记表 R1.24）
+
+- **此前 CI 只在 Ubuntu 侧跑 clippy**：`quality` job 的 `runs-on: ubuntu-latest` 意味着
+  `cfg(windows)` 代码路径从未被 lint 过，`cfg(unix)` 排除后残留的 import 也无人察觉——
+  这正是 R1.21 记下的「Windows clippy 门未接入 CI」能存活两轮的原因。
+- **新增 `windows-clippy` job**：`cargo clippy --workspace --all-targets --locked -- -D warnings`
+  （Windows runner，固定 toolchain 1.98.1），并把该 job 名加入 workflow YAML 门禁的
+  `--require-job` 清单——否则 job 被删或改名不会被任何门禁发现。
+- **接入前先跑原生 Windows clippy，逐个修掉真实报出的诊断**（不凭推测）：
+  `abe-formal-alloy` 6 处、`abe-formal-tla` 2 处、`abe-storage` 1 处 `clippy::unnecessary_unwrap`
+  （`is_ok()` + `unwrap_err()` 改为等价 `match`）；前两类按「仅 `cfg(unix)` 用例可达」加 `#[cfg(unix)]`。
+  修完前 5 处后才暴露第 6 处（`abe_ir::CanonicalIrPackage`）——这正是必须以真实输出为准的原因。
+- **实测**：原生 Windows（cargo 1.98.1）`cargo clippy --workspace --all-targets --locked -- -D warnings`
+  → 退出码 0、0 诊断（修前为 101）；Linux 侧 fmt / clippy / `cargo test --workspace --locked` 全绿。
+- **范围限制**：本轮只接 lint 门，Windows 测试套件仍由既有 `path-safety` job 承担；
+  「Windows clippy 干净」指诊断数为 0，**不等于** Windows 全量行为已复核。
+
 ### 形式化工具作业真实执行模型检查（Issue #45 / #78）
 
 > 整改基线：ABE-AUD-005 R1.0 §AUD5-F09（TLA+ / Alloy 工具 JAR 缺少摘要校验）与
