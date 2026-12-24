@@ -11,12 +11,12 @@ name: Frontend
 
 on:
   push:
-    branches: [main]
+    branches: ['negtest/**']
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
   pull_request:
-    branches: [main]
+    branches: ['negtest/**']
     paths:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
