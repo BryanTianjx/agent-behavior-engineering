@@ -45,6 +45,10 @@ pub struct ToolCallCollector {
     /// pending call, and a reused `tool_call_id` cannot overwrite a live entry.
     pending: HashMap<(StableId, StableId), ToolCallState>,
     next_seq: u64,
+    /// Producer identity stamped on every event this collector originates
+    /// (ABE-008 / AUD3-F14). `None` means the collector does not assert its
+    /// origin and the events stay unverified for a consumer.
+    producer: Option<StableId>,
 }
 
 impl Default for ToolCallCollector {
@@ -60,7 +64,30 @@ impl ToolCallCollector {
             collector: RuntimeEventCollector::new(),
             pending: HashMap::new(),
             next_seq: 0,
+            producer: None,
         }
+    }
+
+    /// Bind the producer identity stamped on every event this collector originates.
+    ///
+    /// The collector is the Runtime Adapter's write side: it observes a
+    /// ToolCall and originates the event that describes it, so it is the
+    /// component that may assert that origin. Without a binding the events
+    /// carry `producer: None`, which is the honest "not asserted" state: a
+    /// consumer must treat them as unverified (ABE-008 / AUD3-F14).
+    ///
+    /// The binding applies **only** to events this collector originates.
+    /// Events drained from an external source keep the producer they arrived
+    /// with — the collector never re-stamps someone else's event, because that
+    /// would vouch for an origin it cannot attest.
+    pub fn with_producer(mut self, producer: StableId) -> Self {
+        self.producer = Some(producer);
+        self
+    }
+
+    /// Set (or clear) the producer identity stamped on originated events.
+    pub fn set_producer(&mut self, producer: Option<StableId>) {
+        self.producer = producer;
     }
 
     /// Record that a ToolCall request was dispatched.
@@ -113,7 +140,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: action_id.clone(),
-            producer: None,
+            producer: self.producer.clone(),
         };
 
         self.pending.insert(
@@ -177,7 +204,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id,
-            producer: None,
+            producer: self.producer.clone(),
         };
 
         self.pending
@@ -236,7 +263,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id,
-            producer: None,
+            producer: self.producer.clone(),
         };
 
         self.pending
@@ -284,7 +311,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
-            producer: None,
+            producer: self.producer.clone(),
         };
 
         self.collector.collect_one(event);
@@ -327,7 +354,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
-            producer: None,
+            producer: self.producer.clone(),
         };
 
         self.collector.collect_one(event);

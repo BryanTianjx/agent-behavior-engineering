@@ -32,6 +32,9 @@ skip):
   5. The §4.6 GAP-EV rows and `evidence-policy.md` §7 must agree on status.
   6. Any "全表 N 条" total stated in the document must equal the real row
      count.
+  7. The attribution distribution stated in the labelled current aggregate
+     (「全表当前口径 … 归属分布 …」) must match the attribution column of every
+     parsed row — not only the total, and not only the AUD-005 sub-table.
 
 Usage:
     check_assurance_register.py [--register PATH] [--evidence-policy PATH]
@@ -265,6 +268,42 @@ def parse_distribution(text: str) -> dict[str, int]:
     return distribution
 
 
+def parse_live_distribution(register_text: str) -> dict[str, int] | None:
+    """Parse the attribution distribution stated in the labelled live aggregate.
+
+    The register states its current whole-table distribution in prose, right
+    after the 「全表当前口径」 label:
+
+        **全表当前口径（R1.20）**：全表 **62** 条 = … ；归属分布 **已闭环 4 /
+        待重新验证 50 / 待整改 2 / 外部能力阻塞 6**。
+
+    Rule 6 checks the total in that same sentence; this parser reads the
+    per-attribution counts so they can be checked against the rows as well.
+    Only known 归属 terms are accepted — the surrounding prose may contain
+    other numbers (row counts, dates), and those must not be mistaken for a
+    distribution. Returns ``None`` when the paragraph states no distribution
+    at all, which the caller treats as a failure (fail-closed).
+    """
+    section5 = _section_text(register_text, "## 5.", "## 6.")
+    for paragraph in _paragraphs(section5):
+        if not _LIVE_AGGREGATE_LABEL.search(paragraph):
+            continue
+        marker = paragraph.find("归属分布")
+        if marker == -1:
+            return None
+        tail = paragraph[marker + len("归属分布") :]
+        # The distribution ends with the sentence; anything after it is prose.
+        tail = tail.split("。")[0]
+        distribution: dict[str, int] = {}
+        for match in re.finditer(r"([^\s/*]+)\s+(\d+)", tail):
+            term = match.group(1)
+            if term not in KNOWN_ATTRIBUTIONS:
+                continue
+            distribution[term] = int(match.group(2))
+        return distribution
+    return None
+
+
 def parse_gap_ev_from_policy(text: str) -> dict[str, str]:
     """Parse GAP-EV-01..05 status from `evidence-policy.md` §7."""
     statuses: dict[str, str] = {}
@@ -456,6 +495,36 @@ def check(rows: list[Row], register_text: str, policy_text: str) -> list[str]:
             f"main table has {total} rows — context: {context}"
         )
 
+    # Rule 7 — the attribution distribution of the labelled live aggregate must
+    # match the attribution column of every parsed row.
+    #
+    # Rule 6 checks the *total*; rule 4 checks the AUD-005 sub-table. Neither
+    # checks the per-attribution split of the whole table, which is where the
+    # R1.20 aggregate drifted (it claimed 待整改 2 while exactly one row carried
+    # that attribution, and under-counted 待重新验证 by one).
+    live_distribution = parse_live_distribution(register_text)
+    if live_distribution is None:
+        problems.append(
+            "§5's labelled current aggregate states no 归属分布 — the per-attribution "
+            f"split of the {total} rows must be stated explicitly so it can be checked"
+        )
+    else:
+        actual: dict[str, int] = {}
+        for row in rows:
+            actual[row.attribution] = actual.get(row.attribution, 0) + 1
+        for term, count in sorted(live_distribution.items()):
+            expected = actual.get(term, 0)
+            if count != expected:
+                problems.append(
+                    f"§5 全表当前口径 states {term}={count} but the main table counts "
+                    f"{expected}"
+                )
+        for term, count in sorted(actual.items()):
+            if term not in live_distribution:
+                problems.append(
+                    f"§5 全表当前口径 is missing 归属 {term!r} (the main table counts {count})"
+                )
+
     return problems
 
 
@@ -492,7 +561,8 @@ def main() -> None:
 
     print(
         f"ASSURANCE REGISTER GATE PASS: {len(rows)} rows, rule-6 attribution/status consistency "
-        "holds, §5 distribution matches the AUD-005 rows, and §4.6 agrees with evidence-policy.md §7."
+        "holds, §5 distribution matches the AUD-005 rows, the 全表当前口径 split matches all "
+        "rows, and §4.6 agrees with evidence-policy.md §7."
     )
     raise SystemExit(0)
 

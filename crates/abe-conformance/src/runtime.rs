@@ -166,6 +166,11 @@ pub struct ReferenceRuntime {
     evidence: Vec<EvidenceEnvelope>,
     /// Execution identifier.
     execution_id: StableId,
+    /// Producer identity stamped on every event this runtime emits (ABE-008 /
+    /// AUD3-F14). `None` means the runtime does not assert its origin, and a
+    /// consumer must then treat the event as unverified instead of assuming
+    /// the runtime produced it.
+    producer: Option<StableId>,
     /// Event sequence number (keeps event order stable and de-duplicable).
     event_seq: u64,
     /// Timestamp provider (for deterministic tests).
@@ -218,6 +223,7 @@ impl ReferenceRuntime {
             events: Vec::new(),
             evidence: Vec::new(),
             execution_id,
+            producer: None,
             event_seq: 0,
             clock: Box::new(SystemClock),
             adapter: None,
@@ -293,6 +299,23 @@ impl ReferenceRuntime {
     pub fn with_clock(mut self, clock: Box<dyn Clock>) -> Self {
         self.clock = clock;
         self
+    }
+
+    /// Bind the producer identity stamped on every event this runtime emits.
+    ///
+    /// The runtime is the origin of the events it emits, so it is the only
+    /// component allowed to assert that origin. Without a binding the events
+    /// carry `producer: None`, which is the honest "not asserted" state: a
+    /// consumer must treat such an event as unverified rather than assume the
+    /// runtime produced it (ABE-008 / AUD3-F14).
+    pub fn with_producer(mut self, producer: StableId) -> Self {
+        self.producer = Some(producer);
+        self
+    }
+
+    /// Set (or clear) the producer identity stamped on emitted events.
+    pub fn set_producer(&mut self, producer: Option<StableId>) {
+        self.producer = producer;
     }
 
     /// Grant a capability with a specific scope.
@@ -430,7 +453,7 @@ impl ReferenceRuntime {
             source_state: Some(source),
             target_state: Some(target_state.clone()),
             action_id: None,
-            producer: None,
+            producer: self.producer.clone(),
         });
         DispatchDecision::Allow
     }
@@ -701,7 +724,7 @@ impl ReferenceRuntime {
             source_state: Some(self.state.current_state.clone()),
             target_state: Some(self.state.current_state.clone()),
             action_id: Some(action_id.clone()),
-            producer: None,
+            producer: self.producer.clone(),
         });
 
         // Execute the tool (may fail or return indeterminate)
@@ -900,7 +923,7 @@ impl ReferenceRuntime {
             source_state: Some(self.state.current_state.clone()),
             target_state: None,
             action_id,
-            producer: None,
+            producer: self.producer.clone(),
         });
     }
 

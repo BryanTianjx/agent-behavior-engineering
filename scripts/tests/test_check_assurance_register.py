@@ -210,6 +210,39 @@ class TestAssuranceRegisterGate(unittest.TestCase):
         rc, stdout, stderr = run_gate(GOOD_REGISTER, policy)
         self.assertEqual(rc, 0, f"expected pass, got rc={rc}: {stderr}")
 
+    def test_wrong_distribution_in_labelled_aggregate_is_rejected(self):
+        # Rule 7: the per-attribution split of the labelled current aggregate
+        # must match the rows. The R1.20 aggregate claimed 待整改 2 while
+        # exactly one row carried that attribution — the gate missed it
+        # because rule 6 only checked the total.
+        register = GOOD_REGISTER.replace(
+            "归属分布 已闭环 1 / 待重新验证 3 / 待整改 1。",
+            "归属分布 已闭环 1 / 待重新验证 3 / 待整改 2。",
+        )
+        rc, _, stderr = run_gate(register, GOOD_POLICY)
+        self.assertNotEqual(rc, 0, "expected fail for a wrong 全表当前口径 distribution")
+        self.assertIn("全表当前口径 states 待整改=2", stderr)
+        self.assertIn("counts 1", stderr)
+
+    def test_distribution_missing_a_term_is_rejected(self):
+        register = GOOD_REGISTER.replace(
+            "归属分布 已闭环 1 / 待重新验证 3 / 待整改 1。",
+            "归属分布 已闭环 1 / 待重新验证 3。",
+        )
+        rc, _, stderr = run_gate(register, GOOD_POLICY)
+        self.assertNotEqual(rc, 0, "expected fail when the aggregate omits an 归属 term")
+        self.assertIn("is missing", stderr)
+        self.assertIn("待整改", stderr)
+
+    def test_missing_distribution_in_labelled_aggregate_is_rejected(self):
+        register = GOOD_REGISTER.replace(
+            "；归属分布 已闭环 1 / 待重新验证 3 / 待整改 1。",
+            "。",
+        )
+        rc, _, stderr = run_gate(register, GOOD_POLICY)
+        self.assertNotEqual(rc, 0, "expected fail when the aggregate states no 归属分布")
+        self.assertIn("states no 归属分布", stderr)
+
     def test_wrong_labelled_total_is_rejected(self):
         register = GOOD_REGISTER.replace("全表 **5** 条", "全表 **50** 条")
         rc, _, stderr = run_gate(register, GOOD_POLICY)
