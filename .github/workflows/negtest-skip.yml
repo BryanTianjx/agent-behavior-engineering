@@ -98,3 +98,4 @@ jobs:
           name: frontend-dependency-audit
           path: frontend/visualization-workspace/audit-report.json
           if-no-files-found: warn
+# commit B: file already present
