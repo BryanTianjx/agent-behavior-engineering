@@ -1,0 +1,19 @@
+name: Negtest Probe
+
+on:
+  pull_request:
+
+jobs:
+  negtest-schema-fixtures-skipped:
+    name: Schema Fixtures
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      - run: echo "negtest: this job never runs"
+
+  negtest-skipped:
+    name: Negtest Skipped Check
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      - run: echo "negtest: this job never runs"
