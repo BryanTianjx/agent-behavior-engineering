@@ -375,7 +375,23 @@ fn consumer_level(envelope: &EvidenceEnvelope, receipts: &[VerificationReceipt])
     let now = receipt
         .map(|receipt| receipt.verified_at_unix())
         .unwrap_or_else(|| abe_evidence::SystemTrustClock.now_unix());
-    TrustPolicy::effective_trust_at(envelope, receipt, now)
+    let Some(receipt) = receipt else {
+        // Without a consumer receipt, a producer-asserted verification claim
+        // (verification_status, producer identity, or a declared trust level)
+        // is declarative only and must not satisfy a requirement. Plain
+        // unclaimed evidence keeps the policy floor.
+        let claimed = envelope.verification_status == abe_evidence::VerificationStatus::Verified
+            || envelope.producer_identity.is_some()
+            || envelope.consumer_verified
+            || envelope.effective_trust_level.is_some()
+            || envelope.trust_level != abe_evidence::TrustPolicy::unverified_policy_level(envelope);
+        return if claimed {
+            abe_evidence::TrustLevel::Unverified
+        } else {
+            abe_evidence::TrustPolicy::unverified_policy_level(envelope)
+        };
+    };
+    TrustPolicy::effective_trust_at(envelope, Some(receipt), now)
 }
 
 fn evidence_item(

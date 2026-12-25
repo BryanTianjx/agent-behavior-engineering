@@ -18,7 +18,8 @@ use abe_conformance::{
 };
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};
-use abe_evidence::EvidenceEnvelope;
+use abe_evidence::ed25519_dalek::{SigningKey, VerifyingKey};
+use abe_evidence::{sign_envelope, EvidenceEnvelope, TrustRing, VerificationReceipt, Verifier};
 use abe_ir::{CanonicalIrPackage, ElementRef};
 use abe_model::verifier::{VerificationLimits, VerificationOutcome, VerificationReport};
 use abe_model::{MermaidBackend, ViewKind};
@@ -55,7 +56,51 @@ fn fixture_events(name: &str) -> Vec<abe_conformance::RuntimeEvent> {
 fn fixture_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     let path = fixture_dir(name).join("evidence.json");
     let raw = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{name}: {e}"));
-    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{name}: {e}"))
+    serde_json::from_str(&raw).unwrap_or_else(|e| panic!("{name} parses: {e}"))
+}
+
+const TEST_KEY_ID: &str = "key:behavior-test";
+const TEST_KEY_VERSION: u64 = 1;
+const TEST_NOW: i64 = 1_765_000_000;
+
+fn test_ring() -> TrustRing {
+    let signing = SigningKey::from_bytes(&[42u8; 32]);
+    let verifying = VerifyingKey::from(&signing);
+    let public_key_hex: String = verifying
+        .to_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let ring = serde_json::json!({
+        "keys": [{
+            "key_id": TEST_KEY_ID,
+            "key_version": TEST_KEY_VERSION,
+            "algorithm": "Ed25519",
+            "public_key_hex": public_key_hex,
+            "expires_at": None,
+            "revoked": false,
+        }]
+    });
+    TrustRing::parse(&ring.to_string()).expect("test trust ring parses")
+}
+
+/// Sign the fixture envelopes with the test key and verify them, returning the
+/// consumer receipts. The fixtures are producer artifacts; only a real
+/// verification can establish the trust the positive tests expect.
+fn signed_receipts(evidence: &[EvidenceEnvelope]) -> Vec<VerificationReceipt> {
+    let signing = SigningKey::from_bytes(&[42u8; 32]);
+    let verifier = Verifier::new(test_ring());
+    let mut receipts = Vec::new();
+    for envelope in evidence {
+        let mut signed = envelope.clone();
+        sign_envelope(&mut signed, TEST_KEY_ID, TEST_KEY_VERSION, &signing)
+            .expect("fixture evidence signs");
+        let verified = verifier
+            .verify_at(&signed, None, TEST_NOW)
+            .expect("fixture evidence verifies");
+        receipts.push(verified.receipt);
+    }
+    receipts
 }
 
 fn collect(events: Vec<abe_conformance::RuntimeEvent>) -> Vec<abe_conformance::CollectedEvent> {
@@ -628,25 +673,25 @@ fn assurance_of(
     reports: &[VerificationReport],
     payloads: bool,
 ) -> abe_conformance::AssuranceView {
+    assurance_with_receipts(timeline, evidence, reports, payloads, &[])
+}
+
+fn assurance_with_receipts(
+    timeline: &ExecutionTimeline,
+    evidence: &[EvidenceEnvelope],
+    reports: &[VerificationReport],
+    payloads: bool,
+    receipts: &[VerificationReceipt],
+) -> abe_conformance::AssuranceView {
     let contract = contract();
     assurance_view(AssuranceInputs {
         contract: &contract,
         timeline,
         evidence,
         formal_reports: reports,
-        receipts: &[],
+        receipts,
         payloads_supplied: payloads,
     })
-}
-
-/// Marks evidence as consumer-verified with the consumer's effective trust level.
-/// The fixture envelopes are producer artifacts; the assurance consumer must verify them
-/// before they can satisfy a requirement.
-fn verify_consumer_evidence(evidence: &mut [EvidenceEnvelope]) {
-    for envelope in evidence {
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(envelope.trust_level);
-    }
 }
 
 #[test]
@@ -715,10 +760,10 @@ fn missing_formal_reports_are_unknown_not_passed() {
 #[test]
 fn full_evidence_and_verified_report_is_supported() {
     let timeline = success_timeline();
-    let mut evidence = fixture_evidence("success");
-    verify_consumer_evidence(&mut evidence);
+    let evidence = fixture_evidence("success");
+    let receipts = signed_receipts(&evidence);
     let reports = vec![formal_report(VerificationOutcome::Verified, true)];
-    let view = assurance_of(&timeline, &evidence, &reports, true);
+    let view = assurance_with_receipts(&timeline, &evidence, &reports, true, &receipts);
     // timeline was built without payloads, so conformance_status is Partial (F01).
     // Assurance conclusion is InsufficientEvidence because conformance is not Conforming.
     assert_eq!(view.conformance_status, ConformanceStatus::Partial);
