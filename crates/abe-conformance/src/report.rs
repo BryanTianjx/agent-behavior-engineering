@@ -246,6 +246,12 @@ pub struct ConformanceEngine {
     /// the producer's own `consumer_verified` / `effective_trust_level`
     /// markers as proof.
     verifier: Option<Arc<dyn EvidenceVerifier>>,
+    /// When set (and no verifier is attached), even the policy ceiling granted
+    /// to unverified evidence is withheld: every envelope is `Unverified`.
+    /// Consumer endpoints that accept untrusted submissions must use this mode,
+    /// otherwise producer-only runtime observations could satisfy requirements
+    /// through the policy fallback.
+    strict_no_verifier: bool,
     /// The clock every validity decision is taken against.
     clock: Arc<dyn TrustClock>,
 }
@@ -255,6 +261,7 @@ impl Default for ConformanceEngine {
         Self {
             clock_skew_tolerance_seconds: DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS,
             verifier: None,
+            strict_no_verifier: false,
             clock: Arc::new(SystemTrustClock),
         }
     }
@@ -268,6 +275,17 @@ impl ConformanceEngine {
     /// unverified — the fail-closed default.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Restrict the engine to consumer-verified evidence.
+    ///
+    /// When no verifier is attached, every envelope is reported as
+    /// `Unverified`; producer-asserted policy levels cannot satisfy a
+    /// requirement. Use this for consumer endpoints that accept untrusted
+    /// submissions, where a producer-only trace must not be judged conformant.
+    pub fn strict_no_verifier(mut self) -> Self {
+        self.strict_no_verifier = true;
+        self
     }
 
     /// Set the clock skew tolerance (in seconds).
@@ -698,6 +716,9 @@ impl ConformanceEngine {
         }
         // The consumer-derived trust level of an envelope.
         let consumer_level = |envelope: &EvidenceEnvelope| -> TrustLevel {
+            if self.strict_no_verifier && self.verifier.is_none() {
+                return TrustLevel::Unverified;
+            }
             TrustPolicy::effective_trust_at(
                 envelope,
                 receipts.get(envelope.evidence_id.as_str()),
@@ -1298,7 +1319,7 @@ fn unmet_requirement_detail(
                     consumer_levels.get(candidate.evidence_id.as_str()).copied(),
                 )
                 .expect("a candidate that is not a match must report a gap");
-            Some(format!(
+            let mut detail = format!(
                 "no evidence envelope satisfies the binding ({required}); nearest candidate `{}` \
                  (producer `{}`, producer_kind `{}`, source_ref `{}`, trust_level `{}`) misses \
                  `{}`",
@@ -1308,7 +1329,19 @@ fn unmet_requirement_detail(
                 candidate.source_ref,
                 candidate.trust_level.as_str(),
                 gap.dimension()
-            ))
+            );
+            let consumer_level = consumer_levels.get(candidate.evidence_id.as_str()).copied();
+            if consumer_level == Some(TrustLevel::Unverified)
+                && (candidate.verification_status == VerificationStatus::Verified
+                    || candidate.producer_identity.is_some()
+                    || candidate.consumer_verified
+                    || candidate.effective_trust_level.is_some())
+            {
+                detail.push_str(
+                    " — no consumer receipt; producer-asserted verification_status/trust_level are declarative only",
+                );
+            }
+            Some(detail)
         }
         None => Some(format!(
             "no evidence envelope carries `evidence_type` `{}` (the requirement also binds \
