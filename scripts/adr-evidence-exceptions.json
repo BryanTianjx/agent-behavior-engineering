@@ -1,0 +1,8 @@
+[
+  {
+    "scope": "commit:1949cf8c",
+    "reason": "ABE-ADR-001..015 §5 的历史行引用的是本仓库重建前的基线提交 1949cf8c；该提交已不在当前仓库历史中（git cat-file -e 1949cf8c^{commit} 失败）。这是已登记的历史证据缺口：这些行尚未重新绑定到当前仓库中的真实提交，必须由文档负责人在本例外到期前重新绑定或改写。未经登记的伪造提交哈希一律拒绝。",
+    "owner": "ABE governance (docs/adr maintainer)",
+    "expiry": "2027-06-30T00:00:00Z"
+  }
+]

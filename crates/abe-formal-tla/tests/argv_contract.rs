@@ -55,6 +55,20 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
+/// Register the placeholder artifact as a test double.
+///
+/// The runner verifies the artifact digest against the registration manifest
+/// (`tools/tla/tool.lock.json` by default). A test double is not the pinned artifact,
+/// so it registers itself — the digest still has to match, it is simply registered for
+/// that artifact.
+fn register_test_double(runner: &mut TlcRunner, bytes: &[u8]) {
+    let digest = abe_core::Digest::of_bytes(bytes).as_str().to_string();
+    runner.lock_manifest = Some(format!(
+        r#"{{"schema":"abe.toolpin/v1","tool_id":"tlc-test-double","tool_name":"TLC test double","launcher":"java","version":"1.7.4","artifact":{{"name":"tla2tools.jar","url":"file:///test-double/tla2tools.jar","checksum":{{"algorithm":"sha256","value":"{digest}"}}}}}}"#
+    ));
+}
+
 /// Expand the manifest's own placeholders to obtain "the invocation form declared by the manifest".
 fn expand_invocation(
     invocation: &str,
@@ -237,6 +251,7 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     let mut runner = TlcRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
     assert!(
         runner.is_available(),
         "launcher + jar on disk must report the tool as available"
@@ -340,6 +355,7 @@ fn verifier_hands_the_generated_cfg_to_the_runner() {
     let mut runner = TlcRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
     assert!(runner.is_available(), "launcher + jar on disk is available");
 
     let verifier = TlaVerifier::new(runner);
@@ -429,6 +445,7 @@ fn output_that_merely_mentions_timeout_is_not_a_timeout_conclusion() {
     let mut runner = TlcRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
     assert!(runner.is_available(), "launcher + jar on disk is available");
 
     let properties = vec![property("P-default", "invariant")];
@@ -529,6 +546,7 @@ fn a_reported_deadlock_is_a_counterexample_not_a_pass() {
     let mut runner = TlcRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
     assert!(runner.is_available(), "launcher + jar on disk is available");
 
     let verifier = TlaVerifier::new(runner);
@@ -586,6 +604,7 @@ fn caller_memory_limit_is_enforced_in_the_spawned_argv() {
     let mut runner = TlcRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
 
     let verifier = TlaVerifier::new(runner);
     let artifact = verifier

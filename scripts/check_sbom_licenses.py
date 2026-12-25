@@ -13,6 +13,9 @@ Rules:
    waive anything.
 4. The SBOM set must be bound to the commit under test: the binding file must carry
    exactly the expected commit, so a stale SBOM from another build cannot be used.
+5. An SBOM whose `components` array is **empty** is a FAILURE. An empty component list
+   satisfies every per-component rule vacuously, so it is not evidence of a license-clean
+   build; it must never be reported as a successful license check.
 
 CycloneDX 1.5 license schema (confirmed against
 https://cyclonedx.org/schema/bom-1.5.schema.json, `definitions.licenseChoice`):
@@ -459,6 +462,15 @@ def main() -> None:
         if not isinstance(doc, dict) or not isinstance(doc.get("components"), list):
             errors.append(f"{path}: not a CycloneDX SBOM (missing components array)")
             continue
+        if not doc["components"]:
+            # Fail closed: an empty component list passes every per-component rule
+            # vacuously, so without this guard the gate would report a PASS for an
+            # SBOM that declares nothing at all.
+            errors.append(
+                f"{path}: SBOM declares zero components — an empty SBOM is not evidence "
+                "of a license-clean build"
+            )
+            continue
         for component in doc["components"]:
             if not isinstance(component, dict):
                 errors.append(f"{path}: component entry is not an object")
@@ -469,6 +481,13 @@ def main() -> None:
             errors.extend(component_errors)
             if has_declaration:
                 checked += 1
+
+    if checked == 0:
+        # Defence in depth: a PASS must never be printed for an SBOM set in which
+        # no component was validated at all.
+        errors.append(
+            "no component was validated across the SBOM set — the license gate has no evidence"
+        )
 
     if errors:
         for err in sorted(errors):

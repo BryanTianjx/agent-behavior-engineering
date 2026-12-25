@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use abe_core::toolpin::ToolPin;
 use abe_core::{Error, Result};
 
 /// Fallback value when no artifact name is registered (**not** a version declaration, only used to locate the file).
@@ -68,6 +69,14 @@ pub struct AlloyRunner {
     pub workdir: Option<PathBuf>,
     /// Counterexample archive directory (`None` writes the counterexample only into the report, not to disk).
     pub archive_dir: Option<PathBuf>,
+    /// Alternative tool registration manifest (raw JSON) that governs the artifact digest.
+    ///
+    /// The expected digest of the artifact about to be executed is **always** read from a
+    /// registration manifest; the embedded `tools/alloy/tool.lock.json` is the default and
+    /// the only registration production uses. This override exists so that a *test double*
+    /// can register its own artifact — the digest still has to match, it is simply
+    /// registered for that artifact.
+    pub lock_manifest: Option<String>,
 }
 
 impl Default for AlloyRunner {
@@ -87,6 +96,7 @@ impl Default for AlloyRunner {
             memory_limit_mb: 2048,
             workdir: None,
             archive_dir: None,
+            lock_manifest: None,
         }
     }
 }
@@ -143,6 +153,86 @@ impl AlloyRunner {
     pub fn with_archive_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.archive_dir = Some(dir.into());
         self
+    }
+
+    /// Register an alternative tool registration manifest (raw JSON, `abe.toolpin/v1`).
+    ///
+    /// The manifest stays the single source of truth for the expected artifact digest:
+    /// an alternative manifest must declare the schema, a pinned version and the artifact
+    /// checksum. This is a **test double** hook — production uses the embedded
+    /// `tools/alloy/tool.lock.json`.
+    pub fn with_lock_manifest(mut self, manifest: impl Into<String>) -> Self {
+        self.lock_manifest = Some(manifest.into());
+        self
+    }
+
+    /// The registration that governs the artifact digest (alternative manifest, or the embedded one).
+    fn registration(&self) -> Option<ToolPin> {
+        match &self.lock_manifest {
+            Some(raw) => crate::toolchain::tool_from_manifest(raw),
+            None => crate::toolchain::pinned_tool().cloned(),
+        }
+    }
+
+    /// The expected SHA-256 digest of the artifact, as registered.
+    ///
+    /// `None` means the registration pins no usable checksum — in that case the artifact
+    /// cannot be verified and must not be executed.
+    fn expected_artifact_digest(&self) -> Option<String> {
+        let pin = self.registration()?;
+        let checksum = pin.artifact.as_ref()?.checksum.as_ref()?;
+        let value = checksum.value.as_deref()?.trim();
+        if value.is_empty() {
+            return None;
+        }
+        Some(value.to_ascii_lowercase())
+    }
+
+    /// Verify the artifact about to be executed against the registered digest (fail closed).
+    ///
+    /// A versioned download URL is not an integrity guarantee, and a jar handed to the
+    /// runner from the environment (`ABE_ALLOY_JAR`) is exactly the artifact an attacker
+    /// could replace. The digest therefore comes from the registration manifest
+    /// (`tools/alloy/tool.lock.json`) and a mismatch refuses the run: an unverified
+    /// artifact is never executed, and never reported as a pass.
+    pub fn verify_artifact_digest(&self) -> Result<()> {
+        let jar = self.jar_path();
+        let Some(expected) = self.expected_artifact_digest() else {
+            return Err(Error::Other(format!(
+                "no sha256 checksum is registered for the Alloy artifact {} — the artifact \
+                 cannot be verified and must not be executed (this is NOT a pass)",
+                jar.display()
+            )));
+        };
+        let algorithm = self
+            .registration()
+            .and_then(|pin| pin.artifact)
+            .and_then(|artifact| artifact.checksum)
+            .map(|checksum| checksum.algorithm)
+            .unwrap_or_default();
+        if !algorithm.eq_ignore_ascii_case("sha256") {
+            return Err(Error::Other(format!(
+                "the Alloy artifact {} is registered with the unsupported checksum algorithm \
+                 '{algorithm}' — only sha256 can be verified here (this is NOT a pass)",
+                jar.display()
+            )));
+        }
+        let bytes = std::fs::read(&jar).map_err(|error| {
+            Error::Other(format!(
+                "the Alloy artifact {} cannot be read: {error} (tool unavailable; this is NOT a pass)",
+                jar.display()
+            ))
+        })?;
+        let actual = abe_core::Digest::of_bytes(&bytes).as_str().to_string();
+        if actual != expected {
+            return Err(Error::Other(format!(
+                "the Alloy artifact {} does not match the registered digest: expected sha256 \
+                 {expected}, got {actual} — refusing to execute an unverified artifact \
+                 (this is NOT a pass)",
+                jar.display()
+            )));
+        }
+        Ok(())
     }
 
     /// Set the directory where the model is written.
@@ -242,6 +332,15 @@ impl AlloyRunner {
                 model_path.display()
             )));
         }
+        // Fail closed **before** anything is executed: under the pinned launch the
+        // artifact handed to the JVM must be the registered one. A jar supplied from
+        // the environment (`ABE_ALLOY_JAR`) is exactly the artifact that could have been
+        // replaced, so its digest is verified against the lock manifest first
+        // (ABE-AUD-005 R1.0, Issue #78). The direct launch mode passes no jar to the
+        // launcher, so there is no registered artifact to verify there.
+        if self.launch == AlloyLaunch::Pinned {
+            self.verify_artifact_digest()?;
+        }
         let argv = self.command_argv(model_path);
         // Subprocess supervision (audit ABE-011): concurrently consume stdout/stderr + terminate the whole process group on timeout.
         // The old implementation only polled `try_wait()` without reading pipes; once tool output filled the 64 KiB buffer,
@@ -309,6 +408,19 @@ fn launcher_answers(binary: &str, probe: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Register the placeholder artifact as a test double.
+    ///
+    /// The runner verifies the artifact digest against the registration manifest
+    /// (`tools/alloy/tool.lock.json` by default). A test double is not the pinned
+    /// artifact, so it registers itself — the digest still has to match, it is simply
+    /// registered for that artifact.
+    fn register_test_double(runner: &mut AlloyRunner, bytes: &[u8]) {
+        let digest = abe_core::Digest::of_bytes(bytes).as_str().to_string();
+        runner.lock_manifest = Some(format!(
+            r#"{{"schema":"abe.toolpin/v1","tool_id":"alloy-test-double","tool_name":"Alloy test double","launcher":"java","version":"6.2.0","artifact":{{"name":"org.alloytools.alloy.dist.jar","url":"file:///test-double/org.alloytools.alloy.dist.jar","checksum":{{"algorithm":"sha256","value":"{digest}"}}}}}}"#
+        ));
+    }
 
     #[test]
     fn pinned_argv_puts_the_jar_after_dash_jar_and_the_model_last() {
@@ -381,6 +493,71 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The artifact digest check must refuse an artifact that is not the registered one.
+    ///
+    /// Before the check was moved into the crate, a jar supplied from the environment
+    /// (`ABE_ALLOY_JAR`) was executed without any verification: the digest was only
+    /// verified by the CI workflow, so a locally supplied jar ran unverified.
+    #[test]
+    fn the_default_registration_refuses_an_unregistered_artifact() {
+        let dir = std::env::temp_dir().join(format!("abe-alloy-digest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+
+        let runner = AlloyRunner::default().with_workdir(&dir);
+        std::fs::write(runner.jar_path(), b"not the pinned artifact").expect("write placeholder");
+        let error = runner
+            .verify_artifact_digest()
+            .expect_err("an unregistered artifact must be refused");
+        let message = error.to_string();
+        assert!(
+            message.contains("does not match the registered digest"),
+            "got: {message}"
+        );
+        assert!(message.contains("NOT a pass"), "got: {message}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A missing artifact is not a pass either: the run must fail closed.
+    #[test]
+    fn a_missing_artifact_is_refused() {
+        let dir = std::env::temp_dir().join(format!("abe-alloy-missing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+
+        let runner = AlloyRunner::default().with_workdir(&dir);
+        let error = runner
+            .verify_artifact_digest()
+            .expect_err("a missing artifact must be refused");
+        let message = error.to_string();
+        assert!(message.contains("cannot be read"), "got: {message}");
+        assert!(message.contains("NOT a pass"), "got: {message}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A test double registers its own artifact; the digest still has to match.
+    #[test]
+    fn a_registered_test_double_artifact_is_accepted() {
+        let dir = std::env::temp_dir().join(format!("abe-alloy-double-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+
+        let bytes = b"test double artifact";
+        let runner = AlloyRunner::default().with_workdir(&dir);
+        std::fs::write(runner.jar_path(), bytes).expect("write test double");
+        assert!(
+            runner.verify_artifact_digest().is_err(),
+            "the unregistered test double must be refused"
+        );
+
+        let mut runner = runner;
+        register_test_double(&mut runner, bytes);
+        runner
+            .verify_artifact_digest()
+            .expect("a registered test double artifact must be accepted");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Write a launcher that exits 0 for any argument, returning its path.
     fn noop_launcher(dir: &std::path::Path) -> std::path::PathBuf {
         let path = dir.join(if cfg!(windows) { "noop.bat" } else { "noop.sh" });
@@ -418,6 +595,7 @@ mod tests {
 
         let mut runner = AlloyRunner::default().with_workdir(workdir);
         runner.binary = script.to_string_lossy().to_string();
+        register_test_double(&mut runner, b"jar");
         let (outcome, output) = runner.run(&model, 30).expect("run");
         assert_eq!(outcome, AlloyOutcome::Unsatisfiable, "output: {output}");
     }
@@ -444,6 +622,7 @@ mod tests {
 
         let mut runner = AlloyRunner::default().with_workdir(workdir);
         runner.binary = script.to_string_lossy().to_string();
+        register_test_double(&mut runner, b"jar");
         let (outcome, output) = runner.run(&model, 30).expect("run");
         assert_eq!(outcome, AlloyOutcome::Satisfiable, "output: {output}");
     }

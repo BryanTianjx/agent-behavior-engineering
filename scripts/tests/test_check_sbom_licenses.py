@@ -105,6 +105,25 @@ class TestSbomLicenseGate(unittest.TestCase):
         self.assertNotEqual(rc, 0, "expected fail for a license outside the allowlist")
         self.assertIn("not on the allowlist", stderr)
 
+    def test_empty_component_list_fails(self):
+        # An SBOM with an empty `components` array satisfies every per-component
+        # rule vacuously. Before the zero-component guard the gate printed
+        # "SBOM LICENSE GATE PASS: 1 SBOM file(s), 0 component(s) validated"
+        # and exited 0 — an empty SBOM was accepted as a license-clean build.
+        rc, stdout, stderr = run_gate({"a.cdx.json": sbom([])})
+        self.assertNotEqual(rc, 0, "an SBOM with zero components must not pass the license gate")
+        self.assertIn("zero components", stderr)
+        self.assertNotIn("SBOM LICENSE GATE PASS", stdout)
+
+    def test_empty_component_list_in_one_of_several_files_fails(self):
+        # One empty SBOM in a set must not be carried by a healthy sibling.
+        rc, _, stderr = run_gate({
+            "a.cdx.json": sbom([component("serde", "MIT")]),
+            "empty.cdx.json": sbom([]),
+        })
+        self.assertNotEqual(rc, 0, "an empty SBOM in the set must fail the license gate")
+        self.assertIn("zero components", stderr)
+
     def test_missing_sbom_fails(self):
         rc, _, stderr = run_gate({})
         self.assertNotEqual(rc, 0, "expected fail when no SBOM input exists")

@@ -58,6 +58,20 @@ fn scratch_dir(name: &str) -> PathBuf {
     dir
 }
 
+#[cfg(unix)]
+/// Register the placeholder artifact as a test double.
+///
+/// The runner verifies the artifact digest against the registration manifest
+/// (`tools/alloy/tool.lock.json` by default). A test double is not the pinned artifact,
+/// so it registers itself — the digest still has to match, it is simply registered for
+/// that artifact.
+fn register_test_double(runner: &mut AlloyRunner, bytes: &[u8]) {
+    let digest = abe_core::Digest::of_bytes(bytes).as_str().to_string();
+    runner.lock_manifest = Some(format!(
+        r#"{{"schema":"abe.toolpin/v1","tool_id":"alloy-test-double","tool_name":"Alloy test double","launcher":"java","version":"6.2.0","artifact":{{"name":"org.alloytools.alloy.dist.jar","url":"file:///test-double/org.alloytools.alloy.dist.jar","checksum":{{"algorithm":"sha256","value":"{digest}"}}}}}}"#
+    ));
+}
+
 fn expand_invocation(invocation: &str, workdir: &Path, model: &Path, heap_mb: u64) -> String {
     invocation
         .replace("<workdir>", &workdir.display().to_string())
@@ -140,6 +154,7 @@ fn pinned_launch_spawns_the_manifest_argv_against_a_fake_java() {
     let mut runner = AlloyRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
     assert!(
         runner.is_available(),
         "launcher + jar on disk must report the tool as available"
@@ -219,6 +234,7 @@ fn an_encoded_model_is_verified_through_the_fake_launcher() {
     let mut runner = AlloyRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
 
     let verifier = AlloyVerifier::new(runner);
     let mut artifact = verifier
@@ -271,6 +287,7 @@ fn caller_memory_limit_is_enforced_in_the_spawned_argv() {
     let mut runner = AlloyRunner::default().with_workdir(&workdir);
     runner.binary = script.to_string_lossy().to_string();
     std::fs::write(runner.jar_path(), b"jar placeholder").expect("write jar placeholder");
+    register_test_double(&mut runner, b"jar placeholder");
 
     let verifier = AlloyVerifier::new(runner);
     let artifact = verifier

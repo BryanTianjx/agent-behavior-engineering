@@ -13,13 +13,25 @@
    Implemented/Tested/Verified/Released 行，且必须携带 superseded_by 字段。
 6. 索引一致性：docs/adr/README.md 索引表中的状态列必须与各 ADR 正文 §5
    实施状态表中的最高状态一致。
+7. 证据可核验（不再停留在"字段非空"）：
+   - 引用的 commit 必须真实存在于仓库历史（`git cat-file -e <sha>^{commit}`），
+     伪造的提交哈希不是证据；
+   - 引用的 ci_run 必须是可核验的运行标识（workflow 引用 / run 链接 / run id），
+     自由文本不是证据；
+   - 仓库历史不可用时（例如浅克隆或非 git 目录），门禁**显式告警并失败**，
+     绝不把"无法核验"当作通过；
+   - 已知的历史缺口必须登记在例外表 scripts/adr-evidence-exceptions.json
+     （scope/reason/owner/expiry 齐全且未过期），否则不予豁免。
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
+import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +39,34 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ENV_REPO_ROOT = Path(os.environ.get("ABE_REPO_ROOT", str(REPO_ROOT)))
 ADR_DIR = ENV_REPO_ROOT / "docs" / "adr"
 README_PATH = ADR_DIR / "README.md"
+
+# 证据例外登记表：已知的历史缺口必须显式登记（scope/reason/owner/expiry），
+# 否则门禁不予豁免。登记表属于门禁本身，因此固定在脚本目录，不随注入根目录漂移。
+EXCEPTIONS_PATH = Path(
+    os.environ.get(
+        "ABE_ADR_EXCEPTIONS",
+        str(Path(__file__).resolve().parent / "adr-evidence-exceptions.json"),
+    )
+)
+
+# git 调用超时（秒）：证据核验不能无限期挂起。
+GIT_TIMEOUT = 30
+
+# 表格中表示"无"的占位符：这些值不构成证据引用，不做核验。
+PLACEHOLDER_VALUES = {"", "-", "--", "---", "—", "–", "n/a", "N/A"}
+
+# 合法的提交哈希形态（7–40 位十六进制，git 的缩写与全长）。
+COMMIT_REFERENCE_PATTERN = re.compile(r"^[0-9a-fA-F]{7,40}$")
+
+# 合法的 CI 运行标识形态：
+# - workflow 引用：.github/workflows/ci.yml#quality
+# - 运行链接：https://github.com/<owner>/<repo>/actions/runs/<run id>
+# - 纯 run id：#1234567890
+CI_RUN_REFERENCE_PATTERNS = (
+    re.compile(r"^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml(#[A-Za-z0-9._-]+)?$"),
+    re.compile(r"^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/actions/runs/\d+$"),
+    re.compile(r"^#?\d{5,}$"),
+)
 
 VALID_STATUSES = {
     "Proposed", "Under Review", "Accepted", "Implemented",
@@ -94,6 +134,169 @@ def fail(msg: str) -> None:
     sys.exit(1)
 
 
+# ---------------------------------------------------------------------------
+# 证据核验：commit 存在性 + ci_run 形态 + 例外登记表
+#
+# 「字段非空」不是证据：伪造的提交哈希和自由文本的运行标识曾经可以直接通过
+# 本门禁。这里把证据引用变成可核验的引用，并且核验不了时显式失败。
+# ---------------------------------------------------------------------------
+
+_GIT_REPO_CACHE: dict[str, bool] = {}
+_COMMIT_CACHE: dict[tuple[str, str], bool | None] = {}
+
+
+def git_repository_available(root: Path) -> bool:
+    """仓库历史是否可以从 `root` 访问。"""
+    key = str(root)
+    if key not in _GIT_REPO_CACHE:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--git-dir"],
+                capture_output=True,
+                text=True,
+                timeout=GIT_TIMEOUT,
+            )
+            _GIT_REPO_CACHE[key] = proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _GIT_REPO_CACHE[key] = False
+    return _GIT_REPO_CACHE[key]
+
+
+def commit_exists(root: Path, sha: str) -> bool | None:
+    """`sha` 是否是仓库中真实存在的提交。
+
+    返回 `None` 表示**无法核验**（仓库历史不可用：非 git 目录、浅克隆缺少该
+    提交对象、git 不可用）。调用方必须把 `None` 当作失败处理——「无法核验」
+    绝不能被读成通过。
+    """
+    key = (str(root), sha)
+    if key in _COMMIT_CACHE:
+        return _COMMIT_CACHE[key]
+    result: bool | None
+    if not git_repository_available(root):
+        result = None
+    else:
+        try:
+            proc = subprocess.run(
+                ["git", "-C", str(root), "cat-file", "-e", f"{sha}^{{commit}}"],
+                capture_output=True,
+                text=True,
+                timeout=GIT_TIMEOUT,
+            )
+            result = proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            result = None
+    _COMMIT_CACHE[key] = result
+    return result
+
+
+def validate_evidence_exception(entry: object, index: int) -> list[str]:
+    """例外必须写明 scope / reason / owner / 未过期的 expiry，缺一不可。"""
+    errors: list[str] = []
+    if not isinstance(entry, dict):
+        return [f"证据例外[{index}] 必须是对象"]
+    for field in ("scope", "reason", "owner", "expiry"):
+        if not entry.get(field):
+            errors.append(f"证据例外[{index}] 缺少必填字段：{field}")
+    expiry = entry.get("expiry")
+    if expiry:
+        try:
+            exp = datetime.fromisoformat(str(expiry).replace("Z", "+00:00"))
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp <= datetime.now(timezone.utc):
+                errors.append(f"证据例外[{index}] expiry 必须晚于当前时间：{expiry}")
+        except ValueError:
+            errors.append(f"证据例外[{index}] expiry 不是合法日期：{expiry}")
+    return errors
+
+
+def load_evidence_exceptions(path: Path) -> tuple[list[dict], list[str]]:
+    """加载证据例外登记表，返回 (有效例外, 登记表自身的问题)。"""
+    if not path.exists():
+        return [], [f"ADR 证据例外登记表不存在：{path}"]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [], [f"ADR 证据例外登记表不是合法 JSON：{path} ({exc})"]
+    if not isinstance(data, list):
+        return [], [f"ADR 证据例外登记表必须是 JSON 数组：{path}"]
+    valid: list[dict] = []
+    problems: list[str] = []
+    for index, entry in enumerate(data):
+        entry_errors = validate_evidence_exception(entry, index)
+        if entry_errors:
+            problems.extend(entry_errors)
+        elif isinstance(entry, dict):
+            valid.append(entry)
+    return valid, problems
+
+
+def exception_covers(exceptions: list[dict], scope: str) -> dict | None:
+    """返回覆盖该 scope 的有效例外（没有则 None）。"""
+    for entry in exceptions:
+        if str(entry.get("scope", "")) == scope:
+            return entry
+    return None
+
+
+def check_commit_reference(
+    path: Path,
+    row: int,
+    item: str,
+    sha: str,
+    exceptions: list[dict],
+    waivers: dict[tuple[str, str], int],
+) -> list[str]:
+    """核验引用的 commit：必须是仓库历史中真实存在的提交。"""
+    errors: list[str] = []
+    if not COMMIT_REFERENCE_PATTERN.match(sha):
+        return [
+            f"{path} §5 第 {row} 行（{item}）：commit {sha!r} 不是合法的提交哈希，证据无效"
+        ]
+    scope = f"commit:{sha}"
+    exception = exception_covers(exceptions, scope)
+    if exception is not None:
+        key = (str(path), scope)
+        waivers[key] = waivers.get(key, 0) + 1
+        return errors
+    exists = commit_exists(ENV_REPO_ROOT, sha)
+    if exists is None:
+        return [
+            f"{path} §5 第 {row} 行（{item}）：无法核验 commit {sha}"
+            f"（仓库历史不可用：git 无法在 {ENV_REPO_ROOT} 解析该提交）——"
+            "证据不可核验，门禁不得通过"
+        ]
+    if not exists:
+        return [
+            f"{path} §5 第 {row} 行（{item}）：commit {sha} 在仓库历史中不存在，证据无效"
+        ]
+    return errors
+
+
+def check_ci_run_reference(
+    path: Path,
+    row: int,
+    item: str,
+    value: str,
+    exceptions: list[dict],
+    waivers: dict[tuple[str, str], int],
+) -> list[str]:
+    """核验引用的 ci_run：必须是可核验的运行标识（而不是自由文本）。"""
+    if any(pattern.match(value) for pattern in CI_RUN_REFERENCE_PATTERNS):
+        return []
+    scope = f"ci_run:{value}"
+    exception = exception_covers(exceptions, scope)
+    if exception is not None:
+        key = (str(path), scope)
+        waivers[key] = waivers.get(key, 0) + 1
+        return []
+    return [
+        f"{path} §5 第 {row} 行（{item}）：CI 运行标识 {value!r} 不是可核验的运行引用"
+        "（必须是 workflow 引用、运行链接或 run id）"
+    ]
+
+
 def parse_table_rows(md_text: str, header_pattern: str) -> list[list[str]]:
     """从 Markdown 文本中提取给定表头后的数据行。
 
@@ -137,8 +340,16 @@ def find_section5_table(md_text: str) -> str | None:
     return "\n".join(table_lines) if table_lines else None
 
 
-def check_adr_file(path: Path) -> tuple[list[str], str]:
-    """检查单个 ADR 文件，返回错误信息列表。"""
+def check_adr_file(
+    path: Path,
+    exceptions: list[dict],
+    waivers: dict[tuple[str, str], int],
+) -> tuple[list[str], str]:
+    """检查单个 ADR 文件，返回错误信息列表。
+
+    `exceptions` 是证据例外登记表中的有效例外，`waivers` 收集「已豁免但
+    仍需人工处理」的可见告警（按 文件 + scope 聚合）。
+    """
     errors: list[str] = []
     text = path.read_text(encoding="utf-8")
     section5 = find_section5_table(text)
@@ -197,6 +408,25 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
                 if col >= len(cells) or not cells[col] or cells[col] in ("—", "-"):
                     errors.append(
                         f"{path} §5 第 {i+1} 行（{item}，状态={status}）：缺少证据字段 {field}"
+                    )
+
+        # 2b. 证据可核验：引用的 commit 必须真实存在，ci_run 必须是可核验的运行标识
+        if pure_status:
+            if COL_COMMIT < len(cells):
+                commit_value = cells[COL_COMMIT].strip()
+                if commit_value and commit_value not in PLACEHOLDER_VALUES:
+                    errors.extend(
+                        check_commit_reference(
+                            path, i + 1, item, commit_value, exceptions, waivers
+                        )
+                    )
+            if COL_CI < len(cells):
+                ci_value = cells[COL_CI].strip()
+                if ci_value and ci_value not in PLACEHOLDER_VALUES:
+                    errors.extend(
+                        check_ci_run_reference(
+                            path, i + 1, item, ci_value, exceptions, waivers
+                        )
                     )
 
         # 3. 代码路径存在（Implemented）：只检查看起来像文件路径的反引号内容
@@ -282,7 +512,7 @@ def check_adr_file(path: Path) -> tuple[list[str], str]:
     return errors, highest_status
 
 
-def check_index_consistency() -> list[str]:
+def check_index_consistency(exceptions: list[dict]) -> list[str]:
     """检查 README 索引表与各 ADR 正文 §5 表的最高状态一致性。"""
     errors: list[str] = []
     readme = README_PATH.read_text(encoding="utf-8")
@@ -321,7 +551,7 @@ def check_index_consistency() -> list[str]:
         if not path.exists():
             errors.append(f"README 索引引用不存在的文件：{adr_file}")
             continue
-        _errors, highest_status = check_adr_file(path)
+        _errors, highest_status = check_adr_file(path, exceptions, {})
         errors.extend(_errors)
         if highest_status and index_status:
             # 提取反引号中的状态
@@ -337,15 +567,23 @@ def check_index_consistency() -> list[str]:
 
 def main() -> None:
     all_errors: list[str] = []
+    waivers: dict[tuple[str, str], int] = {}
+
+    # 证据例外登记表：缺失或不完整即失败（fail closed）
+    exceptions, exception_problems = load_evidence_exceptions(EXCEPTIONS_PATH)
+    all_errors.extend(exception_problems)
 
     # 检查所有 ADR 文件
     adr_files = sorted(ADR_DIR.glob("ABE-ADR-*.md"))
     for path in adr_files:
-        errors, _ = check_adr_file(path)
+        errors, _ = check_adr_file(path, exceptions, waivers)
         all_errors.extend(errors)
 
     # 检查索引一致性
-    all_errors.extend(check_index_consistency())
+    all_errors.extend(check_index_consistency(exceptions))
+
+    # 去重：同一个 ADR 文件会被主流程与索引一致性流程各检查一次。
+    all_errors = list(dict.fromkeys(all_errors))
 
     if all_errors:
         for e in all_errors:
@@ -353,6 +591,21 @@ def main() -> None:
         print(f"\n{len(all_errors)} 个 ADR 一致性检查失败")
         sys.exit(1)
 
+    # 例外必须显式可见：一份「有豁免的通过」不能被读成干净通过。
+    if waivers:
+        total = sum(waivers.values())
+        for (file_path, scope), count in sorted(waivers.items()):
+            exception = exception_covers(exceptions, scope) or {}
+            print(
+                f"::warning::{file_path}：{count} 行证据引用 {scope} 无法核验"
+                f"（不在仓库历史中 / 不可核验），由已登记例外豁免"
+                f"（owner={exception.get('owner')}，expiry={exception.get('expiry')}）"
+                f"——这些行尚未绑定到真实证据"
+            )
+        print(
+            f"\n注意：{total} 条证据引用依赖已登记的例外"
+            f"（登记表：{EXCEPTIONS_PATH}），到期后必须重新核验或修正证据。"
+        )
     print(f"ADR 一致性检查通过：{len(adr_files)} 个 ADR 文件均符合规范")
 
 

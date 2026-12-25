@@ -50,6 +50,34 @@ pub fn pinned_artifact_name() -> Option<&'static str> {
         .map(|artifact| artifact.name.as_str())
 }
 
+/// Registered artifact checksum algorithm (e.g. `sha256`); `None` when no artifact is registered.
+pub fn pinned_checksum_algorithm() -> Option<&'static str> {
+    pinned_tool()
+        .and_then(|pin| pin.artifact.as_ref())
+        .and_then(|artifact| artifact.checksum.as_ref())
+        .map(|checksum| checksum.algorithm.as_str())
+}
+
+/// Registered artifact checksum value (lowercase hex); `None` when the checksum is not pinned.
+///
+/// This is the **only** place the expected artifact digest comes from: the lock manifest
+/// is the single source of truth, so a digest literal cannot drift between the manifest,
+/// the CI workflow and the runner.
+pub fn pinned_checksum_value() -> Option<&'static str> {
+    pinned_tool()
+        .and_then(|pin| pin.artifact.as_ref())
+        .and_then(|artifact| artifact.checksum.as_ref())
+        .and_then(|checksum| checksum.value.as_deref())
+}
+
+/// Parse an alternative registration manifest with the same rules as the embedded one.
+///
+/// Used by the runner so that a *test double* can register its own artifact; the
+/// repository manifest remains the default (and the only registration production uses).
+pub fn tool_from_manifest(raw: &str) -> Option<ToolPin> {
+    load_lock_manifest(raw)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
