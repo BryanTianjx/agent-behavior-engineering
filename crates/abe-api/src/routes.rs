@@ -182,7 +182,7 @@ async fn verify_evidence(
             Json(serde_json::json!({
                 "verified": true,
                 "consumer_verified": true,
-                "trust_level": verified.receipt.trust_level,
+                "trust_level": verified.trust_level(),
                 "receipt": verified.receipt,
             })),
         )
