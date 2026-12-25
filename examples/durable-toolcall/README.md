@@ -60,9 +60,35 @@ cargo test -p abe-cli --test example_packs
 `unknown-outcome` 轨迹只能 `PARTIAL`（缺 `EV-EXTERNAL-RESULT`，`ABE-CONF-010`），
 且该轨迹里只有一次外部调用派发（没有自动重试）。
 
+## 持久化与恢复（ABE-REV-019 / Issue #114）
+
+`abe-storage::execution_store::ExecutionStore`（SQLite）提供持久化的尝试日志，
+`abe-conformance::durable_execution::DurableEngine` 提供崩溃恢复语义。崩溃窗口的
+唯一事实来源是排序契约：
+
+**持久化 intent 并提交 → 派发外部副作用 → 持久化结果并提交**
+
+派发窗口由第二次持久化写入（`mark_dispatch_started`，清空 `effect_confirmed`）打开，
+因此恢复可以区分两种崩溃：
+
+| 崩溃位置 | 落盘事实 | 恢复结论 |
+| --- | --- | --- |
+| intent 写入之前 | 无记录 | 无副作用；未派发 |
+| intent 写入之后、副作用之前 | `effect_confirmed = false` | 未派发；可用**同一幂等键**安全重试 |
+| 副作用之后、结果写入之前 | `effect_confirmed = NULL` | `ReconciliationRequired`：需外部对账，禁止重派 |
+| 结果写入之后 | 终态 | 无需恢复 |
+
+幂等键由 `(instance_id, contract_id, tool_call_id)` 确定性派生，跨进程重启保持不变；
+重试复用同一把键，`UNKNOWN_OUTCOME` 永不被降级为「无副作用」。
+
 ## 已知限制
 
-- 不实现真实外部系统、持久化日志或 checkpoint：恢复事件是手写轨迹，用于符合性检查。
-- `prohibited_behaviors` 与 `retry_and_timeout_policies` 在契约里有字段，但
-  `abe-conformance` 与参考 Runtime 没有对应强制执行点（见仓库 CHANGELOG「已知限制」），
-  因此「P4 成立」的证据是 IR 分类 + 契约传播 + 轨迹断言，不是 Runtime 强制。
+- 不实现真实外部系统：恢复事件是手写轨迹，用于符合性检查。
+- `prohibited_behaviors` 现在有 Runtime 强制执行点：当禁止项的 `ir_element_ref`
+  显式指向某个动作时，参考 Runtime 拒绝派发该动作；自然语言 `description` 谓词仍不求值。
+- `retry_and_timeout_policies` 现在对 `unknown_outcome` 分类有强制执行点：上一次结果
+  未知时，参考 Runtime 拒绝再次派发该动作（`RejectionReason::UnknownOutcomeNotRetryable`），
+  必须先显式对账（`ReferenceRuntime::reconcile_action_outcome`）才能再次派发。
+  其余 retry class（`safe` / `idempotent_only` / `never`）暂不做强制。
+- 本目录的轨迹 fixtures 与 `ExecutionStore` 是两条独立路径：fixtures 用于符合性检查，
+  `ExecutionStore` 用于崩溃一致性验证。
