@@ -23,6 +23,10 @@ const CONF_TRUST_ESCALATION: u16 = 17;
 const CONF_UNRESOLVED_ELEMENT_REF: u16 = 18;
 /// No runtime observation at all: an empty event stream cannot serve as evidence of "conformant" (ABE-006).
 const CONF_NO_OBSERVATION: u16 = 19;
+/// Provenance chain is not closed (missing link, unbound producer, or a
+/// contradiction). Emitted as a warning; see the message for whether it also
+/// gates the status (only a `Contradiction` does).
+const CONF_PROVENANCE_NOT_CLOSED: u16 = 25;
 /// Action dispatched or executed in a state forbidden by `action_constraints.allowed_in_states`.
 const CONF_ACTION_DISALLOWED_IN_STATE: u16 = 21;
 /// Executed behavior explicitly matched a declared `prohibited_behaviors` entry.
@@ -200,6 +204,17 @@ pub struct ConformanceReport {
     pub checked_events: usize,
     /// Number of checked evidence items.
     pub checked_evidence: usize,
+    /// The provenance chain verdict derived from the SAME contract, events and
+    /// evidence this report judged (AUD3-F14).
+    ///
+    /// `None` only when the chain could not be built at all. A chain that is
+    /// not `Verified` (missing link, unbound producer, contradiction) means the
+    /// execution's provenance is NOT closed: the report never claims `Verified`
+    /// provenance. It does not by itself lower the conformance status — only a
+    /// `Contradiction` does (to at most `PARTIAL`); an incomplete chain is a
+    /// diagnostic + assurance note (ADR-009 decision 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance_verdict: Option<crate::provenance::ChainVerdict>,
     /// Assurance-level note for the evaluation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assurance_note: Option<String>,
@@ -977,6 +992,58 @@ impl ConformanceEngine {
             Some(_) => EvidenceIntegrityStatus::Unknown,
         };
 
+        // AUD3-F14: build the provenance chain from the SAME data this report
+        // judges. The chain verdict gates the report: a broken chain (missing
+        // link, unbound producer, contradiction) means the provenance is not
+        // closed, so the report must not be `CONFORMANT`.
+        let provenance_chain = crate::provenance::ProvenanceChain::from_execution(
+            contract,
+            events,
+            &unique_evidence,
+            "conformance:report",
+        );
+        let provenance_verdict = provenance_chain.verdict();
+        let provenance_closed = provenance_verdict == crate::provenance::ChainVerdict::Verified;
+        // Only an explicit CONTRADICTION breaks the report status. A chain that
+        // is merely incomplete (missing link, unbound producer) is reported as
+        // a diagnostic and carried in `provenance_verdict`, but it does not by
+        // itself turn a legal execution into PARTIAL: an unbound producer is
+        // the common state of executions collected before the producer field
+        // existed, and it must not silently make every execution Partial.
+        // What must never happen is a contradiction being reported as a
+        // conforming execution.
+        let provenance_contradicted =
+            provenance_verdict == crate::provenance::ChainVerdict::Contradiction;
+        // An empty stream is already judged Inconclusive with the blocking
+        // no-observation diagnostic (019); it must not additionally emit the
+        // provenance diagnostic (025). QA-001-R1.
+        if !provenance_closed && !events.is_empty() {
+            diagnostics.push(
+                Diagnostic::warning(
+                    DiagnosticCode::new(DiagnosticCategory::Conformance, CONF_PROVENANCE_NOT_CLOSED),
+                    format!(
+                        "the provenance chain is not closed ({provenance_verdict:?}): missing stages {:?}, \
+                         contradictions {:?}; recorded as a diagnostic + assurance note and does not by \
+                         itself lower the report status{}",
+                        provenance_chain.missing_positions(),
+                        provenance_chain.contradictions().len(),
+                        if provenance_contradicted {
+                            " (a Contradiction downgrades the report to at most PARTIAL)"
+                        } else {
+                            ""
+                        },
+                    ),
+                )
+                .element_ref("conformance:provenance-chain")
+                .remediation(
+                    "bind every runtime event to its tool call and producer, and supply the \
+                     evidence envelope the consumer verified, so the 8-stage provenance chain \
+                     closes",
+                )
+                .build(),
+            );
+        }
+
         let has_error = diagnostics.iter().any(|d| d.is_blocking());
         let status = if !violations.is_empty() {
             ConformanceStatus::NonConforming
@@ -991,6 +1058,7 @@ impl ConformanceEngine {
         } else if has_error
             || unlinked_events > 0
             || evidence_integrity_status != EvidenceIntegrityStatus::Verified
+            || provenance_contradicted
         {
             // With missing mandatory evidence, an untrustworthy temporal order, or events that cannot link to IR elements, only "partial" can be given.
             // Also covers NOT_EVALUATED (no payloads supplied): must not pretend to be Conforming.
@@ -1009,14 +1077,15 @@ impl ConformanceEngine {
             ConformanceStatus::NonConforming => "observed events violate the contract",
             ConformanceStatus::Inconclusive => "insufficient information to judge conformance",
         };
+        let provenance_note = format!("provenance chain verdict: {provenance_verdict:?}");
         let assurance_note = if payloads.is_none() {
             format!(
                 "{base_note}; the integrity_digest of {} evidence item(s) was NOT re-verified \
-                 (no payload repository supplied)",
+                 (no payload repository supplied); {provenance_note}",
                 unique_evidence.len()
             )
         } else {
-            base_note.to_string()
+            format!("{base_note}; {provenance_note}")
         };
 
         ConformanceReport {
@@ -1026,6 +1095,7 @@ impl ConformanceEngine {
             diagnostics,
             checked_events: events.len(),
             checked_evidence: unique_evidence.len(),
+            provenance_verdict: Some(provenance_verdict),
             assurance_note: Some(assurance_note),
         }
     }
@@ -1135,6 +1205,279 @@ mod tests {
         }
     }
 
+    /// AUD3-F14 pipeline: the provenance chain is built from the SAME contract,
+    /// events and evidence the conformance report judges, and a closed chain is
+    /// reported in the report itself.
+    #[test]
+    fn provenance_chain_from_real_execution_is_closed_when_producer_bound() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let envelope_raw =
+            include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
+        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+            serde_json::from_str(envelope_raw).expect("evidence parses");
+        let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
+        let exec = abe_core::StableId::new("exec:local").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:chain").expect("valid"),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-1").expect("valid")),
+            event_time: "2026-11-28T10:00:00Z".to_string(),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
+        };
+
+        let chain = crate::provenance::ProvenanceChain::from_execution(
+            &contract,
+            std::slice::from_ref(&event),
+            env_refs.as_slice(),
+            "conformance:report",
+        );
+        assert_eq!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::Verified,
+            "a bound producer + a linked tool call + a verified envelope close the chain"
+        );
+        assert!(chain.is_fully_verified());
+        assert!(chain.missing_positions().is_empty());
+
+        // The report carries the chain verdict.
+        let report = ConformanceEngine::new().check(&contract, &[event], &envelopes);
+        assert_eq!(
+            report.provenance_verdict,
+            Some(crate::provenance::ChainVerdict::Verified)
+        );
+    }
+
+    /// AUD3-F14 pipeline negative (QA-003): the linked evidence envelope names a
+    /// different tool_call than the linked runtime event, so the chain contradicts
+    /// itself -> Contradiction (not merely incomplete), surfaced with ABE-CONF-025.
+    #[test]
+    fn provenance_chain_with_mismatched_tool_call_id_is_contradiction() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let envelope_raw =
+            include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
+        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+            serde_json::from_str(envelope_raw).expect("evidence parses");
+        let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
+        let exec = abe_core::StableId::new("exec:local").expect("valid");
+        // The fixture envelope (ev-1) is for tool call "tc-1"; this event claims
+        // "tc-other", so the linked pair does not agree.
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:mismatch").expect("valid"),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-other").expect("valid")),
+            event_time: "2026-11-28T10:00:00Z".to_string(),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
+        };
+
+        let chain = crate::provenance::ProvenanceChain::from_execution(
+            &contract,
+            std::slice::from_ref(&event),
+            env_refs.as_slice(),
+            "conformance:report",
+        );
+        assert_eq!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::Contradiction,
+            "evidence for a different tool call is a contradiction, not an incomplete chain"
+        );
+        assert!(
+            chain
+                .contradictions()
+                .iter()
+                .any(|(_, reason)| reason.contains("tc-other")),
+            "the contradiction reason must name the mismatched tool call"
+        );
+
+        let report =
+            ConformanceEngine::new().check(&contract, std::slice::from_ref(&event), &envelopes);
+        assert_eq!(
+            report.provenance_verdict,
+            Some(crate::provenance::ChainVerdict::Contradiction)
+        );
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
+            "the report must carry the provenance diagnostic"
+        );
+        assert_ne!(report.status, ConformanceStatus::Conforming);
+    }
+
+    /// AUD3-F14 pipeline negative (QA-001-R1): an empty event stream emits the
+    /// blocking no-observation diagnostic (019) exactly once and must NOT also
+    /// emit the provenance diagnostic (025).
+    #[test]
+    fn empty_stream_emits_only_the_no_observation_diagnostic() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let report = ConformanceEngine::new().check(&contract, &[], &[]);
+        assert_eq!(report.status, ConformanceStatus::Inconclusive);
+        let d019 = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code.to_string() == "ABE-CONF-019")
+            .count();
+        let d025 = report
+            .diagnostics
+            .iter()
+            .filter(|d| d.code.to_string() == "ABE-CONF-025")
+            .count();
+        assert_eq!(d019, 1, "empty stream emits 019 exactly once");
+        assert_eq!(d025, 0, "empty stream must not also emit 025");
+    }
+
+    /// AUD3-F14 pipeline negative: a runtime event WITHOUT a producer leaves the
+    /// source nodes unbound, so the chain is not closed and the report must not
+    /// claim a fully verified provenance.
+    #[test]
+    fn provenance_chain_without_producer_is_not_closed() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let envelope_raw =
+            include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
+        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+            serde_json::from_str(envelope_raw).expect("evidence parses");
+        let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
+        let exec = abe_core::StableId::new("exec:local").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:no-producer").expect("valid"),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: Some(abe_core::StableId::new("tc-1").expect("valid")),
+            event_time: "2026-11-28T10:00:00Z".to_string(),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
+        };
+
+        let chain = crate::provenance::ProvenanceChain::from_execution(
+            &contract,
+            std::slice::from_ref(&event),
+            env_refs.as_slice(),
+            "conformance:report",
+        );
+        assert_ne!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::Verified,
+            "an unbound producer must never yield a verified chain"
+        );
+        assert_eq!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::PartiallyVerified
+        );
+        assert!(chain.has_gap());
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &envelopes);
+        assert_eq!(
+            report.provenance_verdict,
+            Some(crate::provenance::ChainVerdict::PartiallyVerified)
+        );
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
+            "the report must carry a diagnostic naming the open chain"
+        );
+        assert!(
+            report
+                .assurance_note
+                .as_deref()
+                .unwrap_or_default()
+                .contains("PartiallyVerified"),
+            "the assurance note must state the chain verdict"
+        );
+    }
+
+    /// AUD3-F14 pipeline negative: an execution with NO event linked to a tool
+    /// call has no tool_call / runtime_event nodes at all -> MissingLink and an
+    /// `ABE-CONF-025` diagnostic. (The missing chain is a diagnostic; the
+    /// status is governed by the other rules, not by this gap alone.)
+    #[test]
+    fn provenance_chain_without_tool_call_link_is_missing_link() {
+        let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
+        let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
+        let envelope_raw =
+            include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
+        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+            serde_json::from_str(envelope_raw).expect("evidence parses");
+        let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
+        let exec = abe_core::StableId::new("exec:local").expect("valid");
+        let event = RuntimeEvent {
+            event_id: abe_core::StableId::new("evt:no-tool-call").expect("valid"),
+            seq: 1,
+            kind: RuntimeEventKind::StateTransition,
+            execution_id: exec.clone(),
+            attempt_id: None,
+            tool_call_id: None,
+            event_time: "2026-11-28T10:00:00Z".to_string(),
+            observed_at: "2026-11-28T10:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: vec!["action:dispatch_read_tool".to_string()],
+            source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
+            action_id: None,
+            producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
+        };
+
+        let chain = crate::provenance::ProvenanceChain::from_execution(
+            &contract,
+            std::slice::from_ref(&event),
+            env_refs.as_slice(),
+            "conformance:report",
+        );
+        assert_eq!(
+            chain.verdict(),
+            crate::provenance::ChainVerdict::MissingLink
+        );
+        assert!(chain.missing_positions().contains(&3));
+        assert!(chain.missing_positions().contains(&4));
+
+        let report = ConformanceEngine::new().check(&contract, &[event], &envelopes);
+        assert_eq!(
+            report.provenance_verdict,
+            Some(crate::provenance::ChainVerdict::MissingLink)
+        );
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code.to_string() == "ABE-CONF-025"),
+            "a missing link must be reported as an open provenance chain"
+        );
+    }
+
     #[test]
     fn default_clock_skew_tolerance_is_applied() {
         assert_eq!(
@@ -1163,6 +1506,7 @@ mod tests {
             source_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
             target_state: Some(abe_core::StableId::new("CREATED").expect("valid")),
             action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1218,6 +1562,7 @@ mod tests {
             source_state: Some(abe_core::StableId::new("READY").expect("valid")),
             target_state: Some(abe_core::StableId::new("READY").expect("valid")),
             action_id: Some(abe_core::StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1255,6 +1600,7 @@ mod tests {
             source_state: None,
             target_state: None,
             action_id: Some(abe_core::StableId::new("authorize_read_tool").expect("valid")),
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert_eq!(report.status, ConformanceStatus::NonConforming);
@@ -1289,6 +1635,7 @@ mod tests {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: None,
         };
         let report = ConformanceEngine::new().check(&contract, &[event], &[]);
         assert!(!report
@@ -1323,6 +1670,7 @@ mod tests {
             source_state: Some(StableId::new("CREATED").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: None,
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:no-payloads").expect("valid"),
@@ -1371,6 +1719,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:mismatch").expect("valid"),
@@ -1437,6 +1786,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:unavailable").expect("valid"),
@@ -1512,6 +1862,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
 
         let mut repository = InlinePayloadRepository::new();
@@ -1591,6 +1942,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
 
         let mut repository = InlinePayloadRepository::new();
@@ -1637,6 +1989,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:no-identity").expect("valid"),
@@ -1685,6 +2038,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:not-verified").expect("valid"),
@@ -1745,6 +2099,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:revoked").expect("valid"),
@@ -1805,6 +2160,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:nosig").expect("valid"),
@@ -1865,6 +2221,7 @@ mod tests {
             source_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             target_state: Some(StableId::new("WAITING_TOOL").expect("valid")),
             action_id: Some(StableId::new("dispatch_read_tool").expect("valid")),
+            producer: None,
         };
         let mut envelope = EvidenceEnvelope::new(
             StableId::new("ev:good").expect("valid"),

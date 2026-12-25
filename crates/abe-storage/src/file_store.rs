@@ -107,45 +107,45 @@ impl FileStore {
             })?;
 
         // The temporary name includes the pid + an in-process monotonic counter: concurrent writes to the same target cannot collide.
-        let temp = parent.join(format!(
+        let temp_name = format!(
             ".{file_name}.tmp-{}-{}",
             std::process::id(),
             next_temp_sequence()
-        ));
+        );
 
-        let write_result = (|| -> std::io::Result<()> {
-            let mut file = std::fs::File::create(&temp)?;
+        let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
+            let mut file = std::fs::File::create(parent.join(name))?;
             file.write_all(content)?;
             file.sync_all()?;
             Ok(())
-        })();
-
-        if let Err(error) = write_result {
-            let _ = std::fs::remove_file(&temp);
-            return Err(Error::Io(format!(
-                "cannot write {}: {error}",
-                temp.display()
-            )));
-        }
-
-        if let Err(error) = std::fs::rename(&temp, path) {
-            let _ = std::fs::remove_file(&temp);
-            return Err(Error::Io(format!(
-                "cannot replace {}: {error}",
-                path.display()
-            )));
-        }
-
-        // Directory fsync is only available on unix: it guarantees that "directory entry renames" are also persisted.
-        // Failure does not change the fact that "content was replaced", so it is not raised as an error.
-        #[cfg(unix)]
-        {
-            if let Ok(dir) = std::fs::File::open(parent) {
-                let _ = dir.sync_all();
+        };
+        let rename = |from: &str, to: &str| -> std::io::Result<()> {
+            std::fs::rename(parent.join(from), parent.join(to))
+        };
+        let sync_dir = || -> std::io::Result<()> {
+            #[cfg(unix)]
+            {
+                if let Ok(dir) = std::fs::File::open(parent) {
+                    dir.sync_all()?;
+                }
             }
-        }
+            #[cfg(not(unix))]
+            {}
+            Ok(())
+        };
+        let remove =
+            |name: &str| -> std::io::Result<()> { std::fs::remove_file(parent.join(name)) };
 
-        Ok(())
+        atomic_write_core::<std::io::Error>(
+            temp_name.as_str(),
+            file_name.as_str(),
+            content,
+            write,
+            rename,
+            sync_dir,
+            remove,
+        )
+        .map_err(|error| Error::Io(format!("cannot write {}: {error}", path.display())))
     }
 
     /// Write a project package.
@@ -187,12 +187,8 @@ impl FileStore {
             .resolver()
             .open_project(project_id)
             .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
-        let raw = ConfinedResolver::read_to_string(
-            &self.project_dir(project_id),
-            &dir,
-            MANIFEST_FILE_NAME,
-        )
-        .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
+        let raw = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME)
+            .map_err(|e| Error::Io(format!("cannot read {}: {e}", manifest_path.display())))?;
         ProjectManifest::from_yaml(&raw).map_err(|e| Error::Serialization(e.to_string()))
     }
 
@@ -259,7 +255,7 @@ impl FileStore {
         // invalid regardless of whether the project directory exists.
         ConfinedResolver::validate_relative_path(relative_path)?;
         let dir = self.resolver().open_project(project_id)?;
-        ConfinedResolver::read_to_string(&self.project_dir(project_id), &dir, relative_path)
+        ConfinedResolver::read_to_string(&dir, relative_path)
     }
 
     /// Remove an artifact file within a project package.
@@ -302,11 +298,7 @@ impl FileStore {
             Err(_) => return Ok(()),
         };
 
-        if let Ok(yaml) = ConfinedResolver::read_to_string(
-            &self.project_dir(project_id.as_str()),
-            &dir,
-            MANIFEST_FILE_NAME,
-        ) {
+        if let Ok(yaml) = ConfinedResolver::read_to_string(&dir, MANIFEST_FILE_NAME) {
             index.upsert(
                 project_id,
                 &IndexRow {
@@ -332,6 +324,38 @@ impl FileStore {
         }
         Ok(())
     }
+}
+
+/// Shared atomic-write orchestration (ABE-014).
+///
+/// The write discipline — temporary file in the same directory, write fully
+/// and `sync_all`, rename over the target, then a best-effort directory
+/// fsync, removing the temporary file on any failure so the target holds
+/// either the old or the new content — lives here once. The primitive I/O is
+/// supplied by the caller as closures, so the cap-std confined backend keeps
+/// its path confinement (and symlink refusal) while sharing this exact
+/// ordering and cleanup with the plain `std::fs` entry point.
+pub(crate) fn atomic_write_core<E>(
+    temp_name: &str,
+    final_name: &str,
+    content: &[u8],
+    mut write: impl FnMut(&str, &[u8]) -> std::result::Result<(), E>,
+    mut rename: impl FnMut(&str, &str) -> std::result::Result<(), E>,
+    mut sync_dir: impl FnMut() -> std::result::Result<(), E>,
+    mut remove: impl FnMut(&str) -> std::result::Result<(), E>,
+) -> std::result::Result<(), E> {
+    if let Err(error) = write(temp_name, content) {
+        let _ = remove(temp_name);
+        return Err(error);
+    }
+    if let Err(error) = rename(temp_name, final_name) {
+        let _ = remove(temp_name);
+        return Err(error);
+    }
+    // Directory fsync is best-effort: failure does not change that the content
+    // was replaced, so it is not surfaced as an error.
+    let _ = sync_dir();
+    Ok(())
 }
 
 /// In-process temporary file counter: concurrent writes to the same target cannot produce colliding temporary names.

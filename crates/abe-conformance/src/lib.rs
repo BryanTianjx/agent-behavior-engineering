@@ -41,7 +41,7 @@ pub use element_ref::{ElementRefResolver, RefOutcome, RefResolution};
 pub use events::{RuntimeEvent, RuntimeEventKind};
 pub use generic_adapter::{GenericAdapter, GENERIC_POLICY_VERSION};
 pub use payload::{DirectoryPayloadRepository, InlinePayloadRepository};
-pub use provenance::{ChainLink, ChainVerdict, LinkSourceKind, ProvenanceChain};
+pub use provenance::{ChainLink, ChainStageIds, ChainVerdict, LinkSourceKind, ProvenanceChain};
 pub use report::{
     ConformanceEngine, ConformanceReport, ConformanceStatus, EvidenceIntegrityStatus,
     PayloadRepository, Violation, ViolationKind,
