@@ -1332,7 +1332,7 @@ fn unmet_requirement_detail(
             );
             let consumer_level = consumer_levels.get(candidate.evidence_id.as_str()).copied();
             if consumer_level == Some(TrustLevel::Unverified)
-                && (candidate.verification_status == VerificationStatus::Verified
+                && (candidate.verification_status == abe_evidence::VerificationStatus::Verified
                     || candidate.producer_identity.is_some()
                     || candidate.consumer_verified
                     || candidate.effective_trust_level.is_some())
