@@ -1109,6 +1109,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
             timeline,
             evidence: &evidence,
             formal_reports: &formal_reports,
+            receipts: &[],
             payloads_supplied: payloads.is_some(),
         });
         let regression = baseline
