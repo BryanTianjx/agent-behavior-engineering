@@ -614,6 +614,15 @@ jobs:
       - name: Run assurance register gate tests (ABE-AUD-005 governance)
         run: python3 scripts/tests/test_check_assurance_register.py
 
+      # Issue #45: the deep gates (fuzz / mutation / deep quality) were made
+      # fail-closed, but a workflow that merely *reads* as fail-closed is not
+      # evidence. This suite asserts the workflow source still binds those
+      # jobs to a non-zero exit. The failure injections themselves live in the
+      # job that owns each tool (see scripts/deep_gate_injection.py), because
+      # an injection only proves something in a job that owns the tool.
+      - name: Assert the deep-gate jobs cannot swallow a failure (Issue #45)
+        run: python3 scripts/tests/test_workflow_failure_propagation.py
+
   # Fuzz testing: fast gate on every PR, deep fuzz on schedule (Issue #14 / ABE-011).
   # Runs cargo-fuzz against MSC/SDL/BPMN parsers and IR-consuming components.
   # Crashes are preserved as regression fixtures under tests/fuzz/crashes/.
@@ -640,9 +649,19 @@ jobs:
       - name: Install cargo-fuzz
         run: |
           cargo install cargo-fuzz --version 0.11.1
+      # Issue #45: prove this job fails closed. A forced installation failure
+      # must exit non-zero, otherwise a broken tool installation would leave
+      # the job green.
+      - name: Negative check - a forced cargo-fuzz installation failure fails the job
+        run: python3 scripts/deep_gate_injection.py tool-install-failure cargo-fuzz
       - name: Build fuzz target (${{ matrix.fuzz_target }})
         run: |
           cargo +nightly fuzz build ${{ matrix.fuzz_target }} --release
+      # Issue #45: a nonexistent fuzz target must fail the job. Without this,
+      # a typo in the matrix would silently skip fuzzing while the job stayed
+      # green.
+      - name: Negative check - a nonexistent fuzz target fails the job
+        run: python3 scripts/deep_gate_injection.py nonexistent-fuzz-target
       - name: Run fuzz (fast gate, 60s)
         if: github.event_name == 'pull_request'
         run: |
@@ -691,6 +710,9 @@ jobs:
       - name: Install cargo-mutants
         run: |
           cargo install cargo-mutants --version 27.1.0
+      # Issue #45: prove this job fails closed on a broken tool installation.
+      - name: Negative check - a forced cargo-mutants installation failure fails the job
+        run: python3 scripts/deep_gate_injection.py tool-install-failure cargo-mutants
       - name: Prepare mutation output directory
         run: |
           mkdir -p target/cargo-mutants
@@ -727,3 +749,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - name: Run full test suite with property tests
         run: cargo test --workspace --locked --all-features
+      # Issue #45: prove this job fails closed on a failing test. Without this,
+      # a failing property assertion in the deep suite could leave the job
+      # green.
+      - name: Negative check - a failing property assertion fails the job
+        run: python3 scripts/deep_gate_injection.py failing-property-test
