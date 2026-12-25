@@ -143,17 +143,30 @@ pub struct EvidenceEnvelope {
     pub source_ref: String,
     /// Integrity digest.
     pub integrity_digest: Digest,
-    /// Trust level.
+    /// Trust level **declared by the producer**.
+    ///
+    /// This is the producer's claim. The consumer's effective level is derived
+    /// from the verification receipt (or, without one, from the trust policy),
+    /// and the two are compared to detect a trust escalation.
     pub trust_level: TrustLevel,
     /// Verification status.
     pub verification_status: VerificationStatus,
     /// Producer identity claimed by the producer and verified (or not) by the consumer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub producer_identity: Option<crate::trust::ProducerIdentity>,
-    /// Whether the consumer has independently authenticated this producer identity.
+    /// Whether the producer **claims** that the consumer authenticated this
+    /// producer identity.
+    ///
+    /// This is a producer-writable marker: it is recorded, never trusted. A
+    /// consumer decides with its own
+    /// [`crate::verification::VerificationReceipt`, which cannot be
+    /// deserialized from producer input.
     #[serde(default)]
     pub consumer_verified: bool,
-    /// Effective trust level decided by the consumer (TrustPolicy::effective_trust).
+    /// The producer **claims** this effective trust level.
+    ///
+    /// Producer-writable marker: it is recorded, never trusted. The consumer's
+    /// level comes from the verification receipt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effective_trust_level: Option<TrustLevel>,
     /// Payload media type.

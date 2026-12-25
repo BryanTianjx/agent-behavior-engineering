@@ -25,6 +25,7 @@
 //! compared with the envelope declaration. No consumer path relies solely
 //! on a producer-provided digest.
 
+use crate::canonical::canonical_signed_bytes;
 use crate::envelope::EvidenceEnvelope;
 use abe_core::{Digest, DigestAlgorithm};
 
@@ -132,6 +133,19 @@ pub fn verify_integrity(envelope: &EvidenceEnvelope, payload: &[u8]) -> Result<(
     }
 
     Ok(())
+}
+
+/// The SHA-256 digest over the **canonical** signed-claim bytes of an envelope.
+///
+/// Unlike [`verify_integrity`], which covers the raw payload bytes, this
+/// digest covers exactly the bytes the producer signed: the versioned,
+/// domain-separated canonical claim (see [`crate::canonical`]). The consumer
+/// uses it to record *what* it verified — the receipt's `payload_digest`.
+pub fn canonical_digest(
+    envelope: &EvidenceEnvelope,
+) -> Result<Digest, crate::canonical::CanonicalError> {
+    let bytes = canonical_signed_bytes(envelope)?;
+    Ok(Digest::of_bytes(&bytes))
 }
 
 /// Convenience: whether an envelope carries a usable (non-empty, well-formed,

@@ -90,12 +90,23 @@ impl BindingGap {
 }
 
 impl<'a> EvidenceRequirementBinding<'a> {
-    /// Determines whether an envelope satisfies the binding; returns `None` when satisfied.
+    /// Determines whether an envelope satisfies the binding, using the
+    /// **consumer-derived** effective trust level; returns `None` when satisfied.
+    ///
+    /// `effective_level` is the level the consumer established for this
+    /// evidence (from a consumer receipt). `None` means "the consumer
+    /// established nothing", which is treated as unsatisfiable (fail-closed):
+    /// the producer's own `consumer_verified` / `effective_trust_level`
+    /// markers are never read here.
     ///
     /// Decision order: binding completeness of the requirement → `evidence_type` → `producer_kind` →
     /// `source` → `trust_level`. Identity (who produced it, where it came from) is judged before level,
     /// so the diagnostic points to "impersonation" rather than "insufficient level".
-    pub fn gap(&self, envelope: &EvidenceEnvelope) -> Option<BindingGap> {
+    pub fn gap_with_level(
+        &self,
+        envelope: &EvidenceEnvelope,
+        effective_level: Option<TrustLevel>,
+    ) -> Option<BindingGap> {
         // 1. The requirement itself must be decidable: unbound / unknown producer kind / unbound source → unsatisfiable
         if let Some(gap) = self.requirement_gap() {
             return Some(gap);
@@ -121,10 +132,7 @@ impl<'a> EvidenceRequirementBinding<'a> {
         }
 
         // 5. Trust level: the consumer-verified effective level, never the producer's self-report.
-        if !envelope.consumer_verified {
-            return Some(BindingGap::UnverifiedEvidence);
-        }
-        let effective = match envelope.effective_trust_level {
+        let effective = match effective_level {
             Some(level) => level,
             None => return Some(BindingGap::UnverifiedEvidence),
         };
@@ -177,9 +185,39 @@ impl<'a> EvidenceRequirementBinding<'a> {
             .and_then(ProducerKind::parse)
     }
 
-    /// Whether the envelope satisfies the binding.
+    /// Whether the envelope satisfies the binding, using the
+    /// **consumer-derived** effective trust level.
+    pub fn is_satisfied_by_with_level(
+        &self,
+        envelope: &EvidenceEnvelope,
+        effective_level: Option<TrustLevel>,
+    ) -> bool {
+        self.gap_with_level(envelope, effective_level).is_none()
+    }
+
+    /// Whether the envelope satisfies the binding, reading the producer's own
+    /// `consumer_verified` / `effective_trust_level` markers.
+    ///
+    /// **Compatibility only.** Those markers are producer-writable, so this
+    /// method must not be used to decide trust: a consumer decides with
+    /// [`EvidenceRequirementBinding::is_satisfied_by_with_level`], using the
+    /// level established by its own verifier.
     pub fn is_satisfied_by(&self, envelope: &EvidenceEnvelope) -> bool {
         self.gap(envelope).is_none()
+    }
+
+    /// Whether the envelope satisfies the binding, reading the producer's own
+    /// `consumer_verified` / `effective_trust_level` markers.
+    ///
+    /// **Compatibility only** — see
+    /// [`EvidenceRequirementBinding::is_satisfied_by`].
+    pub fn gap(&self, envelope: &EvidenceEnvelope) -> Option<BindingGap> {
+        let producer_asserted = if envelope.consumer_verified {
+            envelope.effective_trust_level
+        } else {
+            None
+        };
+        self.gap_with_level(envelope, producer_asserted)
     }
 }
 
