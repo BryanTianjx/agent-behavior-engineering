@@ -803,7 +803,7 @@ fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCod
             }
             let payloads = DirectoryPayloadRepository::new(root);
             abe_conformance::reconstruct_with_engine_and_payloads(
-                &ConformanceEngine::new(),
+                &ConformanceEngine::new().strict_no_verifier(),
                 &contract,
                 collector.collected(),
                 &evidence,
@@ -1070,7 +1070,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
     };
     let timelines = match &payloads {
         Some(payloads) => abe_conformance::reconstruct_with_engine_and_payloads(
-            &ConformanceEngine::new(),
+            &ConformanceEngine::new().strict_no_verifier(),
             &contract,
             collector.collected(),
             &evidence,
