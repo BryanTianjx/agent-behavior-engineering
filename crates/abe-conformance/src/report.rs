@@ -1385,14 +1385,71 @@ mod tests {
     /// AUD3-F14 pipeline: the provenance chain is built from the SAME contract,
     /// events and evidence the conformance report judges, and a closed chain is
     /// reported in the report itself.
+    use std::collections::HashMap;
+
+    const TEST_KEY_ID: &str = "key:abe-test";
+    const TEST_KEY_VERSION: u64 = 1;
+    const TEST_NOW: i64 = 1_765_000_000;
+
+    fn test_ring() -> abe_evidence::TrustRing {
+        use abe_evidence::ed25519_dalek::{SigningKey, VerifyingKey};
+        let signing = SigningKey::from_bytes(&[42u8; 32]);
+        let verifying = VerifyingKey::from(&signing);
+        let public_key_hex: String = verifying
+            .to_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let value = serde_json::json!({
+            "keys": [{
+                "key_id": TEST_KEY_ID,
+                "key_version": TEST_KEY_VERSION,
+                "algorithm": "Ed25519",
+                "public_key_hex": public_key_hex,
+                "expires_at": Option::<String>::None,
+                "revoked": false,
+            }]
+        });
+        abe_evidence::TrustRing::parse(&value.to_string()).expect("test ring")
+    }
+
+    fn test_verifier_arc() -> std::sync::Arc<dyn abe_evidence::EvidenceVerifier> {
+        std::sync::Arc::new(abe_evidence::Verifier::new(test_ring()))
+    }
+
+    fn sign_and_verify(
+        evidence: &mut [abe_evidence::EvidenceEnvelope],
+    ) -> Vec<abe_evidence::VerificationReceipt> {
+        use abe_evidence::ed25519_dalek::SigningKey;
+        let signing = SigningKey::from_bytes(&[42u8; 32]);
+        let verifier = abe_evidence::Verifier::new(test_ring());
+        let mut receipts = Vec::new();
+        for envelope in evidence {
+            abe_evidence::sign_envelope(envelope, TEST_KEY_ID, TEST_KEY_VERSION, &signing)
+                .expect("fixture evidence signs");
+            let verified = verifier
+                .verify_at(envelope, None, TEST_NOW)
+                .expect("fixture evidence verifies");
+            *envelope = verified.envelope;
+            receipts.push(verified.receipt);
+        }
+        receipts
+    }
+
     #[test]
     fn provenance_chain_from_real_execution_is_closed_when_producer_bound() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
         let envelope_raw =
             include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
-        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+        let mut envelopes: Vec<abe_evidence::EvidenceEnvelope> =
             serde_json::from_str(envelope_raw).expect("evidence parses");
+        let receipts = sign_and_verify(&mut envelopes);
+        let receipt_map: HashMap<String, abe_evidence::VerificationReceipt> = envelopes
+            .iter()
+            .zip(&receipts)
+            .map(|(envelope, receipt)| (envelope.evidence_id.as_str().to_string(), receipt.clone()))
+            .collect();
         let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
         let exec = abe_core::StableId::new("exec:local").expect("valid");
         let event = RuntimeEvent {
@@ -1413,10 +1470,11 @@ mod tests {
             producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
         };
 
-        let chain = crate::provenance::ProvenanceChain::from_execution(
+        let chain = crate::provenance::ProvenanceChain::from_execution_with_receipts(
             &contract,
             std::slice::from_ref(&event),
             env_refs.as_slice(),
+            &receipt_map,
             "conformance:report",
         );
         assert_eq!(
@@ -1428,7 +1486,9 @@ mod tests {
         assert!(chain.missing_positions().is_empty());
 
         // The report carries the chain verdict.
-        let report = ConformanceEngine::new().check(&contract, &[event], &envelopes);
+        let report = ConformanceEngine::new()
+            .with_verifier(test_verifier_arc())
+            .check(&contract, &[event], &envelopes);
         assert_eq!(
             report.provenance_verdict,
             Some(crate::provenance::ChainVerdict::Verified)
@@ -2413,21 +2473,13 @@ mod tests {
         );
         envelope.payload_ref = "payload/good.json".to_string();
         envelope.tool_call_id = Some(StableId::new("tc-good").expect("valid"));
-        envelope.consumer_verified = true;
-        envelope.producer_identity = Some(ProducerIdentity {
-            key_id: "key:good".to_string(),
-            key_version: 1,
-            signature: Some("sig".to_string()),
-            signature_algorithm: Some("Ed25519".to_string()),
-            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
-            revoked: false,
-            authenticated: true,
-            signature_valid: true,
-            signature_verified_by: Some("test-verifier".to_string()),
-            signature_verification_method: Some("Ed25519".to_string()),
-        });
+        // Sign with the test key and verify: the identity must be consumer-establishing,
+        // not a producer-declared `authenticated` marker.
+        sign_and_verify(std::slice::from_mut(&mut envelope));
 
-        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        let report = ConformanceEngine::new()
+            .with_verifier(test_verifier_arc())
+            .check(&contract, &[event], &[envelope]);
         assert!(
             !report
                 .diagnostics

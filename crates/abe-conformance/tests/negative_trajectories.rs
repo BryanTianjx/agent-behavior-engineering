@@ -13,6 +13,9 @@
 use std::path::{Path, PathBuf};
 
 use abe_conformance::{ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository};
+
+#[path = "common/trust.rs"]
+mod trust;
 use abe_contract::RuntimeContract;
 use abe_core::Severity;
 use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel};
@@ -422,8 +425,11 @@ fn tool_relayed_external_confirmation_is_not_flagged_as_escalation() {
     let index = tool_evidence_index(&evidence);
     evidence[index].evidence_type = EvidenceType::ExternalConfirmation;
     evidence[index].trust_level = TrustLevel::ExternallyConfirmed;
+    let _receipts = trust::sign_and_verify(&mut evidence);
 
-    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check(&contract(), &load_success_events(), &evidence);
     assert!(
         !report
             .diagnostics
@@ -466,16 +472,10 @@ fn matching_payload_produces_no_forgery_diagnostic() {
         ],
     };
     let mut evidence = load_evidence(name);
-    for envelope in &mut evidence {
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(envelope.trust_level);
-    }
-    let report = ConformanceEngine::new().check_with_payloads(
-        &contract(),
-        &load_events(name),
-        &evidence,
-        &payloads,
-    );
+    let _receipts = trust::sign_and_verify(&mut evidence);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check_with_payloads(&contract(), &load_events(name), &evidence, &payloads);
     assert!(
         !report
             .diagnostics
