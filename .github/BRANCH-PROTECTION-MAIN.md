@@ -163,19 +163,38 @@ gh api repos/BryanTianjx/agent-behavior-engineering/rulesets/30435088/history \
      --jq '.[] | [.version_id, .updated_at, (.state.bypass_actors|length)] | @tsv'
    ```
 
-7. **写入审计记录**：在 issue（本次为 #77）与本文件中追加一条：谁、何时、绕过哪条规则、理由、对应 PR 与 run URL、恢复时间、恢复后的版本号。
+7. **写入审计记录**：在 issue（#77）与本文件中追加一条：谁、何时、绕过哪条规则、理由、对应 PR 与 run URL、恢复时间、恢复后的版本号。
 
-### 已执行的一次绕过（2026-12-25，PR #108）
+### 已执行的绕过记录
+
+两次绕过，成因相同：PR 由**唯一管理员账号**本人创建，而 GitHub 禁止作者批准自己的 PR（实测错误：`Review Can not approve your own pull request`），因此没有人可以批准行；`gh pr merge --merge --admin` 返回 `At least 1 approving review is required by reviewers with write access.`。
+
+两次都严格按上面的步骤执行：合并前先快照 ruleset，加上临时 bypass actor，合并后立即恢复并只读复核 `bypass_actors` 为空。两次恢复分别距加 bypass 27 秒与 17 秒。
+
+#### 2026-12-25，PR #108（JIANMU 品牌）
 
 | 项 | 值 |
 |---|---|
-| 触发原因 | PR #108（`docs(jianmu-brand-foundation-r1.0`，JIANMU 品牌 README + 品牌基础规范）由**唯一管理员账号**本人创建；GitHub 禁止作者批准自己的 PR，因此无人可批（`gh pr merge 108 --merge --admin` 返回 `At least 1 approving review is required by reviewers with write access.`） |
+| PR | #108 `docs(jianmu-brand-foundation-r1.0`（JIANMU 品牌 README + `docs/brand/JIANMU-BRAND-001_Brand-Foundation_R1.0.md`） |
 | 绕过前状态 | 13 项必需检查全部通过（`16 pass / 0 fail`），分支与 `main` 同步，无冲突 |
-| 绕过方式 | ruleset `30435088` 临时加入 `bypass_actors=[{actor_id:169427450, actor_type:"User", bypass_mode:"always"}]`，随后以 `gh pr merge 108 --merge --admin --delete-branch` 合并 |
+| 绕过方式 | ruleset `30435088` 临时加入 `bypass_actors=[{actor_id:169427450, actor_type:"User", bypass_mode:"always"}]`，随后 `gh pr merge 108 --merge --admin --delete-branch` |
 | 版本号（加 bypass） | `64553695`，`updated_at 2026-12-25T10:30:46.845+08:00`，`actor.type=User` |
 | 版本号（撤销 bypass） | `64553820`，`updated_at 2026-12-25T10:31:13.233+08:00`，`actor.type=User` |
+| 合并提交 | `097d913` |
+
+#### 2026-12-25，PR #109（本文件自身的更新）
+
+| 项 | 值 |
+|---|---|
+| PR | #109 `docs(governance): record the live main branch protection and its bypass procedure`（即本文件） |
+| 绕过前状态 | 13 项必需检查全部通过（`16 pass / 0 fail`），分支与 `main` 同步，无冲突；三个文档门禁本地 exit 0 |
+| 绕过方式 | 同上流程：快照 ruleset → 加临时 bypass actor → `gh pr merge 109 --merge --admin --delete-branch` → 立即恢复 |
+| 版本号（加 bypass） | `64598508`，`updated_at 2026-12-25T19:58:41.706+08:00`，`actor.type=User` |
+| 版本号（撤销 bypass） | `64598522`，`updated_at 2026-12-25T19:58:58.858+08:00`，`actor.type=User` |
 | 恢复确认 | `bypass_actors` 已回到 `[]`；ruleset 仍 `enforcement=active`、4 条规则与 13 项必需检查不变 |
-| 审计位置 | issue #77 评论、本节、以及 ruleset 版本历史 |
+| 合并提交 | `ac9e9c0` |
+
+审计位置：issue #77 评论、本节、以及 ruleset 版本历史（`gh api repos/…/rulesets/30435088/history`）。
 
 其余 6 个 PR（#90、#91、#92、#93、#94、#107）均由维护者以**正常审批**路径合并（dependabot 身份的 PR 由维护者批准，作者为 bot 不构成自批），未使用绕过。
 
