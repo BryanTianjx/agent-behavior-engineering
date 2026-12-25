@@ -683,7 +683,10 @@ fn run_conformance(
         envelope.effective_trust_level = None;
     }
 
-    let engine = ConformanceEngine::new();
+    // The CLI is a conformance consumer, not the verifier: with no verifier
+    // attached, strict mode withholds even the unverified policy ceiling so
+    // producer-only evidence cannot yield CONFORMANT.
+    let engine = ConformanceEngine::new().strict_no_verifier();
     let report = match args.payload_root.as_deref() {
         Some(root) => {
             if !Path::new(root).is_dir() {
