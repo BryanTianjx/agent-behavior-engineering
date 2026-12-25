@@ -77,7 +77,7 @@ fn test_ring() -> TrustRing {
             "key_version": TEST_KEY_VERSION,
             "algorithm": "Ed25519",
             "public_key_hex": public_key_hex,
-            "expires_at": None,
+            "expires_at": Option::<String>::None,
             "revoked": false,
         }]
     });
