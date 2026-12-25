@@ -1,4 +1,10 @@
-# ABE — Agent Behavior Engineering
+# JIANMU（建木）— Agent Behavior Engineering
+
+**JIANMU（建木）是 ABE 项目的产品品牌。**
+
+> **Behavior by Design.** 让智能行为有章可循，让 Agent 执行可信可证。
+>
+> Agent Behavior Engineering & Assurance Platform
 
 **面向自主 Agent 的行为建模、验证、契约编译与可信保证基础设施。**
 
@@ -7,7 +13,7 @@ ABE（Agent Behavior Engineering）将 Agent 的行为定义为可审查、可�
 > **ABE 不是 Agent Runtime，也不是 Agent Orchestrator。**
 > ABE 不负责 LLM 推理、Agent Loop、任务规划与调度，也不直接执行外部 ToolCall 或业务副作用。它为 Agent 系统提供独立于具体模型和 Runtime 的行为工程与 Assurance 能力。
 
-[架构设计](docs/specifications/ABE-ARCH-001_Agent_Behavior_Engineering_Assurance_Architecture_R1.0.pdf) · [开发路线图](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) · [ADR](docs/adr/) · [工程审计](docs/audits/README.md)
+[品牌基础规范](docs/brand/JIANMU-BRAND-001_Brand-Foundation_R1.0.md) · [架构设计](docs/specifications/ABE-ARCH-001_Agent_Behavior_Engineering_Assurance_Architecture_R1.0.pdf) · [开发路线图](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) · [ADR](docs/adr/) · [工程审计](docs/audits/README.md)
 
 ---
 
