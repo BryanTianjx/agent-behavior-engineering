@@ -5,8 +5,17 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_formal_alloy::{AlloyLaunch, AlloyRunner, AlloyVerifier};
+use abe_formal_alloy::{AlloyLaunch, AlloyRunner};
+#[cfg(unix)]
 use abe_ir::CanonicalIrPackage;
+// The verification half of this contract only runs where a POSIX shell stub can
+// stand in for the JVM launcher (the launcher is spawned by the runner, so the
+// stub is a shell script). On Windows those items are unreachable, and an
+// un-gated import would be a `dead_code`/`unused_imports` warning there —
+// which is exactly what a Windows clippy gate must not turn into a red build.
+#[cfg(unix)]
+use abe_formal_alloy::AlloyVerifier;
+#[cfg(unix)]
 use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
 
 fn repo_root() -> PathBuf {
@@ -23,6 +32,7 @@ fn lock_manifest() -> serde_json::Value {
     serde_json::from_str(&raw).expect("tool.lock.json is valid json")
 }
 
+#[cfg(unix)]
 fn example_ir() -> CanonicalIrPackage {
     let path = repo_root().join("examples/tool-agent/canonical-ir.json");
     let raw = std::fs::read_to_string(&path)
@@ -30,6 +40,7 @@ fn example_ir() -> CanonicalIrPackage {
     CanonicalIrPackage::from_json(&raw).expect("example IR parses")
 }
 
+#[cfg(unix)]
 fn property(id: &str, kind: &str) -> Property {
     Property {
         property_id: id.to_string(),
@@ -39,6 +50,7 @@ fn property(id: &str, kind: &str) -> Property {
     }
 }
 
+#[cfg(unix)]
 fn scratch_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("abe-alloy-argv-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -71,9 +83,12 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     let argv = runner.command_argv(&model);
 
     let expected = expand_invocation(invocation, &workdir, &model, runner.memory_limit_mb);
+    // The manifest uses `/` separators; Windows paths carry `\`. Compare with
+    // separators normalized so the token contract holds on every platform.
+    let norm = |s: &str| s.replace('\\', "/");
     assert_eq!(
-        argv.join(" "),
-        expected,
+        norm(&argv.join(" ")),
+        norm(&expected),
         "the argv built by the runner must be exactly the registered invocation"
     );
 
@@ -85,10 +100,11 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
     );
     assert_eq!(argv[2], "-jar");
     assert_eq!(
-        argv[3],
+        argv[3].replace('\\', "/"),
         workdir
             .join(manifest["artifact"]["name"].as_str().expect("artifact"))
-            .to_string_lossy(),
+            .to_string_lossy()
+            .replace('\\', "/"),
         "`-jar` must receive the registered artifact, never the model"
     );
     assert_eq!(
@@ -96,8 +112,8 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         "Alloy 6.x requires the exec subcommand before the model path"
     );
     assert_eq!(
-        argv[5],
-        model.to_string_lossy(),
+        argv[5].replace('\\', "/"),
+        model.to_string_lossy().replace('\\', "/"),
         "the model must be the last argument"
     );
 }

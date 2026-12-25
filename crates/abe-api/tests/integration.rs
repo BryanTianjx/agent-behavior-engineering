@@ -150,8 +150,9 @@ async fn positive_get_job_returns_real_status_after_create() {
 async fn positive_create_project_persists_package_when_store_configured() {
     let root = std::env::temp_dir().join(format!("abe-api-persist-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
+    let store = abe_storage::FileStore::new(&root);
     let state = ApiState {
-        store: Some(abe_storage::FileStore::new(&root)),
+        store: Some(store.clone()),
         ..Default::default()
     };
     let addr = spawn_server_state(state).await;
@@ -179,8 +180,14 @@ async fn positive_create_project_persists_package_when_store_configured() {
         package_path.contains("tool-agent"),
         "The package path should contain the project id: {package_path}"
     );
-    // The IR artifact should also be written into the package.
-    let ir_file = root.join("project:tool-agent/models/canonical-ir.json");
+    // The IR artifact should also be written into the package. Resolve the
+    // physical directory through the same public contract the server uses, so
+    // the assertion does not hard-code an NTFS-illegal path: the stable id is
+    // `project:<raw>`, and `physical_project_dir_name` encodes `:` to `_` on
+    // Windows (`project_tool-agent`) while leaving it unchanged on Unix.
+    let ir_file = store
+        .project_dir("project:tool-agent")
+        .join("models/canonical-ir.json");
     assert!(
         ir_file.exists(),
         "The canonical IR artifact must be written into the package: {}",

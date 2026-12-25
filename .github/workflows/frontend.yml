@@ -21,6 +21,9 @@ on:
       - 'frontend/**'
       - '.github/workflows/frontend.yml'
 
+permissions:
+  contents: read
+
 jobs:
   # The name matches the `frontend-quality` registered in the ABE-ENG-001 R1.1 revision registration (ABE-ENG-001-R1.1-REG §5.3).
   frontend-quality:
@@ -46,6 +49,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Bundle contract tests. Includes the Issue #72 performance smoke test, which
+      # reads the checked-in 20x fixture
+      # (frontend/visualization-workspace/fixtures/bench/workspace-bundle.large.json);
+      # no target/bench generation is required in CI and a missing/corrupt fixture
+      # fails the test explicitly.
       - name: Bundle contract tests
         run: npm run test
 

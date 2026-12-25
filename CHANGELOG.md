@@ -20,9 +20,85 @@
 - 明确 ABE 的 Runtime-independent 定位、Canonical IR 权威性、Evidence Trust 和第三方 Runtime 集成验收边界。
 - 修正形式化验证与 Runtime 集成限制的表述，使其与当前工程审计区分一致。
 
+### Runtime 事件 Producer 来源绑定（ABE-008 / AUD3-F14）
+
+> 整改基线：`docs/audits/ABE-AUD-001-agent-behavior-engineering-audit-report-r1.0.md` §12 ABE-008
+> （Runtime Adapter 事件完整性/来源可信性不足，P1），关联 `ABE-AUD-003` §AUD3-F14
+> （Runtime 执行与 Evidence Provenance 闭环）。
+
+- **此前 provenance 链在生产路径上闭不上**：`RuntimeEvent.producer` 字段自 AUD3-F14 引入，
+  链判定要求 `tool_call`(3) / `runtime_event`(4) 两个节点绑定来源；但真正写事件的
+  `ToolCallCollector` 与 `ReferenceRuntime` 一律硬编码 `producer: None`，
+  于是「已验证」只能由测试手工构造的 `RuntimeEvent` 达成——真实执行路径产出的事件永远无法闭合链路。
+- **现两者各持可选 `producer`**（`with_producer` / `set_producer`），并**只对自己发起的事件**
+  打来源标记：从外部源 drain 进来的事件保留其自带 producer，collector 不代他人背书；
+  未绑定时保持 `None`（诚实的「未断言」态），消费端不得据此视为已验证。
+- **端到端闭环改由生产路径证明**：`crates/abe-conformance/tests/producer_binding.rs`
+  用 collector 实际发出的事件闭合 `ProvenanceChain::from_execution` → `Verified`，
+  并断言 `ConformanceReport.provenance_verdict` 同步为 `Verified`。
+
+**门禁实测**（本地，Linux）：`cargo test -p abe-conformance` 233 passed / 0 failed（新文件 5 项）；
+`cargo clippy --workspace --all-targets --locked -- -D warnings` 干净；`cargo fmt --all --check` 干净；
+`cargo test --workspace --locked` 853 passed / 0 failed；`scripts/check_assurance_register.py` PASS（62 行）；
+`python3 -m unittest discover -s scripts/tests` 81 项全绿；`scripts/check_doc_consistency.py` PASS。
+变异实测（证明断言绑定防御）：①collector 停止打 producer → 端到端用例失败
+（`left: None / right: Some("rt:adapter")`）；②collector 改写 drain 进来的外来 producer → 外来 producer 用例失败
+（`left: Some("rt:adapter") / right: Some("rt:other")`）；两组变异各只打掉对应那一条，其余 4 项仍过。
+（以上于 2026-12-24 在 `tools/scripts/abe-gate.sh` 独占 target dir 下复跑确认，变异后源码按字节还原。）
+
+### 审计缺口登记表计数修正与门禁补强（登记表 R1.22）
+
+- **修正一处登记计数缺陷**：`docs/architecture/assurance-gaps.md` §5「全表当前口径」的归属分布
+  原写「已闭环 4 / 待重新验证 50 / 待整改 2 / 外部能力阻塞 6」，与主表实际行不符
+  （实为 4 / 51 / 1 / 6：全表仅 ABE-008 一行 `待整改`，`待重新验证` 少计 1）。
+  随 ABE-008 关闭后为 4 / 52 / 0 / 6（合计 62 不变）。
+  **缺陷起讫已定位**：偏离始于 `6b56b93`（把 AUD3-F14 的归属写成词表外的「待独立复核」，
+  该词不在 §2.1 词表内、也不在门禁的已知词表内，故计数与实际行开始脱节），
+  `4abbceb` 修回词表内词后未同步重算；写下「4 / 50 / 2 / 6」的是 `1788c00`
+  （AUD3-F14 升 `VERIFIED` 那一轮，正确地把 1 条从「待重新验证」移到「已闭环」，
+  却把先前那处「待整改」多计一并沿用）。R1.20 自己的口径（2 / 52 / 2 / 6）与实际行一致。
+  历史原值保留在 §8 变更记录中，不回改。
+- **该缺陷此前无门禁可查**：`scripts/check_assurance_register.py` 的规则 6 只校验全表**总数**、
+  规则 4 只校验 AUD-005 **子表**，全表归属**分布**这一格完全无检查。
+  现新增规则 7：校验「全表当前口径」的归属分布与主表实际行**逐归属**一致，
+  并补 3 项负向用例（分布数字错 / 漏归属项 / 整段分布缺失）。
+
+### ABE-008 独立复核通过并升格（登记表 R1.23）
+
+- **独立复核结论 PASS**：复核方 `verifier`（未参与 `63a3426` 的实现）出具
+  `docs/reviews/ABE-REV-017-ABE-008-PRODUCER-BINDING-INDEPENDENT-REVIEW_R1.0.md`
+  （已登记进 `docs/reviews/README.md` 清单）：**P0/P1/P2 = 0，P3 = 4**（均为文档/API 层面观察项，无代码缺陷）。
+- **复核方独立复现了实现方的全部数字**（853/0、233/0、5/0、62 rows、81 OK），并**另做了**实现方未做的
+  两组变异（runtime 侧停止打标、provenance 判定守卫被删）与 **4 类门禁篡改**实验
+  （分布数字错 / 漏归属项 / 整段缺失 / 改行不同步分布，退出码均为 1；未篡改副本为 0）——
+  断言非空转与门禁 fail-closed 双向坐实。
+- **ABE-008 升 `VERIFIED`/`已闭环`**：复核产物路径与被复核 sha 已写入登记表「证据锚点」列
+  （§7 规则 1 / 规则 6）；§5 全表分布同步为 **5 / 51 / 0 / 6**（合计 62 不变）。
+- **范围限制随行登记**：本条闭环仅覆盖「本仓内两条 runtime 写路径的 producer 绑定」——
+  Windows 行为未验证、真实第三方 Runtime 采集未验证（仍属 AUD3-F13 / AUD5-F11 外部能力阻塞）；
+  producer 为发起方**自述**，本条证明「来源已被绑定/断言」而非「来源已被独立核验」。
+
+### Windows clippy 门接入 CI（登记表 R1.24）
+
+- **此前 CI 只在 Ubuntu 侧跑 clippy**：`quality` job 的 `runs-on: ubuntu-latest` 意味着
+  `cfg(windows)` 代码路径从未被 lint 过，`cfg(unix)` 排除后残留的 import 也无人察觉——
+  这正是 R1.21 记下的「Windows clippy 门未接入 CI」能存活两轮的原因。
+- **新增 `windows-clippy` job**：`cargo clippy --workspace --all-targets --locked -- -D warnings`
+  （Windows runner，固定 toolchain 1.98.1），并把该 job 名加入 workflow YAML 门禁的
+  `--require-job` 清单——否则 job 被删或改名不会被任何门禁发现。
+- **接入前先跑原生 Windows clippy，逐个修掉真实报出的诊断**（不凭推测）：
+  `abe-formal-alloy` 6 处、`abe-formal-tla` 2 处、`abe-storage` 1 处 `clippy::unnecessary_unwrap`
+  （`is_ok()` + `unwrap_err()` 改为等价 `match`）；前两类按「仅 `cfg(unix)` 用例可达」加 `#[cfg(unix)]`。
+  修完前 5 处后才暴露第 6 处（`abe_ir::CanonicalIrPackage`）——这正是必须以真实输出为准的原因。
+- **实测**：原生 Windows（cargo 1.98.1）`cargo clippy --workspace --all-targets --locked -- -D warnings`
+  → 退出码 0、0 诊断（修前为 101）；Linux 侧 fmt / clippy / `cargo test --workspace --locked` 全绿。
+- **范围限制**：本轮只接 lint 门，Windows 测试套件仍由既有 `path-safety` job 承担；
+  「Windows clippy 干净」指诊断数为 0，**不等于** Windows 全量行为已复核。
+
 ### 形式化工具作业真实执行模型检查（Issue #45 / #78）
 
-> 整改基线：ABE-AUD-005 R1.0 §AUD5-F03 与 ABE-AUD-003 R1.0 §AUD3-F09。
+> 整改基线：ABE-AUD-005 R1.0 §AUD5-F09（TLA+ / Alloy 工具 JAR 缺少摘要校验）与
+> ABE-AUD-003 R1.0 §AUD3-F02（Fuzz / Mutation / Deep Quality 失败被吞）。
 
 - **`TLA+ Model Check (TLC)` 与 `Alloy Model Check (Analyzer)` 此前是**空绿灯**：
   作业导出的是 `TLA_JAR` / `ALLOY_JAR`，而集成测试读的是 `ABE_TLA_JAR` / `ABE_ALLOY_JAR`，
