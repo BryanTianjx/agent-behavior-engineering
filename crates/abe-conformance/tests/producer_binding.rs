@@ -21,7 +21,7 @@ use abe_core::StableId;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-#[path = "common/trust.rs"]
+#[path = "../src/test_support.rs"]
 mod trust;
 
 fn repo_root() -> PathBuf {

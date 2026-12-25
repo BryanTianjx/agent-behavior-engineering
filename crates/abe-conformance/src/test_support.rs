@@ -1,9 +1,9 @@
-//! Test-only helpers shared by unit tests: sign fixture evidence with a test
-//! key and verify it with a matching trust ring.
-//!
-//! The trust model never accepts producer-asserted `consumer_verified` /
-//! `effective_trust_level` markers as proof, so positive tests establish trust
-//! through this consumer-side verifier instead.
+// Test-only helpers shared by unit tests: sign fixture evidence with a test
+// key and verify it with a matching trust ring.
+//
+// The trust model never accepts producer-asserted `consumer_verified` /
+// `effective_trust_level` markers as proof, so positive tests establish trust
+// through this consumer-side verifier instead.
 
 use std::sync::Arc;
 

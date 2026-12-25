@@ -1701,7 +1701,7 @@ mod tests {
             )
             .is_allowed());
 
-        let mut envelope = runtime
+        let envelope = runtime
             .evidence()
             .iter()
             .find(|envelope| envelope.evidence_type == EvidenceType::ToolResult)
@@ -1711,26 +1711,26 @@ mod tests {
             envelope.producer, "read-only-tool",
             "the evidence self-name must take the contract-declared source, not the Runtime's internal code name"
         );
-        // The consumer must verify the runtime's evidence before it can satisfy a requirement.
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(abe_evidence::TrustLevel::SelfReported);
+        // The consumer must verify the runtime's evidence before it can satisfy a
+        // requirement. The binding consumes the consumer-derived level, not the
+        // producer's claim; the engine passes this level explicitly.
         let binding = abe_evidence::EvidenceRequirementBinding {
             evidence_type: "tool_result",
             trust_level: "self_reported",
             producer_kind: Some("tool"),
             source: "read-only-tool",
         };
+        let consumer_level = Some(abe_evidence::TrustLevel::SelfReported);
         assert!(
-            binding.is_satisfied_by(&envelope),
+            binding.is_satisfied_by_with_level(&envelope, consumer_level),
             "consumer-verified runtime evidence must satisfy the contract requirements it consumes"
         );
 
-        // The same envelope without consumer verification must not satisfy it (fail-closed).
+        // The same envelope without a consumer-established level must not satisfy it (fail-closed).
         let mut unverified = envelope.clone();
-        unverified.consumer_verified = false;
         unverified.effective_trust_level = None;
         assert!(
-            !binding.is_satisfied_by(&unverified),
+            !binding.is_satisfied_by_with_level(&unverified, None),
             "unverified runtime evidence must not satisfy a contract requirement"
         );
     }

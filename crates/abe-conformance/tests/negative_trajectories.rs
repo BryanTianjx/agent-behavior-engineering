@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use abe_conformance::{ConformanceEngine, ConformanceReport, ConformanceStatus, PayloadRepository};
 
-#[path = "common/trust.rs"]
+#[path = "../src/test_support.rs"]
 mod trust;
 use abe_contract::RuntimeContract;
 use abe_core::Severity;

@@ -8,7 +8,7 @@
 
 use abe_conformance::{ConformanceEngine, ConformanceStatus, InlinePayloadRepository};
 
-#[path = "common/trust.rs"]
+#[path = "../src/test_support.rs"]
 mod trust;
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};

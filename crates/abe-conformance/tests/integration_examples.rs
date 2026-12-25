@@ -26,7 +26,7 @@ use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{Digest, StableId};
 use abe_evidence::{EvidenceEnvelope, TrustPolicy};
 
-#[path = "common/trust.rs"]
+#[path = "../src/test_support.rs"]
 mod trust;
 
 /// The five integration directories.
