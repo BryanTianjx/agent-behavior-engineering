@@ -736,6 +736,13 @@ impl ConformanceEngine {
         // most `SelfReported`, and the claim is flagged.
         for envelope in &unique_evidence {
             let ceiling = consumer_level(envelope);
+            if ceiling == TrustLevel::Unverified {
+                // No trust was established at all. This is an evidence
+                // completeness gap, not a trust-escalation violation: turning
+                // unverified evidence into NON_CONFORMANT would conflate
+                // "not verified yet" with "observed a violation".
+                continue;
+            }
             if TrustPolicy::is_trust_escalation_against(envelope, ceiling) {
                 violations.push(Violation {
                     kind: ViolationKind::TrustEscalation,
