@@ -28,6 +28,9 @@
 | [ABE-REV-017 ABE-008 Producer 来源绑定独立复核 R1.0](ABE-REV-017-ABE-008-PRODUCER-BINDING-INDEPENDENT-REVIEW_R1.0.md) | `63a3426` / tree `68c65e0d129e9064e440450b901d3aa1ed064693` | PASS（Linux 范围），P0/P1/P2 = 0，P3 = 4（非阻塞） | Windows 行为未验证；真实第三方 Runtime 采集未验证（属 AUD3-F13 / AUD5-F11 外部能力阻塞）；producer 为发起方自述，未做密码学核验（P3-4） |
 | [ABE-REV-016 Windows Storage / API 路径可移植性独立复核 R1.0](ABE-REV-016-WIN-STORAGE-INDEPENDENT-REVIEW_R1.0.md) | `ce985b0` / `4b9fdcc` / `a340db1` / `4e50264`（tree `36cb4a431dc17affdd5b90b191fd3212bafca2b9`） | AC-1 PASS / AC-2 PASS / AC-3 PASS（附 P3-1 说明）；P0/P1 = 0，P2 = 2（非阻塞），P3 = 5 | 1) Windows 写/删/改名侧负向未逐项执行（仅读侧 junction）；2) 仅覆盖 junction（`/J`），`/D` 符号链接、one-way/reparse point、cloud-placeholder 未覆盖——不暗示所有 reparse tag 已覆盖；3) 18 项 installer 的独立 E2E 复核未做（仅本地重跑 18 项 OK 佐证计数，需网络）；4) Windows clippy 门失败（P2-1）不在三条 AC 判据内 |
 
+
+| [ABE-AUD-003-F02 Deep-Gate Independent Review R1.0](ABE-AUD-003-F02-DEEP-GATE-INJECTION-INDEPENDENT-REVIEW_R1.0.md) | `52dc1c4` / `e5253ef` | PASS（Linux 范围），P0/P1/P2 = 0，P3 = 5（非阻塞） | 1) 注入验证在本地完成，未在 GitHub Actions CI 中运行；2) 仓库中无 proptest/quickcheck 等 property-test 框架；3) 注入仅在 main 分支 push 时运行，PR 事件将被跳过；4) `test_deep_gate_negative.py` 未编入任何 CI 作业；5) 尚无 GitHub Actions 运行直接执行注入失败行为的记录 |
+
 ## 归档说明
 
 - `ABE-AUD-005-F03-QA-REPORT.md`（F03 首轮原始报告）原先生成在复核方临时工作区

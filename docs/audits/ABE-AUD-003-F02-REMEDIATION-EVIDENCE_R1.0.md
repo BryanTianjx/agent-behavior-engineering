@@ -1,11 +1,11 @@
 # ABE-AUD-003 F02 — Deep-Gate Failure-Injection Remediation Evidence R1.0
 
-- Review object: `main` @ `52dc1c4c9a858d305782e3eadb6d84a71e14e90b` ("Merge pull request #110 from BryanTianjx/docs/record-second-bypass")
+- Review object: `main` @ `126ed2e` (the AUD3-F02 remediation commit)
 - Baseline of the finding: ABE-AUD-003 R1.0, AUD3-F02 (P0), Issue #45
 - Prior independent review: `docs/reviews/ABE-AUD-005-F02-F09-INDEPENDENT-REVIEW_R1.0.md`, bound to `823ba42`
 - Scope: the three failure injections AUD3-F02 requires that were still missing, and the workflow binding that makes them meaningful
 - Evidence type: implementation-side evidence (the implementer re-performed the audit's negative cases against the real tools)
-- Independent review: NOT yet performed — this document is the implementer's evidence, not a review record. Per `docs/reviews/README.md` rule 1, a review record must come from a party that did not take part in the implementation, so this file deliberately lives in `docs/audits/`, not in `docs/reviews/`.
+- Independent review: performed — see `docs/reviews/ABE-AUD-003-F02-DEEP-GATE-INJECTION-INDEPENDENT-REVIEW_R1.0.md`, bound to `126ed2e`. This document is the implementer's evidence; the review record lives in `docs/reviews/` per `docs/reviews/README.md` rule 1.
 
 ## 1. What this review closes
 

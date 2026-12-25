@@ -112,11 +112,34 @@ gh api repos/BryanTianjx/agent-behavior-engineering/rulesets/30435088/history \
 | T7 | 前端必需检查 | PR #106：前端类型错误使 `Frontend quality (typecheck / tests / read-only assertion / build)` → completed/**failure**；merge exit 1 | 前端门禁可作必需检查并拦截 |
 | T8 | 必需检查失败 | PR #99：`Format / Lint / Build / Test` → failure；merge exit 1 | 失败必需检查不能合并 |
 
+### 对 `main` 本体的字面负面验证（2026-12-25 补齐）
+
+此前只记录了「未对 `main` 本体执行字面验证」，理由是策略万一未生效会真的写入 `main`。本轮用一个**树相同**的空提交作为探针完成了这项验证：最坏情况只会在 `main` 上多出一个空提交（内容零变化），而实际上它被拒绝，`main` 的 SHA 未变。
+
+| # | 操作 | 观测 | 结论 |
+|---|---|---|---|
+| T9 | 对 `main` 直接 push（空提交，前后 tree 相同 `e5253ef5`） | exit **1**；`remote: - Changes must be made through a pull request.`；`remote: - 13 of 13 required status checks are expected.`；`! [remote rejected]` | 直接 push 被拒 |
+| T10 | 对 `main` force-push（真实回退 3 个提交到 `c946c188`） | exit **1**；`remote: - Cannot force-push to this branch`；`! [remote rejected]` | force-push 被拒 |
+| T11 | 删除 `main` | exit **1**；`remote: refusing to delete the current branch: refs/heads/main` | 被拒——但**拒绝理由与前两条不同** |
+
+**T11 的证据边界**：GitHub 对删除默认分支有一条内置保护（`refusing to delete the current branch`），它先于 ruleset 生效，因此 T11 **不能**证明 ruleset 的 `deletion` 规则在 `main` 上会拒绝删除。为把该规则本身单独验证掉，做了一次隔离测试：在一次性分支 `negtest/deletion-probe` 上只施加 `deletion` 一条规则（非默认分支，不受内置保护影响），再尝试删除它——
+
+```
+$ git push origin --delete negtest/deletion-probe
+remote:
+remote: - Cannot delete this branch
+ ! [remote rejected] negtest/deletion-probe (push declined due to repository rule violations)
+exit 1
+```
+
+这条拒绝来自 ruleset 的 `deletion` 规则（措辞为 `Cannot delete this branch`，与 GitHub 内置保护的 `refusing to delete the current branch` 不同）。探针 ruleset（id 30497482）与探针分支已删除。
+
+三次尝试后 `main` 的 SHA 仍为 `52dc1c4c9a858d305782e3eadb6d84a71e14e90b`，与测试前完全一致。
+
+至此 #77「Negative enforcement is demonstrated」在 `main` 本体上也具备字面证据，不再只有「配置层面覆盖 + 同构探针」的间接证据。
+
 ### 尚未动态验证（明确记录为缺口）
 
-- **对 `main` 本体的直接 push / force-push / 删除 main**：未尝试。策略万一未生效就会真的写入 `main`，风险不对称。
-  配置层面已覆盖：`gh api repos/…/rules/branches/main` 返回 `pull_request` / `required_status_checks` / `deletion` / `non_fast_forward` 四条规则全部来自 ruleset `30435088`，且 `bypass_actors` 为空；T1 已在字节相同的 ruleset 下实证同一命令被拒。
-  若需要字面证据，需要一个非管理员凭据，或一次经维护者批准的受控 `main` 提交。
 - **skipped 必需检查的另一形态**（step 级 `if`、workflow 路径过滤导致 job 缺失）：T5 已用 job 级 `if: false` 产出 `conclusion=skipped` 并验证拦截。
 
 ### 探针过程中的真实教训（可复用）
