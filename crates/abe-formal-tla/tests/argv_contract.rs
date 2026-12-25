@@ -6,12 +6,17 @@
 
 use std::path::{Path, PathBuf};
 
-use abe_formal_tla::{
-    declared_module_name, module_name, project_to_tla, TlaVerifier, TlcLaunch, TlcOutcome,
-    TlcRunner,
-};
+use abe_formal_tla::{declared_module_name, module_name, project_to_tla, TlcLaunch, TlcRunner};
+// The verification half of this contract only runs where a POSIX shell stub can
+// stand in for the JVM launcher. On Windows those items are unreachable, and an
+// un-gated import would be an `unused_imports` warning there — which is exactly
+// what a Windows clippy gate must not turn into a red build.
+#[cfg(unix)]
+use abe_formal_tla::{TlaVerifier, TlcOutcome};
 use abe_ir::CanonicalIrPackage;
-use abe_model::{FormalVerifier, Property, VerificationLimits, VerificationOutcome};
+use abe_model::Property;
+#[cfg(unix)]
+use abe_model::{FormalVerifier, VerificationLimits, VerificationOutcome};
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -90,9 +95,12 @@ fn argv_matches_the_lock_manifest_invocation_token_by_token() {
         &module,
         runner.memory_limit_mb,
     );
+    // The manifest uses `/` separators; Windows paths carry `\\`. Compare with
+    // separators normalized so the token contract holds on every platform.
+    let norm = |s: &str| s.replace('\\', "/");
     assert_eq!(
-        argv.join(" "),
-        expected,
+        norm(&argv.join(" ")),
+        norm(&expected),
         "the argv built by the runner must be exactly the registered invocation"
     );
 
@@ -195,8 +203,8 @@ fn config_argument_is_the_generated_cfg_not_the_property_id() {
         .position(|arg| arg == "-config")
         .expect("argv must carry -config");
     assert_eq!(
-        argv[index + 1],
-        materialized.config.to_string_lossy(),
+        argv[index + 1].replace('\\', "/"),
+        materialized.config.to_string_lossy().replace('\\', "/"),
         "`-config` must receive the cfg path"
     );
     assert!(

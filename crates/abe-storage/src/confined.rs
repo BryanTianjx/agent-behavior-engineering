@@ -328,15 +328,15 @@ impl ConfinedResolver {
 
     /// Read a file inside `dir` as UTF-8 text.
     ///
-    /// The file is opened atomically without following symlinks (`O_NOFOLLOW` on
-    /// Unix via `OpenOptions::custom_flags`), so a symlink swapped in between the
-    /// metadata check and the open cannot be followed — the open fails with `ELOOP`
-    /// and the operation is refused. On non-Unix platforms the lexical gate plus
-    /// cap-std's handle-relative confinement is the defense.
-    pub fn read_to_string(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<String> {
+    /// The file is opened through the already-open directory handle with symlink
+    /// following disabled, so neither the path resolution nor the final open can
+    /// leave the project root and a symlink cannot be followed (including one
+    /// swapped in concurrently). The `project_path` argument from the previous
+    /// implementation (which enabled an ambient absolute open) is gone by design.
+    pub fn read_to_string(dir: &Dir, relative_path: &str) -> Result<String> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+        Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = String::new();
             use std::io::Read;
             file.read_to_string(&mut contents)
@@ -346,10 +346,10 @@ impl ConfinedResolver {
     }
 
     /// Read a file inside `dir` as raw bytes.
-    pub fn read(project_path: &Path, dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
+    pub fn read(dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
         Self::validate_relative_path(relative_path)?;
         Self::refuse_symlink_components(dir, relative_path)?;
-        Self::open_file_no_follow(project_path, dir, relative_path).and_then(|mut file| {
+        Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = Vec::new();
             use std::io::Read;
             file.read_to_end(&mut contents)
@@ -358,56 +358,36 @@ impl ConfinedResolver {
         })
     }
 
-    /// Open a file and verify it is not a symlink.
+    /// Open a file inside `dir` without following symlinks.
     ///
-    /// The caller has already applied the lexical gate (`refuse_symlink_components`)
-    /// which rejects symlinks in every path component via cap-std's handle-relative
-    /// confinement. This function opens the file and then verifies via
-    /// `read_link` that the path is not a symlink, providing defense in depth
-    /// against a symlink swapped in after the lexical check. `read_link` does
-    /// not follow the symlink, so a link whose target does not exist is still
-    /// detected — unlike `symlink_metadata`, which may fail on some hosts (e.g.
-    /// WSL) when the symlink target is missing.
-    fn open_file_no_follow(
-        project_path: &Path,
-        _dir: &Dir,
-        relative_path: &str,
-    ) -> Result<std::fs::File> {
-        let full_path = project_path.join(relative_path);
-        // Detect a symlink without following it, so a link whose target does not
-        // exist is still refused with a clear message rather than a confusing
-        // "No such file or directory" from the open attempt.
-        match std::fs::read_link(&full_path) {
-            Ok(_) => {
-                return Err(reject(
-                    CODE_ESCAPES_PROJECT_ROOT,
-                    relative_path,
-                    "the path resolves through a symbolic link",
-                ));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {
-                // Not a symlink, proceed to open.
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                // Path does not exist at all; fall through to open which will
-                // report the missing file.
-            }
-            // Windows: read_link on a non-reparse-point file fails with
-            // ERROR_NOT_A_REPARSE_POINT (os error 4390). Treat as "not a
-            // symlink" regardless of ErrorKind (Windows may report Other or
-            // another kind for this error).
-            Err(e) if e.raw_os_error() == Some(4390) => {
-                // Not a symlink, proceed to open.
-            }
-            Err(e) => {
-                return Err(Self::map_io_error("readlink", relative_path, e));
-            }
-        }
-        let file = std::fs::File::open(&full_path)
+    /// The open is performed **relative to the already-open directory handle**
+    /// (`Dir::open_with`), never through an ambient absolute path, and the final
+    /// component is opened with symlink following disabled (`O_NOFOLLOW` on
+    /// Unix). On Windows, cap-primitives opens with `follow=No` and then refuses
+    /// a symlink via a post-open check; it does not set
+    /// `FILE_FLAG_OPEN_REPARSE_POINT` and does not claim junction/other-reparse
+    /// rejection here. Windows reparse-point confinement is therefore exercised
+    /// only by the Windows-hosted positive test below; the Linux CI does not
+    /// claim that negative coverage.
+    ///
+    /// `refuse_symlink_components` has already rejected any symlink in any
+    /// component, and cap-std's confinement keeps the resolution inside `dir`,
+    /// so a symlink swapped in after that check cannot be followed for the
+    /// final component. Intermediate components are checked before the open;
+    /// the kernel independently refuses a resolution that would leave `dir`.
+    fn open_file_no_follow(dir: &Dir, relative_path: &str) -> Result<std::fs::File> {
+        use cap_fs_ext::{FollowSymlinks, OpenOptions, OpenOptionsFollowExt};
+
+        let mut options = OpenOptions::new();
+        options.read(true);
+        // Do not follow a symlink in the final component. Intermediate
+        // components were checked by `refuse_symlink_components`; cap-std's
+        // confinement still refuses any resolution that leaves `dir`.
+        options.follow(FollowSymlinks::No);
+        let file = dir
+            .open_with(relative_path, &options)
             .map_err(|e| Self::map_io_error("open", relative_path, e))?;
-        #[cfg(not(unix))]
-        let _ = _dir;
-        Ok(file)
+        Ok(file.into_std())
     }
 
     /// Atomically replace `relative_path` inside `dir` with `content`.
@@ -474,36 +454,44 @@ impl ConfinedResolver {
             next_temp_sequence()
         );
 
-        let write_result = (|| -> std::io::Result<()> {
-            let mut file = parent.create(&temp_name)?;
+        // The write discipline itself is the shared core
+        // (file_store::atomic_write_core); this backend only supplies the
+        // cap-std primitives, while its confinement — path validation,
+        // symlink refusal and the confined parent handle — is enforced above
+        // and is preserved.
+        let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
+            let mut file = parent.create(name)?;
             std::io::Write::write_all(&mut file, content)?;
             file.sync_all()?;
             Ok(())
-        })();
+        };
+        let rename = |from: &str, to: &str| -> std::io::Result<()> {
+            parent
+                .rename(from, &parent, to)
+                .map_err(std::io::Error::other)
+        };
+        let sync_dir = || -> std::io::Result<()> {
+            let _ = parent.try_clone().map(|f| f.into_std_file().sync_all());
+            Ok(())
+        };
+        let remove = |name: &str| -> std::io::Result<()> {
+            parent.remove_file(name).map_err(std::io::Error::other)
+        };
 
-        if let Err(error) = write_result {
-            let _ = parent.remove_file(&temp_name);
-            return Err(Error::Io(format!(
+        crate::file_store::atomic_write_core::<std::io::Error>(
+            temp_name.as_str(),
+            file_name.as_str(),
+            content,
+            write,
+            rename,
+            sync_dir,
+            remove,
+        )
+        .map_err(|error| {
+            Error::Io(format!(
                 "cannot write {relative_path} in project package: {error}"
-            )));
-        }
-
-        // `rename` is confined on both sides: source and destination are
-        // resolved relative to the same project handle. Renaming **over** a
-        // symlink replaces the symlink itself; it never writes through it.
-        if let Err(error) = parent.rename(&temp_name, &parent, &file_name) {
-            let _ = parent.remove_file(&temp_name);
-            return Err(Error::Io(format!(
-                "cannot replace {relative_path} in project package: {error}"
-            )));
-        }
-
-        // Directory fsync: persist the directory-entry change. The handle is
-        // opened read-only, so the fsync may fail; that does not change the
-        // fact that the content was replaced, so it is not raised as an error.
-        let _ = parent.try_clone().map(|f| f.into_std_file().sync_all());
-
-        Ok(())
+            ))
+        })
     }
 
     /// Remove a file inside `dir`.
@@ -579,7 +567,11 @@ impl ConfinedResolver {
     /// would be indistinguishable from a permission error.
     fn map_io_error(action: &str, relative_path: &str, error: std::io::Error) -> Error {
         let text = error.to_string();
-        if text.contains("outside of the filesystem") {
+        #[cfg(unix)]
+        let is_symlink_loop = error.raw_os_error() == Some(40); // ELOOP
+        #[cfg(windows)]
+        let is_symlink_loop = false; // cap-primitives rejects reparse points explicitly
+        if text.contains("outside of the filesystem") || is_symlink_loop {
             return reject(
                 CODE_ESCAPES_PROJECT_ROOT,
                 relative_path,
@@ -609,12 +601,20 @@ fn next_temp_sequence() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::physical_project_dir_name;
-
-    #[cfg(unix)]
     use super::ConfinedResolver;
 
+    use std::path::PathBuf;
     #[cfg(unix)]
+    use std::sync::atomic::{AtomicBool, AtomicUsize};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    #[cfg(unix)]
+    use std::sync::Arc;
+    #[cfg(unix)]
+    use std::time::Duration;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
 
     #[cfg(unix)]
     #[test]
@@ -653,103 +653,583 @@ mod tests {
         assert_eq!(physical_project_dir_name("pro<ject>name"), "pro_ject_name");
     }
 
-    // ---- Issue #55 / AUD3-F12: symlink race resistance ----
+    // ---- Issue #55 / AUD3-F12 + REV-012: handle-relative, no-follow reads ----
+
+    /// A throw-away storage root containing one project directory.
+    struct TestProject {
+        root: PathBuf,
+        physical: String,
+    }
+
+    impl TestProject {
+        fn new(label: &str) -> Self {
+            static COUNTER: AtomicU64 = AtomicU64::new(0);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock after epoch")
+                .as_nanos();
+            let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let root = std::env::temp_dir().join(format!(
+                "abe-test-{label}-{}-{nanos}-{seq}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&root).unwrap();
+            let physical = physical_project_dir_name("test-project");
+            std::fs::create_dir_all(root.join(&physical)).unwrap();
+            Self { root, physical }
+        }
+
+        fn dir(&self) -> cap_std::fs::Dir {
+            cap_std::fs::Dir::open_ambient_dir(
+                self.root.join(&self.physical),
+                cap_std::ambient_authority(),
+            )
+            .unwrap()
+        }
+
+        fn path(&self, name: &str) -> PathBuf {
+            self.root.join(&self.physical).join(name)
+        }
+    }
+
+    impl Drop for TestProject {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
 
     #[cfg(unix)]
     #[test]
     fn read_rejects_symlink_pointing_outside_project_root() {
-        use std::os::unix::fs::symlink;
+        let project = TestProject::new("symlink-out");
+        symlink("/etc/passwd", project.path("evil-link")).unwrap();
 
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
-
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-
-        // Create a symlink inside the project pointing outside the root.
-        symlink("/etc/passwd", root.join(&physical).join("evil-link")).unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "evil-link");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "evil-link").unwrap_err();
+        let text = err.to_string();
         assert!(
-            result.is_err(),
-            "reading a symlink to /etc/passwd must be refused"
-        );
-        let err = result.unwrap_err().to_string();
-        assert!(
-            err.contains("symbolic link") || err.contains("symlink"),
-            "error should mention symlink, got: {err}"
+            text.contains("ABE-STOR-002") && text.contains("symbolic link"),
+            "symlink escape must be a confinement rejection, got: {text}"
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn read_rejects_symlink_swapped_in_after_metadata_check() {
-        use std::os::unix::fs::symlink;
+    fn read_rejects_symlink_pointing_inside_root() {
+        // Policy: no symlink is traversed, even when its target stays inside
+        // the root — the recorded path would not match the bytes read.
+        let project = TestProject::new("symlink-in");
+        std::fs::write(project.path("real.txt"), "inside").unwrap();
+        symlink("real.txt", project.path("alias")).unwrap();
 
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
-
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-
-        // Create a regular file first.
-        std::fs::write(root.join(&physical).join("target.txt"), "safe content").unwrap();
-
-        // Atomically replace it with a symlink to outside (simulates the TOCTOU race).
-        std::fs::remove_file(root.join(&physical).join("target.txt")).unwrap();
-        symlink("/etc/hostname", root.join(&physical).join("target.txt")).unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "target.txt");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "alias").unwrap_err();
         assert!(
-            result.is_err(),
-            "reading a path that is now a symlink must be refused"
+            err.to_string().contains("ABE-STOR-002"),
+            "in-root symlink must still be refused, got: {err}"
         );
     }
 
     #[cfg(unix)]
     #[test]
-    fn read_allows_regular_file_inside_project() {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("clock after epoch")
-            .as_nanos();
-        let root = std::env::temp_dir().join(format!("abe-test-{}-{nanos}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let _guard = TempDirGuard(&root);
+    fn read_rejects_symlink_intermediate_component() {
+        let project = TestProject::new("symlink-mid");
+        std::fs::create_dir_all(project.root.join("outside")).unwrap();
+        std::fs::write(project.root.join("outside/secret.txt"), "outside").unwrap();
+        symlink(project.root.join("outside"), project.path("link")).unwrap();
 
-        let physical = physical_project_dir_name("test-project");
-        std::fs::create_dir_all(root.join(&physical)).unwrap();
-        std::fs::write(root.join(&physical).join("hello.txt"), "hello world").unwrap();
-
-        let dir =
-            cap_std::fs::Dir::open_ambient_dir(root.join(&physical), cap_std::ambient_authority())
-                .unwrap();
-        let result = ConfinedResolver::read_to_string(&root.join(&physical), &dir, "hello.txt");
-        assert!(result.is_ok(), "reading a regular file must succeed");
-        assert_eq!(result.unwrap(), "hello world");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "link/secret.txt").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-002"),
+            "symlink in a path component must be refused, got: {err}"
+        );
     }
 
-    /// RAII guard that removes a temp directory on drop.
-    struct TempDirGuard<'a>(&'a std::path::Path);
-    impl Drop for TempDirGuard<'_> {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(self.0);
+    #[cfg(unix)]
+    #[test]
+    fn read_allows_regular_nested_file() {
+        let project = TestProject::new("nested-ok");
+        std::fs::create_dir_all(project.path("sub/deeper")).unwrap();
+        std::fs::write(project.path("sub/deeper/ok.txt"), "nested content").unwrap();
+
+        let dir = project.dir();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "sub/deeper/ok.txt").unwrap(),
+            "nested content"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_missing_file_is_unresolvable_not_skipped() {
+        let project = TestProject::new("missing");
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "missing.txt").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-003"),
+            "a missing file must be an explicit I/O failure, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_directory_is_unresolvable() {
+        let project = TestProject::new("directory");
+        std::fs::create_dir_all(project.path("adir")).unwrap();
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "adir").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-003"),
+            "opening a directory as a file must fail explicitly, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_rejects_symlink_loop() {
+        let project = TestProject::new("symlink-loop");
+        symlink("loop", project.path("loop")).unwrap();
+
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "loop").unwrap_err();
+        assert!(
+            err.to_string().contains("ABE-STOR-002") && err.to_string().contains("symbolic link"),
+            "symlink loop must be a confinement rejection, got: {err}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_bounded_replacement_race_never_returns_outside_content() {
+        // Bounded regression canary, not a proof: the final component is swapped
+        // between a regular file and a symlink to an outside file while reads
+        // are in flight. The guarantee is the handle-relative no-follow open
+        // (O_NOFOLLOW) plus cap-std confinement; this loop only catches a
+        // regression that follows the swapped link. The loop runs for a bounded
+        // window and asserts the switcher actually performed replacements, so
+        // the test cannot pass without exercising the race.
+        let project = TestProject::new("race");
+        let outside = project.root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-SECRET").unwrap();
+        let target = project.path("target.txt");
+        std::fs::write(&target, b"REGULAR-CONTENT").unwrap();
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let swaps = Arc::new(AtomicUsize::new(0));
+        let stop_thread = Arc::clone(&stop);
+        let swaps_thread = Arc::clone(&swaps);
+        let target_thread = target.clone();
+        let secret_thread = secret.clone();
+        let tmp_thread = project.path("target.txt.switch");
+        let switcher = std::thread::spawn(move || {
+            // Replace atomically (write temp + rename) so a reader never sees a
+            // partial or empty regular file; only the two full states exist.
+            let mut as_symlink = false;
+            while !stop_thread.load(Ordering::Relaxed) {
+                let _ = std::fs::remove_file(&tmp_thread);
+                if as_symlink {
+                    let _ = symlink(&secret_thread, &tmp_thread);
+                    let _ = std::fs::rename(&tmp_thread, &target_thread);
+                    swaps_thread.fetch_add(1, Ordering::Relaxed);
+                    as_symlink = false;
+                } else {
+                    let _ = std::fs::write(&tmp_thread, b"REGULAR-CONTENT");
+                    let _ = std::fs::rename(&tmp_thread, &target_thread);
+                    swaps_thread.fetch_add(1, Ordering::Relaxed);
+                    as_symlink = true;
+                }
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            let _ = std::fs::remove_file(&tmp_thread);
+        });
+
+        let dir = project.dir();
+        let started = std::time::Instant::now();
+        let mut reads = 0usize;
+        while started.elapsed() < Duration::from_millis(100) || reads < 500 {
+            if let Ok(content) = ConfinedResolver::read_to_string(&dir, "target.txt") {
+                assert_eq!(
+                    content, "REGULAR-CONTENT",
+                    "a swapped-in symlink must never be followed"
+                );
+            }
+            reads += 1;
         }
+        let swaps_during = swaps.load(Ordering::Relaxed);
+        assert!(
+            swaps_during > 0,
+            "the bounded race must actually swap the target during the read loop (swaps={swaps_during})"
+        );
+
+        stop.store(true, Ordering::Relaxed);
+        switcher.join().unwrap();
+        let _ = std::fs::remove_file(&target);
+        std::fs::write(&target, b"REGULAR-CONTENT").unwrap();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "target.txt").unwrap(),
+            "REGULAR-CONTENT"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_rejects_junction_pointing_outside_project_root() {
+        // Windows negative path (AC-1): a directory junction (reparse point)
+        // pointing outside the project root must be refused with ABE-STOR-002,
+        // and the outside target bytes must remain unchanged. Junctions are
+        // created with `mklink /J`, which does not require admin or developer
+        // mode; if neither a junction nor a directory symlink can be created we
+        // panic rather than skip, so the gap cannot silently disappear.
+        let project = TestProject::new("junction-out");
+        let outside = project.root.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-SECRET").unwrap();
+
+        let link = project.path("junction-out");
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            // Fallback: directory symlink (needs developer mode/admin).
+            #[cfg(windows)]
+            let sym = std::os::windows::fs::symlink_dir(&link, &outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+
+        let dir = project.dir();
+        let err = ConfinedResolver::read_to_string(&dir, "junction-out").unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("ABE-STOR-002"),
+            "junction escape must be a confinement rejection, got: {text}"
+        );
+        assert!(
+            !text.contains("OUTSIDE-JUNCTION-SECRET"),
+            "must never return outside content through a junction: {text}"
+        );
+
+        // Positive control: outside bytes unchanged and still readable.
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-SECRET"
+        );
+
+        // Positive control 2: the junction is live and really resolves outside
+        // the root (read ambiently, bypassing confinement). Without this the
+        // negative test above could pass vacuously against a dead link.
+        let ambient = std::fs::read_to_string(project.path("junction-out/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-SECRET");
+
+        // Cleanup: remove the reparse point before dropping the project.
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// P2-2 regression: the existing junction test reads the junction *root*
+    /// as a file, which fails for a partly accidental reason (a directory
+    /// cannot be opened as a file, so a mutant that skipped the lexical
+    /// refusal would still surface `ABE-STOR-003`). This test reads a *file*
+    /// reached through the junction, so the rejection must come from the
+    /// confinement walk itself rather than from directory-as-file semantics.
+    #[cfg(windows)]
+    #[test]
+    fn read_rejects_junction_to_outside_file_through_lexical_walk() {
+        let project = TestProject::new("junction-file");
+        let outside = project.root.join("outside-file");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("payload.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-FILE-SECRET").unwrap();
+
+        let link = project.path("junction-file");
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            #[cfg(windows)]
+            let sym = std::os::windows::fs::symlink_dir(&link, &outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+
+        let dir = project.dir();
+        // Read a FILE *through* the junction, not the junction itself.
+        let err = ConfinedResolver::read_to_string(&dir, "junction-file/payload.txt").unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("ABE-STOR-002"),
+            "reading a file through a junction-to-outside must be ABE-STOR-002, got: {text}"
+        );
+        assert!(
+            !text.contains("OUTSIDE-JUNCTION-FILE-SECRET"),
+            "must never return outside file content through a junction: {text}"
+        );
+
+        // Positive control: the same bytes are readable ambiently, so the
+        // negative cannot pass against a dead or truncated link.
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-FILE-SECRET"
+        );
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// Creates a Windows directory junction (reparse point) pointing at
+    /// `outside`, falling back to a directory symlink when `mklink /J` is not
+    /// available. Returns the link path and whether a link was created.
+    ///
+    /// The caller must assert the link was created: a silently missing link
+    /// would make every negative test below pass vacuously.
+    ///
+    /// The hazards these tests guard are real: a scratch probe on native
+    /// Windows (2026-12-20) showed that an UNCONFINED `std::fs::write` through
+    /// such a junction creates the file outside the project root
+    /// (`OUTSIDE_GAINED_FILE=true`, `OUTSIDE_BYTES=ATTACKER-CONTENT`). The
+    /// negative assertions below are therefore not vacuous.
+    ///
+    /// Note that a junction escape is blocked by MORE THAN ONE independent
+    /// layer: this module's lexical component walk (`ABE-STOR-002`),
+    /// cap-primitives' parent-directory creation (`ABE-STOR-003`) and
+    /// cap-primitives' confined open (`ABE-STOR-002`). Removing any single
+    /// layer still refuses the escape (verified by mutation on 2026-12-20), so
+    /// the assertions are written against the security property rather than
+    /// one specific layer.
+    #[cfg(windows)]
+    fn create_junction_to_outside(
+        project: &TestProject,
+        link_name: &str,
+        outside: &std::path::Path,
+    ) -> std::path::PathBuf {
+        let link = project.path(link_name);
+        let created = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(outside)
+            .output()
+            .expect("run mklink /J");
+        let mut link_created = created.status.success();
+        if !link_created {
+            let sym = std::os::windows::fs::symlink_dir(&link, outside);
+            link_created = matches!(sym, Ok(()));
+        }
+        assert!(
+            link_created,
+            "could not create junction/symlink for the negative test: {}",
+            String::from_utf8_lossy(&created.stderr)
+        );
+        link
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_allows_regular_file_through_handle_on_windows() {
+        // Windows positive path: a regular file is read through the handle with
+        // symlink following disabled. Reparse-point refusal is delegated to
+        // cap-std/cap-primitives (FILE_FLAG_OPEN_REPARSE_POINT + reparse tag
+        // check) and to the pre-open component walk; exercising a junction or
+        // symlink here requires developer mode/admin privileges, so this
+        // Linux-hosted CI run does not claim that negative coverage.
+        let project = TestProject::new("windows-regular");
+        std::fs::write(project.path("hello.txt"), "hello").unwrap();
+        let dir = project.dir();
+        assert_eq!(
+            ConfinedResolver::read_to_string(&dir, "hello.txt").unwrap(),
+            "hello"
+        );
+    }
+
+    /// F03 gap (Windows write side): writing a file *through* a junction that
+    /// points outside the project root must be refused fail-closed, and the
+    /// outside target must not gain any bytes.
+    ///
+    /// The read side of the same escape is already covered by
+    /// `read_rejects_junction_to_outside_file_through_lexical_walk`; this test
+    /// covers the write side, which had no Windows negative coverage.
+    #[cfg(windows)]
+    #[test]
+    fn write_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-write");
+        let outside = project.root.join("outside-write");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-WRITE-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-write", &outside);
+
+        let dir = project.dir();
+        let err =
+            ConfinedResolver::atomic_write(&dir, "junction-write/new.txt", b"ATTACKER-CONTENT")
+                .unwrap_err();
+        let text = err.to_string();
+        // The refusal may come from any of the independent confinement layers
+        // (this module's lexical component walk, cap-primitives' parent
+        // directory creation, or cap-primitives' confined open). The assertion
+        // is therefore on the SECURITY PROPERTY, not on one specific layer:
+        // the write is refused and the outside target is untouched.
+        assert!(
+            text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+            "writing through a junction-to-outside must be a confinement rejection, got: {text}"
+        );
+        assert!(
+            !text.contains("ATTACKER-CONTENT"),
+            "the rejected write must not echo the injected content: {text}"
+        );
+
+        // The outside target must be untouched: no new file, original bytes intact.
+        assert!(
+            !outside.join("new.txt").exists(),
+            "a write through a junction-to-outside must not create a file outside the project root"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-WRITE-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+
+        // Positive control: the junction really resolves outside the root, so
+        // the negative above cannot have passed against a dead link.
+        let ambient = std::fs::read_to_string(project.path("junction-write/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-WRITE-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// F03 gap (Windows delete side): deleting a file *through* a junction that
+    /// points outside the project root must not delete the outside file.
+    ///
+    /// `remove_file` deliberately does not refuse symlink components (removing
+    /// a link must remove the link, never its target), so the confinement for
+    /// the delete side is enforced by the confined handle itself. This test
+    /// pins that the outside target survives.
+    #[cfg(windows)]
+    #[test]
+    fn delete_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-delete");
+        let outside = project.root.join("outside-delete");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-DELETE-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-delete", &outside);
+
+        let dir = project.dir();
+        let outcome = ConfinedResolver::remove_file(&dir, "junction-delete/secret.txt");
+
+        // Whether the delete is refused or succeeds *on the link itself*, the
+        // outside target must survive. A deletion of the outside file is the
+        // failure this test exists to catch.
+        if let Ok(()) = outcome {
+            // Removing a path through the junction may remove the link, never
+            // the target; that is acceptable only if the target still exists.
+            assert!(
+                secret.exists(),
+                "deleting through a junction-to-outside must never delete the outside file"
+            );
+        } else {
+            let text = outcome.unwrap_err().to_string();
+            assert!(
+                text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+                "a refused delete must be a confinement rejection, got: {text}"
+            );
+        }
+        // Whether the delete is refused or succeeds on the link itself, the
+        // outside target must survive. That is the property under test.
+
+        // Positive control: the outside bytes survive and are still readable.
+        assert!(
+            secret.exists(),
+            "the outside file must still exist after the delete attempt"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-DELETE-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+
+        // Positive control 2: the junction really resolves outside the root.
+        let ambient = std::fs::read_to_string(project.path("junction-delete/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-DELETE-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
+    }
+
+    /// F03 gap (Windows rename side): renaming a file *through* a junction that
+    /// points outside the project root must not move the outside file.
+    ///
+    /// `rename` refuses symlink components lexically; this test pins that the
+    /// outside target is neither moved nor duplicated.
+    #[cfg(windows)]
+    #[test]
+    fn rename_rejects_junction_pointing_outside_project_root() {
+        let project = TestProject::new("junction-rename");
+        let outside = project.root.join("outside-rename");
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.txt");
+        std::fs::write(&secret, b"OUTSIDE-JUNCTION-RENAME-SECRET").unwrap();
+
+        let link = create_junction_to_outside(&project, "junction-rename", &outside);
+
+        let dir = project.dir();
+        let outcome = ConfinedResolver::rename(
+            &dir,
+            "junction-rename/secret.txt",
+            "junction-rename/renamed.txt",
+        );
+
+        // The outside file must still exist under its original name, with its
+        // original bytes. A move of the outside file is the failure this test
+        // exists to catch.
+        assert!(
+            secret.exists(),
+            "renaming through a junction-to-outside must not move the outside file"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&secret).unwrap(),
+            "OUTSIDE-JUNCTION-RENAME-SECRET",
+            "the outside file bytes must remain unchanged"
+        );
+        match outcome {
+            Ok(()) => assert!(
+                !outside.join("renamed.txt").exists(),
+                "renaming through a junction-to-outside must not create a file outside the project root"
+            ),
+            Err(err) => {
+                let text = err.to_string();
+                assert!(
+                    text.contains("ABE-STOR-002") || text.contains("ABE-STOR-003"),
+                    "a refused rename must be a confinement rejection, got: {text}"
+                );
+            }
+        }
+
+        // Positive control: the junction really resolves outside the root.
+        let ambient = std::fs::read_to_string(project.path("junction-rename/secret.txt"))
+            .expect("junction must resolve outside the root when read ambiently");
+        assert_eq!(ambient, "OUTSIDE-JUNCTION-RENAME-SECRET");
+
+        let _ = std::fs::remove_dir(&link);
     }
 }

@@ -1,0 +1,3799 @@
+{
+  "bundle_schema_version": "abe-workspace-bundle/v0.1",
+  "generator": {
+    "name": "abe workspace bundle",
+    "version": "0.1.0"
+  },
+  "read_only": {
+    "authoritative_source": "Canonical IR",
+    "bundle_role": "read-only derived projection",
+    "writes_back_to_ir": false,
+    "statements": [
+      "Canonical IR is the only authoritative behaviour source (ABE-ADR-001 decision 1).",
+      "Visualizations and this bundle are derived views, never the source of truth (ABE-ADR-011 decision 1; ABE-VIS-001 §3.2).",
+      "This workspace has no write-back channel to Canonical IR; the data flow is IR -> read-only bundle -> UI (ABE-ADR-012 decision 3).",
+      "Validation, coverage and conformance values are computed by Rust and rendered verbatim; the UI does not re-derive them (ABE-ADR-012 decision 7)."
+    ]
+  },
+  "models": [
+    {
+      "model_id": "pkg:tool-agentx20",
+      "label": "tool-agent",
+      "source_path": "target/bench/bench_ir_x20.json",
+      "ir_schema_version": "0.1.0",
+      "behavior_version": "0.1.0",
+      "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+      "ir_element_census": {
+        "requirements": 2,
+        "actors": 60,
+        "goals": 1,
+        "tasks": 1,
+        "actions": 100,
+        "states": 160,
+        "transitions": 160,
+        "interactions": 1,
+        "workflows": 1,
+        "constraints": 1,
+        "evidence_requirements": 3,
+        "resources": 1,
+        "messages": 40,
+        "trace_links": 0,
+        "total": 531,
+        "basis": "Canonical IR model elements (counted from the IR document, not from diagram nodes)"
+      },
+      "views": [
+        {
+          "view": "sequence",
+          "artifact": {
+            "diagram_id": "diagram:mermaid:sequence:project:tool-agent",
+            "view": "sequence",
+            "backend_id": "mermaid",
+            "backend_version": "0.1.0",
+            "nodes": [
+              {
+                "node_id": "actor:user",
+                "node_type": "actor",
+                "label": "User",
+                "ir_element_ref": "actor:user",
+                "attributes": {
+                  "actor_kind": "user"
+                }
+              },
+              {
+                "node_id": "actor:agent",
+                "node_type": "actor",
+                "label": "Tool Agent",
+                "ir_element_ref": "actor:agent",
+                "attributes": {
+                  "actor_kind": "agent"
+                }
+              },
+              {
+                "node_id": "actor:tool",
+                "node_type": "actor",
+                "label": "Read-only Tool",
+                "ir_element_ref": "actor:tool",
+                "attributes": {
+                  "actor_kind": "tool"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "actor:agent->actor:tool#message",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#2",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#2",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#3",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#3",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#4",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#4",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#5",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#5",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#6",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#6",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#7",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#7",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#8",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#8",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#9",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#9",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#10",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#10",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#11",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#11",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#12",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#12",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#13",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#13",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#14",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#14",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#15",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#15",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#16",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#16",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#17",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#17",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#18",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#18",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#19",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#19",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              },
+              {
+                "edge_id": "actor:agent->actor:tool#message#20",
+                "source": "actor:agent",
+                "target": "actor:tool",
+                "relation": "message",
+                "label": "READ_REQUEST",
+                "ir_element_ref": "message:MSG-001"
+              },
+              {
+                "edge_id": "actor:tool->actor:agent#message#20",
+                "source": "actor:tool",
+                "target": "actor:agent",
+                "relation": "message",
+                "label": "READ_RESULT",
+                "ir_element_ref": "message:MSG-002"
+              }
+            ],
+            "content": "sequenceDiagram\n    participant user as User\n    participant agent as Tool Agent\n    participant tool as Read-only Tool\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n    agent->>tool: READ_REQUEST\n    tool->>agent: READ_RESULT\n",
+            "content_digest": "c938eaf4ed8f492bfc0c73e041b51729a74d6d90677d62efe3864e98e1e11ff8",
+            "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+            "is_derived_view": true,
+            "is_native_artifact": false,
+            "schema_version": "1.0.0",
+            "format": "mermaid",
+            "origin_model": "pkg:tool-agentx20@0.1.0",
+            "read_only": true,
+            "known_semantic_losses": [
+              "MSC loop / alt / par / opt constructs are not representable",
+              "SDL process and signal semantics are not representable",
+              "BPMN compensation, timer events and message flows are not representable",
+              "guards are rendered as labels only and are not evaluated",
+              "Mermaid node ids are derived from IR identifiers; renderer layout carries no semantics",
+              "message order is rendered per the IR `messages` declaration order; the IR declares no total order across interactions, so render order is not a semantic criterion"
+            ]
+          },
+          "trace_index": {
+            "node_to_element": {
+              "actor:agent": "actor:agent",
+              "actor:tool": "actor:tool",
+              "actor:user": "actor:user"
+            },
+            "element_to_nodes": {
+              "actor:agent": [
+                "actor:agent"
+              ],
+              "actor:tool": [
+                "actor:tool"
+              ],
+              "actor:user": [
+                "actor:user"
+              ]
+            }
+          },
+          "projection_coverage": {
+            "covered_ir_elements": 3,
+            "model_element_total": 531,
+            "percent_basis_points": 56,
+            "denominator_basis": "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes",
+            "counting_scope": "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)"
+          }
+        },
+        {
+          "view": "state",
+          "artifact": {
+            "diagram_id": "diagram:mermaid:state:project:tool-agent",
+            "view": "state",
+            "backend_id": "mermaid",
+            "backend_version": "0.1.0",
+            "nodes": [
+              {
+                "node_id": "state:CREATED",
+                "node_type": "state",
+                "label": "CREATED",
+                "ir_element_ref": "state:CREATED",
+                "attributes": {
+                  "state_kind": "initial",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:READY",
+                "node_type": "state",
+                "label": "READY",
+                "ir_element_ref": "state:READY",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:RUNNING",
+                "node_type": "state",
+                "label": "RUNNING",
+                "ir_element_ref": "state:RUNNING",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:WAITING_TOOL",
+                "node_type": "state",
+                "label": "WAITING_TOOL",
+                "ir_element_ref": "state:WAITING_TOOL",
+                "attributes": {
+                  "state_kind": "waiting",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:COMPLETING",
+                "node_type": "state",
+                "label": "COMPLETING",
+                "ir_element_ref": "state:COMPLETING",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:SUCCEEDED",
+                "node_type": "state",
+                "label": "SUCCEEDED",
+                "ir_element_ref": "state:SUCCEEDED",
+                "attributes": {
+                  "state_kind": "terminal_success",
+                  "terminal": "true"
+                }
+              },
+              {
+                "node_id": "state:FAILED",
+                "node_type": "state",
+                "label": "FAILED",
+                "ir_element_ref": "state:FAILED",
+                "attributes": {
+                  "state_kind": "terminal_failure",
+                  "terminal": "true"
+                }
+              },
+              {
+                "node_id": "state:CANCELLED",
+                "node_type": "state",
+                "label": "CANCELLED",
+                "ir_element_ref": "state:CANCELLED",
+                "attributes": {
+                  "state_kind": "terminal_cancelled",
+                  "terminal": "true"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "state:CREATED->state:READY#transition",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#2",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#2",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#2",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#2",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#2",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#3",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#3",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#3",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#3",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#3",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#4",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#4",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#4",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#4",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#4",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#5",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#5",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#5",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#5",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#5",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#6",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#6",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#6",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#6",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#6",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#7",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#7",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#7",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#7",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#7",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#8",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#8",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#8",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#8",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#8",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#9",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#9",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#9",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#9",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#9",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#10",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#10",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#10",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#10",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#10",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#11",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#11",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#11",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#11",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#11",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#12",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#12",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#12",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#12",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#12",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#13",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#13",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#13",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#13",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#13",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#14",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#14",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#14",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#14",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#14",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#15",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#15",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#15",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#15",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#15",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#16",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#16",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#16",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#16",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#16",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#17",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#17",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#17",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#17",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#17",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#18",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#18",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#18",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#18",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#18",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#19",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#19",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#19",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#19",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#19",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#20",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#20",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#20",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#20",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#20",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              }
+            ],
+            "content": "stateDiagram-v2\n    [*] --> CREATED\n    SUCCEEDED --> [*]\n    FAILED --> [*]\n    CANCELLED --> [*]\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n",
+            "content_digest": "69b355d95292d14010b4d0e510eae9bbcb2bd6beef93d96733280c39c7b83a83",
+            "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+            "is_derived_view": true,
+            "is_native_artifact": false,
+            "schema_version": "1.0.0",
+            "format": "mermaid",
+            "origin_model": "pkg:tool-agentx20@0.1.0",
+            "read_only": true,
+            "known_semantic_losses": [
+              "MSC loop / alt / par / opt constructs are not representable",
+              "SDL process and signal semantics are not representable",
+              "BPMN compensation, timer events and message flows are not representable",
+              "guards are rendered as labels only and are not evaluated",
+              "Mermaid node ids are derived from IR identifiers; renderer layout carries no semantics",
+              "initial / terminal markers `[*]` are derived from the state kind, not independent IR elements",
+              "states without a declared transition appear only as isolated nodes; the view does not infer implicit transitions"
+            ]
+          },
+          "trace_index": {
+            "node_to_element": {
+              "state:CANCELLED": "state:CANCELLED",
+              "state:COMPLETING": "state:COMPLETING",
+              "state:CREATED": "state:CREATED",
+              "state:FAILED": "state:FAILED",
+              "state:READY": "state:READY",
+              "state:RUNNING": "state:RUNNING",
+              "state:SUCCEEDED": "state:SUCCEEDED",
+              "state:WAITING_TOOL": "state:WAITING_TOOL"
+            },
+            "element_to_nodes": {
+              "state:CANCELLED": [
+                "state:CANCELLED"
+              ],
+              "state:COMPLETING": [
+                "state:COMPLETING"
+              ],
+              "state:CREATED": [
+                "state:CREATED"
+              ],
+              "state:FAILED": [
+                "state:FAILED"
+              ],
+              "state:READY": [
+                "state:READY"
+              ],
+              "state:RUNNING": [
+                "state:RUNNING"
+              ],
+              "state:SUCCEEDED": [
+                "state:SUCCEEDED"
+              ],
+              "state:WAITING_TOOL": [
+                "state:WAITING_TOOL"
+              ]
+            }
+          },
+          "projection_coverage": {
+            "covered_ir_elements": 8,
+            "model_element_total": 531,
+            "percent_basis_points": 150,
+            "denominator_basis": "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes",
+            "counting_scope": "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)"
+          }
+        },
+        {
+          "view": "flowchart",
+          "artifact": {
+            "diagram_id": "diagram:mermaid:flowchart:project:tool-agent",
+            "view": "flowchart",
+            "backend_id": "mermaid",
+            "backend_version": "0.1.0",
+            "nodes": [
+              {
+                "node_id": "state:CREATED",
+                "node_type": "state",
+                "label": "CREATED",
+                "ir_element_ref": "state:CREATED",
+                "attributes": {
+                  "state_kind": "initial",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:READY",
+                "node_type": "state",
+                "label": "READY",
+                "ir_element_ref": "state:READY",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:RUNNING",
+                "node_type": "state",
+                "label": "RUNNING",
+                "ir_element_ref": "state:RUNNING",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:WAITING_TOOL",
+                "node_type": "state",
+                "label": "WAITING_TOOL",
+                "ir_element_ref": "state:WAITING_TOOL",
+                "attributes": {
+                  "state_kind": "waiting",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:COMPLETING",
+                "node_type": "state",
+                "label": "COMPLETING",
+                "ir_element_ref": "state:COMPLETING",
+                "attributes": {
+                  "state_kind": "normal",
+                  "terminal": "false"
+                }
+              },
+              {
+                "node_id": "state:SUCCEEDED",
+                "node_type": "state",
+                "label": "SUCCEEDED",
+                "ir_element_ref": "state:SUCCEEDED",
+                "attributes": {
+                  "state_kind": "terminal_success",
+                  "terminal": "true"
+                }
+              },
+              {
+                "node_id": "state:FAILED",
+                "node_type": "state",
+                "label": "FAILED",
+                "ir_element_ref": "state:FAILED",
+                "attributes": {
+                  "state_kind": "terminal_failure",
+                  "terminal": "true"
+                }
+              },
+              {
+                "node_id": "state:CANCELLED",
+                "node_type": "state",
+                "label": "CANCELLED",
+                "ir_element_ref": "state:CANCELLED",
+                "attributes": {
+                  "state_kind": "terminal_cancelled",
+                  "terminal": "true"
+                }
+              },
+              {
+                "node_id": "action:validate_request",
+                "node_type": "action",
+                "label": "validate_request",
+                "ir_element_ref": "action:validate_request",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "request accepted",
+                  "preconditions": "request is bounded",
+                  "retry_class": "safe",
+                  "risk_class": "low"
+                }
+              },
+              {
+                "node_id": "action:authorize_read_tool",
+                "node_type": "action",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "action:authorize_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool authorized",
+                  "preconditions": "capability evidence present",
+                  "retry_class": "safe",
+                  "risk_class": "medium"
+                }
+              },
+              {
+                "node_id": "action:dispatch_read_tool",
+                "node_type": "action",
+                "label": "dispatch_read_tool",
+                "ir_element_ref": "action:dispatch_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool call dispatched",
+                  "preconditions": "state == WAITING_TOOL; capability evidence valid",
+                  "retry_class": "idempotent_only",
+                  "risk_class": "medium"
+                }
+              },
+              {
+                "node_id": "action:collect_result",
+                "node_type": "action",
+                "label": "collect_result",
+                "ir_element_ref": "action:collect_result",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "result collected",
+                  "preconditions": "tool call completed",
+                  "retry_class": "safe",
+                  "risk_class": "low"
+                }
+              },
+              {
+                "node_id": "action:evaluate_acceptance",
+                "node_type": "action",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "action:evaluate_acceptance",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "acceptance evaluated",
+                  "preconditions": "all mandatory evidence present",
+                  "retry_class": "never",
+                  "risk_class": "low"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "state:CREATED->state:READY#transition",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#2",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#2",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#2",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#2",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#2",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#2",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#3",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#3",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#3",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#3",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#3",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#3",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#4",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#4",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#4",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#4",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#4",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#4",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#5",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#5",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#5",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#5",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#5",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#5",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#6",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#6",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#6",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#6",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#6",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#6",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#7",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#7",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#7",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#7",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#7",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#7",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#8",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#8",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#8",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#8",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#8",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#8",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#9",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#9",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#9",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#9",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#9",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#9",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#10",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#10",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#10",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#10",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#10",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#10",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#11",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#11",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#11",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#11",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#11",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#11",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#12",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#12",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#12",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#12",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#12",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#12",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#13",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#13",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#13",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#13",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#13",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#13",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#14",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#14",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#14",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#14",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#14",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#14",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#15",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#15",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#15",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#15",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#15",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#15",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#16",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#16",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#16",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#16",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#16",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#16",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#17",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#17",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#17",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#17",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#17",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#17",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#18",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#18",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#18",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#18",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#18",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#18",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#19",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#19",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#19",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#19",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#19",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#19",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              },
+              {
+                "edge_id": "state:CREATED->state:READY#transition#20",
+                "source": "state:CREATED",
+                "target": "state:READY",
+                "relation": "transition",
+                "label": "validate_request",
+                "ir_element_ref": "transition:TR-001"
+              },
+              {
+                "edge_id": "state:READY->state:RUNNING#transition#20",
+                "source": "state:READY",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "transition:TR-002"
+              },
+              {
+                "edge_id": "state:RUNNING->state:WAITING_TOOL#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:WAITING_TOOL",
+                "relation": "transition",
+                "label": "prepare_dispatch",
+                "ir_element_ref": "transition:TR-003"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:RUNNING#transition#20",
+                "source": "state:WAITING_TOOL",
+                "target": "state:RUNNING",
+                "relation": "transition",
+                "label": "message:MSG-002",
+                "ir_element_ref": "transition:TR-004"
+              },
+              {
+                "edge_id": "state:RUNNING->state:COMPLETING#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:COMPLETING",
+                "relation": "transition",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "transition:TR-005"
+              },
+              {
+                "edge_id": "state:COMPLETING->state:SUCCEEDED#transition#20",
+                "source": "state:COMPLETING",
+                "target": "state:SUCCEEDED",
+                "relation": "transition",
+                "label": "acceptance_met",
+                "ir_element_ref": "transition:TR-006"
+              },
+              {
+                "edge_id": "state:RUNNING->state:FAILED#transition#20",
+                "source": "state:RUNNING",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-007"
+              },
+              {
+                "edge_id": "state:WAITING_TOOL->state:FAILED#transition#20",
+                "source": "state:WAITING_TOOL",
+                "target": "state:FAILED",
+                "relation": "transition",
+                "label": "error",
+                "ir_element_ref": "transition:TR-008"
+              }
+            ],
+            "content": "flowchart TD\n    CREATED([\"CREATED\"])\n    READY([\"READY\"])\n    RUNNING([\"RUNNING\"])\n    WAITING_TOOL([\"WAITING_TOOL\"])\n    COMPLETING([\"COMPLETING\"])\n    SUCCEEDED([\"SUCCEEDED\"])\n    FAILED([\"FAILED\"])\n    CANCELLED([\"CANCELLED\"])\n    validate_request[[\"validate_request\"]]\n    authorize_read_tool[[\"authorize_read_tool\"]]\n    dispatch_read_tool[[\"dispatch_read_tool\"]]\n    collect_result[[\"collect_result\"]]\n    evaluate_acceptance[[\"evaluate_acceptance\"]]\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n    CREATED --> READY: validate_request\n    READY --> RUNNING: authorize_read_tool\n    RUNNING --> WAITING_TOOL: prepare_dispatch\n    WAITING_TOOL --> RUNNING: message:MSG-002\n    RUNNING --> COMPLETING: evaluate_acceptance\n    COMPLETING --> SUCCEEDED: acceptance_met\n    RUNNING --> FAILED: error\n    WAITING_TOOL --> FAILED: error\n",
+            "content_digest": "e871695be95c8431c218e5445f72edc145010258a7364d575d796d9c1773da58",
+            "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+            "is_derived_view": true,
+            "is_native_artifact": false,
+            "schema_version": "1.0.0",
+            "format": "mermaid",
+            "origin_model": "pkg:tool-agentx20@0.1.0",
+            "read_only": true,
+            "known_semantic_losses": [
+              "MSC loop / alt / par / opt constructs are not representable",
+              "SDL process and signal semantics are not representable",
+              "BPMN compensation, timer events and message flows are not representable",
+              "guards are rendered as labels only and are not evaluated",
+              "Mermaid node ids are derived from IR identifiers; renderer layout carries no semantics",
+              "states and actions are drawn on the same plane; the view does not express call semantics beyond \"which transition triggered an action\""
+            ]
+          },
+          "trace_index": {
+            "node_to_element": {
+              "action:authorize_read_tool": "action:authorize_read_tool",
+              "action:collect_result": "action:collect_result",
+              "action:dispatch_read_tool": "action:dispatch_read_tool",
+              "action:evaluate_acceptance": "action:evaluate_acceptance",
+              "action:validate_request": "action:validate_request",
+              "state:CANCELLED": "state:CANCELLED",
+              "state:COMPLETING": "state:COMPLETING",
+              "state:CREATED": "state:CREATED",
+              "state:FAILED": "state:FAILED",
+              "state:READY": "state:READY",
+              "state:RUNNING": "state:RUNNING",
+              "state:SUCCEEDED": "state:SUCCEEDED",
+              "state:WAITING_TOOL": "state:WAITING_TOOL"
+            },
+            "element_to_nodes": {
+              "action:authorize_read_tool": [
+                "action:authorize_read_tool"
+              ],
+              "action:collect_result": [
+                "action:collect_result"
+              ],
+              "action:dispatch_read_tool": [
+                "action:dispatch_read_tool"
+              ],
+              "action:evaluate_acceptance": [
+                "action:evaluate_acceptance"
+              ],
+              "action:validate_request": [
+                "action:validate_request"
+              ],
+              "state:CANCELLED": [
+                "state:CANCELLED"
+              ],
+              "state:COMPLETING": [
+                "state:COMPLETING"
+              ],
+              "state:CREATED": [
+                "state:CREATED"
+              ],
+              "state:FAILED": [
+                "state:FAILED"
+              ],
+              "state:READY": [
+                "state:READY"
+              ],
+              "state:RUNNING": [
+                "state:RUNNING"
+              ],
+              "state:SUCCEEDED": [
+                "state:SUCCEEDED"
+              ],
+              "state:WAITING_TOOL": [
+                "state:WAITING_TOOL"
+              ]
+            }
+          },
+          "projection_coverage": {
+            "covered_ir_elements": 13,
+            "model_element_total": 531,
+            "percent_basis_points": 244,
+            "denominator_basis": "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes",
+            "counting_scope": "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)"
+          }
+        },
+        {
+          "view": "activity",
+          "artifact": {
+            "diagram_id": "diagram:mermaid:activity:project:tool-agent",
+            "view": "activity",
+            "backend_id": "mermaid",
+            "backend_version": "0.1.0",
+            "nodes": [
+              {
+                "node_id": "action:validate_request",
+                "node_type": "action",
+                "label": "validate_request",
+                "ir_element_ref": "action:validate_request",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "request accepted",
+                  "ordering_source": "workflows[].action_refs",
+                  "preconditions": "request is bounded",
+                  "retry_class": "safe",
+                  "risk_class": "low"
+                }
+              },
+              {
+                "node_id": "action:authorize_read_tool",
+                "node_type": "action",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "action:authorize_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool authorized",
+                  "ordering_source": "workflows[].action_refs",
+                  "preconditions": "capability evidence present",
+                  "retry_class": "safe",
+                  "risk_class": "medium"
+                }
+              },
+              {
+                "node_id": "action:dispatch_read_tool",
+                "node_type": "action",
+                "label": "dispatch_read_tool",
+                "ir_element_ref": "action:dispatch_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool call dispatched",
+                  "ordering_source": "workflows[].action_refs",
+                  "preconditions": "state == WAITING_TOOL; capability evidence valid",
+                  "retry_class": "idempotent_only",
+                  "risk_class": "medium"
+                }
+              },
+              {
+                "node_id": "action:collect_result",
+                "node_type": "action",
+                "label": "collect_result",
+                "ir_element_ref": "action:collect_result",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "result collected",
+                  "ordering_source": "workflows[].action_refs",
+                  "preconditions": "tool call completed",
+                  "retry_class": "safe",
+                  "risk_class": "low"
+                }
+              },
+              {
+                "node_id": "action:evaluate_acceptance",
+                "node_type": "action",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "action:evaluate_acceptance",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "acceptance evaluated",
+                  "ordering_source": "workflows[].action_refs",
+                  "preconditions": "all mandatory evidence present",
+                  "retry_class": "never",
+                  "risk_class": "low"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "action:validate_request->action:authorize_read_tool#precedes",
+                "source": "action:validate_request",
+                "target": "action:authorize_read_tool",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "action:authorize_read_tool->action:dispatch_read_tool#precedes",
+                "source": "action:authorize_read_tool",
+                "target": "action:dispatch_read_tool",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "action:dispatch_read_tool->action:collect_result#precedes",
+                "source": "action:dispatch_read_tool",
+                "target": "action:collect_result",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "action:collect_result->action:evaluate_acceptance#precedes",
+                "source": "action:collect_result",
+                "target": "action:evaluate_acceptance",
+                "relation": "precedes",
+                "label": "next"
+              }
+            ],
+            "content": "flowchart LR\n    validate_request[[\"validate_request\"]]\n    authorize_read_tool[[\"authorize_read_tool\"]]\n    dispatch_read_tool[[\"dispatch_read_tool\"]]\n    collect_result[[\"collect_result\"]]\n    evaluate_acceptance[[\"evaluate_acceptance\"]]\n    validate_request --> authorize_read_tool: next\n    authorize_read_tool --> dispatch_read_tool: next\n    dispatch_read_tool --> collect_result: next\n    collect_result --> evaluate_acceptance: next\n",
+            "content_digest": "456a3e0ef2dd4fd1723ed8ea3d90f59e208aa0c9b58e73c32854fd466f1f269c",
+            "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+            "is_derived_view": true,
+            "is_native_artifact": false,
+            "schema_version": "1.0.0",
+            "format": "mermaid",
+            "origin_model": "pkg:tool-agentx20@0.1.0",
+            "read_only": true,
+            "known_semantic_losses": [
+              "MSC loop / alt / par / opt constructs are not representable",
+              "SDL process and signal semantics are not representable",
+              "BPMN compensation, timer events and message flows are not representable",
+              "guards are rendered as labels only and are not evaluated",
+              "Mermaid node ids are derived from IR identifiers; renderer layout carries no semantics",
+              "action ordering is derived from `workflows[].action_refs` (preferred) or the declaration order of `transitions[].action_refs`",
+              "the IR does not explicitly express control flow between actions; the derived order is a view assumption, not IR semantics",
+              "preconditions and effects are shown only as label text and are not evaluated"
+            ]
+          },
+          "trace_index": {
+            "node_to_element": {
+              "action:authorize_read_tool": "action:authorize_read_tool",
+              "action:collect_result": "action:collect_result",
+              "action:dispatch_read_tool": "action:dispatch_read_tool",
+              "action:evaluate_acceptance": "action:evaluate_acceptance",
+              "action:validate_request": "action:validate_request"
+            },
+            "element_to_nodes": {
+              "action:authorize_read_tool": [
+                "action:authorize_read_tool"
+              ],
+              "action:collect_result": [
+                "action:collect_result"
+              ],
+              "action:dispatch_read_tool": [
+                "action:dispatch_read_tool"
+              ],
+              "action:evaluate_acceptance": [
+                "action:evaluate_acceptance"
+              ],
+              "action:validate_request": [
+                "action:validate_request"
+              ]
+            }
+          },
+          "projection_coverage": {
+            "covered_ir_elements": 5,
+            "model_element_total": 531,
+            "percent_basis_points": 94,
+            "denominator_basis": "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes",
+            "counting_scope": "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)"
+          }
+        },
+        {
+          "view": "workflow",
+          "artifact": {
+            "diagram_id": "diagram:mermaid:workflow:project:tool-agent",
+            "view": "workflow",
+            "backend_id": "mermaid",
+            "backend_version": "0.1.0",
+            "nodes": [
+              {
+                "node_id": "action:validate_request",
+                "node_type": "action",
+                "label": "validate_request",
+                "ir_element_ref": "action:validate_request",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "request accepted",
+                  "preconditions": "request is bounded",
+                  "retry_class": "safe",
+                  "risk_class": "low",
+                  "workflow_ref": "workflow:WF-001"
+                }
+              },
+              {
+                "node_id": "action:authorize_read_tool",
+                "node_type": "action",
+                "label": "authorize_read_tool",
+                "ir_element_ref": "action:authorize_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool authorized",
+                  "preconditions": "capability evidence present",
+                  "retry_class": "safe",
+                  "risk_class": "medium",
+                  "workflow_ref": "workflow:WF-001"
+                }
+              },
+              {
+                "node_id": "action:dispatch_read_tool",
+                "node_type": "action",
+                "label": "dispatch_read_tool",
+                "ir_element_ref": "action:dispatch_read_tool",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "tool.read",
+                  "effects": "tool call dispatched",
+                  "preconditions": "state == WAITING_TOOL; capability evidence valid",
+                  "retry_class": "idempotent_only",
+                  "risk_class": "medium",
+                  "workflow_ref": "workflow:WF-001"
+                }
+              },
+              {
+                "node_id": "action:collect_result",
+                "node_type": "action",
+                "label": "collect_result",
+                "ir_element_ref": "action:collect_result",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "result collected",
+                  "preconditions": "tool call completed",
+                  "retry_class": "safe",
+                  "risk_class": "low",
+                  "workflow_ref": "workflow:WF-001"
+                }
+              },
+              {
+                "node_id": "action:evaluate_acceptance",
+                "node_type": "action",
+                "label": "evaluate_acceptance",
+                "ir_element_ref": "action:evaluate_acceptance",
+                "attributes": {
+                  "actor_ref": "agent",
+                  "capability_requirements": "",
+                  "effects": "acceptance evaluated",
+                  "preconditions": "all mandatory evidence present",
+                  "retry_class": "never",
+                  "risk_class": "low",
+                  "workflow_ref": "workflow:WF-001"
+                }
+              },
+              {
+                "node_id": "workflow:WF-001",
+                "node_type": "workflow",
+                "label": "bounded tool execution",
+                "ir_element_ref": "workflow:WF-001",
+                "attributes": {
+                  "action_count": "5",
+                  "rendered_as": "subgraph"
+                }
+              }
+            ],
+            "edges": [
+              {
+                "edge_id": "workflow:WF-001->action:validate_request#contains",
+                "source": "workflow:WF-001",
+                "target": "action:validate_request",
+                "relation": "contains"
+              },
+              {
+                "edge_id": "workflow:WF-001->action:authorize_read_tool#contains",
+                "source": "workflow:WF-001",
+                "target": "action:authorize_read_tool",
+                "relation": "contains"
+              },
+              {
+                "edge_id": "action:validate_request->action:authorize_read_tool#precedes",
+                "source": "action:validate_request",
+                "target": "action:authorize_read_tool",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "workflow:WF-001->action:dispatch_read_tool#contains",
+                "source": "workflow:WF-001",
+                "target": "action:dispatch_read_tool",
+                "relation": "contains"
+              },
+              {
+                "edge_id": "action:authorize_read_tool->action:dispatch_read_tool#precedes",
+                "source": "action:authorize_read_tool",
+                "target": "action:dispatch_read_tool",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "workflow:WF-001->action:collect_result#contains",
+                "source": "workflow:WF-001",
+                "target": "action:collect_result",
+                "relation": "contains"
+              },
+              {
+                "edge_id": "action:dispatch_read_tool->action:collect_result#precedes",
+                "source": "action:dispatch_read_tool",
+                "target": "action:collect_result",
+                "relation": "precedes",
+                "label": "next"
+              },
+              {
+                "edge_id": "workflow:WF-001->action:evaluate_acceptance#contains",
+                "source": "workflow:WF-001",
+                "target": "action:evaluate_acceptance",
+                "relation": "contains"
+              },
+              {
+                "edge_id": "action:collect_result->action:evaluate_acceptance#precedes",
+                "source": "action:collect_result",
+                "target": "action:evaluate_acceptance",
+                "relation": "precedes",
+                "label": "next"
+              }
+            ],
+            "content": "flowchart TD\n    subgraph WF_001[\"bounded tool execution\"]\n        validate_request[[\"validate_request\"]]\n        authorize_read_tool[[\"authorize_read_tool\"]]\n        dispatch_read_tool[[\"dispatch_read_tool\"]]\n        collect_result[[\"collect_result\"]]\n        evaluate_acceptance[[\"evaluate_acceptance\"]]\n    end\n    validate_request --> authorize_read_tool: next\n    authorize_read_tool --> dispatch_read_tool: next\n    dispatch_read_tool --> collect_result: next\n    collect_result --> evaluate_acceptance: next\n",
+            "content_digest": "553099ff2a9f95bda1a46c5c5c89c138ec710e4e1e7cb0251f922ec14de72511",
+            "source_ir_digest": "e742b7f4926890a227ee3cbccb1d7ffcdb2e7a5a40b910c6ca5dde3791649ff1",
+            "is_derived_view": true,
+            "is_native_artifact": false,
+            "schema_version": "1.0.0",
+            "format": "mermaid",
+            "origin_model": "pkg:tool-agentx20@0.1.0",
+            "read_only": true,
+            "known_semantic_losses": [
+              "MSC loop / alt / par / opt constructs are not representable",
+              "SDL process and signal semantics are not representable",
+              "BPMN compensation, timer events and message flows are not representable",
+              "guards are rendered as labels only and are not evaluated",
+              "Mermaid node ids are derived from IR identifiers; renderer layout carries no semantics",
+              "workflow containment is rendered as a subgraph visual container, not as explicit arrows",
+              "when an action belongs to multiple workflows it is shown only in the first subgraph (Mermaid does not support multiple membership)",
+              "action order within a workflow follows the `action_refs` declaration order, which does not represent runtime concurrency constraints"
+            ]
+          },
+          "trace_index": {
+            "node_to_element": {
+              "action:authorize_read_tool": "action:authorize_read_tool",
+              "action:collect_result": "action:collect_result",
+              "action:dispatch_read_tool": "action:dispatch_read_tool",
+              "action:evaluate_acceptance": "action:evaluate_acceptance",
+              "action:validate_request": "action:validate_request",
+              "workflow:WF-001": "workflow:WF-001"
+            },
+            "element_to_nodes": {
+              "action:authorize_read_tool": [
+                "action:authorize_read_tool"
+              ],
+              "action:collect_result": [
+                "action:collect_result"
+              ],
+              "action:dispatch_read_tool": [
+                "action:dispatch_read_tool"
+              ],
+              "action:evaluate_acceptance": [
+                "action:evaluate_acceptance"
+              ],
+              "action:validate_request": [
+                "action:validate_request"
+              ],
+              "workflow:WF-001": [
+                "workflow:WF-001"
+              ]
+            }
+          },
+          "projection_coverage": {
+            "covered_ir_elements": 6,
+            "model_element_total": 531,
+            "percent_basis_points": 112,
+            "denominator_basis": "Canonical IR model elements (states, transitions, actions, actors, ...); not diagram nodes",
+            "counting_scope": "distinct ir_element_ref values carried by this view's nodes (projection coverage, not runtime test coverage)"
+          }
+        }
+      ],
+      "validation": {
+        "status": "PASS",
+        "blocking_count": 0,
+        "warning_count": 0,
+        "schema_validation": "applied",
+        "diagnostics": []
+      }
+    }
+  ],
+  "comparisons": []
+}

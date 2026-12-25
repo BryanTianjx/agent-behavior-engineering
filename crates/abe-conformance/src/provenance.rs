@@ -11,13 +11,20 @@
 //! Each link is tagged with its source kind (Adapter observation vs Runtime self-assertion)
 //! and whether the consumer has independently verified it.
 //!
-//! Key rule (ABE-ENG-001 §11, §14): **missing or contradictory links yield `Inconclusive` —
-//! never `Conforming`.** The chain can only be fully verified when every link is present
-//! and independently verified by the consumer. Adapter observations are treated as external
-//! claims and do not elevate trust beyond what `TrustPolicy` permits.
+//! Key rule (ABE-ENG-001 §11, §14): the chain can only be `Verified` when every link is
+//! present and independently verified by the consumer. A missing link, an unbound producer or
+//! a contradiction means the chain is **not closed** and it never reports `Verified`.
+//! How that affects the conformance *status* is decided by the report layer (ADR-009 decision
+//! 7): only an explicit contradiction downgrades the status to at most `PARTIAL`; a merely
+//! incomplete chain is a diagnostic + assurance note. Adapter observations are treated as
+//! external claims and do not elevate trust beyond what `TrustPolicy` permits.
 
-use abe_evidence::{TrustLevel, VerificationStatus};
+use abe_contract::RuntimeContract;
+use abe_evidence::{EvidenceEnvelope, TrustLevel, VerificationStatus};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+use crate::events::RuntimeEvent;
 
 /// A link in the provenance chain.
 ///
@@ -92,6 +99,9 @@ pub enum ChainVerdict {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProvenanceChain {
     links: Vec<ChainLink>,
+    /// Producer bound per node position (AUD3-F14 producer-through-chain).
+    #[serde(default)]
+    producers: HashMap<u8, String>,
 }
 
 impl Default for ProvenanceChain {
@@ -100,10 +110,42 @@ impl Default for ProvenanceChain {
     }
 }
 
+/// The stable identifiers of the eight provenance stages plus the producing
+/// sources for the `tool_call` (3) and `runtime_event` (4) nodes.
+///
+/// Used by [`ProvenanceChain::from_runtime_stages`] to build a full chain from
+/// runtime execution data (AUD3-F14 producer-through-chain).
+#[derive(Clone, Debug, Default)]
+pub struct ChainStageIds {
+    /// IR element identifier (stage 0).
+    pub ir_element_id: String,
+    /// Contract declaration identifier (stage 1).
+    pub contract_id: String,
+    /// Runtime binding contract identifier (stage 2).
+    pub binding_contract_id: String,
+    /// Tool call identifier (stage 3).
+    pub tool_call_id: String,
+    /// Runtime event identifier (stage 4).
+    pub runtime_event_id: String,
+    /// Evidence envelope identifier (stage 5).
+    pub evidence_id: String,
+    /// Consumer verification reference (stage 6).
+    pub verification_ref: String,
+    /// Conformance result report identifier (stage 7).
+    pub report_id: String,
+    /// Producer of the tool call (stage 3), if known.
+    pub tool_call_producer: Option<String>,
+    /// Producer of the runtime event (stage 4), if known.
+    pub runtime_event_producer: Option<String>,
+}
+
 impl ProvenanceChain {
     /// Creates an empty provenance chain.
     pub fn new() -> Self {
-        Self { links: Vec::new() }
+        Self {
+            links: Vec::new(),
+            producers: HashMap::new(),
+        }
     }
 
     /// Adds a link to the chain. Links should be added in position order (0..=7).
@@ -117,6 +159,189 @@ impl ProvenanceChain {
         self.links.push(link);
         self.links.sort_by_key(|l| l.position);
         true
+    }
+
+    /// Binds the producing source (AUD3-F14 producer-through-chain) to a node.
+    ///
+    /// The `tool_call` (3) and `runtime_event` (4) nodes must carry a producer
+    /// for the chain to reach `Verified`; a present node without a bound producer
+    /// yields `PartiallyVerified` (never `Verified`).
+    pub fn bind_producer(&mut self, position: u8, producer: impl Into<String>) {
+        self.producers.insert(position, producer.into());
+    }
+
+    /// Builds the full 8-stage chain from runtime execution data, binding the
+    /// producer of the tool_call (3) and runtime_event (4) nodes from the
+    /// producing sources — the `RuntimeEvent.producer` / tool-call origin values
+    /// (AUD3-F14 E2E: producer flows into the chain verdict through construction,
+    /// not only manual wiring).
+    ///
+    /// Pass `None` for a producer to leave that node unbound; the verdict then
+    /// becomes `PartiallyVerified` (never `Verified`).
+    pub fn from_runtime_stages(stages: ChainStageIds) -> Self {
+        let rt = LinkSourceKind::Runtime;
+        let mut chain = ProvenanceChain::new();
+        chain.add_link(ProvenanceChain::ir_element(&stages.ir_element_id, rt, true));
+        chain.add_link(ProvenanceChain::contract_declaration(
+            &stages.contract_id,
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::runtime_binding(
+            &stages.binding_contract_id,
+            rt,
+            true,
+            None,
+        ));
+        chain.add_link(ProvenanceChain::tool_call(&stages.tool_call_id, rt, true));
+        chain.add_link(ProvenanceChain::runtime_event(
+            &stages.runtime_event_id,
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::evidence_envelope(
+            &stages.evidence_id,
+            rt,
+            true,
+            None,
+            VerificationStatus::Verified,
+        ));
+        chain.add_link(ProvenanceChain::consumer_verification(
+            &stages.verification_ref,
+            true,
+            None,
+        ));
+        chain.add_link(ProvenanceChain::conformance_result(&stages.report_id, true));
+        if let Some(p) = stages.tool_call_producer.as_deref() {
+            chain.bind_producer(3, p);
+        }
+        if let Some(p) = stages.runtime_event_producer.as_deref() {
+            chain.bind_producer(4, p);
+        }
+        chain
+    }
+
+    /// Builds the provenance chain from a REAL execution: a runtime contract,
+    /// the collected runtime events and the evidence envelopes (AUD3-F14
+    /// pipeline wiring).
+    ///
+    /// This is the production path: the chain is derived from the same data the
+    /// conformance engine judges, so a broken association shows up in the
+    /// verdict instead of being asserted by hand.
+    ///
+    /// Rules (ABE-AUD-003 §AUD3-F14):
+    /// - The `tool_call` (3) and `runtime_event` (4) nodes require a runtime
+    ///   event that carries a `tool_call_id`; when no such event exists the
+    ///   nodes are absent, and the verdict is `MissingLink` — never `Verified`.
+    /// - The producer of those nodes is the event's `RuntimeEvent.producer`.
+    ///   A missing producer leaves the node unbound, and the verdict is
+    ///   `PartiallyVerified` — never `Verified`.
+    /// - The `consumer_verification` (6) node is verified only when the
+    ///   evidence envelope is itself verified by the consumer; an unverified
+    ///   envelope yields `PartiallyVerified`.
+    /// - The `conformance_result` (7) node carries the report identifier the
+    ///   caller passes in, so the chain ends at the produced report.
+    ///
+    /// The IR element (0) is the contract's source IR, the contract
+    /// declaration (1) and runtime binding (2) are the contract itself.
+    pub fn from_execution(
+        contract: &RuntimeContract,
+        events: &[RuntimeEvent],
+        evidence: &[&EvidenceEnvelope],
+        report_id: &str,
+    ) -> Self {
+        let rt = LinkSourceKind::Runtime;
+        let mut chain = ProvenanceChain::new();
+
+        chain.add_link(ProvenanceChain::ir_element(
+            contract.source_ir_id.as_str(),
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::contract_declaration(
+            contract.contract_id.as_str(),
+            rt,
+            true,
+        ));
+        chain.add_link(ProvenanceChain::runtime_binding(
+            contract.contract_id.as_str(),
+            rt,
+            true,
+            None,
+        ));
+
+        // The tool_call / runtime_event pair comes from the first runtime event
+        // that is actually associated with a tool call. A tool-call event
+        // without a `tool_call_id` cannot be linked, so it is skipped rather
+        // than guessed. Bound to a variable so the evidence cross-check below
+        // can use the same event.
+        let linked_event = events.iter().find(|event| event.tool_call_id.is_some());
+        if let Some(event) = linked_event {
+            let tool_call_id = event
+                .tool_call_id
+                .as_ref()
+                .map(|id| id.as_str().to_string())
+                .unwrap_or_default();
+            chain.add_link(ProvenanceChain::tool_call(&tool_call_id, rt, true));
+            chain.add_link(ProvenanceChain::runtime_event(
+                event.event_id.as_str(),
+                rt,
+                true,
+            ));
+            // The producer is the origin of the runtime event; it is bound on
+            // both nodes because the tool call is emitted by the same source.
+            if let Some(producer) = event.producer.as_ref() {
+                let producer = producer.as_str().to_string();
+                chain.bind_producer(3, producer.clone());
+                chain.bind_producer(4, producer);
+            }
+        }
+
+        // The evidence envelope (5) and the consumer verification (6) come
+        // from the first envelope; the consumer verification node is verified
+        // only when the envelope itself is verified.
+        if let Some(envelope) = evidence.first() {
+            let envelope_id = envelope.evidence_id.as_str().to_string();
+            let consumer_verified = envelope.verification_status == VerificationStatus::Verified;
+            chain.add_link(ProvenanceChain::evidence_envelope(
+                &envelope_id,
+                rt,
+                consumer_verified,
+                Some(envelope.trust_level),
+                envelope.verification_status,
+            ));
+            chain.add_link(ProvenanceChain::consumer_verification(
+                &format!("consumer:{}", envelope_id),
+                consumer_verified,
+                Some(envelope.trust_level),
+            ));
+        }
+
+        // Contradiction detector (QA-003): the linked evidence envelope must be
+        // evidence for the linked tool call. If the envelope names a different
+        // tool_call_id than the linked runtime event, the chain contradicts
+        // itself — that is a real contradiction, not an incomplete chain.
+        if let (Some(event), Some(envelope)) = (linked_event, evidence.first()) {
+            if let (Some(event_tc), Some(env_tc)) =
+                (event.tool_call_id.as_ref(), envelope.tool_call_id.as_ref())
+            {
+                if event_tc != env_tc {
+                    chain.mark_contradiction(
+                        5,
+                        format!(
+                            "evidence envelope {} references tool_call {}, but the linked runtime event \
+                             tool_call is {}",
+                            envelope.evidence_id,
+                            env_tc,
+                            event_tc
+                        ),
+                    );
+                }
+            }
+        }
+
+        chain.add_link(ProvenanceChain::conformance_result(report_id, true));
+        chain
     }
 
     /// Returns the link at the given position, if present.
@@ -133,6 +358,16 @@ impl ProvenanceChain {
     pub fn missing_positions(&self) -> Vec<u8> {
         let present: Vec<u8> = self.links.iter().map(|l| l.position).collect();
         (0u8..=7).filter(|p| !present.contains(p)).collect()
+    }
+
+    /// Marks the link at `position` as contradicting its predecessor, with a
+    /// human-readable reason. This is how `from_execution` turns a detected
+    /// inconsistency (e.g. evidence for a different tool call) into a
+    /// `Contradiction` verdict instead of silently ignoring it (AUD3-F14).
+    pub fn mark_contradiction(&mut self, position: u8, reason: String) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.position == position) {
+            link.contradiction = Some(reason);
+        }
     }
 
     /// Returns all contradictions found in the chain.
@@ -159,6 +394,14 @@ impl ProvenanceChain {
         if self.links.iter().any(|l| !l.verified) {
             return ChainVerdict::PartiallyVerified;
         }
+        // AUD3-F14: required source nodes (tool_call 3 / runtime_event 4) must
+        // have their producer bound; otherwise the chain is only partially
+        // verified and must NOT be reported as Verified.
+        if (self.link_at(3).is_some() && !self.producers.contains_key(&3))
+            || (self.link_at(4).is_some() && !self.producers.contains_key(&4))
+        {
+            return ChainVerdict::PartiallyVerified;
+        }
         ChainVerdict::Verified
     }
 
@@ -167,10 +410,13 @@ impl ProvenanceChain {
         matches!(self.verdict(), ChainVerdict::Verified)
     }
 
-    /// Returns `true` when the chain has any gap (missing link or contradiction).
+    /// Returns `true` when the chain has any gap (missing link, contradiction,
+    /// or an unbound required producer).
     ///
-    /// When this is `true`, the conformance verdict must **not** be `Conforming` —
-    /// it can at most be `Partial` or `Inconclusive`.
+    /// When this is `true`, the chain is not closed and never reports `Verified`.
+    /// This does not by itself force the conformance status away from
+    /// `Conforming`: per ADR-009 decision 7 only a `Contradiction` downgrades the
+    /// status (to at most `PARTIAL`); an incomplete chain is a diagnostic + note.
     pub fn has_gap(&self) -> bool {
         !matches!(self.verdict(), ChainVerdict::Verified)
     }
@@ -366,9 +612,72 @@ mod tests {
         ] {
             chain.add_link(make_verified_link(pos, name, id));
         }
+        // AUD3-F14: bind producers on the required source nodes (3/4).
+        chain.bind_producer(3, "tc-1");
+        chain.bind_producer(4, "evt-1");
         assert_eq!(chain.verdict(), ChainVerdict::Verified);
         assert!(chain.is_fully_verified());
         assert!(!chain.has_gap());
+    }
+
+    #[test]
+    fn unbound_producer_on_required_link_prevents_verified() {
+        let mut chain = ProvenanceChain::new();
+        for (pos, name, id) in [
+            (0, "ir_element", "ir-1"),
+            (1, "contract_declaration", "contract-1"),
+            (2, "runtime_binding", "binding-1"),
+            (3, "tool_call", "tc-1"),
+            (4, "runtime_event", "evt-1"),
+            (5, "evidence_envelope", "ev-1"),
+            (6, "consumer_verification", "verify-1"),
+            (7, "conformance_result", "report-1"),
+        ] {
+            chain.add_link(make_verified_link(pos, name, id));
+        }
+        // No producers bound: chain must NOT be Verified.
+        assert_ne!(chain.verdict(), ChainVerdict::Verified);
+        assert_eq!(chain.verdict(), ChainVerdict::PartiallyVerified);
+        assert!(chain.has_gap());
+        assert!(!chain.is_fully_verified());
+    }
+
+    #[test]
+    fn from_runtime_stages_binds_producers_yields_verified() {
+        let chain = ProvenanceChain::from_runtime_stages(ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-1".to_string(),
+            runtime_event_id: "evt-1".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: Some("rt:adapter".to_string()),
+        });
+        assert_eq!(chain.verdict(), ChainVerdict::Verified);
+        assert!(chain.is_fully_verified());
+        assert!(!chain.has_gap());
+    }
+
+    #[test]
+    fn from_runtime_stages_unbound_runtime_event_is_not_verified() {
+        let chain = ProvenanceChain::from_runtime_stages(ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-1".to_string(),
+            runtime_event_id: "evt-1".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: None,
+        });
+        assert_ne!(chain.verdict(), ChainVerdict::Verified);
+        assert_eq!(chain.verdict(), ChainVerdict::PartiallyVerified);
+        assert!(chain.has_gap());
     }
 
     #[test]
