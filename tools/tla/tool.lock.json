@@ -10,9 +10,9 @@
     "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
     "size_bytes": 2274532,
     "checksum": {
-      "algorithm": "sha1",
-      "value": "bee4a54f3ee3d4afc347c3240ec2d9e93b075104",
-      "source": "https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4"
+      "algorithm": "sha256",
+      "value": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+      "source": "https://github.com/tlaplus/tlaplus/releases/tag/v1.7.4 (legacy SHA-1 bee4a54f3ee3d4afc347c3240ec2d9e93b075104; SHA-256 verified from the official v1.7.4 download on 2026-12-18)"
     }
   },
   "requirements": {

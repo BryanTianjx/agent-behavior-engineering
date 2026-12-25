@@ -263,10 +263,28 @@ fn terminate(child: &mut std::process::Child, process_group: bool) -> bool {
                 return true;
             }
         }
+        // Fallback on Unix: terminate the direct child only.
+        let _ = child.kill();
+        let _ = child.wait();
+        false
     }
-    let _ = child.kill();
-    let _ = child.wait();
-    false
+    #[cfg(windows)]
+    {
+        // `child.kill()` only terminates the direct child; on Windows a shell
+        // wrapper can leave a grandchild (e.g. `cmd.exe /c ping ...`) running
+        // and holding the stdout/stderr pipes, which would stall the reader
+        // threads and turn a 300 ms timeout into a ~30 s wait. Kill the whole
+        // tree instead.
+        let pid = child.id();
+        let _ = Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        let _ = child.wait();
+        true
+    }
 }
 
 /// Whether process-group termination is enabled on the current platform (Unix uses `process_group(0)` to make the child a leader).
@@ -278,10 +296,19 @@ fn process_group_supported() -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn shell(script: &str) -> Vec<String> {
         vec!["/bin/sh".to_string(), "-c".to_string(), script.to_string()]
     }
 
+    /// Windows equivalent: `cmd.exe /c` with a native command that produces the
+    /// same volume (no `/bin/sh`, no POSIX utilities).
+    #[cfg(windows)]
+    fn shell(script: &str) -> Vec<String> {
+        vec!["cmd.exe".to_string(), "/C".to_string(), script.to_string()]
+    }
+
+    #[cfg(unix)]
     #[test]
     fn large_output_does_not_deadlock_and_is_not_a_timeout() {
         // 2 MiB far exceeds the pipe buffer: the old implementation would deadlock once full and be judged TIMEOUT.
@@ -312,11 +339,64 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     #[test]
     fn timeout_kills_the_process_group_promptly() {
         let started = Instant::now();
         let output = supervise(
             &shell("sleep 30"),
+            Duration::from_millis(300),
+            DEFAULT_OUTPUT_LIMIT_BYTES,
+        )
+        .expect("supervision must run");
+
+        assert!(output.timed_out, "must be judged a timeout");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "must return promptly after timeout, actual {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn large_output_does_not_deadlock_and_is_not_a_timeout() {
+        // Emits far more than the pipe buffer without blocking: the old
+        // implementation would deadlock once full and be judged TIMEOUT.
+        let output = supervise(
+            &shell("for /l %i in (1,1,40000) do @echo 0123456789012345678901234567890123456789"),
+            Duration::from_secs(20),
+            DEFAULT_OUTPUT_LIMIT_BYTES,
+        )
+        .expect("supervision must run");
+
+        assert!(
+            !output.timed_out,
+            "large output must not be judged a timeout"
+        );
+        assert!(
+            output.truncated,
+            "exceeding the limit must be marked as truncated"
+        );
+        assert!(
+            output.stdout.len() <= DEFAULT_OUTPUT_LIMIT_BYTES + 256,
+            "accumulated content must not exceed the limit: {}",
+            output.stdout.len()
+        );
+        assert!(
+            output.stdout.contains("[abe: output truncated"),
+            "truncation must be disclosed: {}",
+            &output.stdout[output.stdout.len().saturating_sub(120)..]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn timeout_kills_the_process_promptly() {
+        // `ping` blocks for ~30s without needing a console or POSIX utilities.
+        let started = Instant::now();
+        let output = supervise(
+            &shell("ping -n 30 127.0.0.1 >nul"),
             Duration::from_millis(300),
             DEFAULT_OUTPUT_LIMIT_BYTES,
         )

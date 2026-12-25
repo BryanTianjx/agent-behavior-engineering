@@ -21,11 +21,12 @@ enum ToolCallState {
         execution_id: StableId,
         action_id: Option<StableId>,
         observed_at: String,
+        begin_seq: u64,
     },
     /// The ToolCall completed successfully; a response event has been emitted.
-    Completed,
+    Completed { begin_seq: u64 },
     /// The ToolCall failed; an error event has been emitted.
-    Failed,
+    Failed { begin_seq: u64 },
 }
 
 /// Correlates ToolCall requests and responses into [`RuntimeEvent`]s.
@@ -44,6 +45,10 @@ pub struct ToolCallCollector {
     /// pending call, and a reused `tool_call_id` cannot overwrite a live entry.
     pending: HashMap<(StableId, StableId), ToolCallState>,
     next_seq: u64,
+    /// Producer identity stamped on every event this collector originates
+    /// (ABE-008 / AUD3-F14). `None` means the collector does not assert its
+    /// origin and the events stay unverified for a consumer.
+    producer: Option<StableId>,
 }
 
 impl Default for ToolCallCollector {
@@ -59,7 +64,30 @@ impl ToolCallCollector {
             collector: RuntimeEventCollector::new(),
             pending: HashMap::new(),
             next_seq: 0,
+            producer: None,
         }
+    }
+
+    /// Bind the producer identity stamped on every event this collector originates.
+    ///
+    /// The collector is the Runtime Adapter's write side: it observes a
+    /// ToolCall and originates the event that describes it, so it is the
+    /// component that may assert that origin. Without a binding the events
+    /// carry `producer: None`, which is the honest "not asserted" state: a
+    /// consumer must treat them as unverified (ABE-008 / AUD3-F14).
+    ///
+    /// The binding applies **only** to events this collector originates.
+    /// Events drained from an external source keep the producer they arrived
+    /// with — the collector never re-stamps someone else's event, because that
+    /// would vouch for an origin it cannot attest.
+    pub fn with_producer(mut self, producer: StableId) -> Self {
+        self.producer = Some(producer);
+        self
+    }
+
+    /// Set (or clear) the producer identity stamped on originated events.
+    pub fn set_producer(&mut self, producer: Option<StableId>) {
+        self.producer = producer;
     }
 
     /// Record that a ToolCall request was dispatched.
@@ -67,6 +95,15 @@ impl ToolCallCollector {
     /// Emits a [`RuntimeEventKind::ToolCall`] event with `kind = ToolCall` and returns
     /// the assigned sequence number. The call is tracked as pending until
     /// [`complete_tool_call`] or [`fail_tool_call`] is called with the same `tool_call_id`.
+    ///
+    /// Duplicate policy (deterministic, order-independent): a second `begin` for
+    /// the same `(execution_id, tool_call_id)` while the call is live is
+    /// **idempotently ignored** — it does not emit an event, does not replace the
+    /// pending `action_id`/`observed_at`, and returns the sequence of the
+    /// original begin. A duplicate begin after a terminal event is likewise
+    /// ignored and returns the original begin sequence. This prevents a late or
+    /// retried begin from overwriting live correlation state or creating an
+    /// ambiguous second lifecycle for the same ToolCall.
     pub fn begin_tool_call(
         &mut self,
         execution_id: StableId,
@@ -75,6 +112,16 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> u64 {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        if let Some(state) = self.pending.get(&key) {
+            // Duplicate begin: never overwrite the live/original correlation.
+            return match state {
+                ToolCallState::Pending { begin_seq, .. }
+                | ToolCallState::Completed { begin_seq }
+                | ToolCallState::Failed { begin_seq } => *begin_seq,
+            };
+        }
+
         let seq = self.next_seq;
         self.next_seq += 1;
 
@@ -93,14 +140,16 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: action_id.clone(),
+            producer: self.producer.clone(),
         };
 
         self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
+            key,
             ToolCallState::Pending {
                 execution_id,
                 action_id,
                 observed_at: event.observed_at.clone(),
+                begin_seq: seq,
             },
         );
 
@@ -120,12 +169,22 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self
-            .pending
-            .get(&(execution_id.clone(), tool_call_id.clone()))?;
-        if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        let state = self.pending.get(&key)?;
+        if matches!(
+            state,
+            ToolCallState::Completed { .. } | ToolCallState::Failed { .. }
+        ) {
             return None; // already resolved — idempotent ignore
         }
+        let begin_seq = match state {
+            ToolCallState::Pending { begin_seq, .. } => *begin_seq,
+            _ => return None,
+        };
+        let action_id = match state {
+            ToolCallState::Pending { action_id, .. } => action_id.clone(),
+            _ => None,
+        };
 
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -144,16 +203,12 @@ impl ToolCallCollector {
             behavior_element_refs: Vec::new(),
             source_state: None,
             target_state: None,
-            action_id: match state {
-                ToolCallState::Pending { action_id, .. } => action_id.clone(),
-                _ => None,
-            },
+            action_id,
+            producer: self.producer.clone(),
         };
 
-        self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
-            ToolCallState::Completed,
-        );
+        self.pending
+            .insert(key, ToolCallState::Completed { begin_seq });
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -170,12 +225,22 @@ impl ToolCallCollector {
         event_time: impl Into<String>,
         observed_at: impl Into<String>,
     ) -> Option<u64> {
-        let state = self
-            .pending
-            .get(&(execution_id.clone(), tool_call_id.clone()))?;
-        if matches!(state, ToolCallState::Completed | ToolCallState::Failed) {
+        let key = (execution_id.clone(), tool_call_id.clone());
+        let state = self.pending.get(&key)?;
+        if matches!(
+            state,
+            ToolCallState::Completed { .. } | ToolCallState::Failed { .. }
+        ) {
             return None;
         }
+        let begin_seq = match state {
+            ToolCallState::Pending { begin_seq, .. } => *begin_seq,
+            _ => return None,
+        };
+        let action_id = match state {
+            ToolCallState::Pending { action_id, .. } => action_id.clone(),
+            _ => None,
+        };
 
         let seq = self.next_seq;
         self.next_seq += 1;
@@ -197,16 +262,12 @@ impl ToolCallCollector {
             behavior_element_refs,
             source_state: None,
             target_state: None,
-            action_id: match state {
-                ToolCallState::Pending { action_id, .. } => action_id.clone(),
-                _ => None,
-            },
+            action_id,
+            producer: self.producer.clone(),
         };
 
-        self.pending.insert(
-            (execution_id.clone(), tool_call_id.clone()),
-            ToolCallState::Failed,
-        );
+        self.pending
+            .insert(key, ToolCallState::Failed { begin_seq });
         self.collector.collect_one(event);
         Some(seq)
     }
@@ -250,6 +311,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: self.producer.clone(),
         };
 
         self.collector.collect_one(event);
@@ -292,6 +354,7 @@ impl ToolCallCollector {
             source_state: None,
             target_state: None,
             action_id: None,
+            producer: self.producer.clone(),
         };
 
         self.collector.collect_one(event);
@@ -780,5 +843,296 @@ mod tests {
             None
         );
         assert_eq!(collector.collected().len(), after_fail);
+    }
+
+    #[test]
+    fn duplicate_begin_while_pending_is_idempotent_and_preserves_original_action() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc = test_tool_call_id();
+        let act_a = StableId::new("act-original").unwrap();
+        let act_b = StableId::new("act-duplicate").unwrap();
+
+        let first = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(act_a),
+            "2026-12-07T10:00:00Z",
+            "2026-12-07T10:00:00Z",
+        );
+        let duplicate = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(act_b),
+            "2026-12-07T10:01:00Z",
+            "2026-12-07T10:01:00Z",
+        );
+
+        assert_eq!(first, 0);
+        assert_eq!(
+            duplicate, first,
+            "a duplicate begin must return the original begin sequence"
+        );
+        assert_eq!(
+            collector.collected().len(),
+            1,
+            "a duplicate begin must not emit an event"
+        );
+
+        assert!(collector
+            .complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:02:00Z",
+                "2026-12-07T10:02:00Z"
+            )
+            .is_some());
+        let ev = &collector
+            .collected()
+            .last()
+            .expect("completion event")
+            .event;
+        assert_eq!(
+            ev.action_id.as_ref().map(|s| s.as_str()),
+            Some("act-original"),
+            "a duplicate begin must not overwrite the original action"
+        );
+        assert_eq!(ev.execution_id, exec);
+    }
+
+    #[test]
+    fn duplicate_begin_after_terminal_is_idempotent_and_does_not_resurrect() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc = test_tool_call_id();
+
+        assert_eq!(
+            collector.begin_tool_call(
+                exec.clone(),
+                tc.clone(),
+                Some(StableId::new("act-original").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            0
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "2026-12-07T10:01:00Z",
+                "2026-12-07T10:01:00Z"
+            )
+            .is_some());
+        let after_complete = collector.collected().len();
+
+        let duplicate = collector.begin_tool_call(
+            exec.clone(),
+            tc.clone(),
+            Some(StableId::new("act-late").unwrap()),
+            "2026-12-07T10:05:00Z",
+            "2026-12-07T10:05:00Z",
+        );
+        assert_eq!(
+            duplicate, 0,
+            "a duplicate begin after a terminal event must return the original begin sequence"
+        );
+        assert_eq!(
+            collector.collected().len(),
+            after_complete,
+            "a duplicate begin after a terminal event must not emit"
+        );
+
+        // The call stays terminal; a late failure must not create a second,
+        // ambiguous terminal event.
+        assert_eq!(
+            collector.fail_tool_call(
+                exec.clone(),
+                tc.clone(),
+                "late_failure",
+                "2026-12-07T10:06:00Z",
+                "2026-12-07T10:06:00Z"
+            ),
+            None
+        );
+        assert_eq!(collector.collected().len(), after_complete);
+        assert!(collector.pending_tool_calls().is_empty());
+    }
+
+    #[test]
+    fn duplicate_begin_in_one_execution_does_not_affect_cross_execution_reuse() {
+        let mut collector = ToolCallCollector::new();
+        let exec_a = test_execution_id();
+        let exec_b = test_execution_id_b();
+        let tc = test_tool_call_id();
+
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                Some(StableId::new("act-a").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            0
+        );
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_b.clone(),
+                tc.clone(),
+                Some(StableId::new("act-b").unwrap()),
+                "2026-12-07T10:00:00Z",
+                "2026-12-07T10:00:00Z"
+            ),
+            1
+        );
+
+        // Duplicate begin in A must not alter B's independent pending entry.
+        assert_eq!(
+            collector.begin_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                Some(StableId::new("act-a2").unwrap()),
+                "2026-12-07T10:02:00Z",
+                "2026-12-07T10:02:00Z"
+            ),
+            0
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec_b.clone(),
+                tc.clone(),
+                "2026-12-07T10:03:00Z",
+                "2026-12-07T10:03:00Z"
+            )
+            .is_some());
+        assert!(
+            collector.pending_tool_calls().contains(&tc),
+            "execution A must remain pending after B completed"
+        );
+        assert!(collector
+            .complete_tool_call(
+                exec_a.clone(),
+                tc.clone(),
+                "2026-12-07T10:04:00Z",
+                "2026-12-07T10:04:00Z"
+            )
+            .is_some());
+    }
+
+    /// AUD3-F14: producer/source binding is representable and survives collection
+    /// and duplicate rejection; a missing producer stays `None` and is omitted
+    /// from the JSON form (wire format not weakened).
+    #[test]
+    fn producer_is_bound_and_survives_collection_and_dedup() {
+        use crate::trace::RuntimeEventCollector;
+
+        let base = || RuntimeEvent {
+            event_id: StableId::new("ev-prod").unwrap(),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: test_execution_id(),
+            attempt_id: None,
+            tool_call_id: None,
+            event_time: "2026-12-20T00:00:00Z".to_string(),
+            observed_at: "2026-12-20T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: Some("system".to_string()),
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: None,
+            producer: Some(StableId::new("rt:adapter").unwrap()),
+        };
+
+        let mut rc = RuntimeEventCollector::new();
+        assert!(rc.collect_one(base()));
+
+        // duplicate event_id from a DIFFERENT producer must be rejected and must
+        // not overwrite the originally bound producer (provenance stays honest)
+        let mut spoof = base();
+        spoof.producer = Some(StableId::new("rt:INTRUDER").unwrap());
+        assert!(!rc.collect_one(spoof));
+
+        let collected = rc.collected();
+        assert_eq!(collected.len(), 1);
+        assert_eq!(
+            collected[0]
+                .event
+                .producer
+                .as_ref()
+                .map(ToString::to_string)
+                .as_deref(),
+            Some("rt:adapter"),
+            "producer must remain the originally bound one, not the spoof"
+        );
+
+        // backward compat: producer None round-trips as None and is omitted from JSON
+        let mut none_prod = base();
+        none_prod.producer = None;
+        let json = serde_json::to_string(&none_prod).expect("serialize");
+        assert!(
+            !json.contains("\"producer\""),
+            "None producer must be omitted from the wire form: {json}"
+        );
+        let back: RuntimeEvent = serde_json::from_str(&json).expect("deserialize");
+        assert!(
+            back.producer.is_none(),
+            "producer=None must survive round-trip"
+        );
+    }
+
+    #[test]
+    fn provenance_chain_threads_runtime_event_producer() {
+        let make_event = |producer: Option<&str>| RuntimeEvent {
+            event_id: StableId::new("evt-e2e").unwrap(),
+            seq: 1,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: StableId::new("exe-e2e").unwrap(),
+            attempt_id: None,
+            tool_call_id: Some(StableId::new("tc-e2e").unwrap()),
+            event_time: "2026-12-20T00:00:00Z".to_string(),
+            observed_at: "2026-12-20T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: Some("system".to_string()),
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: None,
+            producer: producer.map(|s| StableId::new(s).unwrap()),
+        };
+        let evt = make_event(Some("rt:adapter"));
+        let p = evt.producer.as_ref().map(ToString::to_string);
+        let chain = crate::ProvenanceChain::from_runtime_stages(crate::ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-e2e".to_string(),
+            runtime_event_id: "evt-e2e".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: p.clone(),
+        });
+        assert_eq!(chain.verdict(), crate::ChainVerdict::Verified);
+        assert!(chain.is_fully_verified());
+
+        let unbound = make_event(None);
+        let p2 = unbound.producer.as_ref().map(ToString::to_string);
+        let chain2 = crate::ProvenanceChain::from_runtime_stages(crate::ChainStageIds {
+            ir_element_id: "ir-1".to_string(),
+            contract_id: "contract-1".to_string(),
+            binding_contract_id: "binding-1".to_string(),
+            tool_call_id: "tc-e2e".to_string(),
+            runtime_event_id: "evt-e2e".to_string(),
+            evidence_id: "ev-1".to_string(),
+            verification_ref: "verify-1".to_string(),
+            report_id: "report-1".to_string(),
+            tool_call_producer: Some("rt:adapter".to_string()),
+            runtime_event_producer: p2.clone(),
+        });
+        assert_ne!(chain2.verdict(), crate::ChainVerdict::Verified);
+        assert_eq!(chain2.verdict(), crate::ChainVerdict::PartiallyVerified);
     }
 }

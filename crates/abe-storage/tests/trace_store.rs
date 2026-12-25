@@ -23,6 +23,7 @@ fn event(id: &str, execution: &str, kind: RuntimeEventKind, observed_at: &str) -
         source_state: None,
         target_state: None,
         action_id: None,
+        producer: None,
     }
 }
 

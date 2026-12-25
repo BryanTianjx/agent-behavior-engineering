@@ -1,18 +1,50 @@
 #!/usr/bin/env python3
 """SBOM license gate (Issue #53, ABE-AUD-003 AUD3-F10).
 
-Fail-closed license validation of CycloneDX SBOMs.
+Fail-closed license validation of CycloneDX 1.5 SBOMs.
 
 Rules:
 1. The gate requires at least one SBOM input. A missing SBOM is a FAILURE, not a skip:
    "no input" must never be reported as a successful check.
-2. Every component must carry a license expression, and that expression must be on the
-   allowlist. A missing or unknown expression fails by default.
+2. Every component must carry a license choice, and every choice must be on the
+   allowlist. A missing or unknown choice fails by default.
 3. A component may be waived only by an exception register entry that states scope,
    reason, owner and a future expiry. An expired or incomplete exception does not
    waive anything.
 4. The SBOM set must be bound to the commit under test: the binding file must carry
    exactly the expected commit, so a stale SBOM from another build cannot be used.
+
+CycloneDX 1.5 license schema (confirmed against
+https://cyclonedx.org/schema/bom-1.5.schema.json, `definitions.licenseChoice`):
+a component's `licenses` property is a `licenseChoice` **array** with exactly one
+of two shapes:
+  * multiple-license form: an array of objects, each having a `license` object
+    (the object itself requires `id` or `name`); or
+  * SPDX expression form: a one-element array whose single object has an
+    `expression` string (no other entries are allowed).
+Mixing the two forms, using zero/multiple expression entries, or an entry with
+neither/both keys is a schema violation and fails the gate. Every entry is
+parsed and validated; no entry is discarded or silently treated as the first.
+
+Deterministic, order-independent policy:
+  * Each license choice is evaluated independently. A component passes only when
+    **every** choice is allowed or waived by an exact-scope exception. A
+    multi-license list is therefore not "any one is fine": the SBOM must not
+    contain a disallowed choice, because the gate cannot know which license the
+    producer intended and must fail closed.
+  * For an SPDX expression, every leaf license (including `WITH` exception
+    combinations such as `Apache-2.0 WITH LLVM-exception`) must be allowed.
+    AND/OR precedence and parentheses are parsed correctly; an expression is
+    not split naively.
+  * Choices are evaluated in a canonical sorted order, so passing/failing and
+    the reported problem list do not depend on the array order in the SBOM.
+  * An exception matches exactly: scope must be `<component>` or
+    `<component>:<choice>`, and an optional `license` field must equal the
+    choice. A component-scope exception without a `license` field is a waiver
+    for a single choice (or for a missing license); for a component with
+    **multiple** choices it is not a blanket waiver — each choice must be named
+    with `<component>:<choice>` or a matching `license` field. This keeps an
+    exception from silently clearing every entry in a multi-choice SBOM.
 
 Usage:
     check_sbom_licenses.py --sbom-dir DIR [--allowlist FILE] [--exceptions FILE]
@@ -23,7 +55,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -85,13 +119,13 @@ def validate_exception(entry: object, index: int) -> list[str]:
     return errors
 
 
-def exception_matches(entry: dict, component: str, expression: str | None) -> bool:
-    """An exception applies only to the component (and expression) it names."""
+def exception_matches(entry: dict, component: str, choice: str | None) -> bool:
+    """An exception applies only to the component (and choice) it names."""
     scope = str(entry.get("scope", ""))
-    if scope not in (component, f"{component}:{expression}"):
+    if scope not in (component, f"{component}:{choice}"):
         return False
     allowed_expr = entry.get("license")
-    if allowed_expr is not None and str(allowed_expr) != str(expression):
+    if allowed_expr is not None and str(allowed_expr) != str(choice):
         return False
     return True
 
@@ -116,45 +150,278 @@ def check_commit_binding(sbom_dir: Path, expected_commit: str | None, commit_fil
         fail(f"SBOM commit binding mismatch: {binding} records {recorded!r}, expected {expected_commit!r}")
 
 
-def license_alternatives(expression: str) -> list[str]:
-    """Split an SPDX license expression into its alternative identifiers.
+# ---------------------------------------------------------------------------
+# CycloneDX 1.5 licenseChoice parsing and SPDX expression evaluation
+# ---------------------------------------------------------------------------
 
-    "MIT OR Apache-2.0" -> ["MIT", "Apache-2.0"];  "Apache-2.0 WITH LLVM-exception"
-    stays a single identifier;  "(MIT OR Apache-2.0) AND Unicode-3.0" ->
-    ["MIT OR Apache-2.0", "Unicode-3.0"] with the inner group flattened.
+
+class LicenseFormatError(Exception):
+    """The component's license metadata is not a valid CycloneDX 1.5 licenseChoice."""
+
+
+class SpdxExpressionError(ValueError):
+    """The SPDX expression is syntactically invalid."""
+
+
+@dataclass(frozen=True)
+class LicenseChoice:
+    """One license choice from a component's `licenses` licenseChoice array."""
+
+    kind: str  # "expression" or "license"
+    value: str
+
+
+def _license_identifier(license_obj: object, index: int) -> str:
+    if not isinstance(license_obj, dict):
+        raise LicenseFormatError(f"license entry {index}: `license` must be an object")
+    if license_obj.get("id") is not None:
+        return str(license_obj["id"])
+    if license_obj.get("name") is not None:
+        return str(license_obj["name"])
+    raise LicenseFormatError(
+        f"license entry {index}: license object must declare an `id` or a `name`"
+    )
+
+
+def parse_license_choices(component: dict) -> list[LicenseChoice] | None:
+    """Parse a component's CycloneDX 1.5 `licenses` licenseChoice array.
+
+    Returns `None` when the `licenses` property is absent (a missing license,
+    which an exact-scope exception may waive). Raises `LicenseFormatError` when
+    the property is present but is not a valid licenseChoice (wrong type, empty
+    array, mixed/multiple expression entries, or an entry with neither/both of
+    `license` and `expression`).
     """
-    text = expression.replace("/", " OR ").strip()
-    while "(" in text and ")" in text:
-        text = text.replace("(", " ").replace(")", " ")
-    parts: list[str] = []
-    for chunk in text.split(" AND "):
-        parts.extend(p.strip() for p in chunk.split(" OR ") if p.strip())
-    return parts or [expression.strip()]
-
-
-def expression_is_allowed(expression: str, allowlist: list[str]) -> bool:
-    """An expression is allowed only when every alternative is on the allowlist."""
-    alternatives = license_alternatives(expression)
-    return all(alt in allowlist for alt in alternatives)
-
-def component_license_expression(component: dict) -> str | None:
-    licenses = component.get("licenses")
+    if "licenses" not in component:
+        return None
+    licenses = component["licenses"]
     if not isinstance(licenses, list) or not licenses:
-        return None
-    expressions: list[str] = []
-    for entry in licenses:
-        if not isinstance(entry, dict):
+        raise LicenseFormatError(
+            "`licenses` must be a non-empty array (CycloneDX 1.5 licenseChoice)"
+        )
+
+    choices: list[LicenseChoice] = []
+    expression_count = 0
+    for index, item in enumerate(licenses):
+        if not isinstance(item, dict):
+            raise LicenseFormatError(f"license entry {index} must be an object")
+        has_expression = item.get("expression") is not None
+        has_license = item.get("license") is not None
+        if has_expression and has_license:
+            raise LicenseFormatError(
+                f"license entry {index} must not contain both `expression` and `license`"
+            )
+        if has_expression:
+            expression_count += 1
+            expression = item["expression"]
+            if not isinstance(expression, str) or not expression.strip():
+                raise LicenseFormatError(
+                    f"license entry {index}: `expression` must be a non-empty string"
+                )
+            choices.append(LicenseChoice("expression", expression.strip()))
+        elif has_license:
+            choices.append(
+                LicenseChoice("license", _license_identifier(item["license"], index))
+            )
+        else:
+            raise LicenseFormatError(
+                f"license entry {index} must contain exactly one of `license` or `expression`"
+            )
+
+    if expression_count > 1:
+        raise LicenseFormatError(
+            "an SPDX license expression form may contain exactly one entry"
+        )
+    if expression_count == 1 and len(choices) != 1:
+        raise LicenseFormatError(
+            "mixed license and SPDX-expression entries are not a valid CycloneDX 1.5 licenseChoice"
+        )
+    return choices
+
+
+# ---------------------------------------------------------------------------
+# Minimal SPDX expression parser (AND/OR precedence, parentheses, WITH)
+# ---------------------------------------------------------------------------
+
+
+def _tokenize_spdx(expression: str) -> list[str]:
+    tokens: list[str] = []
+    index = 0
+    length = len(expression)
+    while index < length:
+        char = expression[index]
+        if char.isspace():
+            index += 1
             continue
-        lic = entry.get("license")
-        if isinstance(lic, dict) and lic.get("id"):
-            expressions.append(str(lic["id"]))
-        elif isinstance(lic, dict) and lic.get("name"):
-            expressions.append(str(lic["name"]))
-        elif entry.get("expression"):
-            expressions.append(str(entry["expression"]))
-    if not expressions:
-        return None
-    return expressions[0]
+        if char in "()":
+            tokens.append(char)
+            index += 1
+            continue
+        end = index
+        while end < length and not expression[end].isspace() and expression[end] not in "()":
+            end += 1
+        tokens.append(expression[index:end])
+        index = end
+    return tokens
+
+
+class _SpdxParser:
+    def __init__(self, tokens: list[str]) -> None:
+        self.tokens = tokens
+        self.pos = 0
+
+    def peek(self) -> str | None:
+        if self.pos >= len(self.tokens):
+            return None
+        return self.tokens[self.pos]
+
+    def take(self) -> str:
+        token = self.peek()
+        if token is None:
+            raise SpdxExpressionError("unexpected end of expression")
+        self.pos += 1
+        return token
+
+    def parse(self) -> list[str]:
+        leaves = self.parse_or()
+        if self.pos != len(self.tokens):
+            raise SpdxExpressionError(f"unexpected token {self.tokens[self.pos]!r}")
+        return leaves
+
+    def parse_or(self) -> list[str]:
+        leaves = self.parse_and()
+        while self.peek() == "OR":
+            self.take()
+            leaves.extend(self.parse_and())
+        return leaves
+
+    def parse_and(self) -> list[str]:
+        leaves = self.parse_with()
+        while self.peek() == "AND":
+            self.take()
+            leaves.extend(self.parse_with())
+        return leaves
+
+    def parse_with(self) -> list[str]:
+        leaves = self.parse_primary()
+        if self.peek() == "WITH":
+            self.take()
+            exception = self.parse_primary()
+            if len(exception) != 1:
+                raise SpdxExpressionError("WITH exception must be a single license exception id")
+            if len(leaves) != 1:
+                raise SpdxExpressionError("WITH may only modify a single license")
+            leaves = [f"{leaves[0]} WITH {exception[0]}"]
+        return leaves
+
+    def parse_primary(self) -> list[str]:
+        token = self.peek()
+        if token is None:
+            raise SpdxExpressionError("unexpected end of expression")
+        if token == "(":
+            self.take()
+            leaves = self.parse_or()
+            if self.peek() != ")":
+                raise SpdxExpressionError("unbalanced parenthesis: missing `)`")
+            self.take()
+            return leaves
+        if token in (")", "AND", "OR", "WITH"):
+            raise SpdxExpressionError(f"unexpected token {token!r}")
+        self.take()
+        return [token]
+
+
+def spdx_license_leaves(expression: str) -> list[str]:
+    """Return the leaf license identifiers of an SPDX expression.
+
+    Handles AND/OR precedence, parentheses and `WITH` exceptions. Raises
+    `SpdxExpressionError` on syntactically invalid input instead of guessing.
+    """
+    tokens = _tokenize_spdx(expression)
+    if not tokens:
+        raise SpdxExpressionError("empty expression")
+    return _SpdxParser(tokens).parse()
+
+
+def evaluate_expression(
+    expression: str, allowlist: list[str]
+) -> tuple[bool, list[str]]:
+    """Return (allowed, disallowed_leaves) for an SPDX expression.
+
+    The strict gate policy requires every leaf to be on the allowlist (an
+    expression is not acceptable merely because one alternative is allowed).
+    """
+    try:
+        leaves = spdx_license_leaves(expression)
+    except SpdxExpressionError as exc:
+        raise LicenseFormatError(f"invalid SPDX license expression {expression!r}: {exc}") from exc
+    disallowed = [leaf for leaf in leaves if leaf not in allowlist]
+    return not disallowed, disallowed
+
+
+def _exception_waives(
+    entry: dict,
+    component: str,
+    choice_value: str,
+    choice_count: int,
+) -> bool:
+    """Exact-scope exception match, with no blanket waiver for multi-choice components."""
+    if choice_count > 1 and entry.get("license") is None and str(entry.get("scope", "")) == component:
+        return False
+    return exception_matches(entry, component, choice_value)
+
+
+def evaluate_component(
+    component: dict,
+    allowlist: list[str],
+    valid_exceptions: list[tuple[int, dict]],
+    location: str,
+) -> tuple[list[str], bool]:
+    """Return (errors, had_license_declaration) for one component."""
+    name = str(component.get("name", "?"))
+    try:
+        choices = parse_license_choices(component)
+    except LicenseFormatError as exc:
+        return [f"{location}: component {name} has an invalid license declaration: {exc}"], False
+
+    if choices is None:
+        if any(_exception_waives(entry, name, "", 0) for _, entry in valid_exceptions):
+            return [], True
+        return [f"{location}: component {name} has no license expression"], True
+
+    problems: list[str] = []
+    # Canonical order: pass/fail and the reported list must not depend on the
+    # order of the licenses array in the SBOM.
+    for choice in sorted(choices, key=lambda c: (c.kind, c.value)):
+        if any(
+            _exception_waives(entry, name, choice.value, len(choices))
+            for _, entry in valid_exceptions
+        ):
+            continue
+        if choice.kind == "license":
+            if choice.value not in allowlist:
+                problems.append(f"license id {choice.value!r}")
+            continue
+
+        try:
+            allowed, disallowed_leaves = evaluate_expression(choice.value, allowlist)
+        except LicenseFormatError as exc:
+            problems.append(str(exc))
+            continue
+        if allowed:
+            continue
+        problems.append(
+            f"license expression {choice.value!r} "
+            f"(disallowed: {', '.join(disallowed_leaves)})"
+        )
+
+    if problems:
+        unique = list(dict.fromkeys(problems))
+        return [
+            f"{location}: component {name} license choice(s) not on the allowlist: "
+            + "; ".join(unique)
+        ], True
+    return [], True
 
 
 def main() -> None:
@@ -171,8 +438,13 @@ def main() -> None:
     exceptions = load_exceptions(Path(args.exceptions))
 
     errors: list[str] = []
+    valid_exceptions: list[tuple[int, dict]] = []
     for index, entry in enumerate(exceptions):
-        errors.extend(validate_exception(entry, index))
+        entry_errors = validate_exception(entry, index)
+        if entry_errors:
+            errors.extend(entry_errors)
+        elif isinstance(entry, dict):
+            valid_exceptions.append((index, entry))
 
     files = collect_sboms(sbom_dir)
     check_commit_binding(sbom_dir, args.expected_commit, Path(args.commit_file) if args.commit_file else None)
@@ -191,19 +463,15 @@ def main() -> None:
             if not isinstance(component, dict):
                 errors.append(f"{path}: component entry is not an object")
                 continue
-            name = str(component.get("name", "?"))
-            expression = component_license_expression(component)
-            if expression is None:
-                if not any(validate_exception(e, 0) == [] and exception_matches(e, name, None) for e in exceptions if isinstance(e, dict)):
-                    errors.append(f"{path}: component {name} has no license expression")
-                continue
-            if not expression_is_allowed(expression, allowlist):
-                if not any(validate_exception(e, 0) == [] and exception_matches(e, name, expression) for e in exceptions if isinstance(e, dict)):
-                    errors.append(f"{path}: component {name} license={expression} is not on the allowlist")
-            checked += 1
+            component_errors, has_declaration = evaluate_component(
+                component, allowlist, valid_exceptions, str(path)
+            )
+            errors.extend(component_errors)
+            if has_declaration:
+                checked += 1
 
     if errors:
-        for err in errors:
+        for err in sorted(errors):
             print(err, file=sys.stderr)
         fail(f"{len(errors)} license problem(s) found in {len(files)} SBOM file(s)")
 

@@ -160,6 +160,8 @@ P07 将这些约束提升为端到端来源链，方向合理，没有与现有 
 
 1. **ADR-008 / Evidence Policy**：ADR-008 已记载 GAP-EV-01 / 02；Evidence Policy §5.6 / §7 记载摘要重算、TrustPolicy 导入路径、IR 元素解析和 INCONCLUSIVE 路径等缺口。后续代码已有摘要重算接口及部分关联检查，文档现状应在对应 Issue 完成并有独立证据后统一更新，不能只更新 DES。
 2. **ADR-009 / Evidence Policy 的状态陈述**：当前 `report.rs` 已包含空事件流 → `INCONCLUSIVE` 的分支；ADR-009 和 Evidence Policy 中“INCONCLUSIVE 不可达”的历史现状陈述需要基于当前 main 和负向测试复核后更新，保留历史变更依据。
+   - **已处理（2026-12-17，`main@755955c` 起的本地提交）**：ADR-009 §5「`INCONCLUSIVE` 产生路径」行由「未实现」更新为 `Tested`（代码 `crates/abe-conformance/src/report.rs:985`；用例 `crates/abe-conformance/tests/element_reference_and_empty_stream.rs:59`、`crates/abe-conformance/tests/poc_conformance.rs:218`）；ADR §6 签署附注保留原文并加注整改闭环；ADR 索引状态列与 §5 最高状态同步为 `Tested`；`evidence-policy.md` §6.1 判定表与 §7 已按当前实现改写。
+   - 仍未闭环部分：本节第 1 项（ADR-008 / Evidence Policy 的其余现状陈述）与 Issue #57 依赖的 Provenance 端到端证据链未在此处理。
 3. **ADR-007 / Runtime Integration**：Reference Runtime 的测试证据与真实第三方 Runtime 的接入证据必须分开登记。
 4. **ABE-AUD-003**：#47、#48、#56、#57 仍为开放整改项。本评审不关闭、不重写这些 Issue，也不替代 ABE-AUD-003。
 5. **P03 用词**：将“ABE 采集执行事实”修订为“Runtime / Adapter / Collector 产生与采集，ABE 接收、校验、关联和判定”。
@@ -184,6 +186,8 @@ P07 将这些约束提升为端到端来源链，方向合理，没有与现有 
 - [ ] P06 明确真实验签、Key Resolution、签名覆盖、密钥撤销 / 过期及 Consumer TrustPolicy 重算要求；Issue #47 完成后复核。
 - [ ] P07 明确目标链路与当前实现状态差异；Issue #48、#56、#57 及依赖项完成后复核。
 - [ ] ADR-008、ADR-009、Evidence Policy 的现状陈述与当前代码同步核对，保留历史基线和变更记录。
+  - 部分已处理（2026-12-17）：ADR-009 与 Evidence Policy 的 `INCONCLUSIVE` 现状陈述已核对并更新（见 §6 第 2 项）。
+  - 仍待处理：ADR-008 与 Evidence Policy 其余现状陈述（摘要重算 / TrustPolicy 导入路径 / IR 元素解析）须在对应 Issue 完成并有独立证据后统一更新。
 - [ ] 维护者人工审阅并签署；Agent 不代签。
 
 ### 7.3 正式确立后的适用边界

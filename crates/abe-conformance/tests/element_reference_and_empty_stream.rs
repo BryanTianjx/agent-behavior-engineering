@@ -51,6 +51,7 @@ fn success_events() -> Vec<RuntimeEvent> {
         source_state: None,
         target_state: None,
         action_id: Some(abe_core::StableId::new("validate_request").expect("valid id")),
+        producer: None,
     }]
 }
 
