@@ -84,19 +84,19 @@ fn test_ring() -> TrustRing {
     TrustRing::parse(&ring.to_string()).expect("test trust ring parses")
 }
 
-/// Sign the fixture envelopes with the test key and verify them, returning the
-/// consumer receipts. The fixtures are producer artifacts; only a real
-/// verification can establish the trust the positive tests expect.
-fn signed_receipts(evidence: &[EvidenceEnvelope]) -> Vec<VerificationReceipt> {
+/// Sign the fixture envelopes in place with the test key and verify them,
+/// returning the consumer receipts. The fixtures are producer artifacts; only
+/// a real verification can establish the trust the positive tests expect, and
+/// the receipts must be bound to the same envelopes the view consumes.
+fn sign_and_verify(evidence: &mut [EvidenceEnvelope]) -> Vec<VerificationReceipt> {
     let signing = SigningKey::from_bytes(&[42u8; 32]);
     let verifier = Verifier::new(test_ring());
     let mut receipts = Vec::new();
     for envelope in evidence {
-        let mut signed = envelope.clone();
-        sign_envelope(&mut signed, TEST_KEY_ID, TEST_KEY_VERSION, &signing)
+        sign_envelope(envelope, TEST_KEY_ID, TEST_KEY_VERSION, &signing)
             .expect("fixture evidence signs");
         let verified = verifier
-            .verify_at(&signed, None, TEST_NOW)
+            .verify_at(envelope, None, TEST_NOW)
             .expect("fixture evidence verifies");
         receipts.push(verified.receipt);
     }
@@ -760,8 +760,8 @@ fn missing_formal_reports_are_unknown_not_passed() {
 #[test]
 fn full_evidence_and_verified_report_is_supported() {
     let timeline = success_timeline();
-    let evidence = fixture_evidence("success");
-    let receipts = signed_receipts(&evidence);
+    let mut evidence = fixture_evidence("success");
+    let receipts = sign_and_verify(&mut evidence);
     let reports = vec![formal_report(VerificationOutcome::Verified, true)];
     let view = assurance_with_receipts(&timeline, &evidence, &reports, true, &receipts);
     // timeline was built without payloads, so conformance_status is Partial (F01).
