@@ -634,6 +634,7 @@ fn assurance_of(
         timeline,
         evidence,
         formal_reports: reports,
+        receipts: &[],
         payloads_supplied: payloads,
     })
 }
