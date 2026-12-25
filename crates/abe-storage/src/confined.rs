@@ -43,6 +43,36 @@
 //! Rejections carry a stable, greppable `ABE-STOR-xxx` code, so a caller can
 //! distinguish a lexical rejection from a confinement rejection without
 //! matching prose.
+//!
+//! ## Platform divergence
+//!
+//! The confinement *policy* is identical on every platform; the *mechanism* is
+//! not, and this table states what is actually enforced:
+//!
+//! | Property | Linux | Windows |
+//! | --- | --- | --- |
+//! | Confinement decision | `openat2(RESOLVE_BENEATH)` — one kernel operation, no check/use window | component-wise walk performed by `cap-primitives`, one component at a time |
+//! | Symlink in the final component | refused by `O_NOFOLLOW` | refused by `FILE_FLAG_OPEN_REPARSE_POINT` (set by `cap-primitives` for `follow(No)`) plus an explicit reparse-attribute check on the opened handle |
+//! | Other reparse point (junction, mount point) | not applicable | refused by the same reparse-attribute check |
+//! | Directory flush after an atomic rename | `fsync` on the directory handle — the rename is **durable** | not performed — the rename is **atomic**, but *not* durable across a power loss (see `DIRECTORY_FLUSH_SUPPORTED`) |
+//!
+//! The Windows column describes enforced behaviour, not an aspiration. A
+//! reparse point is never traversed on Windows, but the guarantee comes from
+//! the component-wise walk plus the explicit reparse check, not from a single
+//! kernel operation as on Linux.
+//!
+//! ## Known limitations
+//!
+//! - A SQLite database cannot be opened through a directory handle on Windows
+//!   (there is no `/proc/self/fd`); the ambient open is recorded explicitly
+//!   instead of being hidden — see `crate::sqlite_index`.
+//! - A *mount point* inside the project package is refused on Unix by the
+//!   device-boundary check in `refuse_cross_device_components`. The Windows
+//!   standard library offers no equivalent device information, so the same
+//!   check is not performed there.
+//! - A SQLite database opened through a handle-derived path keeps the parent
+//!   directory handle open for the lifetime of the connection, because SQLite
+//!   re-opens the journal/WAL files through that path when it writes.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -71,6 +101,28 @@ pub const CODE_ESCAPES_PROJECT_ROOT: &str = "ABE-STOR-002";
 /// readable, or the underlying filesystem refuses the operation for reasons
 /// unrelated to confinement (permissions, I/O error).
 pub const CODE_UNRESOLVABLE_PATH: &str = "ABE-STOR-003";
+
+/// Diagnostic code for a storage root that is itself a symbolic link.
+///
+/// Emitted by [`ConfinedResolver::open_root`] when the configured storage
+/// root is a symbolic link (or, on Windows, any reparse point). A symlinked
+/// root would redirect the *whole* store outside the configured location, so
+/// the store refuses to operate at all rather than operating somewhere else.
+pub const CODE_ROOT_IS_SYMLINK: &str = "ABE-STOR-004";
+
+/// Platform capability: is the parent directory flushed after an atomic
+/// rename?
+///
+/// On Unix the parent directory is `fsync`\ ed after the rename, so the new
+/// directory entry survives a power loss: the atomic write is durable. On
+/// Windows there is no way to flush a directory handle with the safe standard
+/// and `cap-std` APIs (`FlushFileBuffers` needs write access that cannot be
+/// requested for a directory handle), so the rename is **atomic** but *not*
+/// durable across a power loss.
+///
+/// Code that claims durability must check this constant instead of assuming
+/// the guarantee holds everywhere.
+pub const DIRECTORY_FLUSH_SUPPORTED: bool = cfg!(unix);
 
 /// Encode a logical project identifier into a platform-safe physical directory name.
 ///
@@ -236,31 +288,210 @@ impl ConfinedResolver {
         // same logical project (e.g. `project:tool-agent`) works on Windows too,
         // where `:` is illegal in NTFS file names.
         let physical = physical_project_dir_name(project_id);
-        let dir = root
-            .open_dir(&physical)
-            .map_err(|e| Self::map_project_io_error(project_id, e))?;
-        Ok(Dir::from_std_file(dir.into_std_file()))
+        // The project directory is opened *without following a symlink*: a
+        // project directory that has been replaced by a symlink is refused
+        // rather than followed, even when the symlink points back inside the
+        // root.
+        let dir = open_directory_no_follow(&root, &physical).map_err(|error| match error {
+            Error::Io(message) => Error::Io(format!(
+                "cannot open project directory {project_id}: {message}"
+            )),
+            other => other,
+        })?;
+        Ok(dir)
     }
 
     /// Open the storage root as a confined handle.
     ///
-    /// The root is the store's own directory, configured by the operator; it
-    /// is not attacker-controlled, so it may be created on demand.
+    /// This is the **one sanctioned ambient acquisition** in the crate: the
+    /// storage root is the store's own directory, configured by the operator.
+    /// Everything that follows is relative to a directory handle:
+    ///
+    /// 1. the nearest existing ancestor of the root is opened (ambient
+    ///    authority, because the ancestor is outside the store);
+    /// 2. the missing part of the root path is **created relative to that
+    ///    handle**, so the creation cannot land outside the ancestor;
+    /// 3. the root itself is opened relative to the ancestor **without
+    ///    following a symlink**.
+    ///
+    /// A root that is a symbolic link (or, on Windows, any reparse point) is
+    /// refused with [`CODE_ROOT_IS_SYMLINK`]: a symlinked root would
+    /// redirect the entire store outside the configured location, so the
+    /// store refuses to operate at all instead of operating somewhere else.
     pub fn open_root(&self) -> Result<Dir> {
-        if !self.root.is_dir() {
-            std::fs::create_dir_all(&self.root).map_err(|e| {
-                Error::Io(format!(
-                    "cannot create storage root {}: {e}",
-                    self.root.display()
-                ))
+        let (ancestor, relative) = self.root_components()?;
+        if relative.as_os_str().is_empty() {
+            // The root is `/` or `.`: there is nothing to create and no
+            // final component that could be a symlink.
+            return ancestor
+                .try_clone()
+                .map_err(|e| Error::Io(format!("cannot duplicate the storage root handle: {e}")));
+        }
+        // The root is opened *before* anything is created, so that a root
+        // that already exists — including a symlinked one — is classified
+        // instead of being reported as a creation failure.
+        match ancestor.open_with(&relative, &no_follow_directory_options()) {
+            Ok(file) => Self::root_from_opened_file(file, &relative),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                ancestor.create_dir_all(&relative).map_err(|e| {
+                    Error::Io(format!(
+                        "cannot create storage root {}: {e}",
+                        self.root.display()
+                    ))
+                })?;
+                Self::open_root_handle(&ancestor, &relative)
+            }
+            Err(error) => Err(Self::classify_root_error(&relative, error)),
+        }
+    }
+
+    /// Open the storage root as a confined handle, without creating it.
+    ///
+    /// Same confinement as [`ConfinedResolver::open_root`] — including the
+    /// refusal of a symlinked root — but a root that does not exist is an
+    /// error instead of something to create. Read-only operations use this so
+    /// that listing a store never creates a directory.
+    pub fn open_existing_root(&self) -> Result<Dir> {
+        let (ancestor, relative) = self.root_components()?;
+        if relative.as_os_str().is_empty() {
+            return ancestor
+                .try_clone()
+                .map_err(|e| Error::Io(format!("cannot duplicate the storage root handle: {e}")));
+        }
+        Self::open_root_handle(&ancestor, &relative)
+    }
+
+    /// The ancestor handle of the storage root and the path of the root
+    /// relative to that ancestor.
+    ///
+    /// The root is always opened *relative to its parent*, so that the final
+    /// component of the root path can be checked: a root that is a symbolic
+    /// link is refused instead of being followed.
+    fn root_components(&self) -> Result<(Dir, PathBuf)> {
+        let root = &self.root;
+        let Some(name) = root.file_name() else {
+            // The root is `/` or `.`: there is no final component, so there
+            // is nothing that could be a symlink.
+            let dir = Dir::open_ambient_dir(root, cap_std::ambient_authority()).map_err(|e| {
+                Error::Io(format!("cannot open storage root {}: {e}", root.display()))
+            })?;
+            return Ok((dir, PathBuf::new()));
+        };
+        let parent = root
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let (ancestor, mut relative) = Self::open_existing_ancestor(parent)?;
+        relative.push(name);
+        Ok((ancestor, relative))
+    }
+
+    /// Open the nearest existing ancestor of `path` and report the part of
+    /// `path` that does not exist yet.
+    ///
+    /// The ancestor is opened with ambient authority: it is by definition
+    /// outside the store. Everything that is created afterwards is created
+    /// *relative* to that handle.
+    fn open_existing_ancestor(path: &Path) -> Result<(Dir, PathBuf)> {
+        let mut relative = PathBuf::new();
+        let mut current = path.to_path_buf();
+        loop {
+            match Dir::open_ambient_dir(&current, cap_std::ambient_authority()) {
+                Ok(dir) => return Ok((dir, relative)),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    let Some(name) = current.file_name() else {
+                        return Err(Error::Io(format!(
+                            "cannot open storage root {}: {error}",
+                            path.display()
+                        )));
+                    };
+                    let mut next = PathBuf::from(name);
+                    next.push(&relative);
+                    relative = next;
+                    current = current
+                        .parent()
+                        .filter(|parent| !parent.as_os_str().is_empty())
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| PathBuf::from("."));
+                }
+                Err(error) => {
+                    return Err(Error::Io(format!(
+                        "cannot open storage root {}: {error}",
+                        path.display()
+                    )))
+                }
+            }
+        }
+    }
+
+    /// Open the storage root relative to its ancestor handle, refusing a root
+    /// that is a symlink or reparse point.
+    fn open_root_handle(ancestor: &Dir, relative: &Path) -> Result<Dir> {
+        let file = ancestor
+            .open_with(relative, &no_follow_directory_options())
+            .map_err(|error| Self::classify_root_error(relative, error))?;
+        Self::root_from_opened_file(file, relative)
+    }
+
+    /// Turn an opened root handle into a directory handle, refusing a
+    /// reparse point.
+    fn root_from_opened_file(file: cap_std::fs::File, relative: &Path) -> Result<Dir> {
+        if is_reparse_point(&file) {
+            return Err(reject(
+                CODE_ROOT_IS_SYMLINK,
+                &relative.display().to_string(),
+                "the storage root is a reparse point, which is never followed",
+            ));
+        }
+        Ok(Dir::from_std_file(file.into_std()))
+    }
+
+    /// Classify a failure to open the storage root.
+    fn classify_root_error(relative: &Path, error: std::io::Error) -> Error {
+        if is_symlink_refusal(&error) {
+            return reject(
+                CODE_ROOT_IS_SYMLINK,
+                &relative.display().to_string(),
+                "the storage root is a symbolic link, which is never followed",
+            );
+        }
+        Error::Io(format!("cannot open storage root: {error}"))
+    }
+
+    /// Open a directory by path, creating the missing part of the path
+    /// relative to the nearest existing ancestor.
+    ///
+    /// This is the entry point for operator-configured directories that are
+    /// *not* the storage root — for example the directory that holds a SQLite
+    /// database, or the parent directory of a free-standing atomic write. The
+    /// final component is allowed to be a symlink here: the caller owns that
+    /// path, and the returned handle is the confinement boundary for
+    /// everything that follows.
+    pub fn open_directory(path: &Path) -> Result<Dir> {
+        let (ancestor, relative) = Self::open_existing_ancestor(path)?;
+        if !relative.as_os_str().is_empty() {
+            ancestor.create_dir_all(&relative).map_err(|e| {
+                Error::Io(format!("cannot create directory {}: {e}", path.display()))
             })?;
         }
-        Dir::open_ambient_dir(&self.root, cap_std::ambient_authority()).map_err(|e| {
-            Error::Io(format!(
-                "cannot open storage root {}: {e}",
-                self.root.display()
-            ))
-        })
+        if relative.as_os_str().is_empty() {
+            return ancestor
+                .try_clone()
+                .map_err(|e| Error::Io(format!("cannot duplicate the directory handle: {e}")));
+        }
+        ancestor
+            .open_dir(&relative)
+            .map_err(|e| Error::Io(format!("cannot open directory {}: {e}", path.display())))
+    }
+
+    /// Open an existing directory by path, without creating anything.
+    ///
+    /// A missing directory is an error: the caller asked for an existing
+    /// location and silently creating it would change the meaning of the
+    /// request.
+    pub fn open_existing_directory(path: &Path) -> Result<Dir> {
+        Dir::open_ambient_dir(path, cap_std::ambient_authority())
+            .map_err(|e| Error::Io(format!("cannot open directory {}: {e}", path.display())))
     }
 
     /// Create the project directory (and any missing parent) and return it as
@@ -326,6 +557,73 @@ impl ConfinedResolver {
         Ok(())
     }
 
+    /// Refuse a path that crosses a filesystem boundary inside the package.
+    ///
+    /// A directory that is mounted (or bind-mounted) inside the project
+    /// package makes the bytes on the far side of the mount reachable through
+    /// a path that is lexically inside the package. The kernel's
+    /// `openat2(RESOLVE_BENEATH)` does not refuse a mount point (that would
+    /// need `RESOLVE_NO_XDEV`), so the store performs the check itself: every
+    /// component must live on the same filesystem as the package root.
+    ///
+    /// On Windows the standard library exposes no device information, so the
+    /// check is not performed there; the Windows confinement guarantee is the
+    /// reparse-point refusal, not a device check.
+    #[cfg(unix)]
+    fn refuse_cross_device_components(dir: &Dir, relative_path: &str) -> Result<()> {
+        use cap_fs_ext::OsMetadataExt;
+
+        let base = dir.metadata(".").map_err(|error| {
+            Self::map_io_error("inspect the project package", relative_path, error)
+        })?;
+        let path = Path::new(relative_path);
+        let mut walked = PathBuf::new();
+
+        for component in path.components() {
+            let Component::Normal(name) = component else {
+                // The lexical gate already rejected everything else.
+                continue;
+            };
+            walked.push(name);
+
+            match dir.symlink_metadata(&walked) {
+                Ok(metadata) => {
+                    if metadata.dev() != base.dev() {
+                        return Err(reject(
+                            CODE_ESCAPES_PROJECT_ROOT,
+                            relative_path,
+                            "the path crosses a filesystem boundary (a mount point), which is never traversed",
+                        ));
+                    }
+                }
+                // A component that does not exist yet cannot be a mount point.
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+                Err(error) => {
+                    return Err(Error::Io(format!(
+                        "{CODE_UNRESOLVABLE_PATH}: cannot inspect `{relative_path}` in project package: {error}"
+                    )));
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Windows has no device information in the standard library, so the
+    /// mount-point boundary is not enforced there.
+    #[cfg(not(unix))]
+    fn refuse_cross_device_components(_dir: &Dir, _relative_path: &str) -> Result<()> {
+        Ok(())
+    }
+
+    /// Refuse a path that is not safe to resolve inside the package.
+    ///
+    /// Combines the symlink refusal with the filesystem-boundary refusal.
+    fn refuse_unsafe_components(dir: &Dir, relative_path: &str) -> Result<()> {
+        Self::refuse_symlink_components(dir, relative_path)?;
+        Self::refuse_cross_device_components(dir, relative_path)
+    }
+
     /// Read a file inside `dir` as UTF-8 text.
     ///
     /// The file is opened through the already-open directory handle with symlink
@@ -335,7 +633,7 @@ impl ConfinedResolver {
     /// implementation (which enabled an ambient absolute open) is gone by design.
     pub fn read_to_string(dir: &Dir, relative_path: &str) -> Result<String> {
         Self::validate_relative_path(relative_path)?;
-        Self::refuse_symlink_components(dir, relative_path)?;
+        Self::refuse_unsafe_components(dir, relative_path)?;
         Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = String::new();
             use std::io::Read;
@@ -348,7 +646,7 @@ impl ConfinedResolver {
     /// Read a file inside `dir` as raw bytes.
     pub fn read(dir: &Dir, relative_path: &str) -> Result<Vec<u8>> {
         Self::validate_relative_path(relative_path)?;
-        Self::refuse_symlink_components(dir, relative_path)?;
+        Self::refuse_unsafe_components(dir, relative_path)?;
         Self::open_file_no_follow(dir, relative_path).and_then(|mut file| {
             let mut contents = Vec::new();
             use std::io::Read;
@@ -361,32 +659,47 @@ impl ConfinedResolver {
     /// Open a file inside `dir` without following symlinks.
     ///
     /// The open is performed **relative to the already-open directory handle**
-    /// (`Dir::open_with`), never through an ambient absolute path, and the final
-    /// component is opened with symlink following disabled (`O_NOFOLLOW` on
-    /// Unix). On Windows, cap-primitives opens with `follow=No` and then refuses
-    /// a symlink via a post-open check; it does not set
-    /// `FILE_FLAG_OPEN_REPARSE_POINT` and does not claim junction/other-reparse
-    /// rejection here. Windows reparse-point confinement is therefore exercised
-    /// only by the Windows-hosted positive test below; the Linux CI does not
-    /// claim that negative coverage.
+    /// (`Dir::open_with`), never through an ambient absolute path, and the
+    /// final component is opened with symlink following disabled.
     ///
-    /// `refuse_symlink_components` has already rejected any symlink in any
+    /// The Windows reparse strategy of this crate is explicit:
+    ///
+    /// - `cap-primitives` maps `follow(No)` to `FILE_FLAG_OPEN_REPARSE_POINT`,
+    ///   so the final component is opened **as the reparse point itself**, never
+    ///   as its target;
+    /// - the opened handle is then checked against
+    ///   `FILE_ATTRIBUTE_REPARSE_POINT`, and a symlink, a junction or any
+    ///   other reparse point is refused with `ABE-STOR-002`.
+    ///
+    /// The refusal therefore does not depend on how the platform reports
+    /// reparse points through the standard library's `is_symlink`. On Unix the
+    /// same guarantee comes from `O_NOFOLLOW`; there are no other reparse
+    /// points there, and a mount point is refused by the device-boundary check.
+    ///
+    /// `refuse_unsafe_components` has already rejected any symlink in any
     /// component, and cap-std's confinement keeps the resolution inside `dir`,
     /// so a symlink swapped in after that check cannot be followed for the
     /// final component. Intermediate components are checked before the open;
-    /// the kernel independently refuses a resolution that would leave `dir`.
+    /// the platform independently refuses a resolution that would leave `dir`.
     fn open_file_no_follow(dir: &Dir, relative_path: &str) -> Result<std::fs::File> {
         use cap_fs_ext::{FollowSymlinks, OpenOptions, OpenOptionsFollowExt};
 
         let mut options = OpenOptions::new();
         options.read(true);
         // Do not follow a symlink in the final component. Intermediate
-        // components were checked by `refuse_symlink_components`; cap-std's
+        // components were checked by `refuse_unsafe_components`; cap-std's
         // confinement still refuses any resolution that leaves `dir`.
         options.follow(FollowSymlinks::No);
         let file = dir
             .open_with(relative_path, &options)
             .map_err(|e| Self::map_io_error("open", relative_path, e))?;
+        if is_reparse_point(&file) {
+            return Err(reject(
+                CODE_ESCAPES_PROJECT_ROOT,
+                relative_path,
+                "the path resolves to a reparse point, which is never followed",
+            ));
+        }
         Ok(file.into_std())
     }
 
@@ -394,17 +707,25 @@ impl ConfinedResolver {
     ///
     /// The write discipline (ABE-014) is preserved: a temporary file in the
     /// same directory is written fully and `sync_all`-ed, then renamed over
-    /// the target, then the directory is `fsync`-ed. Every step happens
-    /// through the confined handle, so neither the temporary file nor the
-    /// rename can land outside the project root.
+    /// the target, then the directory is flushed. Every step happens through
+    /// the confined handle, so neither the temporary file nor the rename can
+    /// land outside the project root.
     ///
     /// Any failure removes the temporary file, so the target holds either the
     /// old content or the new content, never an intermediate state.
+    ///
+    /// **Durability**: the directory flush that makes the new directory entry
+    /// survive a power loss is performed on Unix only — see
+    /// `DIRECTORY_FLUSH_SUPPORTED`. On Windows the replacement is atomic
+    /// (a reader sees the old or the new content, never a partial one), but
+    /// the directory entry is not flushed, so the replacement is not durable
+    /// across a power loss.
     pub fn atomic_write(dir: &Dir, relative_path: &str, content: &[u8]) -> Result<()> {
         Self::validate_relative_path(relative_path)?;
         // A symlink is never written through, and never silently replaced: the
-        // caller is told the path is not writable.
-        Self::refuse_symlink_components(dir, relative_path)?;
+        // caller is told the path is not writable. A path that crosses a
+        // filesystem boundary is refused for the same reason.
+        Self::refuse_unsafe_components(dir, relative_path)?;
 
         let path = Path::new(relative_path);
         let file_name = path
@@ -448,60 +769,33 @@ impl ConfinedResolver {
         // `rename` stays on the same filesystem and therefore stays atomic.
         let parent = Self::open_dir_handle(dir, parent_relative, relative_path)?;
 
-        let temp_name = format!(
-            ".{file_name}.tmp-{}-{}",
-            std::process::id(),
-            next_temp_sequence()
-        );
-
         // The write discipline itself is the shared core
-        // (file_store::atomic_write_core); this backend only supplies the
+        // (file_store::atomic_write_in_dir); this backend only supplies the
         // cap-std primitives, while its confinement — path validation,
         // symlink refusal and the confined parent handle — is enforced above
         // and is preserved.
-        let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
-            let mut file = parent.create(name)?;
-            std::io::Write::write_all(&mut file, content)?;
-            file.sync_all()?;
-            Ok(())
-        };
-        let rename = |from: &str, to: &str| -> std::io::Result<()> {
-            parent
-                .rename(from, &parent, to)
-                .map_err(std::io::Error::other)
-        };
-        let sync_dir = || -> std::io::Result<()> {
-            let _ = parent.try_clone().map(|f| f.into_std_file().sync_all());
-            Ok(())
-        };
-        let remove = |name: &str| -> std::io::Result<()> {
-            parent.remove_file(name).map_err(std::io::Error::other)
-        };
-
-        crate::file_store::atomic_write_core::<std::io::Error>(
-            temp_name.as_str(),
-            file_name.as_str(),
-            content,
-            write,
-            rename,
-            sync_dir,
-            remove,
+        crate::file_store::atomic_write_in_dir(&parent, file_name.as_str(), content).map_err(
+            |error| {
+                Error::Io(format!(
+                    "cannot write {relative_path} in project package: {error}"
+                ))
+            },
         )
-        .map_err(|error| {
-            Error::Io(format!(
-                "cannot write {relative_path} in project package: {error}"
-            ))
-        })
     }
 
     /// Remove a file inside `dir`.
     ///
     /// Removing a symlink removes the link, never its target: the target is
     /// outside the project root and is not touched.
+    ///
+    /// A path that crosses a filesystem boundary (a mount point inside the
+    /// package) *is* refused: the file on the far side of the mount is not
+    /// part of the package, so deleting it would be an escape.
     pub fn remove_file(dir: &Dir, relative_path: &str) -> Result<()> {
         Self::validate_relative_path(relative_path)?;
         // Removing a symlink removes the link, never its target; that is the
         // correct behaviour and is therefore not refused here.
+        Self::refuse_cross_device_components(dir, relative_path)?;
         dir.remove_file(relative_path)
             .map_err(|e| Self::map_io_error("remove", relative_path, e))
     }
@@ -513,8 +807,8 @@ impl ConfinedResolver {
     pub fn rename(dir: &Dir, from: &str, to: &str) -> Result<()> {
         Self::validate_relative_path(from)?;
         Self::validate_relative_path(to)?;
-        Self::refuse_symlink_components(dir, from)?;
-        Self::refuse_symlink_components(dir, to)?;
+        Self::refuse_unsafe_components(dir, from)?;
+        Self::refuse_unsafe_components(dir, to)?;
         dir.rename(from, dir, to)
             .map_err(|e| Self::map_io_error("rename", to, e))
     }
@@ -538,25 +832,6 @@ impl ConfinedResolver {
         }
         dir.open_dir(relative)
             .map_err(|e| Self::map_io_error("open the parent directory of", original, e))
-    }
-
-    /// Map an I/O error from opening the project directory to a diagnostic.
-    ///
-    /// A project directory that is a symlink, or that cannot be opened at all,
-    /// is reported distinctly from a confinement violation of a *content*
-    /// path.
-    fn map_project_io_error(project_id: &str, error: std::io::Error) -> Error {
-        let text = error.to_string();
-        if text.contains("outside of the filesystem") {
-            return reject(
-                CODE_ESCAPES_PROJECT_ROOT,
-                project_id,
-                "the project directory resolves outside the storage root",
-            );
-        }
-        Error::Io(format!(
-            "cannot open project directory {project_id}: {error}"
-        ))
     }
 
     /// Map an I/O error from a confined operation to a diagnostic.
@@ -584,18 +859,105 @@ impl ConfinedResolver {
     }
 }
 
+/// Open options that open a directory (or a file) without following a
+/// symlink in the final component.
+///
+/// On Unix this is `O_NOFOLLOW`; on Windows `cap-primitives` maps
+/// `follow(No)` to `FILE_FLAG_OPEN_REPARSE_POINT`, so the final component
+/// is opened as the reparse point itself and never as its target.
+/// `maybe_dir(true)` adds `FILE_FLAG_BACKUP_SEMANTICS` on Windows, which is
+/// what makes opening a directory possible at all.
+fn no_follow_directory_options() -> cap_fs_ext::OpenOptions {
+    use cap_fs_ext::{FollowSymlinks, OpenOptions, OpenOptionsFollowExt, OpenOptionsMaybeDirExt};
+
+    let mut options = OpenOptions::new();
+    options.read(true);
+    options.follow(FollowSymlinks::No);
+    options.maybe_dir(true);
+    options
+}
+
+/// Open a subdirectory relative to `dir`, without following a symlink.
+///
+/// A subdirectory that is a symlink (or, on Windows, a reparse point) is
+/// refused: the store never traverses a symlink, so the recorded relative
+/// path always designates the bytes that were actually used.
+pub(crate) fn open_directory_no_follow(dir: &Dir, relative_path: &str) -> Result<Dir> {
+    let file = dir
+        .open_with(relative_path, &no_follow_directory_options())
+        .map_err(|error| {
+            if is_symlink_refusal(&error) {
+                reject(
+                    CODE_ESCAPES_PROJECT_ROOT,
+                    relative_path,
+                    "the directory is a symbolic link, which is never followed",
+                )
+            } else {
+                ConfinedResolver::map_io_error("open the directory", relative_path, error)
+            }
+        })?;
+    if is_reparse_point(&file) {
+        return Err(reject(
+            CODE_ESCAPES_PROJECT_ROOT,
+            relative_path,
+            "the directory is a reparse point, which is never followed",
+        ));
+    }
+    Ok(Dir::from_std_file(file.into_std()))
+}
+
+/// Is this I/O error the refusal of a symlink in the final component?
+///
+/// Unix reports `ELOOP` (40) for `O_NOFOLLOW` on a symlink; Windows reports
+/// `ERROR_STOPPED_ON_SYMLINK` (1271) for `FILE_FLAG_OPEN_REPARSE_POINT` on
+/// a symlink or junction.
+fn is_symlink_refusal(error: &std::io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        error.raw_os_error() == Some(40) // ELOOP
+    }
+    #[cfg(windows)]
+    {
+        error.raw_os_error() == Some(1271) // ERROR_STOPPED_ON_SYMLINK
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = error;
+        false
+    }
+}
+
+/// Is the opened handle a reparse point (a symlink, a junction or any other
+/// reparse point) rather than the object it points at?
+///
+/// This is the explicit Windows reparse strategy of this crate: every
+/// no-follow open is checked against the reparse attribute, so the refusal
+/// does not depend on how the platform reports reparse points through the
+/// standard library's `is_symlink`.
+#[cfg(windows)]
+fn is_reparse_point(file: &cap_std::fs::File) -> bool {
+    use cap_fs_ext::OsMetadataExt;
+
+    /// `FILE_ATTRIBUTE_REPARSE_POINT`.
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+
+    file.metadata()
+        .map(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+        .unwrap_or(false)
+}
+
+/// On Unix there are no reparse points: a symlink is refused by the kernel
+/// (`O_NOFOLLOW`) and a mount point is refused by the device-boundary check.
+#[cfg(not(windows))]
+fn is_reparse_point(_file: &cap_std::fs::File) -> bool {
+    false
+}
+
 /// Build a rejection error carrying a stable diagnostic code.
 fn reject(code: &str, relative_path: &str, reason: &str) -> Error {
     Error::Other(format!(
         "{code}: invalid relative artifact path `{relative_path}`: {reason}; the path must remain inside the project package"
     ))
-}
-
-/// In-process temporary file counter: concurrent writes to the same target cannot produce colliding temporary names.
-fn next_temp_sequence() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    SEQUENCE.fetch_add(1, Ordering::Relaxed)
 }
 
 #[cfg(test)]
