@@ -467,12 +467,21 @@ fn requirement_gap_detail(
         .find(|envelope| binding.evidence_type_matches(envelope));
     match nearest {
         Some(candidate) => {
-            match binding.gap_with_level(candidate, Some(consumer_level(candidate, receipts))) {
-                Some(gap) => format!(
-                    "no envelope satisfies the binding; nearest candidate `{}` misses `{}`",
-                    candidate.evidence_id,
-                    gap.dimension()
-                ),
+            let level = consumer_level(candidate, receipts);
+            match binding.gap_with_level(candidate, Some(level)) {
+                Some(gap) => {
+                    let mut detail = format!(
+                        "no envelope satisfies the binding; nearest candidate `{}` misses `{}`",
+                        candidate.evidence_id,
+                        gap.dimension()
+                    );
+                    if level == TrustLevel::Unverified {
+                        detail.push_str(
+                            " — no consumer verification receipt; trust cannot be established without one",
+                        );
+                    }
+                    detail
+                }
                 None => "no envelope satisfies the binding".to_string(),
             }
         }
