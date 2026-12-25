@@ -135,7 +135,9 @@ fn check_trajectory(example: &str, case: &str) -> ConformanceReport {
     let events = load_events(example, case);
     let evidence = load_evidence(example, case);
     let payloads = DirectoryPayloadRepository::new(fixture_dir(example, case));
-    ConformanceEngine::new().check_with_payloads(&contract, &events, &evidence, &payloads)
+    ConformanceEngine::new()
+        .strict_no_verifier()
+        .check_with_payloads(&contract, &events, &evidence, &payloads)
 }
 
 /// Once payloads are provided, the digest must really be recomputed: `assurance_note` must no longer carry `NOT re-verified`.
