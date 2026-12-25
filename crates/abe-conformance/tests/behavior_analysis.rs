@@ -98,6 +98,9 @@ fn sign_and_verify(evidence: &mut [EvidenceEnvelope]) -> Vec<VerificationReceipt
         let verified = verifier
             .verify_at(envelope, None, TEST_NOW)
             .expect("fixture evidence verifies");
+        // Replace the envelope with the consumer-verified one so the view
+        // observes the consumer-established identity flags, not the producer's.
+        *envelope = verified.envelope;
         receipts.push(verified.receipt);
     }
     receipts
