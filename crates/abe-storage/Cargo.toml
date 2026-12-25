@@ -14,7 +14,7 @@ abe-conformance = { path = "../abe-conformance", version = "0.1.0" }
 abe-project = { path = "../abe-project", version = "0.1.0" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 cap-std = { workspace = true }
 cap-fs-ext = "4.0.3"
 
