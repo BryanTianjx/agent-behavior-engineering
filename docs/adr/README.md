@@ -64,7 +64,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-011](ABE-ADR-011-native-formats-and-derived-visualization.md) | 原生格式为权威产物，可视化为派生视图 | `Implemented` | `code_path=crates/abe-ir/src/package.rs, commit=1949cf8c, test_path=crates/abe-ir/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md) | 前端 / 可视化工作台的引入决策 | `Implemented` | `code_path=crates/abe-cli/src/, commit=1949cf8c, test_path=crates/abe-cli/tests/, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-11-29，BryanTianjx） |
 | [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/reference_runtime_poc.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
-| [ABE-ADR-014](ABE-ADR-014-web-tui-visualization-architecture.md) | Web UI + TUI 双入口可视化架构 | `Under Review` | — | 待人工评审签署 |
+| [ABE-ADR-014](ABE-ADR-014-web-tui-visualization-architecture.md) | TUI-only 可视化交互架构 | `Accepted` | 当前阶段范围决策；尚无 TUI 实现证据 | 维护者明确决策（2026-12-26） |
 | [ABE-ADR-015](ABE-ADR-015-native-model-artifact-readonly-preview.md) | 原生模型工件只读预览方案与安全边界 | `Proposed` | — | — |
 
 > §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
@@ -97,7 +97,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | ABE-ADR-011 | Accepted | BryanTianjx | 2026-11-29 |
 | ABE-ADR-012 | Accepted（附评审人裁定条件） | BryanTianjx | 2026-11-29 |
 | ABE-ADR-013 | Accepted（附遗留待办，见 ADR §7） | BryanTianjx | 2026-12-06 |
-| ABE-ADR-014 | 待人工评审 | — | — |
+| ABE-ADR-014 | Accepted | BryanTianjx | 2026-12-26 |
 
 ## 治理文档
 
@@ -123,7 +123,7 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | 规范 | 内容 | 状态 |
 | --- | --- | --- |
 | [ABE-VIS-001](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计方案 R1.0 | 历史设计基线；§5.1 技术栈建议由 ADR-014 / VIS-005 取代 |
-| [ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口、Rust 统一后端、REST/SSE、事件总线与 SQLite 边界 | Proposed / Under Review |
+| [ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口历史提案；已被 ADR-014 TUI-only 决策取代 | Superseded / Historical |
 
 ## 编号约定
 
@@ -133,7 +133,7 @@ ADR-012 为第二条顺延决策（前端 / 可视化工作台的引入，见
 [ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md)），
 ADR-013 为第三条顺延决策（`allowed_in_states` 推导口径，见
 [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md)），
-ADR-014 为第四条顺延决策（Web UI + TUI 双入口可视化架构，见
+ADR-014 为第四条顺延决策（TUI-only 可视化交互架构，见
 [ABE-ADR-014](ABE-ADR-014-web-tui-visualization-architecture.md)），
 ADR-015 为第五条顺延决策（原生模型工件只读预览方案，见
 [ABE-ADR-015](ABE-ADR-015-native-model-artifact-readonly-preview.md)）。

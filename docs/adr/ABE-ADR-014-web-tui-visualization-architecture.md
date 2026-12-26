@@ -1,130 +1,142 @@
-# ABE-ADR-014 — Web UI 与 TUI 双入口可视化架构
+# ABE-ADR-014 — TUI-only 可视化交互架构
 
-- 状态：**Under Review**（待人工评审签署；签署前不作为正式实现判据）
-- 决策主题：可视化子系统采用 Web UI + TUI 双入口，不建设桌面客户端
-- 起草日期：2026-12-07
-- 上位依据：ABE-ADR-001（Canonical IR 权威性）、ABE-ADR-010（CLI/API 优先）、ABE-ADR-011（原生格式权威、可视化派生）、ABE-ADR-012（Web 前端边界）
-- 配套设计：[ABE-VIS-005《Web UI + TUI 双入口架构补充设计 R1.0》](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md)
+- 状态：**Accepted**（维护者已明确决策；2026-12-26）
+- 决策主题：当前阶段仅交付 TUI 交互界面；Web Visualization 不纳入当前阶段交付；不建设 Desktop GUI
+- 决策日期：2026-12-26
+- 上位依据：ABE-ADR-001（Canonical IR 权威性）、ABE-ADR-010（CLI/API 优先）、ABE-ADR-011（原生格式权威、可视化派生）
+- 历史方案：[ABE-ADR-012](ABE-ADR-012-frontend-visualization-workspace.md)、[ABE-VIS-005](../specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md)
 - 关联规范：[ABE-VIS-001 R1.0](../specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md)
 
-## 1. 背景
+## 1. 背景与范围
 
-ABE-VIS-001 R1.0 §5.1 曾将 Tauri 2 + React + TypeScript 列为桌面 UI 技术栈。但 ABE-ADR-012 后续明确不采纳 Tauri / Electron，采用浏览器访问的 React Web 工作台，并将桌面封装延后为独立决策。现有工作台已经位于 `frontend/visualization-workspace/`，是独立于 Cargo Workspace 的 Web 前端。
+此前文档分别提出 Web Visualization、TUI 双入口和桌面客户端等方向，造成当前交付范围不一致。维护者于 2026-12-26 明确决定：**当前阶段只实现 TUI**。
 
-本次进一步明确：ABE 不建设桌面客户端。可视化与运维交互以 Web UI 和 TUI 为主，两者共享 Rust 服务端、API、事件模型和权威数据源。该决策消除 VIS-001 §5.1 与 ADR-012 之间的历史技术栈表述偏差，并明确 TUI 的架构位置。
+本 ADR 统一当前产品范围。该决策约束当前阶段的产品交付与工程优先级，不要求删除仓库中既有 Web 前端资产，也不把历史 Web 方案描述为当前交付能力。
 
 ## 2. 决策
 
-### D1 — 双入口，不建设桌面客户端
+### D1 — 当前阶段 TUI-only
 
-- 主交互入口为浏览器 Web UI：React + TypeScript。
-- 终端交互入口为 TUI：Rust + Ratatui + Crossterm。
-- 不建设 Tauri、Electron 或其他桌面容器；不维护独立桌面客户端发行物。
-- Web UI 作为静态 Web 应用交付；TUI 作为终端客户端运行。两者均通过统一服务接口访问 ABE 能力。
+- TUI 是当前阶段唯一的交互式可视化界面交付目标。
+- Web Visualization / Web UI 不属于当前阶段的开发、验收或发布范围；不为其安排当前阶段交付里程碑。
+- 现有 `frontend/visualization-workspace/` 资产保留为历史/实验性仓库资产，不视为当前阶段受支持的产品界面，不要求继续开发或发布。
+- 是否在未来阶段重新启用 Web UI，必须由维护者另行评估并形成新的明确决策；不得将其作为默认路线或隐含承诺。
+- 不建设 Tauri、Electron、原生桌面 GUI 或其他 Desktop GUI 客户端。
 
-### D2 — 共享 Rust 后端，不复制领域逻辑
+### D2 — CLI 与静态导出继续保留
 
-Rust 后端负责模型查询、图视图生成、验证结果读取、执行轨迹查询、Evidence / Provenance 查询、导出和事件分发。Web UI 与 TUI 不得各自实现 Canonical IR 语义、Conformance 判定、覆盖率计算或 Evidence Trust 判定。
+- CLI 是 ABE 的基础工程接口和自动化入口。
+- `abe visualize` 生成的 Mermaid、SVG、PNG、PDF 等静态派生工件继续保留。
+- CLI 静态导出不等同于 Web Visualization，也不构成桌面 GUI。
+- 非交互环境、CI 和脚本调用必须能够在不启动 TUI 的情况下使用 CLI。
 
-优先复用既有 Rust Workspace 与 `abe-api` / `abe-cli` 能力。此 ADR 不授权新增 Cargo crate；若实现确需新增 crate，必须另行提出 ADR 并同步更新 crate 数量、依赖分层和架构门禁。
+### D3 — TUI 的架构位置
 
-### D3 — 通信接口
+TUI 是 Presentation / Interaction Layer，通过 Application Services 调用 ABE 能力。TUI 不得直接承载领域规则、验证规则或可信判定。
 
-- HTTP REST：项目、模型、图视图、执行记录、验证结果、追溯和导出等请求/响应式查询。
-- Server-Sent Events（SSE）：服务端向 Web UI / TUI 推送执行状态、Runtime Event、任务进度和诊断更新。
-- WebSocket：不是首期必需项；仅在有明确双向实时交互需求且 SSE 不足以满足时，通过 ADR 或本 ADR 修订引入。
-- API 版本、分页、错误语义、身份认证、授权、超时和资源限制由服务端统一定义；客户端不得绕过 API 访问数据库或内部事件总线。
+```mermaid
+flowchart TB
+    USER["Engineer"]
+    TUI["ABE TUI"]
+    APP["Application Services"]
+    CORE["Domain / Canonical IR"]
+    COMPILER["Compiler"]
+    RUNTIME["Runtime Services"]
+    EVIDENCE["Evidence / Provenance"]
+    ASSURANCE["Assurance / Conformance"]
 
-### D4 — 图形技术分工
+    USER --> TUI
+    TUI --> APP
+    APP --> CORE
+    APP --> COMPILER
+    APP --> RUNTIME
+    APP --> EVIDENCE
+    APP --> ASSURANCE
+```
 
-- Mermaid：MSC / sequence、SDL state、流程图等轻量派生图形表达与静态渲染。
-- React Flow：Web UI 的交互式节点画布，承担节点选择、过滤、定位、关系浏览和视图级交互；不成为行为模型事实源。
-- ELK.js：复杂图的自动布局，只计算布局信息，不解释或修改模型语义。
-- Cytoscape.js：复杂依赖网络、影响分析和关系网络的可选视图引擎，按实际需求后置引入。
-- PlantUML：UML 专业图形输出适配器，后置能力。
-- Structurizr DSL：C4 架构表达与架构模型输入/输出能力，后置能力。
-- SVG / PNG / PDF：文档、报告和审计材料的导出格式。
+- TUI 负责命令编排、交互状态、结果呈现、导航和诊断展示。
+- Application Services 负责用例编排、输入校验、权限边界和领域服务调用。
+- Domain / IR、Compiler、Runtime、Evidence、Provenance、Assurance 与 Conformance 不依赖 TUI。
+- 不为尚未批准的 Web UI 预先引入多客户端抽象、共享前端状态层或额外服务层。
 
-不得为了“统一图形技术栈”而将所有图形引擎同时纳入首期依赖。引擎选择应由图形类型和实际需求驱动。
+### D4 — TUI 能力范围
 
-### D5 — 交互编辑边界
+按工程优先级逐步交付以下终端工作流：
 
-React Flow 的“交互”首先指只读画布操作：选择、展开、折叠、过滤、定位、布局和导航。不得将画布拖拽、节点增删或边修改直接解释为 Canonical IR 编辑能力。
+1. **Project / Workspace Explorer**：项目、模型与工件列表、状态摘要。
+2. **Model Explorer**：Canonical IR 与原生模型结构的只读浏览。
+3. **Graph / Relationship Viewer**：终端文本化图形、节点关系和引用导航；复杂图形继续使用静态导出。
+4. **Traceability**：IR 元素、模型工件、Contract、Execution、Runtime Event 与 Evidence 的关联查询。
+5. **Execution Monitor**：执行状态、事件时间线、任务进度和诊断。
+6. **Evidence Viewer**：Evidence / Provenance 摘要、来源和验证状态展示。
+7. **Conformance / Assurance Dashboard**：展示后端产生的权威结果、未决项和证据引用。
 
-任何行为语义变更必须回到受控的模型输入/CLI 流程，经过 Schema、语义和一致性验证及必要审批。前端不得写回 Canonical IR，不得自算或改写 Conformance、覆盖率和 Evidence Trust 结论。
+上述能力是 TUI 的目标范围，不代表当前均已实现。每项能力必须绑定代码路径、测试和 CI 证据后才能标记完成。
 
-### D6 — 事件总线与持久化分离
+### D5 — 权威性与安全边界
 
-- Rust 内部事件总线负责进程内事件发布、订阅和分发；其实现不得依赖 SQLite 轮询来模拟实时消息传输。
-- API 层负责把允许对外暴露的事件转换为有版本的 SSE 消息。
-- SQLite 用于模型元数据、执行索引、事件索引、追溯关系和 Evidence 索引等持久化数据。
-- SQLite 不承担实时事件总线、跨节点消息代理或高可用分布式队列职责。
-- 事件发生时间、采集时间、事件序号、Execution 关联和来源身份必须保持区分；不得由展示层伪造。
+- Canonical IR 与各建模后端的原生格式仍是权威模型资产；图形和 TUI 视图均为派生呈现。
+- TUI 不得自行计算或更改 Conformance、Evidence Trust、Provenance、覆盖率或形式化验证结论。
+- UNKNOWN、TIMEOUT、TOOL_ERROR、SKIPPED、NOT RUN 和证据缺失不得被呈现为 PASS / VERIFIED。
+- TUI 不得绕过 Application Services 直接访问内部存储、数据库或运行时事件总线。
+- 所有状态必须保留来源、版本和适用范围；证据缺失时应显式显示未知或不可验证状态。
 
-### D7 — 权威性与追溯边界
+### D6 — 技术与依赖约束
 
-Canonical IR 和各建模后端的原生格式仍是权威模型资产。Mermaid、React Flow、Cytoscape、PlantUML 和 Structurizr 所产生的图形均按其来源类型标记为原生模型或派生视图，不得混淆。
-
-图形节点和边应尽可能携带稳定标识，并关联 IR 元素、模型工件、Execution、Runtime Event 和 Evidence。派生视图必须保留 `source_ir_digest` 或适用的 `source_facts_digest`。可视化产物不得进入 Contract / Evidence / Conformance 保证链路。
-
-### D8 — 服务部署与客户端边界
-
-Web UI 通过浏览器访问 ABE 服务；TUI 通过同一 API 访问 ABE 服务。服务可在开发者本机或受控主机运行，但桌面 UI 不作为部署单元。首期部署形态不承诺多节点高可用、分布式事件总线或多租户隔离；这些能力须有独立需求和安全设计。
-
-SQLite 适用于本地或单实例持久化场景。若未来需要多实例并发写入或高可用部署，应重新评估存储和事件基础设施，而不是把 SQLite 扩展为消息代理。
+- TUI 优先复用 Rust Workspace 与现有 `abe-cli` / `abe-api` 能力。
+- Ratatui + Crossterm 可作为 TUI 实现技术候选；具体依赖与 crate 边界按现有 Workspace 架构治理。
+- 本 ADR 不授权新增 Cargo crate；如确需新增，必须另行评估 Workspace crate 数量、依赖方向、架构测试和发布影响。
+- TUI 必须支持终端尺寸变化、无颜色/有限颜色终端、非交互 CI、用户中断和错误恢复。
+- 不引入 Web 专属依赖、浏览器运行时或桌面容器作为 TUI 的前置条件。
 
 ## 3. 对既有决策和文档的影响
 
 | 既有内容 | 处置 |
 | --- | --- |
-| ABE-ADR-011 | 保持有效；Canonical IR / 原生模型权威、图形为派生视图的边界不变 |
-| ABE-ADR-012 | 保持其 Web 前端、只读数据面、禁止写回 IR、独立前端 CI 等决策；本 ADR 补充 TUI 与统一服务接口 |
-| ABE-VIS-001 R1.0 §5.1 | 其 Tauri 技术栈建议由本 ADR 和 ABE-VIS-005 取代；R1.0 文件保留作为历史版本，不回写历史评审记录 |
-| `frontend/visualization-workspace/` | 保持现有 Web UI，不引入桌面运行时；继续遵守只读 bundle 契约 |
-| Rust Workspace | 不因本 ADR 自动新增 crate 或改变既有分层 |
+| ABE-ADR-011 | 保持有效；原生格式权威、可视化为派生视图的原则不变 |
+| ABE-ADR-012 | 保留为 Web 前端历史引入决策；其 Web UI 不构成当前阶段交付承诺，当前范围以本 ADR 为准 |
+| ABE-VIS-001 R1.0 | 保留历史总体设计；与当前交互界面范围冲突的内容以本 ADR 为准 |
+| ABE-VIS-005 R1.0 | 双入口提案被本 ADR 取代，保留作历史设计记录，不作为当前实施依据 |
+| `frontend/visualization-workspace/` | 保留现有资产；当前不要求开发、维护、验收或随当前阶段发布 |
+| CLI 静态可视化 | 继续支持，属于 CLI 工具能力，不属于 GUI |
+| Rust Workspace / Domain | 保持 UI-agnostic，不因 TUI 引入反向依赖 |
 
-## 4. 验收判据（设计约束）
+## 4. 验收判据
 
-1. 仓库不存在 Tauri / Electron 桌面应用、桌面打包流水线或桌面发行物要求。
-2. Web UI 和 TUI 使用同一套版本化 API 契约；不得各自访问 SQLite 或内部事件总线。
-3. 领域语义、验证、Conformance、Evidence Trust 和追溯判定只由 Rust 后端权威实现。
-4. SSE 断线后客户端能够按 API 契约重新获取状态；事件游标/序号语义需定义，不能假定网络推送绝不丢失。
-5. SQLite 持久化与内部事件总线职责分离；持久化失败、事件推送失败和客户端断线须有显式错误语义。
-6. React Flow 的交互不能产生未经验证的 Canonical IR 写入。
-7. 所有派生图视图保留源摘要、稳定节点标识和语义损失信息（适用时）。
-8. Cytoscape.js、PlantUML、Structurizr DSL 不因列入技术雷达而自动成为首期依赖。
+1. README、Roadmap、ADR 与 Visualization 规范统一声明当前阶段 TUI-only。
+2. 当前阶段的可视化交付、测试和里程碑不依赖 Web UI 或浏览器运行时。
+3. TUI 通过 Application Services 访问领域能力，不直接实现领域规则。
+4. CLI 和静态导出在无 TUI、无交互终端环境中仍可独立运行。
+5. TUI 不自行推导或伪造 Assurance / Conformance / Evidence Trust 结论。
+6. 终端尺寸、颜色能力、非交互 CI、用户中断、错误和缺失数据均有明确行为与测试。
+7. 核心领域、编译、运行、证据和保证能力可在无 TUI 的环境中独立构建与测试。
 
 ## 5. 实施状态
 
-| 项 | 状态 | 证据 |
+| 项 | 状态 | 证据 / 说明 |
 | --- | --- | --- |
-| React Web 工作台 | 已有 | `frontend/visualization-workspace/`；其实现状态不代表本 ADR 已签署 |
-| Rust CLI / API 基础 | 已有 | `crates/abe-cli/`、`crates/abe-api/` |
-| Ratatui + Crossterm TUI | 未实现 | 本 ADR 提议能力，尚无实现证据 |
-| REST + SSE 统一事件接口 | 部分 | 现有 API 与事件基础需进一步核验；本 ADR 不声明已完成 |
-| SQLite 索引与持久化 | 已有 | `crates/abe-storage/`；不代表已覆盖本 ADR 全部数据模型 |
-| Web UI / TUI 共享 API 契约测试 | 未实现 | 待后续实施与验证 |
-| 图形引擎分阶段接入 | 部分 | Mermaid / React Flow / ELK 已有对应基础；其余引擎为后置候选 |
+| CLI 静态可视化导出 | 已有 | `abe visualize` 与现有模型可视化实现；按实际 CI 结果持续验证 |
+| Web Visualization | 当前阶段不交付 | 既有前端目录保留为历史/实验性资产 |
+| TUI | 未实现 / 待实施 | Ratatui + Crossterm 技术方案尚需实现证据 |
+| TUI → Application Services 调用边界 | 设计约束 | 实施时通过依赖方向测试和架构测试验证 |
+| TUI 终端兼容性与交互测试 | 待实施 | 覆盖 resize、无颜色终端、非交互 CI、中断和错误恢复 |
+| TUI 展示权威 Assurance 状态 | 待实施 | 复用后端结果，不在展示层重新计算 |
 
 ## 6. 风险与缓解
 
-- **双入口能力漂移**：通过共享 API 契约、服务端权威判定和契约测试缓解。
-- **SSE 事件丢失或乱序**：定义事件 ID / 序号、重连游标、快照重同步和显式 gap 诊断；不能将实时推送当作审计证据的唯一来源。
-- **图形交互越权成为模型编辑**：Web 端保持只读语义；所有行为变更走受控模型验证流程。
-- **SQLite 被误用为消息代理**：在模块边界和架构测试中区分 Event Bus 与 Storage。
-- **图形引擎依赖膨胀**：按视图类型分阶段引入，未使用的引擎不进入首期依赖。
+- **TUI 范围膨胀**：按 D4 的工作流分阶段实现，不扩展为通用桌面环境。
+- **展示层复制领域逻辑**：所有状态通过 Application Services / 现有权威接口读取，增加边界测试。
+- **终端能力差异**：提供纯文本降级、终端能力检测和非交互模式。
+- **历史 Web 资产造成范围误读**：README、Roadmap 和本 ADR 明确标注其非当前交付状态。
+- **过早抽象多客户端架构**：在 Web UI 未获重新批准前，不建设多客户端适配框架。
 
-## 7. 评审记录
+## 7. 决策记录
 
-- 评审状态：**Under Review**。
-- 本文由 Agent 整理为评审材料，未获得人工签署。
-- 评审人、结论和日期：留空，须由维护者人工填写。
-- 在 Accepted 前，本 ADR 不得作为实现授权或完成声明。
+- 决策来源：维护者在 2026-12-26 明确作出的产品范围决定，并授权直接更新 `main` 文档。
+- 决策结论：Accepted。
+- 决策责任人：BryanTianjx（仓库维护者）。
+- 日期：2026-12-26。
 
-## 8. 签署
+## 8. 后续变更规则
 
-| 项 | 值 |
-| --- | --- |
-| 结论（Accepted / Rejected） | 待人工评审 |
-| 评审人署名 | — |
-| 日期 | — |
+未来若需重新纳入 Web UI，必须提交独立的范围变更评估，至少说明用户需求、维护成本、API / 安全边界、CI 与供应链影响、与 TUI 的功能重叠以及发布责任。未经该决策，不得将 Web UI 恢复为当前阶段任务。

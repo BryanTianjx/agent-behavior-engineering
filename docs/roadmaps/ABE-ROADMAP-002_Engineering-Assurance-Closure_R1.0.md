@@ -864,3 +864,18 @@ Engineering Preview, and it is an external-capability item, not a code defect.
 
 *Section added 2026-12-26. Verdicts here are declarations backed by the commands
 recorded in the review report; they are not CI or merge evidence.*
+
+
+## 10. Visualization Scope Alignment — TUI-only (2026-12-26)
+
+The maintainer has explicitly set the current Visualization delivery scope to **TUI-only**. This section aligns the assurance roadmap and does not change any assurance finding, Gate verdict, or release-readiness assessment.
+
+- **Current deliverable:** TUI is the only interactive visualization interface in the current phase.
+- **Web Visualization:** excluded from current-phase delivery and acceptance. Existing `frontend/visualization-workspace/` assets are retained as historical/experimental repository assets; no current-phase feature work or release commitment is implied.
+- **Desktop GUI:** out of product scope; no Tauri, Electron, or native desktop client is planned.
+- **CLI visualization:** `abe visualize` and static Mermaid / SVG / PNG / PDF exports remain supported as CLI-derived artifacts. They are not Web UI or Desktop GUI.
+- **Architecture boundary:** TUI is a presentation layer and must call Application Services. Domain, Canonical IR, Compiler, Runtime, Evidence, Provenance, Assurance, and Conformance remain UI-agnostic. TUI must not reproduce domain rules or derive trust / conformance verdicts.
+- **Assurance register:** this product-scope decision is not an assurance finding. Web UI backlog items must not be counted as current-phase Assurance blockers. Existing assurance findings and their evidence status remain unchanged.
+- **Deferred scope:** any future Web UI proposal requires a separate maintainer scope decision and architecture review.
+
+The Web-related dependency-audit work item (TASK-020) must be re-evaluated against the retained frontend assets and actual release packaging. It is not a reason to expand the current TUI delivery scope. No GitHub Issue is closed or reclassified by this documentation update.

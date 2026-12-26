@@ -457,3 +457,19 @@ Release Gate 不允许把多个状态折算为简单平均分。任一强制 P0 
 ---
 
 文档结束 — ABE Development & Release Roadmap R1.0
+
+
+## 11. Visualization Delivery Scope — TUI-only (2026-12-26)
+
+The current interactive Visualization scope is **TUI-only**, in accordance with [ABE-ADR-014](../adr/ABE-ADR-014-web-tui-visualization-architecture.md).
+
+| Item | Current-phase scope | Status / boundary |
+|---|---|---|
+| TUI | In scope; sole interactive visualization interface | Planned implementation; do not mark complete without code, tests, and CI evidence |
+| Web Visualization | Out of current-phase scope | Existing frontend assets are retained as historical/experimental assets; no current delivery or maintenance commitment |
+| Desktop GUI | Out of product scope | No Tauri, Electron, or native desktop client |
+| CLI static visualization | Retained | Mermaid / SVG / PNG / PDF generation remains a CLI capability |
+
+TUI implementation must remain a presentation layer over Application Services. Core domain and assurance capabilities remain UI-agnostic. The TUI must display authoritative backend results and must not independently calculate Conformance, Evidence Trust, Provenance, coverage, or formal-verification verdicts.
+
+This scope decision does not change the E0–E6 capability states or R0–R3 release gates, and it does not close or downgrade any Assurance finding. Future Web UI work requires a separate scope decision.

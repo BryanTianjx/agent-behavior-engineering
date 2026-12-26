@@ -1,16 +1,18 @@
 # ABE-VIS-005 — Web UI + TUI 双入口可视化架构补充设计 R1.0
 
+> **历史提案 / 已取代（2026-12-26）：** 本文记录曾提出的 Web UI + TUI 双入口方案，仅供历史追溯，不再作为当前实施依据。维护者已通过 [ABE-ADR-014](../adr/ABE-ADR-014-web-tui-visualization-architecture.md) 确定当前阶段 TUI-only：Web Visualization 不纳入当前阶段交付，现有 Web 前端资产保留但不要求继续开发；不建设 Desktop GUI。CLI 静态导出继续保留。若未来重新考虑 Web UI，须先完成独立范围决策。
+
 | 属性 | 内容 |
 | --- | --- |
 | 文档编号 / 版本 | ABE-VIS-005 / R1.0 |
-| 状态 | **Proposed / Under Review**；待 ABE-ADR-014 人工评审签署 |
+| 状态 | **Superseded / Historical**；已由 ABE-ADR-014 TUI-only 决策取代 |
 | 日期 | 2026-12-07 |
 | 上位依据 | ABE-ADR-001、ABE-ADR-010、ABE-ADR-011、ABE-ADR-012 |
 | 关联决策 | [ABE-ADR-014](../adr/ABE-ADR-014-web-tui-visualization-architecture.md) |
 | 适用范围 | ABE Web UI、TUI、Rust 服务、图形渲染、事件传输与持久化 |
 | 替代范围 | 取代 ABE-VIS-001 R1.0 §5.1 中的 Tauri 桌面技术栈建议；不废止 R1.0 的其他设计内容 |
 
-> 本文是 ABE-VIS-001 R1.0 的架构补充，不覆盖原文全部功能域、数据模型和阶段路线。若本文与 ABE-VIS-001 R1.0 §5.1 的 Tauri 技术栈建议冲突，以 ABE-ADR-014 评审通过后的决策为准。在 ADR-014 签署前，本文仅作为评审提案。
+> 本文是历史架构补充提案，不再定义当前交付范围。若本文与 ABE-ADR-014 的 TUI-only 决策冲突，以 ABE-ADR-014 为准。本文中的 Web UI、双入口、REST/SSE 统一客户端及相关实施阶段均不得视为当前阶段要求。
 
 ## 1. 架构目标
 
@@ -223,8 +225,8 @@ Terminal (ABE TUI) --------/
 - TUI 终端尺寸、颜色能力、非交互 CI 环境和用户中断场景。
 - Web UI / TUI 对同一事件快照显示一致的权威状态。
 
-## 12. 状态与实现声明
+## 12. 历史状态与实现声明
 
-本文件是设计补充提案。当前 Web 工作台、Rust CLI/API、Mermaid 派生视图和 SQLite 基础设施属于既有仓库资产；本文件不据此宣称 Ratatui TUI、SSE 统一事件流、跨客户端契约测试或新增图形引擎已实现。
+本文件记录 2026-12-07 提出的 Web UI + TUI 双入口设计。该方案已于 2026-12-26 被维护者的 TUI-only 产品范围决策取代。当前 Web 工作台目录、Rust CLI/API、Mermaid 派生视图和 SQLite 基础设施属于仓库资产；本文不据此宣称 Ratatui TUI、SSE 统一事件流、跨客户端契约测试或新增图形引擎已实现。
 
-ABE-ADR-014 未经人工签署前，本文件不得作为已批准的实现授权。实施状态须逐项记录代码路径、提交、测试、CI 运行和独立验证证据。
+当前阶段的唯一交互式可视化交付目标是 TUI。Web UI 不在当前阶段范围，Desktop GUI 不建设。具体实施判据以 ABE-ADR-014 为准。
