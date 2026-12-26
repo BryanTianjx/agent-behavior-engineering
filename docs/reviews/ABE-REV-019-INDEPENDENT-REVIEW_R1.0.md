@@ -210,6 +210,75 @@ T1–T4 于 `3b4b1b0` 集成进 main，本节单独记录，不回改 §2 的冻
 
 ---
 
+## 10. 仓库内已服务 UI 的渲染面核查（Phase 4 变更影响面确认）
+
+### 10.1 变更是否触及已服务渲染面
+
+**结论：未触及。** 逐项核实：
+
+| 核查 | 方法 | 结果 |
+| --- | --- | --- |
+| 本轮提交改了哪些文件 | `git show --stat bccf594 9ddc995` | 全部为 `docs/**` + `CHANGELOG.md`（+289/-5 与 +19） |
+| 是否触及任何前端文件 | `git diff --stat 52dc1c4..HEAD -- frontend/` | **空** —— 自冻结基线起前端从未被修改 |
+| 是否触及任何被服务的资源 | `git diff --name-only 52dc1c4..HEAD`（排除 docs/scripts/crates/examples/fixtures/integrations/.github） | **空** |
+| 前端是否引用被改文件 | 在 `frontend/` 内 grep `assurance-gaps` / `ABE-REV-019` / `CHANGELOG` / `ROADMAP-002` / `reviews` | **全部无命中** |
+| 唯一 `README` 命中是否属实 | `frontend/visualization-workspace/scripts/check-read-only.mjs:25` 读的是**前端自身**的 `README.md` | **假阳性** —— 我改的是 `docs/reviews/README.md`，另一个文件 |
+
+### 10.2 仍然实跑了已服务界面（不因"未触及"而跳过）
+
+按渲染面核查要求，仍实际构建并打开了仓库内唯一的已服务 UI（`frontend/visualization-workspace`，React Flow + ELK.js 只读工作台）：
+
+| 步骤 | 命令 | 结果 |
+| --- | --- | --- |
+| 依赖安装 | `npm ci` | 153 packages |
+| 类型检查 | `npm run typecheck` | **exit 0** |
+| 只读约束门禁 | `npm run check:read-only` | **exit 0** —— 24 个源文件无写通道、无 IR 写模型、无本地持久化 |
+| 单元测试 | `npm run test` | **90 passed / 0 failed**（10 个测试文件），含 `#72` 性能预算用例（bundle 173357 B，parse 4.96 ms，render 184.41 ms，click 13.88 ms） |
+| 数据包生成 | `npm run data`（`ABE_BIN` 指向本地 `abe` CLI） | 4 个包 validation=**PASS**，`workspace-bundle.json` 275463 B |
+| 生产构建 | `npm run build` | **exit 0** —— `index.html` 0.42 kB / CSS 25.01 kB / JS 1 898.75 kB |
+| 实际服务 | `vite preview --port 4173` | root **HTTP 200**，`/workspace-bundle.json` **HTTP 200**（275463 B） |
+
+### 10.3 桌面与移动尺寸的实测
+
+| 视口 | 溢出元素数 | 观察 |
+| --- | --- | --- |
+| **1440 × 900** | **0** | 无横向溢出；模型侧栏 4 项、5 个视图 chip、图区、Traceability 面板、页脚路径与 IR digest 均完整可读 |
+| **834 × 1112** | 2 | 轻微溢出，未影响可读性 |
+| **390 × 844** | **43** | **右栏被裁切** —— tab 按钮与 chip 溢出至 x=764（视口 390），页脚文字重叠 |
+
+### 10.4 交互核查（桌面）
+
+| 交互 | 结果 |
+| --- | --- |
+| 切换 tab | "Trace matrix" → 渲染真实溯源矩阵（17 elements referenced by views / 37 in census；20 个未被任何视图引用的 element 显示为 gap）；切回 "Node relations" 正常 |
+| 图渲染 | React Flow **3 nodes**（User → Read-only Tool → Tool Agent）+ `READ_RESULT` 边，SVG renderer 存在 |
+| 节点点击 | 点击 `actor:user` 节点 → Traceability 面板填充真实 IR 数据（node_id / node_type / label / ir_element_ref / attributes.actor_kind），并提示 "This element is referenced only by the current node in this view" |
+
+### 10.5 发现的既有缺陷（非本轮引入，不在本次整改范围）
+
+**移动端（≤390 px）布局不可用**：`src/styles.css` 中**没有任何 `@media` 查询**（实测 `grep -n "@media" src/styles.css` 返回空），布局从未做响应式适配。后果：
+
+- 5 个 tab 按钮与视图 chip 横向溢出，右栏内容被裁切（43 个元素 `right > viewport`）
+- 页脚 "Navigating model …" 与 "Source IR digest …" 两段文字重叠
+
+**归因**：`git log --oneline 52dc1c4..HEAD -- frontend/` 为空，`styles.css` 最后一次修改在 `6804314`（VIS-R11 批次，早于冻结基线）。因此这是**既有缺陷，不是本轮 T1–T4 / Phase 4 引入的回归**。
+
+**为何本轮不修**：修响应式布局属于前端功能变更，需独立设计与验收，且不应搭在治理文档提交里混做。本报告只登记事实与复现依据。
+
+**复现命令**：
+
+```
+cd frontend/visualization-workspace
+npm ci && npm run typecheck && npm run test && npm run check:read-only
+ABE_BIN=<path-to-abe> npm run data && npm run build
+npx vite preview --port 4173 --host 127.0.0.1
+# 将视口设为 390x844，统计 right > innerWidth 的元素数 -> 43
+```
+
+**登记位置**：已登记为 Issue **#117**（不属 REV-019 的 #111–#116 范围）。
+
+---
+
 *报告形成：2026-12-26T10:05:00+08:00（UTC+8）*
 *证据归档：`~/.hermes/cache/scratch/abe-rev-008-phase4/`*
 *关联 Issue：#111、#112、#113、#114、#115、#116*
