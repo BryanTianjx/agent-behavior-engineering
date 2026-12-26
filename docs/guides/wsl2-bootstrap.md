@@ -30,7 +30,7 @@ bash tools/scripts/wsl2-bootstrap.sh
 bash tools/scripts/wsl2-bootstrap.sh --check-only
 ```
 
-初始化后增加 Cargo workspace 元数据和编译检查：
+初始化后增加 Cargo workspace 元数据和编译检查；实际编译会委托现有 `abe-gate.sh` 分配独立的 per-checkout/worktree `CARGO_TARGET_DIR`，不会绕过构建产物隔离：
 
 ```bash
 bash tools/scripts/wsl2-bootstrap.sh --cargo-check

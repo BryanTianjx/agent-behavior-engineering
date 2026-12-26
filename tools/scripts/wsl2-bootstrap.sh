@@ -72,6 +72,9 @@ require_repo_files() {
   [[ -x "$TOOL_VERIFIER" || -f "$TOOL_VERIFIER" ]] || die "Missing tools/scripts/verify-tool.sh"
   [[ -f "$REPO_ROOT/tools/tla/tool.lock.json" ]] || die "Missing TLA+ tool.lock.json"
   [[ -f "$REPO_ROOT/tools/alloy/tool.lock.json" ]] || die "Missing Alloy tool.lock.json"
+  if ((RUN_CARGO_CHECK)); then
+    [[ -f "$REPO_ROOT/tools/scripts/abe-gate.sh" ]] || die "Missing tools/scripts/abe-gate.sh required for isolated Cargo checks"
+  fi
 }
 
 check_wsl() {
@@ -190,7 +193,9 @@ install_rust_toolchain() {
     rustup "${args[@]}" || { fail "Could not install Rust toolchain ${channel}"; return; }
   fi
 
-  if rustup toolchain list | awk '{print $1}' | grep -Fxq "$channel"; then
+  # rustup displays the canonical host-qualified name (e.g. 1.98.1-x86_64-unknown-linux-gnu),
+  # while rust-toolchain.toml normally declares the channel alias (e.g. 1.98.1).
+  if rustup toolchain list | awk -v channel="$channel" '$1 == channel || index($1, channel "-") == 1 { found=1 } END { exit !found }'; then
     ok "Rust toolchain ${channel} is installed"
   else
     fail "Rust toolchain ${channel} is not installed"
@@ -310,7 +315,8 @@ check_python_and_project() {
     channel="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' "$RUST_TOOLCHAIN_FILE" | head -n1)"
     if [[ -n "$channel" ]] && command -v cargo >/dev/null 2>&1; then
       (cd "$REPO_ROOT" && cargo "+$channel" metadata --locked --no-deps --format-version 1 >/dev/null) && ok "cargo metadata --locked" || fail "cargo metadata failed"
-      (cd "$REPO_ROOT" && cargo "+$channel" check --workspace --locked) && ok "cargo check --workspace --locked" || fail "cargo check failed"
+      # Route compilation through the existing per-checkout/worktree target isolation gate.
+      (cd "$REPO_ROOT" && tools/scripts/abe-gate.sh -- cargo check --workspace --locked) && ok "isolated cargo check --workspace --locked" || fail "isolated cargo check failed"
     else
       fail "Cannot run Cargo checks: pinned toolchain/cargo unavailable"
     fi
