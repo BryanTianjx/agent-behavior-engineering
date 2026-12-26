@@ -66,10 +66,11 @@ Agent 只能整理评审材料与结论**建议**，不得代签；未签署的 
 | [ABE-ADR-013](ABE-ADR-013-action-constraint-state-derivation.md) | `action_constraints.allowed_in_states` 的推导口径 | `Implemented` | `code_path=crates/abe-conformance/src/report.rs, commit=1949cf8c, test_path=crates/abe-conformance/tests/reference_runtime_poc.rs, ci_run=.github/workflows/ci.yml#quality, release=v0.1.0` | 已签署（2026-12-06，BryanTianjx；实现先于评审落地，已在签署时追认，见 ADR §6.4） |
 | [ABE-ADR-014](ABE-ADR-014-web-tui-visualization-architecture.md) | TUI-only 可视化交互架构 | `Accepted` | 当前阶段范围决策；尚无 TUI 实现证据 | 维护者明确决策（2026-12-26） |
 | [ABE-ADR-015](ABE-ADR-015-native-model-artifact-readonly-preview.md) | 原生模型工件只读预览方案与安全边界 | `Proposed` | — | — |
+| [ABE-ADR-016](ABE-ADR-016-wsl2-development-and-deployment.md) | WSL2 开发与本地部署环境基线 | `Accepted` | 环境范围决策；实施与验证证据待逐项建立 | 维护者明确决策（2026-12-26） |
 
 > §16 清单为 ADR-001..010；ADR-011 是本仓库在 §16 之外顺延新增的第一条，
 > ADR-012 是顺延的第二条，ADR-013 是顺延的第三条，ADR-014 是顺延的第四条（Web UI + TUI 双入口可视化架构），
-> ADR-015 是顺延的第五条（原生模型工件只读预览方案）。
+> ADR-015 是顺延的第五条（原生模型工件只读预览方案），ADR-016 是顺延的第六条（WSL2 开发与本地部署环境基线）。
 
 ## 评审签署登记表
 

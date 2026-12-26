@@ -164,10 +164,14 @@ ABE 使用两条相互独立的进度轴：
 
 ### 环境要求
 
+- **主要开发与本地部署环境：Windows 11 + WSL2 + Ubuntu。** 源码检出、Rust 工具链、构建、测试、静态分析及本地服务均在 WSL2 Linux 环境中执行。
 - Rust toolchain：以仓库根目录的 `rust-toolchain.toml` 为准。
 - Cargo：随 Rust toolchain 安装。
-- Git：用于获取源码。
+- Git：在 WSL2 内用于获取源码和执行版本管理。
 - TLA+ / Alloy：仅在需要执行相应形式化验证时安装；工具缺失或未执行时，结果不能视为验证通过。
+- CI 仍以原生 Linux runner 为主要验证基线，并保留 Windows runner 做跨平台兼容性回归；CI 平台矩阵不因本地开发环境调整而缩减。
+
+完整环境准备、源码目录、构建、测试和本地部署约束见 [WSL2 开发与部署指南](docs/guides/wsl2-development-and-deployment.md)。
 
 ### 获取源码并构建
 
@@ -211,7 +215,7 @@ cargo test --workspace
   --target-runtime reference
 ```
 
-Windows 用户请使用对应的 `target/debug/abe.exe` 路径。各命令的完整参数以 `abe <command> --help` 和仓库示例为准。
+本项目的主要本地开发与运行基线为 WSL2 Ubuntu；请在 WSL2 shell 中使用 Linux 可执行文件路径。Windows 原生二进制仅用于明确指定的兼容性验证，不作为主要本地构建或部署路径。各命令的完整参数以 `abe <command> --help` 和仓库示例为准。
 
 ### 运行质量门禁
 

@@ -473,3 +473,17 @@ The current interactive Visualization scope is **TUI-only**, in accordance with 
 TUI implementation must remain a presentation layer over Application Services. Core domain and assurance capabilities remain UI-agnostic. The TUI must display authoritative backend results and must not independently calculate Conformance, Evidence Trust, Provenance, coverage, or formal-verification verdicts.
 
 This scope decision does not change the E0–E6 capability states or R0–R3 release gates, and it does not close or downgrade any Assurance finding. Future Web UI work requires a separate scope decision.
+
+
+## 12. Development and Local Deployment Environment — WSL2 (2026-12-26)
+
+The maintainer has selected **Windows Host + WSL2 Ubuntu** as the normative local development, validation, integration, and local deployment environment.
+
+- Source checkouts, Git, Rustup / Cargo, build artifacts, tests, quality gates, external formal tools, and local ABE services run inside WSL2 Ubuntu.
+- Keep repositories and Cargo build directories in the WSL2 Linux filesystem; do not use Windows-mounted paths such as `/mnt/c` as the normal checkout or build root.
+- Windows remains the host for editor / terminal integration. Windows-native builds are compatibility checks, not the primary local build path.
+- GitHub Actions Linux runners remain the primary automated Linux validation baseline. WSL2 is not a substitute for native Linux CI.
+- Existing Windows CI and Windows-specific Storage / process / filesystem checks remain required; WSL2 results cannot replace native Windows evidence.
+- This decision defines local development and local deployment only. R3 production topology, service management, containerization, network exposure, secrets, persistence, backup, monitoring, upgrade, and rollback require separate design and acceptance.
+
+Normative details: [ABE-ADR-016](../adr/ABE-ADR-016-wsl2-development-and-deployment.md) and [WSL2 Development and Deployment Guide](../guides/wsl2-development-and-deployment.md).

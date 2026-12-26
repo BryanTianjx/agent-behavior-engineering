@@ -18,20 +18,24 @@ Normative specifications and accepted ADRs take precedence over explanatory exam
 
 ## 2. Development environment
 
-The repository pins its Rust toolchain in rust-toolchain.toml.
+The normative local development and local deployment environment is **WSL2 running Ubuntu on a Windows host**. Source checkouts, Git operations, Rust toolchains, Cargo builds, tests, static analysis, external Linux tools, and local ABE services MUST run inside the WSL2 Linux distribution. Windows is the host environment for the terminal, editor, and WSL2 integration; Windows-native builds are compatibility checks, not the primary development path.
+
+The repository pins its Rust toolchain in rust-toolchain.toml. Install the pinned toolchain and the components declared by the toolchain file (currently rustfmt and clippy) inside WSL2:
 
     rustup show
     rustc --version
     cargo --version
 
-Install the pinned toolchain and the components declared by the toolchain file (currently rustfmt and clippy) before running the quality gates.
+Keep the repository and Cargo build artifacts in the WSL2 Linux filesystem (for example, `~/src/agent-behavior-engineering`), not under `/mnt/c`, `/mnt/d`, or another Windows-mounted path. This avoids cross-filesystem performance and permission differences. Do not mix Windows and Linux Rust toolchains or Cargo target directories for one checkout.
 
-For a local checkout:
+For a local checkout inside WSL2:
 
     cargo build --workspace
     cargo test --workspace
 
-The repository also contains a non-Cargo frontend under frontend/. When a change touches frontend assets, inspect the relevant package scripts and CI workflow and run the corresponding frontend checks; Rust tests alone do not validate frontend changes.
+The repository also contains a non-Cargo frontend under frontend/. When a change touches frontend assets, inspect the relevant package scripts and CI workflow and run the corresponding frontend checks inside WSL2; Rust tests alone do not validate frontend changes.
+
+See [WSL2 development and deployment guide](docs/guides/wsl2-development-and-deployment.md) for setup, filesystem, networking, and local service rules.
 
 ## 3. Build isolation and quality gates
 

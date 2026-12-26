@@ -3,6 +3,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [getting-started.md](getting-started.md) | 从零到端到端链路的完整步骤 |
+| [wsl2-development-and-deployment.md](wsl2-development-and-deployment.md) | WSL2 Ubuntu 开发、测试、本地部署与 CI 平台边界 |
 | [adr-process.md](adr-process.md) | ADR 评审流程、状态与签署门禁 |
 | [worktree-dispatch-discipline.md](worktree-dispatch-discipline.md) | 派发 worktree 隔离、派发前基线与构建产物隔离纪律（ABE-GOV-03 / ABE-BUG-02） |
 
