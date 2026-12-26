@@ -115,12 +115,13 @@ flowchart TB
 
 | 项 | 状态 | 证据 / 说明 |
 | --- | --- | --- |
+| ABE-ADR-014 决策 | Accepted | 当前阶段 TUI-only 范围决策，维护者明确授权（2026-12-26） |
 | CLI 静态可视化导出 | 已有 | `abe visualize` 与现有模型可视化实现；按实际 CI 结果持续验证 |
-| Web Visualization | 当前阶段不交付 | 既有前端目录保留为历史/实验性资产 |
-| TUI | 未实现 / 待实施 | Ratatui + Crossterm 技术方案尚需实现证据 |
-| TUI → Application Services 调用边界 | 设计约束 | 实施时通过依赖方向测试和架构测试验证 |
-| TUI 终端兼容性与交互测试 | 待实施 | 覆盖 resize、无颜色终端、非交互 CI、中断和错误恢复 |
-| TUI 展示权威 Assurance 状态 | 待实施 | 复用后端结果，不在展示层重新计算 |
+| Web Visualization | 不在范围 | 既有前端目录保留为历史/实验性资产，不纳入当前阶段 |
+| TUI | 未实现 | Ratatui + Crossterm 技术方案尚需实现证据 |
+| TUI → Application Services 调用边界 | 不在范围 | 作为实现约束，在 TUI 实施时通过依赖方向测试和架构测试验证 |
+| TUI 终端兼容性与交互测试 | 未实现 | 覆盖 resize、无颜色终端、非交互 CI、中断和错误恢复 |
+| TUI 展示权威 Assurance 状态 | 未实现 | 复用后端结果，不在展示层重新计算 |
 
 ## 6. 风险与缓解
 
