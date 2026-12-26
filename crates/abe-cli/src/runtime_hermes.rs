@@ -818,6 +818,12 @@ impl HermesAdapter {
                     duration_ms,
                     timestamp,
                 } => {
+                    // A restarted collector must not re-emit an already-observed
+                    // completion: the session finished once, and a re-delivered
+                    // `result` line must not produce a second completion event.
+                    if state.completed {
+                        continue;
+                    }
                     state.completed = true;
                     exit_code = *code;
                     if session_id.is_some() {
@@ -936,6 +942,11 @@ impl HermesAdapter {
             events.push(event);
         }
         state.next_seq += events.len() as u64;
+
+        // A restarted collector may report the same tool_call_id as a duplicate
+        // both from its `tool_use` line and its `tool_result` line. Collapse
+        // consecutive repeats so each already-ingested call is reported once.
+        duplicates.dedup();
 
         Ok(HermesIngestOutcome {
             state,

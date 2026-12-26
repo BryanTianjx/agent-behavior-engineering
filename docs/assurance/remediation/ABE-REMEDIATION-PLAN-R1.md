@@ -351,9 +351,9 @@ flowchart TB
 | **实施责任** | Runtime 接入实施方 |
 | **测试方法** | 在真实 Hermes 执行中制造三类中断：① 工具返回非零退出码（真实失败）；② 工具**部分成功**（如写了一半的副作用）；③ 采集进程被杀后重启（进程重启）。每类均须对照 TD-010 的 durable 语义 |
 | **验收条件** | 1. 三类异常各自的**恢复行为可复现**（同样输入 → 同样结论）<br>2. 失败**不得**被记为成功；不得出现「有调用无结果」却判 `CONFORMANT`<br>3. 部分完成必须落为 `PARTIAL` 或显式降级，并给出诊断码<br>4. 进程重启后，已完成步骤**不重复执行**（幂等语义与 TD-011 一致）<br>5. 恢复路径产生的证据可被消费端正确读取，digest 与内容一致 |
-| **Evidence 引用** | `evidence/runtime-integration/`：三类异常轨迹 + 恢复结论对照 |
-| **独立复核结果** | 待填 |
-| **最终状态** | `OPEN` |
+| **Evidence 引用** | `crates/abe-cli/tests/hermes_exception_recovery.rs` + `fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`；6 用例全部通过（`cargo test -p abe-cli --test hermes_exception_recovery`，6 passed / 0 failed） |
+| **独立复核结果** | 待填（ABE-REV-020 裁定未返回） |
+| **最终状态** | `TESTED` |
 
 ---
 

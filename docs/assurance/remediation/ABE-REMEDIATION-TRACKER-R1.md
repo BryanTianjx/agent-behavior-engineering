@@ -36,17 +36,17 @@
 
 | 工作包 | 任务数 | OPEN | IN_PROGRESS | IMPLEMENTED | TESTED | VERIFIED | CLOSED |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P0 真实 Runtime 集成 | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
+| P0 真实 Runtime 集成 | 5 | 1 | 0 | 0 | 4 | 0 | 0 |
 | P1 Evidence Trust | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
 | P2 Durable Execution | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | P3 Storage Safety | 4 | 2 | 1 | 0 | 1 | 0 | 0 |
 | P4 Release Assurance | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | P5 CI 与治理 | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
-| **合计（28）** | **28** | **22** | **1** | **0** | **5** | **0** | **0** |
+| **合计（28）** | **28** | **21** | **1** | **0** | **6** | **0** | **0** |
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
-| G1 Runtime Integration | `IN_PROGRESS` | TD-003（未实施） |
+| G1 Runtime Integration | `IN_PROGRESS` | TD-003 待独立复核（ABE-REV-020 裁定未返回） |
 | G2 Evidence Trust | `OPEN` | TD-006 |
 | G3 Durable Execution | `OPEN` | TD-010 |
 | G4 Storage Safety | `IN_PROGRESS` | TD-016, TD-017, TD-018 |
@@ -65,7 +65,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-001 | Hermes 真实 Runtime E2E | — | `TESTED` | `evidence/runtime-integration/` | ABE-REV-020（复核中） | 适配器 `crates/abe-cli/src/runtime_hermes.rs`；采集器 `crates/abe-cli/src/bin/abe-hermes-capture.rs`；E2E `crates/abe-cli/tests/hermes_real_runtime.rs`。**live 路径实跑通过**（`ABE_HERMES_LIVE=1`，17.05s，真实 session id）。live 用例受环境变量门控，CI 不自动跑 |
 | ABE-TD-002 | 多 ToolCall 验证 | TD-001 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实会话含 **2 次**工具调用，复合键唯一、begin/completion 配对；负向：未绑定 producer 时链不得闭合 |
-| ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `OPEN` | — | — | **未实施**。适配器已能处理失败与未完成会话（单测覆盖），但未接入真实崩溃/重启场景 |
+|| ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `TESTED` | `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例：td003_fixtures_are_well_formed、tool_nonzero_exit_is_recorded_as_failure、tool_partial_completion_is_partial_with_diagnostic、collector_restart_does_not_reexecute、recovery_evidence_digest_matches_payload、live_hermes_nonzero_exit_not_recorded_as_success（gated）） + `fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`；命令 `cargo test -p abe-cli --test hermes_exception_recovery`，输出 `test result: ok. 6 passed; 0 failed` | — | 三类中断（非零退出码、部分完成、采集器重启）均在真实 Hermes 录制流上验证；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()` |
 | ABE-TD-004 | Provenance 闭环 | TD-002 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实事件 → 8 阶段链 → 证据 → 消费者 = `Verified`；消费端重算摘要 `VERIFIED` |
 | ABE-TD-005 | 第三方 Runtime 兼容性边界 | TD-001 ~ 004 | `OPEN` | — | — | 需产出能力对照表 |
 
@@ -180,5 +180,6 @@
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
 | R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
+| R1.3 | 2026-12-26 | ABE-TD-003 由 `OPEN` 转 `TESTED`（三类异常恢复：非零退出码、部分完成、采集器重启）；新增 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例，6 passed / 0 failed）与 3 个 fixture；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()`；计数器同步为 **21 OPEN / 1 IN_PROGRESS / 6 TESTED**；G1 阻塞项改为 "TD-003 待独立复核" | `cargo test -p abe-cli --test hermes_exception_recovery`（6 passed / 0 failed）；`cargo clippy -D warnings` exit 0；`cargo fmt --all` 无 diff；`pytest scripts/tests` 132 passed |
 | R1.1 | 2026-12-26 | 记录首轮实施结果：ABE-TD-001 / 002 / 004 / 015 / 024 → `TESTED`；ABE-TD-003 保持 `OPEN`。新增 3 条实测发现（REM-R1-F05 适配器无 crate 落点 / F06 `windows-clippy` 回归 / `cargo fmt -a` 非法命令）。独立复核 **ABE-REV-020 已发起**，尚未裁定，故无 `VERIFIED` | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.1；实测：Linux 全量 909/0、原生 Windows clippy 0、原生 Windows `abe-storage` 0（junction 5/5）、live Hermes E2E 通过 |
 | R1.0 | 2026-12-26 | 建立跟踪表：28 项任务 + 5 项 TUI 任务全部 `OPEN`；建立工作包与 G 验收项计数、阻塞登记、更新纪律 | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.0；本机实测基线（897/0；1 项 fmt 失败；Hermes 可用；Windows 路径可用） |

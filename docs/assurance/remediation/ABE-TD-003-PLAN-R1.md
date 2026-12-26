@@ -1,12 +1,12 @@
 # Plan: ABE-TD-003 异常恢复验证（Exception Recovery Verification）
 
-版本：R1.0（草案，待接受）
-基线：main @ 7900220
-对应任务卡：`docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` § `ABE-TD-003 — 异常恢复验证`（当前 `OPEN`）
+版本：R1.0（已接受，已实施 T1–T7）
+基线：main @ 4b87e29
+对应任务卡：`docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` § `ABE-TD-003 — 异常恢复验证`（当前 `TESTED`）
 对应审计发现：Issue #113；`AUD3-F13`；`ABE-AUD-002-F07`
 风险等级：P0
 依赖：ABE-TD-001, ABE-TD-002
-影响范围：`crates/abe-conformance/src/collector.rs`、`crates/abe-conformance/src/runtime.rs`、`crates/abe-storage/src/execution_store.rs`；E2E 套件 `crates/abe-cli/tests/`；新增 fixture `fixtures/runtime/hermes/td-003-*.jsonl`
+影响范围：`crates/abe-cli/src/runtime_hermes.rs`（Completed 重复守卫 + `duplicates.dedup()`）；`crates/abe-cli/tests/hermes_exception_recovery.rs`（新建）；`fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`（新建）
 
 ---
 
@@ -130,9 +130,23 @@ T1–T6 都写同一新测试文件 `crates/abe-cli/tests/hermes_exception_recov
 
 ## 6. 接受后的建议路径
 
-计划接受后建议：**直接选定执行者（本会话）按 T1→T7 顺序实施，T7 作为闭合门禁**。各片按序写同一测试文件（依赖链清晰），无需 `dag-ulw`；完成后同步更新 `ABE-REMEDIATION-PLAN-R1.md` 任务卡、`ABE-REMEDIATION-TRACKER-R1.md`（TD-003 置 `TESTED` 并填证据列）、`ABE-ASSURANCE-CLOSURE-REPORT.md`（G1 进度快照），再由用户决定是否 `git commit`（本计划不执行 commit）。
+计划已于本会话接受，T1–T7 已全部实施并通过四门禁（fmt / clippy / cargo test / pytest）。各片按序写入同一测试文件，无需 `dag-ulw`；任务卡、追踪器、闭环报告均已同步更新。
 
-本计划尚未被接受，**任何代码尚未移动**。等待您的回答。
+### 实施结果摘要（T1–T7）
+
+| 任务 | 结果 |
+|---|---|
+| T1 fixture 创建与解析验证 | 3 个 fixture 文件新建，`td003_fixtures_are_well_formed` 通过 |
+| T2 非零退出码不记为成功 | `tool_nonzero_exit_is_recorded_as_failure` 通过 |
+| T3 部分完成记为 PARTIAL | `tool_partial_completion_is_partial_with_diagnostic` 通过 |
+| T4 重启后不重复执行 | `collector_restart_does_not_reexecute` 通过 |
+| T5 证据 digest 可核验 | `recovery_evidence_digest_matches_payload` 通过 |
+| T6 live 真实运行时中断 | `live_hermes_nonzero_exit_not_recorded_as_success`（gated，`ABE_HERMES_LIVE=1` 时运行，未设置则 skip） |
+| T7 闭合门禁 | `cargo fmt --all` 无 diff；`cargo clippy -D warnings` exit 0；`cargo test -p abe-cli -p abe-conformance` 全绿；`pytest scripts/tests` 132 passed |
+
+代码侧改动：`crates/abe-cli/src/runtime_hermes.rs`（`Completed` 事件重复守卫 + `duplicates.dedup()`）；新建 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例）；新建 3 个 fixture。
+
+本计划已实施，**不再等待回答**。
 
 ---
 

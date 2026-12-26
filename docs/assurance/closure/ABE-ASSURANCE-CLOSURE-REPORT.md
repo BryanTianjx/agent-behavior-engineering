@@ -58,7 +58,7 @@
 
 | 验收项 | 实施侧进度（非裁定） | 仍缺 |
 | --- | --- | --- |
-| G1 Runtime Integration | Hermes 适配器 + 采集器 + E2E 已落地；**live 路径实跑通过**（真实 `hermes` 进程，17.05s，真实 `session_id`，provenance 链 `Verified`）；全量测试 897 → **909 passed / 0 failed** | TD-003（异常恢复未实施）；live 用例受 `ABE_HERMES_LIVE=1` 门控，CI 不自动跑；Codex 仍被认证阻塞 |
+| G1 Runtime Integration | Hermes 适配器 + 采集器 + E2E 已落地；**live 路径实跑通过**（真实 `hermes` 进程，17.05s，真实 `session_id`，provenance 链 `Verified`）；**TD-003 异常恢复已实施**（`crates/abe-cli/tests/hermes_exception_recovery.rs`，6 用例 6 passed / 0 failed）；全量测试 897 → **909 passed / 0 failed** | live 用例受 `ABE_HERMES_LIVE=1` 门控，CI 不自动跑；Codex 仍被认证阻塞；TD-003 独立复核 ABE-REV-020 裁定未返回 |
 | G2 Evidence Trust | 未动 | TD-006 ~ 009 全部未实施 |
 | G3 Durable Execution | 未动 | TD-010 ~ 014 全部未实施 |
 | G4 Storage Safety | **原生 Windows 11 实跑**：junction 负向 **5/5**（read / write / delete / rename + 经词法遍历的 junction 文件）；全量 workspace **873 passed / 0 failed**（exit 0） | TD-016（其他 reparse 变体）、TD-017（symlink-swap 竞态）、TD-018（逐项差异归因 + SQLite 已知限制正式登记） |
@@ -79,10 +79,10 @@ REM-R1-F06（`windows-clippy` 作业因 T3 回归而红，已修）。
 | --- | --- | --- |
 | `CLOSED` | 0 / 28 | 已关闭（Issue 编号 + 关闭裁定） |
 | `VERIFIED` | 0 / 28 | 有独立复核证据且绑定 commit |
-| `TESTED` | 5 / 28 | 有自动化用例覆盖（含负向）：TD-001 / 002 / 004 / 015 / 024 |
+| `TESTED` | 6 / 28 | 有自动化用例覆盖（含负向）：TD-001 / 002 / 003 / 004 / 015 / 024 |
 | `IMPLEMENTED` | 0 / 28 | 已实现但无独立验证 |
 | `IN_PROGRESS` | 1 / 28 | 已开工：TD-018（双平台基线已取，逐项差异归因待做） |
-| `OPEN` | 22 / 28 | 未开始 |
+| `OPEN` | 21 / 28 | 未开始 |
 
 > 详细逐项状态以 `ABE-REMEDIATION-TRACKER-R1.md` 为准，本节为汇总快照。
 
