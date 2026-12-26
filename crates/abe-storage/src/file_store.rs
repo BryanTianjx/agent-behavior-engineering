@@ -4,14 +4,17 @@
 //! In an assurance system, a "half-written report" is more dangerous than "no report" -- a partial file will be
 //! read later as a complete but different piece of evidence. Therefore everything goes through
 //! [`ConfinedResolver::atomic_write`]: temporary file in the same directory -> write fully + `sync_all` -> `rename`
-//! -> directory fsync. Any failure cleans up the temporary file, so the target path holds either the old content or the
+//! -> directory flush. Any failure cleans up the temporary file, so the target path holds either the old content or the
 //! new content, never an intermediate state.
+//!
+//! The directory flush that makes the replacement **durable** is performed on Unix only; on Windows the replacement
+//! is atomic but not durable across a power loss. See
+//! [`crate::confined::DIRECTORY_FLUSH_SUPPORTED`].
 //!
 //! Path confinement (audit ABE-AUD-002-F08, Issue #22): every operation that touches a project package resolves its
 //! target **relative to an opened project-directory handle**, so the resolved path is guaranteed to stay inside the
 //! project root. See [`crate::confined`] for the policy and the rationale.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -73,29 +76,35 @@ impl FileStore {
 
     /// Atomic write to an arbitrary path.
     ///
-    /// This entry point is **not** confined: it exists for callers that own
-    /// the target path themselves (for example a CLI writing an output file
-    /// outside any project package). Operations that touch a project package
-    /// must use [`ConfinedResolver::atomic_write`] instead, so that the
-    /// resolved target is guaranteed to stay inside the project root.
+    /// The write is **handle-relative**: the parent directory of the target is
+    /// opened as a directory handle, and the temporary file, the rename and
+    /// the cleanup all happen *relative to that handle*. The write therefore
+    /// cannot escape the opened directory, and the target name must be a
+    /// single ordinary component (a traversal or an absolute path is
+    /// rejected before anything is written).
+    ///
+    /// This entry point exists for callers that own the target path
+    /// themselves (for example a CLI writing an output file outside any
+    /// project package). Operations that touch a project package must use
+    /// [`ConfinedResolver::atomic_write`] instead, so that the resolved
+    /// target is guaranteed to stay inside the project root.
     ///
     /// 1. Create a temporary file in the same directory as the target (only the same directory guarantees `rename` stays on the same filesystem;
     ///    a cross-device `rename` would degrade to a copy and lose atomicity);
     /// 2. After writing fully, call `sync_all` to flush data to the medium;
     /// 3. `rename` replaces the target (an atomic replacement for an existing file under POSIX);
-    /// 4. fsync the parent directory so the directory entry change is also persisted.
+    /// 4. flush the parent directory so the directory entry change is also persisted.
     ///
     /// Any step failing deletes the temporary file and leaves the target file unchanged.
+    ///
+    /// **Durability**: step 4 is performed on Unix only — see
+    /// `crate::confined::DIRECTORY_FLUSH_SUPPORTED`. On Windows the
+    /// replacement is atomic but not durable across a power loss.
     pub fn atomic_write(path: &Path, content: &[u8]) -> Result<()> {
-        let parent = path.parent().ok_or_else(|| {
-            Error::Io(format!(
-                "cannot atomically write {}: the path has no parent directory",
-                path.display()
-            ))
-        })?;
-        std::fs::create_dir_all(parent)
-            .map_err(|e| Error::Io(format!("cannot create {}: {e}", parent.display())))?;
-
+        let parent_path = path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
         let file_name = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
@@ -106,46 +115,13 @@ impl FileStore {
                 ))
             })?;
 
-        // The temporary name includes the pid + an in-process monotonic counter: concurrent writes to the same target cannot collide.
-        let temp_name = format!(
-            ".{file_name}.tmp-{}-{}",
-            std::process::id(),
-            next_temp_sequence()
-        );
+        // The target name is a single component: the write is confined to the
+        // opened parent directory and cannot address anything else.
+        ConfinedResolver::validate_relative_path(&file_name)?;
 
-        let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
-            let mut file = std::fs::File::create(parent.join(name))?;
-            file.write_all(content)?;
-            file.sync_all()?;
-            Ok(())
-        };
-        let rename = |from: &str, to: &str| -> std::io::Result<()> {
-            std::fs::rename(parent.join(from), parent.join(to))
-        };
-        let sync_dir = || -> std::io::Result<()> {
-            #[cfg(unix)]
-            {
-                if let Ok(dir) = std::fs::File::open(parent) {
-                    dir.sync_all()?;
-                }
-            }
-            #[cfg(not(unix))]
-            {}
-            Ok(())
-        };
-        let remove =
-            |name: &str| -> std::io::Result<()> { std::fs::remove_file(parent.join(name)) };
-
-        atomic_write_core::<std::io::Error>(
-            temp_name.as_str(),
-            file_name.as_str(),
-            content,
-            write,
-            rename,
-            sync_dir,
-            remove,
-        )
-        .map_err(|error| Error::Io(format!("cannot write {}: {error}", path.display())))
+        let parent = ConfinedResolver::open_directory(parent_path)?;
+        atomic_write_in_dir(&parent, file_name.as_str(), content)
+            .map_err(|error| Error::Io(format!("cannot write {}: {error}", path.display())))
     }
 
     /// Write a project package.
@@ -193,17 +169,40 @@ impl FileStore {
     }
 
     /// List stored project identifiers.
+    ///
+    /// The listing is **handle-relative**: the storage root is opened as a
+    /// directory handle, every candidate project directory is opened relative
+    /// to that handle, and the manifest is checked inside it. A project
+    /// directory that has been replaced by a symlink is therefore not
+    /// followed, and the listing cannot be redirected outside the root.
+    ///
+    /// A store whose root does not exist yet lists no projects; that is not an
+    /// error, and nothing is created by the listing.
     pub fn list_projects(&self) -> Result<Vec<String>> {
         let mut out = Vec::new();
-        let entries = match std::fs::read_dir(&self.root) {
-            Ok(e) => e,
+        let root = match self.resolver().open_existing_root() {
+            Ok(dir) => dir,
+            // A root that does not exist yet simply holds no projects.
+            Err(_) => return Ok(out),
+        };
+        let entries = match root.entries() {
+            Ok(entries) => entries,
             Err(_) => return Ok(out),
         };
         for entry in entries.flatten() {
-            if entry.path().join(MANIFEST_FILE_NAME).is_file() {
-                if let Some(name) = entry.file_name().to_str() {
-                    out.push(name.to_string());
-                }
+            let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+                continue;
+            };
+            // A project directory is a real directory, never a symlink.
+            let Ok(project) = crate::confined::open_directory_no_follow(&root, &name) else {
+                continue;
+            };
+            let is_project = project
+                .metadata(MANIFEST_FILE_NAME)
+                .map(|metadata| metadata.is_file())
+                .unwrap_or(false);
+            if is_project {
+                out.push(name);
             }
         }
         out.sort();
@@ -324,6 +323,75 @@ impl FileStore {
         }
         Ok(())
     }
+}
+
+/// Atomic write of `content` to `file_name` inside the already-open
+/// directory handle `parent`.
+///
+/// The write discipline (ABE-014) is shared by every backend: a temporary
+/// file in the same directory, written fully and `sync_all`-ed, renamed over
+/// the target, then the directory is flushed. Any failure removes the
+/// temporary file, so the target holds either the old or the new content,
+/// never an intermediate state.
+///
+/// Every operation is relative to `parent`: the temporary file, the rename
+/// and the cleanup cannot land outside that directory, and there is no
+/// path-resolution step between the decision and the syscall.
+pub(crate) fn atomic_write_in_dir(
+    parent: &cap_std::fs::Dir,
+    file_name: &str,
+    content: &[u8],
+) -> Result<()> {
+    // The temporary name includes the pid + an in-process monotonic counter: concurrent writes to the same target cannot collide.
+    let temp_name = format!(
+        ".{file_name}.tmp-{}-{}",
+        std::process::id(),
+        next_temp_sequence()
+    );
+
+    let write = |name: &str, content: &[u8]| -> std::io::Result<()> {
+        let mut file = parent.create(name)?;
+        std::io::Write::write_all(&mut file, content)?;
+        file.sync_all()?;
+        Ok(())
+    };
+    let rename = |from: &str, to: &str| -> std::io::Result<()> {
+        parent
+            .rename(from, parent, to)
+            .map_err(std::io::Error::other)
+    };
+    let sync_dir = || -> std::io::Result<()> { flush_directory(parent) };
+    let remove = |name: &str| -> std::io::Result<()> {
+        parent.remove_file(name).map_err(std::io::Error::other)
+    };
+
+    atomic_write_core::<std::io::Error>(
+        temp_name.as_str(),
+        file_name,
+        content,
+        write,
+        rename,
+        sync_dir,
+        remove,
+    )
+    .map_err(|error| Error::Io(format!("cannot write {file_name}: {error}")))
+}
+
+/// Flush the directory entry of an atomic rename.
+///
+/// Unix: `fsync` on the directory handle makes the rename durable — the new
+/// directory entry survives a power loss.
+///
+/// Windows: the platform offers no way to flush a directory handle through
+/// the safe standard and `cap-std` APIs (`FlushFileBuffers` needs write
+/// access that cannot be requested for a directory handle), so the flush is
+/// only attempted and its failure is not fatal. The rename stays atomic, but
+/// it is **not** durable across a power loss on Windows — see
+/// `crate::confined::DIRECTORY_FLUSH_SUPPORTED`.
+fn flush_directory(parent: &cap_std::fs::Dir) -> std::io::Result<()> {
+    let handle = parent.try_clone()?;
+    let file = handle.into_std_file();
+    file.sync_all()
 }
 
 /// Shared atomic-write orchestration (ABE-014).

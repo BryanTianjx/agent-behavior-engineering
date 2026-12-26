@@ -15,17 +15,30 @@ use rusqlite::{params, Connection};
 use abe_conformance::CollectedEvent;
 use abe_core::{Error, Result};
 
+use crate::sqlite_index::{open_confined_connection, SqliteOpenMode};
+
 /// Execution trace event store (SQLite).
 pub struct TraceStore {
     conn: Connection,
+    /// Keeps the directory handle of the database alive for the lifetime of
+    /// the connection (see [`crate::sqlite_index::open_confined_connection`]).
+    _handle: Option<std::fs::File>,
+    /// How the database was opened.
+    mode: SqliteOpenMode,
 }
 
 impl TraceStore {
     /// Open or create a trace store.
+    ///
+    /// The database is created inside the directory that holds it, and the
+    /// way it was opened is recorded — see [`TraceStore::open_mode`].
     pub fn open(path: &Path) -> Result<Self> {
-        let conn = Connection::open(path)
-            .map_err(|e| Error::Other(format!("cannot open trace store: {e}")))?;
-        let store = Self { conn };
+        let opened = open_confined_connection(path, "trace store")?;
+        let store = Self {
+            conn: opened.conn,
+            _handle: opened.handle,
+            mode: opened.mode,
+        };
         store.migrate()?;
         Ok(store)
     }
@@ -34,9 +47,23 @@ impl TraceStore {
     pub fn in_memory() -> Result<Self> {
         let conn = Connection::open_in_memory()
             .map_err(|e| Error::Other(format!("cannot open in-memory trace store: {e}")))?;
-        let store = Self { conn };
+        let store = Self {
+            conn,
+            _handle: None,
+            mode: SqliteOpenMode::InMemory,
+        };
         store.migrate()?;
         Ok(store)
+    }
+
+    /// How the database was opened.
+    ///
+    /// [`SqliteOpenMode::AmbientPath`] means the platform offers no
+    /// handle-derived path and the database was opened by its ambient path —
+    /// the known limitation
+    /// [`crate::sqlite_index::KNOWN_LIMITATION_AMBIENT_SQLITE_OPEN`].
+    pub fn open_mode(&self) -> SqliteOpenMode {
+        self.mode
     }
 
     fn migrate(&self) -> Result<()> {
