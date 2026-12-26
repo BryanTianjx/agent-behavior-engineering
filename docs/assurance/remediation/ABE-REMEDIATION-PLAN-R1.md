@@ -413,9 +413,9 @@ flowchart TB
 | **实施责任** | **独立复核方**（未参与 T1 实现） |
 | **测试方法** | 独立复核信任根加载 → 验签 → 收据派生 → 消费端取值的**完整链路**：① 密钥环缺失 / 不可读 → 必须 fail-closed（`MalformedKeyRing`），不得降级为「无锚点即皆可信」；② 密钥版本轮换 → 不同 `key_version` 视为**不同身份**；③ 撤销标记 `revoked` 生效；④ 过期 `expires_at` 在**评估时钟**下生效；⑤ `producer_kind` 绑定（消费者配置，非生产者输入）生效；⑥ 收据字段私有（只能由消费者验证器产出，无法从生产者输入反序列化）——逐条独立重跑并记录真实输出 |
 | **验收条件** | 1. 六条链路独立复跑通过，结论绑定被复核 commit sha<br>2. 失败路径**必须** fail-closed，且有对应负向用例<br>3. 明确回答 REV-019 §2.1 残留风险中的三项：信任锚加载、密钥轮换、撤销列表来源<br>4. **以代码为准**，逐条核对 REV-019 §2.1 对 T1 的描述；不符处**逐条记录**（REM-R1-F02），并在报告中给出更正后的准确描述<br>5. 本地密钥失陷的残余限制必须**写入正式文档**（REV-019 §2.1 明确指出该限制尚未界定）<br>6. 复核方未参与 T1 实现，且复核报告归档 `docs/reviews/` + 登记进 `docs/reviews/README.md` |
-| **Evidence 引用** | `evidence/evidence-trust/`：`ABE-EVIDENCE-TRUST-REVIEW-R1.md` + `manifest.json` |
-| **独立复核结果** | 待填 |
-| **最终状态** | `OPEN` |
+| **Evidence 引用** | `evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md` + `manifest.json`；6 链路重跑（信任环加载、密钥版本轮换、撤销标记、过期 expires_at、producer_kind 绑定、收据字段私有）；`cargo test -p abe-evidence` → 70 passed / 0 failed |
+| **独立复核结果** | 待填（ABE-REV-020 裁定未返回） |
+| **最终状态** | `TESTED` |
 
 ---
 

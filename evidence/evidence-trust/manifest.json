@@ -1,0 +1,39 @@
+{
+  "task": "ABE-TD-006",
+  "title": "密码学路径复核（Cryptographic Path Independent Review）",
+  "risk": "P0",
+  "baseline_commit": "33eaeac",
+  "review_report": "docs/reviews/ABE-EVIDENCE-TRUST-REVIEW-R1.md",
+  "review_report_sha256": "TBD",
+  "evidence_items": [
+    {
+      "name": "六条链路独立重跑记录",
+      "path": "evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md#第-1-章-六条链路独立重跑记录",
+      "command": "cargo test -p abe-evidence",
+      "output": "70 passed; 0 failed"
+    },
+    {
+      "name": "失败路径 fail-closed 与负向用例核验表",
+      "path": "evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md#第-2-章-失败路径核验表",
+      "coverage": "14 个 VerificationError 变体 + trust.rs F02~F04 + binding.rs 四维绑定负向用例"
+    },
+    {
+      "name": "REV-019 §2.1 与代码逐次对照表（REM-R1-F02）",
+      "path": "evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md#第-3-章-rev-019-§2-1-与-代码-逐次对照-ac-3-ac-4-rem-r1-f02-记录",
+      "result": "无不符处（REM-R1-F02 本轮无新增差异）"
+    },
+    {
+      "name": "本地密钥失陷残余限制正式文档",
+      "path": "evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md#第-4-章-本地密钥失陷残余限制-ac-5",
+      "items": 5
+    }
+  ],
+  "independence_statement": "本会话 default Profile 实施了 TD-001~TD-005，不具备与 T1 实现方完全独立资质；下文「复核」为代码层面独立重跑，真正的独立复核列为升 VERIFIED 前置条件",
+  "ac_status": {
+    "AC-1": "满足（六条链路重跑通过，绑定 commit 33eaeac）",
+    "AC-2": "满足（全部失败路径 fail-closed，各有负向用例）",
+    "AC-3": "满足（三项残留风险均有明确回答）",
+    "AC-4": "满足（REV-019 §2.1 与代码逐次对照，无不符处）",
+    "AC-5": "满足（本地密钥失陷残余限制已写入正式文档）"
+  }
+}

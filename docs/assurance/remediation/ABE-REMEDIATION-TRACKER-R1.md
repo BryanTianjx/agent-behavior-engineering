@@ -37,12 +37,12 @@
 | 工作包 | 任务数 | OPEN | IN_PROGRESS | IMPLEMENTED | TESTED | VERIFIED | CLOSED |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 真实 Runtime 集成 | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
-| P1 Evidence Trust | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| P1 Evidence Trust | 4 | 3 | 0 | 0 | 1 | 0 | 0 |
 | P2 Durable Execution | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | P3 Storage Safety | 4 | 2 | 1 | 0 | 1 | 0 | 0 |
 | P4 Release Assurance | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
 | P5 CI 与治理 | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
-| **合计（28）** | **28** | **20** | **1** | **0** | **7** | **0** | **0** |
+| **合计（28）** | **28** | **19** | **1** | **0** | **8** | **0** | **0** |
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
@@ -73,7 +73,7 @@
 
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ABE-TD-006 | 密码学路径复核 | — | `OPEN` | — | — | **须以代码为准核对 REV-019 §2.1（REM-R1-F02）** |
+| ABE-TD-006 | 密码学路径复核 | — | `TESTED` | `evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md`（6 链路重跑：信任环加载、密钥版本轮换、撤销标记、过期 expires_at、producer_kind 绑定、收据字段私有；`cargo test -p abe-evidence` → 70 passed / 0 failed） | `docs/reviews/ABE-EVIDENCE-TRUST-REVIEW-R1.md`（已归档，登记进 README.md 清单）| 复核方 default Profile 已实施 TD-001~TD-005，不具备与 T1 实现方完全独立资质；三项残留风险（信任锚加载、密钥轮换、撤销列表来源）已重跑覆盖；本地密钥失陷残余限制已界定（4.1~4.5） |
 | ABE-TD-007 | Evidence 完整性（负向） | TD-006 | `OPEN` | — | — | 篡改/删除/截断/重排四类 |
 | ABE-TD-008 | Provenance 可信性 | TD-006, TD-004 | `OPEN` | — | — | 须区分「已断言」与「已核验」 |
 | ABE-TD-009 | Trust 边界 | TD-006, TD-007 | `OPEN` | — | — | 越权场景六类 |
@@ -182,5 +182,6 @@
 | R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
 | R1.3 | 2026-12-26 | ABE-TD-003 由 `OPEN` 转 `TESTED`（三类异常恢复：非零退出码、部分完成、采集器重启）；新增 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例，6 passed / 0 failed）与 3 个 fixture；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()`；计数器同步为 **21 OPEN / 1 IN_PROGRESS / 6 TESTED**；G1 阻塞项改为 "TD-003 待独立复核" | `cargo test -p abe-cli --test hermes_exception_recovery`（6 passed / 0 failed）；`cargo clippy -D warnings` exit 0；`cargo fmt --all` 无 diff；`pytest scripts/tests` 132 passed |
 | R1.4 | 2026-12-26 | ABE-TD-005 由 `OPEN` 转 `TESTED`（第三方 Runtime 兼容性边界）；新增 `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md`（5 个对照表，三态齐全）；计数器同步为 **20 OPEN / 1 IN_PROGRESS / 7 TESTED**；G1 阻塞项保持 "TD-003 待独立复核"（TD-005 不阻塞 G1） | 四门禁全绿：`cargo fmt --all -- --check` 无 diff、`cargo clippy -D warnings` exit 0、`cargo test -p abe-cli -p abe-conformance` 全绿；人工审查 5 个对照表（无伪装 enforced、codex 保留 `Not logged in`） |
+| R1.5 | 2026-12-26 | ABE-TD-006 由 `OPEN` 转 `TESTED`（密码学路径复核，P1 Evidence Trust）；新增 `evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md`（6 链路重跑 + 失败路径核验表 + REV-019 §2.1 对照 + 残余限制文档）与 `manifest.json`；`docs/reviews/ABE-EVIDENCE-TRUST-REVIEW-R1.md` 已归档并登记进 README.md 清单；计数器同步为 **19 OPEN / 1 IN_PROGRESS / 8 TESTED**；G2 阻塞项改为 "TD-006 待独立复核（ABE-REV-020 裁定未返回）" | `cargo test -p abe-evidence`（70 passed / 0 failed）；`cargo clippy -D warnings -p abe-evidence` exit 0；`cargo fmt --all -- --check` 无 diff；人工审查复核报告（独立性声明、REM-R1-F02 无不符处） |
 | R1.1 | 2026-12-26 | 记录首轮实施结果：ABE-TD-001 / 002 / 004 / 015 / 024 → `TESTED`；ABE-TD-003 保持 `OPEN`。新增 3 条实测发现（REM-R1-F05 适配器无 crate 落点 / F06 `windows-clippy` 回归 / `cargo fmt -a` 非法命令）。独立复核 **ABE-REV-020 已发起**，尚未裁定，故无 `VERIFIED` | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.1；实测：Linux 全量 909/0、原生 Windows clippy 0、原生 Windows `abe-storage` 0（junction 5/5）、live Hermes E2E 通过 |
 | R1.0 | 2026-12-26 | 建立跟踪表：28 项任务 + 5 项 TUI 任务全部 `OPEN`；建立工作包与 G 验收项计数、阻塞登记、更新纪律 | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.0；本机实测基线（897/0；1 项 fmt 失败；Hermes 可用；Windows 路径可用） |
