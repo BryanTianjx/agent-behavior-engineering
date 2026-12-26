@@ -35,6 +35,22 @@ wsl.exe --version
 
 记录 Ubuntu 发行版版本、WSL 版本和内核版本，便于复现环境差异。
 
+### 2.1 自动初始化与环境自检
+
+完成仓库检出后，建议先执行 [WSL2 Bootstrap 初始化与自检指南](wsl2-bootstrap.md)：
+
+```bash
+bash tools/scripts/wsl2-bootstrap.sh
+```
+
+该脚本以仓库的 `rust-toolchain.toml` 和外部工具 `tool.lock.json` 为版本事实来源，安装基础 Ubuntu 工程依赖、Rust 组件、Java、Graphviz，并复用 TLA+ / Alloy 的既有校验门禁。只检查、不安装时执行：
+
+```bash
+bash tools/scripts/wsl2-bootstrap.sh --check-only
+```
+
+Alloy checksum 未可信登记前会明确报告 WARN，保持 fail-closed；这不代表 Alloy 验证可用或通过。详细参数和限制见 Bootstrap 指南。
+
 ## 3. 源码检出与目录约束
 
 建议在 WSL2 Linux 文件系统内创建源码目录：
