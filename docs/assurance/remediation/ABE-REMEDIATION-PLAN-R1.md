@@ -385,9 +385,9 @@ flowchart TB
 | **实施责任** | Runtime 接入实施方 |
 | **测试方法** | 明确划分「已实证边界」与「仅契约声明边界」：对每个 `integrations/*/` 目录产出一张能力对照表，逐项标注该能力是**实测成立**、**契约声明**还是**未知** |
 | **验收条件** | 1. 每个集成目录的能力声明表三态齐全，**不得**把「有机制但没接上契约」记为「已强制」<br>2. Hermes 侧实测成立的能力逐条给出执行证据；其余明确标为未实测<br>3. Codex 侧保留 `Not logged in` 事实，**不**降级为「不可用」或「已支持」<br>4. 报告声明 Runtime Adapter 的真实边界：**不依赖任何模拟实现**即可得出结论<br>5. 结论与 `integrations/hermes/README.md` §「capability-declaration」的口径一致；不一致处须先修文档再出结论 |
-| **Evidence 引用** | `evidence/runtime-integration/`：能力对照表 + `integrations/hermes/capability-declaration.md` 的实测更新 |
-| **独立复核结果** | 待填 |
-| **最终状态** | `OPEN` |
+| **Evidence 引用** | `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md`；5 个对照表三态齐全（0 enforced / 3 conditional / 1 native-unbound / 4 not-enforced / 2 unknown） |
+| **独立复核结果** | 待填（ABE-REV-020 裁定未返回） |
+| **最终状态** | `TESTED` |
 
 ---
 
