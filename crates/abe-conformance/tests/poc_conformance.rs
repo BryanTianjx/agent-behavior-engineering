@@ -7,6 +7,9 @@
 //! and regression: NOT_EVALUATED integrity must never be reported as CONFORMANT.
 
 use abe_conformance::{ConformanceEngine, ConformanceStatus, InlinePayloadRepository};
+
+#[path = "../src/test_support.rs"]
+mod trust;
 use abe_contract::RuntimeContract;
 use abe_core::{Digest, StableId};
 use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel};
@@ -190,16 +193,15 @@ fn poc_013_success_with_payloads_is_conforming() {
     ev_accept.payload_ref = "evidence/acceptance.json".to_string();
 
     let mut evidence = vec![ev_cap, ev_tool, ev_accept];
-    for envelope in &mut evidence {
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(envelope.trust_level);
-    }
-    let report = ConformanceEngine::new().check_with_payloads(
-        &contract(),
-        &events(&fixture("success", "events.json")),
-        &evidence,
-        &repository,
-    );
+    let _receipts = trust::sign_and_verify(&mut evidence);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check_with_payloads(
+            &contract(),
+            &events(&fixture("success", "events.json")),
+            &evidence,
+            &repository,
+        );
     assert_eq!(
         report.status,
         ConformanceStatus::Conforming,
@@ -344,16 +346,15 @@ fn poc_015_four_state_precedence_table() {
     ev_accept.payload_ref = "evidence/acceptance.json".to_string();
 
     let mut evidence = vec![ev_cap, ev_tool, ev_accept];
-    for envelope in &mut evidence {
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(envelope.trust_level);
-    }
-    let report = ConformanceEngine::new().check_with_payloads(
-        &contract(),
-        &events(&fixture("success", "events.json")),
-        &evidence,
-        &repo,
-    );
+    let _receipts = trust::sign_and_verify(&mut evidence);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check_with_payloads(
+            &contract(),
+            &events(&fixture("success", "events.json")),
+            &evidence,
+            &repo,
+        );
     assert_eq!(
         report.status,
         ConformanceStatus::Conforming,

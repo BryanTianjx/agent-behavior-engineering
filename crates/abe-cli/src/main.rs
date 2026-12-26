@@ -683,7 +683,10 @@ fn run_conformance(
         envelope.effective_trust_level = None;
     }
 
-    let engine = ConformanceEngine::new();
+    // The CLI is a conformance consumer, not the verifier: with no verifier
+    // attached, strict mode withholds even the unverified policy ceiling so
+    // producer-only evidence cannot yield CONFORMANT.
+    let engine = ConformanceEngine::new().strict_no_verifier();
     let report = match args.payload_root.as_deref() {
         Some(root) => {
             if !Path::new(root).is_dir() {
@@ -800,7 +803,7 @@ fn run_trace(args: abe_cli::commands::TraceArgs) -> Result<std::process::ExitCod
             }
             let payloads = DirectoryPayloadRepository::new(root);
             abe_conformance::reconstruct_with_engine_and_payloads(
-                &ConformanceEngine::new(),
+                &ConformanceEngine::new().strict_no_verifier(),
                 &contract,
                 collector.collected(),
                 &evidence,
@@ -1067,7 +1070,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
     };
     let timelines = match &payloads {
         Some(payloads) => abe_conformance::reconstruct_with_engine_and_payloads(
-            &ConformanceEngine::new(),
+            &ConformanceEngine::new().strict_no_verifier(),
             &contract,
             collector.collected(),
             &evidence,
@@ -1109,6 +1112,7 @@ fn run_assurance(args: abe_cli::commands::AssuranceArgs) -> Result<std::process:
             timeline,
             evidence: &evidence,
             formal_reports: &formal_reports,
+            receipts: &[],
             payloads_supplied: payloads.is_some(),
         });
         let regression = baseline

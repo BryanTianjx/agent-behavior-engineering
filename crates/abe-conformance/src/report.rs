@@ -1,10 +1,17 @@
 //! Conformance report.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use abe_contract::RuntimeContract;
 use abe_diagnostics::{Diagnostic, DiagnosticCategory, DiagnosticCode};
-use abe_evidence::{EvidenceEnvelope, IntegrityError, TrustPolicy};
+use abe_evidence::clock::{SystemTrustClock, TrustClock};
+use abe_evidence::{
+    EvidenceEnvelope, EvidenceVerifier, IntegrityError, TrustLevel, TrustPolicy,
+    VerificationReceipt,
+};
 
 use crate::events::{RuntimeEvent, RuntimeEventKind};
 use crate::timeline;
@@ -231,29 +238,80 @@ pub struct ConformanceReport {
 /// The negative test surface (ABE-ENG-001 §14) is carried by these diagnostic codes: `ABE-CONF-013` (out of order),
 /// `ABE-CONF-014` (missing), `ABE-CONF-015` (clock skew),
 /// `ABE-EVID-004` (digest mismatch), `ABE-CONF-017` (trust escalation).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct ConformanceEngine {
     clock_skew_tolerance_seconds: u64,
+    /// The consumer-side verifier. **`None` means no verifier is configured**,
+    /// and then every piece of evidence is unverified: the engine never reads
+    /// the producer's own `consumer_verified` / `effective_trust_level`
+    /// markers as proof.
+    verifier: Option<Arc<dyn EvidenceVerifier>>,
+    /// When set (and no verifier is attached), even the policy ceiling granted
+    /// to unverified evidence is withheld: every envelope is `Unverified`.
+    /// Consumer endpoints that accept untrusted submissions must use this mode,
+    /// otherwise producer-only runtime observations could satisfy requirements
+    /// through the policy fallback.
+    strict_no_verifier: bool,
+    /// The clock every validity decision is taken against.
+    clock: Arc<dyn TrustClock>,
 }
 
 impl Default for ConformanceEngine {
     fn default() -> Self {
         Self {
             clock_skew_tolerance_seconds: DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS,
+            verifier: None,
+            strict_no_verifier: false,
+            clock: Arc::new(SystemTrustClock),
         }
     }
 }
 
 impl ConformanceEngine {
-    /// Construct the engine (using the default clock skew tolerance).
+    /// Construct the engine (using the default clock skew tolerance and **no
+    /// verifier**).
+    ///
+    /// Without a verifier the engine treats every piece of evidence as
+    /// unverified — the fail-closed default.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Restrict the engine to consumer-verified evidence.
+    ///
+    /// When no verifier is attached, every envelope is reported as
+    /// `Unverified`; producer-asserted policy levels cannot satisfy a
+    /// requirement. Use this for consumer endpoints that accept untrusted
+    /// submissions, where a producer-only trace must not be judged conformant.
+    pub fn strict_no_verifier(mut self) -> Self {
+        self.strict_no_verifier = true;
+        self
     }
 
     /// Set the clock skew tolerance (in seconds).
     pub fn with_clock_skew_tolerance_seconds(mut self, seconds: u64) -> Self {
         self.clock_skew_tolerance_seconds = seconds;
         self
+    }
+
+    /// Attach the consumer-side verifier.
+    ///
+    /// The verifier produces the receipts that are the **only** source of trust
+    /// for this engine: without it, no evidence can be consumer-verified.
+    pub fn with_verifier(mut self, verifier: Arc<dyn EvidenceVerifier>) -> Self {
+        self.verifier = Some(verifier);
+        self
+    }
+
+    /// Attach the clock the validity decisions are taken against.
+    pub fn with_clock(mut self, clock: Arc<dyn TrustClock>) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// The configured verifier (if any).
+    pub fn verifier(&self) -> Option<&Arc<dyn EvidenceVerifier>> {
+        self.verifier.as_ref()
     }
 
     /// Current clock skew tolerance (in seconds).
@@ -626,24 +684,74 @@ impl ConformanceEngine {
             }
         }
 
-        // Forged evidence: trust-level escalation (the declared level must not exceed that evidence's policy value).
+        // Consumer-side verification: the receipts are the **only** source of trust.
+        //
+        // The producer's own markers (`consumer_verified`, `effective_trust_level`)
+        // are never read as proof; they only tell the consumer that there is a
+        // verification claim to substantiate. Without a configured verifier
+        // there is no receipt, and every piece of evidence stays unverified.
+        let now = self.clock.now_unix();
+        let mut receipts: HashMap<String, VerificationReceipt> = HashMap::new();
+        let mut verification_failures: HashMap<String, String> = HashMap::new();
+        if let Some(verifier) = &self.verifier {
+            for envelope in &unique_evidence {
+                let payload = payloads.and_then(|repository| {
+                    if envelope.payload_ref.is_empty() {
+                        None
+                    } else {
+                        repository.payload(&envelope.payload_ref)
+                    }
+                });
+                match verifier.verify(envelope, payload.as_deref(), now) {
+                    Ok(verified) => {
+                        receipts
+                            .insert(envelope.evidence_id.as_str().to_string(), verified.receipt);
+                    }
+                    Err(error) => {
+                        verification_failures
+                            .insert(envelope.evidence_id.as_str().to_string(), error.to_string());
+                    }
+                }
+            }
+        }
+        // The consumer-derived trust level of an envelope.
+        let consumer_level = |envelope: &EvidenceEnvelope| -> TrustLevel {
+            if self.strict_no_verifier && self.verifier.is_none() {
+                return TrustLevel::Unverified;
+            }
+            TrustPolicy::effective_trust_at(
+                envelope,
+                receipts.get(envelope.evidence_id.as_str()),
+                now,
+            )
+        };
+
+        // Forged evidence: trust-level escalation.
+        //
+        // The ceiling is the level the **consumer** established — not the value
+        // the producer's own `producer_kind` / `evidence_type` would imply. A
+        // producer that claims `producer_kind = external_system` together with
+        // `trust_level = externally_confirmed` therefore does not get to pick
+        // its own ceiling: without a consumer receipt the consumer grants at
+        // most `SelfReported`, and the claim is flagged.
         for envelope in &unique_evidence {
-            if TrustPolicy::is_trust_escalation(envelope) {
-                let ceiling = TrustPolicy::max_assertable(
-                    envelope.producer_kind,
-                    envelope.evidence_type,
-                    envelope.verification_status,
-                );
+            let ceiling = consumer_level(envelope);
+            if ceiling == TrustLevel::Unverified {
+                // No trust was established at all. This is an evidence
+                // completeness gap, not a trust-escalation violation: turning
+                // unverified evidence into NON_CONFORMANT would conflate
+                // "not verified yet" with "observed a violation".
+                continue;
+            }
+            if TrustPolicy::is_trust_escalation_against(envelope, ceiling) {
                 violations.push(Violation {
                     kind: ViolationKind::TrustEscalation,
                     description: format!(
-                        "evidence `{}` declares trust_level `{}` which exceeds the policy value `{}` \
-                         for {:?} / {:?} — the trust level is self-asserted",
+                        "evidence `{}` declares trust_level `{}` which exceeds the `{}` level the \
+                         consumer established — the trust level is self-asserted",
                         envelope.evidence_id,
                         envelope.trust_level.as_str(),
-                        ceiling.as_str(),
-                        envelope.producer_kind,
-                        envelope.evidence_type
+                        ceiling.as_str()
                     ),
                     event_id: None,
                     element_refs: vec![format!("evidence:{}", envelope.evidence_id.as_str())],
@@ -655,8 +763,8 @@ impl ConformanceEngine {
                             CONF_TRUST_ESCALATION,
                         ),
                         format!(
-                            "evidence `{}` escalates trust_level to `{}` beyond the `{}` policy \
-                             value for {:?} / {:?}",
+                            "evidence `{}` escalates trust_level to `{}` beyond the `{}` level the \
+                             consumer established (producer_kind {:?} / evidence_type {:?})",
                             envelope.evidence_id,
                             envelope.trust_level.as_str(),
                             ceiling.as_str(),
@@ -666,23 +774,25 @@ impl ConformanceEngine {
                     )
                     .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
                     .remediation(
-                        "derive the trust level from the verification policy instead of declaring it",
+                        "derive the trust level from the consumer's verification instead of declaring it",
                     )
                     .build(),
                 );
             }
         }
 
-        // Producer identity must be verified by the consumer: unauthenticated identity,
-        // revoked/expired key, or missing signature means trust cannot be established.
+        // The producer identity must be verified by the consumer: only a
+        // consumer receipt establishes it. An envelope that claims
+        // verification (a producer identity, or the producer's own
+        // `consumer_verified` / `effective_trust_level` markers) without a
+        // receipt is reported as unverified.
         for envelope in &unique_evidence {
-            // No producer identity declared: backward-compatible — skip identity check.
-            // Evidence without an identity claim cannot be elevated above SelfReported by
-            // effective_trust; that constraint is enforced at the application layer.
-            let Some(identity) = &envelope.producer_identity else {
+            let evidence_id = envelope.evidence_id.as_str();
+            if receipts.contains_key(evidence_id) {
+                // Verified by the consumer: the receipt is the trust basis.
                 continue;
-            };
-            if !envelope.consumer_verified || !identity.authenticated {
+            }
+            if let Some(detail) = verification_failures.get(evidence_id) {
                 diagnostics.push(
                     Diagnostic::error(
                         DiagnosticCode::new(
@@ -690,18 +800,41 @@ impl ConformanceEngine {
                             CONF_TRUST_IDENTITY_UNVERIFIED,
                         ),
                         format!(
-                            "evidence `{}` producer identity not authenticated by consumer — trust cannot be established",
-                            envelope.evidence_id
+                            "evidence `{evidence_id}` could not be verified by the consumer ({detail}) — trust cannot be established"
                         ),
                     )
-                    .element_ref(format!("evidence:{}", envelope.evidence_id.as_str()))
+                    .element_ref(format!("evidence:{evidence_id}"))
                     .remediation(
-                        "independently authenticate the producer identity before trusting its evidence",
+                        "fix the producer's signature (key, canonical claim, expiry) and re-submit the evidence",
                     )
                     .build(),
                 );
                 continue;
             }
+            let Some(identity) = &envelope.producer_identity else {
+                // No identity claim at all. If the producer nevertheless
+                // asserted consumer verification, the assertion is
+                // unsubstantiated.
+                if envelope.consumer_verified || envelope.effective_trust_level.is_some() {
+                    diagnostics.push(
+                        Diagnostic::error(
+                            DiagnosticCode::new(
+                                DiagnosticCategory::Conformance,
+                                CONF_TRUST_IDENTITY_UNVERIFIED,
+                            ),
+                            format!(
+                                "evidence `{evidence_id}` asserts consumer verification without a consumer receipt — trust cannot be established"
+                            ),
+                        )
+                        .element_ref(format!("evidence:{evidence_id}"))
+                        .remediation(
+                            "have the consumer verify the evidence; the producer's own assertion carries no trust",
+                        )
+                        .build(),
+                    );
+                }
+                continue;
+            };
             if identity.revoked {
                 diagnostics.push(
                     Diagnostic::error(
@@ -742,6 +875,22 @@ impl ConformanceEngine {
                 );
                 continue;
             }
+            diagnostics.push(
+                Diagnostic::error(
+                    DiagnosticCode::new(
+                        DiagnosticCategory::Conformance,
+                        CONF_TRUST_IDENTITY_UNVERIFIED,
+                    ),
+                    format!(
+                        "evidence `{evidence_id}` producer identity not authenticated by consumer — trust cannot be established"
+                    ),
+                )
+                .element_ref(format!("evidence:{evidence_id}"))
+                .remediation(
+                    "independently authenticate the producer identity before trusting its evidence",
+                )
+                .build(),
+            );
         }
 
         // Forged evidence: `integrity_digest` must match the payload content (requires the payload repository).
@@ -880,6 +1029,15 @@ impl ConformanceEngine {
             }
         }
 
+        // The consumer-derived trust level of every piece of evidence.
+        let mut consumer_levels: HashMap<String, TrustLevel> = HashMap::new();
+        for envelope in &unique_evidence {
+            consumer_levels.insert(
+                envelope.evidence_id.as_str().to_string(),
+                consumer_level(envelope),
+            );
+        }
+
         // Whether the mandatory evidence is complete
         //
         // The binding must tie **producer** (`producer_kind` + `source`), not only
@@ -898,7 +1056,7 @@ impl ConformanceEngine {
                     producer_kind: requirement.producer_kind.as_deref(),
                     source: requirement.source.as_str(),
                 };
-                unmet_requirement_detail(&binding, evidence)
+                unmet_requirement_detail(&binding, evidence, &consumer_levels)
                     .map(|detail| (requirement.evidence_requirement_id.as_str(), detail))
             })
             .collect();
@@ -984,7 +1142,9 @@ impl ConformanceEngine {
 
         let evidence_integrity_status = match payloads {
             None => EvidenceIntegrityStatus::NotEvaluated,
-            Some(_) if unique_evidence.is_empty() => EvidenceIntegrityStatus::Verified,
+            // Zero evidence + a payload repository: nothing was re-verified.
+            // "Verified" would claim a verification that never happened.
+            Some(_) if unique_evidence.is_empty() => EvidenceIntegrityStatus::NotEvaluated,
             Some(_) if integrity_failed => EvidenceIntegrityStatus::Failed,
             Some(_) if integrity_verified_count == unique_evidence.len() => {
                 EvidenceIntegrityStatus::Verified
@@ -996,10 +1156,11 @@ impl ConformanceEngine {
         // judges. The chain verdict gates the report: a broken chain (missing
         // link, unbound producer, contradiction) means the provenance is not
         // closed, so the report must not be `CONFORMANT`.
-        let provenance_chain = crate::provenance::ProvenanceChain::from_execution(
+        let provenance_chain = crate::provenance::ProvenanceChain::from_execution_with_receipts(
             contract,
             events,
             &unique_evidence,
+            &receipts,
             "conformance:report",
         );
         let provenance_verdict = provenance_chain.verdict();
@@ -1114,6 +1275,7 @@ impl ConformanceEngine {
 fn unmet_requirement_detail(
     binding: &abe_evidence::EvidenceRequirementBinding<'_>,
     evidence: &[abe_evidence::EvidenceEnvelope],
+    consumer_levels: &HashMap<String, TrustLevel>,
 ) -> Option<String> {
     if let Some(gap) = binding.requirement_gap() {
         let cause = match gap {
@@ -1133,10 +1295,15 @@ fn unmet_requirement_detail(
         ));
     }
 
-    if evidence
-        .iter()
-        .any(|envelope| binding.is_satisfied_by(envelope))
-    {
+    // The binding is judged against the **consumer-derived** level: the
+    // producer's own `consumer_verified` / `effective_trust_level` markers
+    // carry no trust.
+    if evidence.iter().any(|envelope| {
+        binding.is_satisfied_by_with_level(
+            envelope,
+            consumer_levels.get(envelope.evidence_id.as_str()).copied(),
+        )
+    }) {
         return None;
     }
 
@@ -1154,9 +1321,12 @@ fn unmet_requirement_detail(
     {
         Some(candidate) => {
             let gap = binding
-                .gap(candidate)
+                .gap_with_level(
+                    candidate,
+                    consumer_levels.get(candidate.evidence_id.as_str()).copied(),
+                )
                 .expect("a candidate that is not a match must report a gap");
-            Some(format!(
+            let mut detail = format!(
                 "no evidence envelope satisfies the binding ({required}); nearest candidate `{}` \
                  (producer `{}`, producer_kind `{}`, source_ref `{}`, trust_level `{}`) misses \
                  `{}`",
@@ -1166,7 +1336,14 @@ fn unmet_requirement_detail(
                 candidate.source_ref,
                 candidate.trust_level.as_str(),
                 gap.dimension()
-            ))
+            );
+            let consumer_level = consumer_levels.get(candidate.evidence_id.as_str()).copied();
+            if consumer_level == Some(TrustLevel::Unverified) {
+                detail.push_str(
+                    " — no consumer verification receipt; trust cannot be established without one",
+                );
+            }
+            Some(detail)
         }
         None => Some(format!(
             "no evidence envelope carries `evidence_type` `{}` (the requirement also binds \
@@ -1208,14 +1385,26 @@ mod tests {
     /// AUD3-F14 pipeline: the provenance chain is built from the SAME contract,
     /// events and evidence the conformance report judges, and a closed chain is
     /// reported in the report itself.
+    use std::collections::HashMap;
+
+    mod trust {
+        include!("test_support.rs");
+    }
+
     #[test]
     fn provenance_chain_from_real_execution_is_closed_when_producer_bound() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
         let envelope_raw =
             include_str!("../../../examples/tool-agent/generated/runtime/evidence.json");
-        let envelopes: Vec<abe_evidence::EvidenceEnvelope> =
+        let mut envelopes: Vec<abe_evidence::EvidenceEnvelope> =
             serde_json::from_str(envelope_raw).expect("evidence parses");
+        let receipts = trust::sign_and_verify(&mut envelopes);
+        let receipt_map: HashMap<String, abe_evidence::VerificationReceipt> = envelopes
+            .iter()
+            .zip(&receipts)
+            .map(|(envelope, receipt)| (envelope.evidence_id.as_str().to_string(), receipt.clone()))
+            .collect();
         let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
         let exec = abe_core::StableId::new("exec:local").expect("valid");
         let event = RuntimeEvent {
@@ -1236,10 +1425,11 @@ mod tests {
             producer: Some(abe_core::StableId::new("rt:reference-runtime").expect("valid")),
         };
 
-        let chain = crate::provenance::ProvenanceChain::from_execution(
+        let chain = crate::provenance::ProvenanceChain::from_execution_with_receipts(
             &contract,
             std::slice::from_ref(&event),
             env_refs.as_slice(),
+            &receipt_map,
             "conformance:report",
         );
         assert_eq!(
@@ -1251,7 +1441,9 @@ mod tests {
         assert!(chain.missing_positions().is_empty());
 
         // The report carries the chain verdict.
-        let report = ConformanceEngine::new().check(&contract, &[event], &envelopes);
+        let report = ConformanceEngine::new()
+            .with_verifier(trust::verifier_arc())
+            .check(&contract, &[event], &envelopes);
         assert_eq!(
             report.provenance_verdict,
             Some(crate::provenance::ChainVerdict::Verified)
@@ -2236,21 +2428,13 @@ mod tests {
         );
         envelope.payload_ref = "payload/good.json".to_string();
         envelope.tool_call_id = Some(StableId::new("tc-good").expect("valid"));
-        envelope.consumer_verified = true;
-        envelope.producer_identity = Some(ProducerIdentity {
-            key_id: "key:good".to_string(),
-            key_version: 1,
-            signature: Some("sig".to_string()),
-            signature_algorithm: Some("Ed25519".to_string()),
-            expires_at: Some("2099-12-31T23:59:59Z".to_string()),
-            revoked: false,
-            authenticated: true,
-            signature_valid: true,
-            signature_verified_by: Some("test-verifier".to_string()),
-            signature_verification_method: Some("Ed25519".to_string()),
-        });
+        // Sign with the test key and verify: the identity must be consumer-establishing,
+        // not a producer-declared `authenticated` marker.
+        trust::sign_and_verify(std::slice::from_mut(&mut envelope));
 
-        let report = ConformanceEngine::new().check(&contract, &[event], &[envelope]);
+        let report = ConformanceEngine::new()
+            .with_verifier(trust::verifier_arc())
+            .check(&contract, &[event], &[envelope]);
         assert!(
             !report
                 .diagnostics

@@ -1,32 +1,29 @@
-//! Consumer-side cryptographic evidence verification (ABE-REV-016 / Issue #47).
+//! Consumer-side cryptographic evidence verification (ABE-REV-016 / Issue #47,
+//! ABE-REV-019 / Issue #112).
 //!
-//! The existing [`crate::trust::TrustPolicy::effective_trust_at`] treats
-//! `signature_valid` / `signature_verified_by` as metadata. This module adds
-//! the missing consumer-side primitive: an Ed25519 signature over a canonical
-//! claim of the envelope metadata, verified against a local trust anchor ring,
-//! with key version/revocation/expiry checks, payload integrity, and replay
-//! protection. Trust elevation requires a [`VerifiedEvidence`] produced here;
-//! producer-asserted booleans are not sufficient.
+//! This module is the **only** place where an evidence trust level can be
+//! established. The producer's own claims — `consumer_verified`,
+//! `effective_trust_level`, `signature_valid`, `signature_verified_by`,
+//! `signature_verification_method`, `authenticated` — are declarative only:
+//! they are recorded, never trusted.
+//!
+//! ## The receipt
+//!
+//! A verification produces a [`VerificationReceipt`]. The receipt deliberately
+//! does **not** implement `serde::Deserialize`: a producer cannot turn a JSON
+//! document into a receipt, so "verified" can only ever be asserted by the
+//! consumer's own verifier. The receipt binds the evidence to the execution it
+//! was verified for, the key that signed it, the clock that was used and the
+//! digest of the exact bytes that were verified.
 //!
 //! ## Signed coverage
 //!
-//! The signature covers every metadata field the consumer relies on:
-//! evidence ID, type, producer, producer kind, execution/attempt/tool-call IDs,
-//! behavior refs, observed timestamp, correlation ID, source reference,
-//! integrity digest, payload media type/ref, and the signing key ID/version/
-//! algorithm. It intentionally excludes `producer_identity.authenticated`,
-//! `signature_valid`, `signature_verified_by`,
-//! `signature_verification_method`, `consumer_verified`, and
-//! `effective_trust_level`: those are consumer-derived and must not be
-//! producer-controlled.
-//!
-//! ## Canonical bytes
-//!
-//! [`SignedClaim`] is serialized with `serde_json` (fixed struct order, no
-//! map iteration). The producer signs exactly those bytes; the consumer
-//! reconstructs the same claim from the envelope and verifies. The payload
-//! bytes themselves are covered by the envelope's SHA-256
-//! [`crate::integrity::IntegrityError`] mechanism when supplied.
+//! The signature covers the **canonical** claim bytes (see
+//! [`crate::canonical`]): a version tag, a domain separation prefix, a fixed
+//! field order and **sorted** `behavior_element_refs`. The canonical bytes
+//! therefore cannot be produced by any other protocol, cannot be reordered
+//! without changing the signature, and are covered by the consumer's digest as
+//! well as by the producer's signature.
 //!
 //! ## Trust anchor ring
 //!
@@ -35,28 +32,36 @@
 //! ```json
 //! {"keys":[
 //!   {"key_id":"key:prod-1","key_version":1,"algorithm":"Ed25519",
-//!    "public_key_hex":"<64 hex chars>","expires_at":null,"revoked":false}
+//!    "public_key_hex":"<64 hex chars>","expires_at":null,"revoked":false,
+//!    "producer_kind":"external_system"}
 //! ]}
 //! ```
 //!
 //! The ring is trusted configuration (not producer input). A key is usable
 //! only when its ID/version matches, it is not revoked, its full RFC 3339
-//! expiry is after the verification clock, and the algorithm is Ed25519.
+//! expiry is after the verification clock, and the algorithm is Ed25519. When
+//! the anchor pins a `producer_kind`, an envelope claiming a different kind is
+//! rejected: the producer kind is then a consumer-verified fact, not a
+//! producer-writable one.
 //!
 //! ## Replay
 //!
-//! [`Verifier`] keeps an in-memory evidence-ID cache with a 24h TTL. A second
-//! verification of the same evidence ID is rejected as [`VerificationError::Replay`].
-//! Durable deployments should back this with a shared store; the API uses one
-//! verifier per process.
+//! Replay protection is keyed by **(execution, tool call, evidence)** — not by
+//! the evidence id alone — and is abstracted behind the [`ReplayGuard`] trait,
+//! whose `check_and_insert` is atomic: a check-then-insert race cannot admit
+//! a duplicate. The default implementation is in-memory with a 24h TTL;
+//! durable deployments should supply their own guard.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::sync::{Arc, Mutex};
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use crate::envelope::EvidenceEnvelope;
+use crate::canonical::canonical_signed_bytes;
+use crate::clock::TrustClock;
+use crate::envelope::{EvidenceEnvelope, ProducerKind};
 use crate::integrity::IntegrityError;
 use crate::trust::{is_expired_rfc3339, ProducerIdentity, TrustLevel, TrustPolicy};
 use abe_core::Digest;
@@ -87,7 +92,7 @@ pub enum VerificationError {
         key_version: u64,
         expires_at: String,
     },
-    /// The envelope/algorithm is not supported.
+    /// The envelope/key ring is not supported.
     UnsupportedAlgorithm(String),
     /// The anchor public key is malformed.
     InvalidKey,
@@ -95,12 +100,19 @@ pub enum VerificationError {
     InvalidSignature,
     /// The payload does not match the envelope integrity digest.
     IntegrityMismatch(String),
-    /// The evidence ID has already been verified within the replay window.
+    /// The evidence was already verified within the replay window.
     Replay { evidence_id: String },
     /// The envelope/key ring is malformed.
     MalformedEnvelope(String),
     /// The trust ring JSON is malformed.
     MalformedKeyRing(String),
+    /// The envelope claims a producer kind the trust anchor does not allow.
+    ProducerKindMismatch {
+        /// The producer kind claimed by the envelope.
+        claimed: String,
+        /// The producer kind the trust anchor pins.
+        expected: String,
+    },
 }
 
 impl VerificationError {
@@ -119,12 +131,13 @@ impl VerificationError {
             VerificationError::Replay { .. } => "replay",
             VerificationError::MalformedEnvelope(_) => "malformed_envelope",
             VerificationError::MalformedKeyRing(_) => "malformed_key_ring",
+            VerificationError::ProducerKindMismatch { .. } => "producer_kind_mismatch",
         }
     }
 }
 
-impl std::fmt::Display for VerificationError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for VerificationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             VerificationError::MissingSignature => {
                 write!(f, "evidence has no producer signature")
@@ -174,6 +187,10 @@ impl std::fmt::Display for VerificationError {
             VerificationError::MalformedKeyRing(detail) => {
                 write!(f, "malformed trust anchor ring: {detail}")
             }
+            VerificationError::ProducerKindMismatch { claimed, expected } => write!(
+                f,
+                "envelope claims producer kind {claimed} but the trust anchor allows {expected}"
+            ),
         }
     }
 }
@@ -183,20 +200,32 @@ impl std::error::Error for VerificationError {}
 /// A trusted signing key (public portion).
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TrustAnchor {
+    /// Key identifier.
     pub key_id: String,
+    /// Key version, for rotation.
     pub key_version: u64,
+    /// Signature algorithm.
     pub algorithm: String,
     /// Hex-encoded Ed25519 verifying key (32 bytes / 64 hex chars).
     pub public_key_hex: String,
+    /// RFC 3339 expiry; `None` means no expiry recorded.
     #[serde(default)]
     pub expires_at: Option<String>,
+    /// Whether the key is revoked.
     #[serde(default)]
     pub revoked: bool,
+    /// The producer kind this key is allowed to speak for.
+    ///
+    /// This is **consumer configuration**, not a producer claim: when it is
+    /// set, an envelope claiming a different producer kind is rejected.
+    #[serde(default)]
+    pub producer_kind: Option<ProducerKind>,
 }
 
 /// A local trust anchor ring. This is configuration, not producer input.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TrustRing {
+    /// The anchored keys.
     pub keys: Vec<TrustAnchor>,
 }
 
@@ -207,6 +236,10 @@ impl TrustRing {
     }
 
     /// Parse a ring from a file.
+    ///
+    /// A missing or unreadable file is a typed error (`MalformedKeyRing`), so
+    /// a missing trust root fails closed instead of degrading into "no anchor
+    /// configured, therefore everything is fine".
     pub fn from_path(path: &str) -> Result<Self, VerificationError> {
         let raw = std::fs::read_to_string(path)
             .map_err(|e| VerificationError::MalformedKeyRing(e.to_string()))?;
@@ -231,53 +264,6 @@ impl TrustRing {
         Err(VerificationError::UnknownKey {
             key_id: key_id.to_string(),
             key_version,
-        })
-    }
-}
-
-/// The metadata covered by the signature.
-#[derive(Serialize)]
-struct SignedClaim<'a> {
-    evidence_id: &'a str,
-    evidence_type: &'a str,
-    producer: &'a str,
-    producer_kind: &'a str,
-    execution_id: &'a str,
-    attempt_id: Option<&'a str>,
-    tool_call_id: Option<&'a str>,
-    behavior_element_refs: &'a [String],
-    observed_at: &'a str,
-    correlation_id: &'a str,
-    source_ref: &'a str,
-    integrity_digest: &'a str,
-    payload_media_type: &'a str,
-    payload_ref: &'a str,
-    key_id: &'a str,
-    key_version: u64,
-    algorithm: &'a str,
-}
-
-impl<'a> SignedClaim<'a> {
-    fn from_envelope(envelope: &'a EvidenceEnvelope) -> Option<Self> {
-        let identity = envelope.producer_identity.as_ref()?;
-        Some(Self {
-            evidence_id: envelope.evidence_id.as_str(),
-            evidence_type: envelope.evidence_type.as_str(),
-            producer: &envelope.producer,
-            producer_kind: envelope.producer_kind.as_str(),
-            execution_id: envelope.execution_id.as_str(),
-            attempt_id: envelope.attempt_id.as_ref().map(|id| id.as_str()),
-            tool_call_id: envelope.tool_call_id.as_ref().map(|id| id.as_str()),
-            behavior_element_refs: &envelope.behavior_element_refs,
-            observed_at: &envelope.observed_at,
-            correlation_id: &envelope.correlation_id,
-            source_ref: &envelope.source_ref,
-            integrity_digest: envelope.integrity_digest.as_str(),
-            payload_media_type: &envelope.payload_media_type,
-            payload_ref: &envelope.payload_ref,
-            key_id: &identity.key_id,
-            key_version: identity.key_version,
-            algorithm: identity.signature_algorithm.as_deref().unwrap_or(""),
         })
     }
 }
@@ -309,8 +295,7 @@ pub fn sign_envelope(
         };
     }
 
-    let claim = SignedClaim::from_envelope(envelope).ok_or(VerificationError::MissingSignature)?;
-    let bytes = serde_json::to_vec(&claim)
+    let bytes = canonical_signed_bytes(envelope)
         .map_err(|e| VerificationError::MalformedEnvelope(e.to_string()))?;
     let signature = signing_key.sign(&bytes);
     if let Some(identity) = envelope.producer_identity.as_mut() {
@@ -320,9 +305,12 @@ pub fn sign_envelope(
 }
 
 /// A successfully verified envelope plus the consumer's receipt.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+///
+/// The receipt cannot be deserialized from producer input, so this struct can
+/// only be produced by a consumer-side verifier.
+#[derive(Clone, Debug, Serialize)]
 pub struct VerifiedEvidence {
-    /// The envelope with consumer-derived identity/trust fields populated.
+    /// The envelope with consumer-derived identity fields populated.
     pub envelope: EvidenceEnvelope,
     /// Consumer-issued receipt (not producer-controlled).
     pub receipt: VerificationReceipt,
@@ -331,56 +319,229 @@ pub struct VerifiedEvidence {
 impl VerifiedEvidence {
     /// Trust level after consumer verification.
     pub fn trust_level(&self) -> TrustLevel {
-        self.receipt.trust_level
+        self.receipt.trust_level()
     }
 }
 
 /// Consumer-issued verification receipt.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+///
+/// The receipt is the only carrier of a consumer-derived trust decision, and it
+/// deliberately does **not** implement `serde::Deserialize`: a producer cannot
+/// turn a JSON document into a receipt. The fields are private, so the only
+/// way to obtain one is to run the consumer's verifier.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct VerificationReceipt {
-    pub evidence_id: String,
-    pub key_id: String,
-    pub key_version: u64,
-    pub algorithm: String,
-    pub verifier: String,
-    pub verified_at_unix: i64,
-    pub trust_level: TrustLevel,
+    evidence_id: String,
+    execution_id: String,
+    tool_call_id: Option<String>,
+    key_id: String,
+    key_version: u64,
+    algorithm: String,
+    trust_level: TrustLevel,
+    verified_at_unix: i64,
+    clock_source: String,
+    payload_digest: String,
+    verifier: String,
+    integrity_verified: bool,
+}
+
+impl VerificationReceipt {
+    /// The evidence this receipt was issued for.
+    pub fn evidence_id(&self) -> &str {
+        &self.evidence_id
+    }
+
+    /// The execution this receipt is bound to.
+    pub fn execution_id(&self) -> &str {
+        &self.execution_id
+    }
+
+    /// The tool call this receipt is bound to (if any).
+    pub fn tool_call_id(&self) -> Option<&str> {
+        self.tool_call_id.as_deref()
+    }
+
+    /// The key that produced the verified signature.
+    pub fn key_id(&self) -> &str {
+        &self.key_id
+    }
+
+    /// The version of the key that produced the verified signature.
+    pub fn key_version(&self) -> u64 {
+        self.key_version
+    }
+
+    /// The signature algorithm that was verified.
+    pub fn algorithm(&self) -> &str {
+        &self.algorithm
+    }
+
+    /// The trust level the consumer established.
+    pub fn trust_level(&self) -> TrustLevel {
+        self.trust_level
+    }
+
+    /// The verification instant (unix seconds).
+    pub fn verified_at_unix(&self) -> i64 {
+        self.verified_at_unix
+    }
+
+    /// The clock source the verification instant was read from.
+    pub fn clock_source(&self) -> &str {
+        &self.clock_source
+    }
+
+    /// The SHA-256 digest (hex) of the canonical bytes that were verified.
+    pub fn payload_digest(&self) -> &str {
+        &self.payload_digest
+    }
+
+    /// The verifier that issued this receipt.
+    pub fn verifier(&self) -> &str {
+        &self.verifier
+    }
+
     /// Whether payload bytes were supplied and matched the integrity digest.
-    pub integrity_verified: bool,
-    /// SHA-256 over the canonical signed claim (hex).
-    pub envelope_digest: String,
+    pub fn integrity_verified(&self) -> bool {
+        self.integrity_verified
+    }
 }
 
-#[derive(Default, Debug)]
-struct ReplayCache {
-    seen: HashMap<String, i64>,
+/// The replay-protection key: one piece of evidence, in one execution, for one
+/// tool call.
+///
+/// Keying on the evidence id alone would let the same evidence be presented
+/// under a different execution; the execution and the tool call are part of
+/// the identity of the evidence.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ReplayKey {
+    /// The execution the evidence belongs to.
+    pub execution_id: String,
+    /// The tool call the evidence belongs to (empty when the envelope has none).
+    pub tool_call_id: String,
+    /// The evidence identifier.
+    pub evidence_id: String,
 }
 
-impl ReplayCache {
-    fn check_and_insert(&mut self, evidence_id: &str, now: i64) -> bool {
-        if let Some(first) = self.seen.get(evidence_id) {
+impl ReplayKey {
+    /// Builds a replay key.
+    pub fn new(
+        execution_id: impl Into<String>,
+        tool_call_id: impl Into<String>,
+        evidence_id: impl Into<String>,
+    ) -> Self {
+        Self {
+            execution_id: execution_id.into(),
+            tool_call_id: tool_call_id.into(),
+            evidence_id: evidence_id.into(),
+        }
+    }
+}
+
+/// A replay guard: rejects evidence that was already accepted.
+///
+/// The `check_and_insert` operation must be **atomic**: a check-then-insert
+/// race would otherwise admit the same evidence twice.
+pub trait ReplayGuard: Send + Sync {
+    /// Checks whether `key` was already seen and records it in one step.
+    ///
+    /// Returns `true` when the key was not seen before (the caller may
+    /// proceed) and `false` when it was seen inside the replay window (the
+    /// caller must reject).
+    fn check_and_insert(&self, key: &ReplayKey, now: i64) -> bool;
+}
+
+/// The default in-memory replay guard (24h TTL).
+#[derive(Debug, Default)]
+pub struct InMemoryReplayGuard {
+    seen: Mutex<HashMap<ReplayKey, i64>>,
+}
+
+impl ReplayGuard for InMemoryReplayGuard {
+    fn check_and_insert(&self, key: &ReplayKey, now: i64) -> bool {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(first) = seen.get(key) {
             if now - *first < REPLAY_TTL_SECS {
                 return false;
             }
         }
-        self.seen.insert(evidence_id.to_string(), now);
+        seen.insert(key.clone(), now);
         true
     }
 }
 
-/// Consumer-side verifier with an in-memory replay cache.
-#[derive(Clone, Debug)]
+/// Object-safe consumer-side verification entry point.
+///
+/// The conformance consumer depends on this trait rather than on the concrete
+/// [`Verifier`], so that the trust decision always comes from a consumer-side
+/// verifier and never from the producer's own fields.
+pub trait EvidenceVerifier: Send + Sync {
+    /// Verify an envelope at the given verification instant (unix seconds).
+    fn verify(
+        &self,
+        envelope: &EvidenceEnvelope,
+        payload: Option<&[u8]>,
+        now: i64,
+    ) -> Result<VerifiedEvidence, VerificationError>;
+
+    /// Verify an envelope against an injected clock.
+    fn verify_with_clock(
+        &self,
+        envelope: &EvidenceEnvelope,
+        payload: Option<&[u8]>,
+        clock: &dyn TrustClock,
+    ) -> Result<VerifiedEvidence, VerificationError> {
+        self.verify(envelope, payload, clock.now_unix())
+    }
+}
+
+/// A clock that always reports the same instant (used by `verify_at`).
+struct FixedTrustClock(i64);
+
+impl TrustClock for FixedTrustClock {
+    fn now_unix(&self) -> i64 {
+        self.0
+    }
+
+    fn source(&self) -> &'static str {
+        "injected"
+    }
+}
+
+/// Consumer-side verifier with a replay guard.
+#[derive(Clone)]
 pub struct Verifier {
     ring: Arc<TrustRing>,
-    replay: Arc<Mutex<ReplayCache>>,
+    replay: Arc<dyn ReplayGuard>,
+}
+
+impl fmt::Debug for Verifier {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Verifier")
+            .field("ring", &self.ring)
+            .field("replay", &"<replay guard>")
+            .finish()
+    }
 }
 
 impl Verifier {
+    /// Builds a verifier over a trust ring, using the default in-memory replay
+    /// guard.
     pub fn new(ring: TrustRing) -> Self {
+        Self::with_replay_guard(ring, Arc::new(InMemoryReplayGuard::default()))
+    }
+
+    /// Builds a verifier over a trust ring with an explicit replay guard.
+    pub fn with_replay_guard(ring: TrustRing, replay: Arc<dyn ReplayGuard>) -> Self {
         Self {
             ring: Arc::new(ring),
-            replay: Arc::new(Mutex::new(ReplayCache::default())),
+            replay,
         }
+    }
+
+    /// The trust ring this verifier trusts.
+    pub fn ring(&self) -> &TrustRing {
+        &self.ring
     }
 
     /// Verify an envelope, optionally with the payload bytes it commits to.
@@ -394,6 +555,21 @@ impl Verifier {
         payload: Option<&[u8]>,
         now: i64,
     ) -> Result<VerifiedEvidence, VerificationError> {
+        self.verify_with_clock(envelope, payload, &FixedTrustClock(now))
+    }
+
+    /// Verify an envelope against an injected clock.
+    ///
+    /// The clock is the single source of time for every validity decision in
+    /// this call: key expiry, revocation and the receipt's verification
+    /// instant all use the same reading.
+    pub fn verify_with_clock(
+        &self,
+        envelope: &EvidenceEnvelope,
+        payload: Option<&[u8]>,
+        clock: &dyn TrustClock,
+    ) -> Result<VerifiedEvidence, VerificationError> {
+        let now = clock.now_unix();
         let identity = envelope
             .producer_identity
             .as_ref()
@@ -424,6 +600,16 @@ impl Verifier {
                 });
             }
         }
+        // The trust anchor pins which producer kind this key may speak for:
+        // the producer kind is a consumer-verified fact, not a producer claim.
+        if let Some(expected) = anchor.producer_kind {
+            if expected != envelope.producer_kind {
+                return Err(VerificationError::ProducerKindMismatch {
+                    claimed: envelope.producer_kind.as_str().to_string(),
+                    expected: expected.as_str().to_string(),
+                });
+            }
+        }
 
         if let Some(payload) = payload {
             envelope
@@ -440,9 +626,7 @@ impl Verifier {
                 })?;
         }
 
-        let claim =
-            SignedClaim::from_envelope(envelope).ok_or(VerificationError::MissingSignature)?;
-        let canonical = serde_json::to_vec(&claim)
+        let canonical = canonical_signed_bytes(envelope)
             .map_err(|e| VerificationError::MalformedEnvelope(e.to_string()))?;
 
         let signature_bytes =
@@ -461,12 +645,19 @@ impl Verifier {
             .verify_strict(&canonical, &signature)
             .map_err(|_| VerificationError::InvalidSignature)?;
 
-        let evidence_id = envelope.evidence_id.to_string();
-        let mut replay = self.replay.lock().unwrap_or_else(|e| e.into_inner());
-        if !replay.check_and_insert(&evidence_id, now) {
+        let evidence_id = envelope.evidence_id.as_str().to_string();
+        let replay_key = ReplayKey::new(
+            envelope.execution_id.as_str(),
+            envelope
+                .tool_call_id
+                .as_ref()
+                .map(|id| id.as_str())
+                .unwrap_or_default(),
+            evidence_id.clone(),
+        );
+        if !self.replay.check_and_insert(&replay_key, now) {
             return Err(VerificationError::Replay { evidence_id });
         }
-        drop(replay);
 
         let verified_identity = ProducerIdentity {
             key_id: identity.key_id.clone(),
@@ -482,32 +673,49 @@ impl Verifier {
         };
         let mut verified_envelope = envelope.clone();
         verified_envelope.producer_identity = Some(verified_identity.clone());
-        verified_envelope.consumer_verified = true;
-        let trust_level = TrustPolicy::effective_trust_at(
-            envelope.producer_kind,
+
+        // The consumer-derived trust level: the policy value for the
+        // consumer-verified producer kind, capped by the policy.
+        let verified_kind = anchor.producer_kind.unwrap_or(envelope.producer_kind);
+        let trust_level = TrustPolicy::evaluate(
+            verified_kind,
             envelope.evidence_type,
             envelope.verification_status,
-            &verified_identity,
-            now,
         );
-        verified_envelope.effective_trust_level = Some(trust_level);
 
         let receipt = VerificationReceipt {
-            evidence_id,
+            evidence_id: evidence_id.clone(),
+            execution_id: envelope.execution_id.as_str().to_string(),
+            tool_call_id: envelope
+                .tool_call_id
+                .as_ref()
+                .map(|id| id.as_str().to_string()),
             key_id: identity.key_id.clone(),
             key_version: identity.key_version,
             algorithm: ALGORITHM.to_string(),
-            verifier: VERIFIER_ID.to_string(),
-            verified_at_unix: now,
             trust_level,
+            verified_at_unix: now,
+            clock_source: clock.source().to_string(),
+            payload_digest: Digest::of_bytes(&canonical).as_str().to_string(),
+            verifier: VERIFIER_ID.to_string(),
             integrity_verified: payload.is_some(),
-            envelope_digest: Digest::of_bytes(&canonical).as_str().to_string(),
         };
 
         Ok(VerifiedEvidence {
             envelope: verified_envelope,
             receipt,
         })
+    }
+}
+
+impl EvidenceVerifier for Verifier {
+    fn verify(
+        &self,
+        envelope: &EvidenceEnvelope,
+        payload: Option<&[u8]>,
+        now: i64,
+    ) -> Result<VerifiedEvidence, VerificationError> {
+        self.verify_at(envelope, payload, now)
     }
 }
 
@@ -581,17 +789,12 @@ mod tests {
             .verify_at(&envelope, Some(payload), NOW)
             .expect("valid signature must verify");
 
-        assert_eq!(verified.receipt.verifier, VERIFIER_ID);
-        assert_eq!(verified.receipt.key_id, "key:test");
-        assert_eq!(verified.receipt.key_version, 1);
-        assert_eq!(verified.receipt.algorithm, ALGORITHM);
-        assert!(verified.receipt.integrity_verified);
+        assert_eq!(verified.receipt.verifier(), VERIFIER_ID);
+        assert_eq!(verified.receipt.key_id(), "key:test");
+        assert_eq!(verified.receipt.key_version(), 1);
+        assert_eq!(verified.receipt.algorithm(), ALGORITHM);
+        assert!(verified.receipt.integrity_verified());
         assert_eq!(verified.trust_level(), TrustLevel::ExternallyConfirmed);
-        assert_eq!(
-            verified.envelope.effective_trust_level,
-            Some(TrustLevel::ExternallyConfirmed)
-        );
-        assert!(verified.envelope.consumer_verified);
         let identity = verified
             .envelope
             .producer_identity
@@ -604,7 +807,34 @@ mod tests {
             identity.signature_verification_method.as_deref(),
             Some(ALGORITHM)
         );
-        assert_eq!(verified.receipt.envelope_digest.len(), 64);
+        assert_eq!(verified.receipt.payload_digest().len(), 64);
+    }
+
+    /// The receipt binds the evidence to the execution and the tool call it was
+    /// verified for.
+    #[test]
+    fn receipt_binds_execution_and_tool_call() {
+        let signing = signing_key();
+        let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
+        let mut envelope = signed(&signing, "key:test", 1);
+        envelope.tool_call_id = Some(StableId::new("tc-1").expect("valid id"));
+        // Re-sign: the tool call is part of the canonical bytes.
+        sign_envelope(&mut envelope, "key:test", 1, &signing).expect("sign");
+
+        let verified = Verifier::new(ring)
+            .verify_at(&envelope, None, NOW)
+            .expect("valid signature must verify");
+        assert_eq!(
+            verified.receipt.evidence_id(),
+            envelope.evidence_id.as_str()
+        );
+        assert_eq!(
+            verified.receipt.execution_id(),
+            envelope.execution_id.as_str()
+        );
+        assert_eq!(verified.receipt.tool_call_id(), Some("tc-1"));
+        assert_eq!(verified.receipt.clock_source(), "injected");
+        assert_eq!(verified.receipt.verified_at_unix(), NOW);
     }
 
     #[test]
@@ -616,6 +846,20 @@ mod tests {
         let err = Verifier::new(ring)
             .verify_at(&envelope, None, NOW)
             .expect_err("tampered metadata must fail");
+        assert_eq!(err, VerificationError::InvalidSignature);
+    }
+
+    /// The execution id is covered by the canonical bytes, so moving the
+    /// evidence to another execution invalidates the signature.
+    #[test]
+    fn moving_evidence_to_another_execution_fails_the_signature() {
+        let signing = signing_key();
+        let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
+        let mut envelope = signed(&signing, "key:test", 1);
+        envelope.execution_id = StableId::new("exec-other").expect("valid id");
+        let err = Verifier::new(ring)
+            .verify_at(&envelope, None, NOW)
+            .expect_err("cross-execution replay must fail");
         assert_eq!(err, VerificationError::InvalidSignature);
     }
 
@@ -726,6 +970,39 @@ mod tests {
         assert!(matches!(err, VerificationError::UnsupportedAlgorithm(_)));
     }
 
+    /// A trust anchor that pins the producer kind makes the producer kind a
+    /// consumer-verified fact.
+    #[test]
+    fn producer_kind_mismatch_fails_closed() {
+        let signing = signing_key();
+        let verifying = VerifyingKey::from(&signing);
+        let ring = TrustRing::parse(
+            &serde_json::json!({
+                "keys": [{
+                    "key_id": "key:test",
+                    "key_version": 1,
+                    "algorithm": ALGORITHM,
+                    "public_key_hex": hex::encode(verifying.to_bytes()),
+                    "expires_at": null,
+                    "revoked": false,
+                    "producer_kind": "tool",
+                }]
+            })
+            .to_string(),
+        )
+        .expect("test ring parses");
+        let mut envelope = signed(&signing, "key:test", 1);
+        envelope.producer_kind = ProducerKind::ExternalSystem;
+        sign_envelope(&mut envelope, "key:test", 1, &signing).expect("sign");
+        let err = Verifier::new(ring)
+            .verify_at(&envelope, None, NOW)
+            .expect_err("a foreign producer kind must fail");
+        assert!(matches!(
+            err,
+            VerificationError::ProducerKindMismatch { .. }
+        ));
+    }
+
     #[test]
     fn replay_is_rejected() {
         let signing = signing_key();
@@ -739,6 +1016,26 @@ mod tests {
             .verify_at(&envelope, None, NOW)
             .expect_err("replay must fail");
         assert!(matches!(err, VerificationError::Replay { .. }));
+    }
+
+    /// The replay key is scoped to the execution: the same evidence id under a
+    /// different execution is a different key.
+    #[test]
+    fn replay_key_is_scoped_to_the_execution() {
+        let signing = signing_key();
+        let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
+        let envelope = signed(&signing, "key:test", 1);
+        let verifier = Verifier::new(ring);
+        verifier
+            .verify_at(&envelope, None, NOW)
+            .expect("first verification");
+        let mut other = envelope.clone();
+        other.execution_id = StableId::new("exec-other").expect("valid id");
+        // The execution id is signed, so the signature no longer matches.
+        let err = verifier
+            .verify_at(&other, None, NOW)
+            .expect_err("the moved evidence must be rejected");
+        assert_eq!(err, VerificationError::InvalidSignature);
     }
 
     #[test]

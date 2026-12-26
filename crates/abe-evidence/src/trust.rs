@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::clock::TrustClock;
 use crate::envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus};
 
 /// Trust level.
@@ -109,72 +110,136 @@ impl TrustPolicy {
             )
     }
 
+    /// Whether the declared `trust_level` exceeds the trust level the consumer
+    /// has actually established (`consumer_level`).
+    ///
+    /// This is the **consumer-derived** escalation check: the ceiling is not
+    /// derived from the producer's own `producer_kind` / `evidence_type`
+    /// declaration, but from what the consumer verified. A producer that claims
+    /// `producer_kind = external_system` together with
+    /// `trust_level = externally_confirmed` therefore does not get to pick its
+    /// own ceiling: without a consumer receipt the established level stays at
+    /// or below `SelfReported`, and the claim is flagged.
+    pub fn is_trust_escalation_against(
+        envelope: &EvidenceEnvelope,
+        consumer_level: TrustLevel,
+    ) -> bool {
+        envelope.trust_level > consumer_level
+    }
+
+    /// The trust level the consumer grants to an envelope **without** an
+    /// independent verification.
+    ///
+    /// Only the reference runtime's own observations are trusted by policy
+    /// (`RuntimeObserved` — the runtime produces them inside the trust
+    /// boundary). Everything else is at most the producer's own claim
+    /// (`SelfReported`) until a consumer receipt proves more: an external
+    /// system, a human approval or a relayed external confirmation all need a
+    /// signature the consumer checked itself.
+    pub fn unverified_policy_level(envelope: &EvidenceEnvelope) -> TrustLevel {
+        match envelope.producer_kind {
+            ProducerKind::Runtime => TrustLevel::RuntimeObserved,
+            _ => TrustLevel::SelfReported,
+        }
+    }
+
+    /// Whether the envelope carries a **verification claim** that the consumer
+    /// must substantiate (a producer identity, or the producer-asserted
+    /// `consumer_verified` / `effective_trust_level` markers).
+    ///
+    /// Reading the claim is not trusting it: the claim only tells the consumer
+    /// that there is something to verify.
+    pub fn claims_verification(envelope: &EvidenceEnvelope) -> bool {
+        envelope.producer_identity.is_some()
+            || envelope.consumer_verified
+            || envelope.effective_trust_level.is_some()
+    }
+
     /// Effective trust level decided by the consumer at an injected clock `now`
     /// (unix seconds), not by the producer's self-declaration.
     ///
-    /// Fail-closed: anything that cannot be independently verified by the consumer
-    /// collapses to `Unverified`. An authenticated producer with a non-revoked,
-    /// unexpired key and an **independently verified** signature (present,
-    /// `signature_valid == true`, and carrying `signature_verified_by` provenance)
-    /// may rise to the policy ceiling; otherwise it is capped at `SelfReported`.
+    /// Fail-closed: a level above `SelfReported` requires a
+    /// [`crate::verification::VerificationReceipt`] issued by the consumer's
+    /// verifier. The producer's own metadata (`signature_valid`,
+    /// `signature_verified_by`, `signature_verification_method`,
+    /// `producer_identity.authenticated`) is **declarative only**: it can
+    /// never raise the level on its own and it is not evidence that the
+    /// producer was ever verified.
+    ///
+    /// * a revoked / expired / unauthenticated identity → `Unverified`;
+    /// * a receipt bound to this evidence, this execution and this key → the
+    ///   receipt's level, capped by the policy ceiling;
+    /// * a verification claim the consumer could not substantiate →
+    ///   `Unverified`;
+    /// * no verification claim at all → the level the policy grants to
+    ///   unverified evidence ([`TrustPolicy::unverified_policy_level`]).
     pub fn effective_trust_at(
-        producer_kind: ProducerKind,
-        evidence_type: EvidenceType,
-        verification_status: VerificationStatus,
-        identity: &ProducerIdentity,
+        envelope: &EvidenceEnvelope,
+        receipt: Option<&crate::verification::VerificationReceipt>,
         now: i64,
     ) -> TrustLevel {
-        // Identity must be established first: unauthenticated or unknown producer → Unverified.
-        if !identity.authenticated {
-            return TrustLevel::Unverified;
-        }
-        // Key must not be revoked.
-        if identity.revoked {
-            return TrustLevel::Unverified;
-        }
-        // Key must not be expired (full RFC 3339 vs the injected clock, fail-closed).
-        if let Some(expires_at) = &identity.expires_at {
-            if is_expired_rfc3339(expires_at, now) {
+        // The identity state (when an identity is claimed at all).
+        if let Some(identity) = envelope.producer_identity.as_ref() {
+            // Identity must be established first: unauthenticated producer → Unverified.
+            if !identity.authenticated {
                 return TrustLevel::Unverified;
             }
+            // Key must not be revoked.
+            if identity.revoked {
+                return TrustLevel::Unverified;
+            }
+            // Key must not be expired (full RFC 3339 vs the injected clock, fail-closed).
+            if let Some(expires_at) = &identity.expires_at {
+                if is_expired_rfc3339(expires_at, now) {
+                    return TrustLevel::Unverified;
+                }
+            }
         }
-        // Signature must be present, independently verified (signature_valid == true),
-        // carry verifier provenance (signature_verified_by), and record the
-        // cryptographic method used (signature_verification_method). A bare
-        // signature string or a producer-self-asserted signature_valid does not
-        // authenticate the producer.
-        if identity.signature.is_none()
-            || !identity.signature_valid
-            || identity.signature_verified_by.is_none()
-            || identity.signature_verification_method.is_none()
-        {
+        // The policy ceiling: the highest level this evidence could ever reach.
+        let ceiling = Self::evaluate(
+            envelope.producer_kind,
+            envelope.evidence_type,
+            envelope.verification_status,
+        );
+        // A receipt is the only thing that can raise the level above SelfReported.
+        if let Some(receipt) = receipt {
+            // The receipt must be bound to this evidence, this execution and this key.
+            let bound = receipt.evidence_id() == envelope.evidence_id.as_str()
+                && receipt.execution_id() == envelope.execution_id.as_str()
+                && envelope.producer_identity.as_ref().is_some_and(|identity| {
+                    receipt.key_id() == identity.key_id
+                        && receipt.key_version() == identity.key_version
+                });
+            if !bound {
+                return TrustLevel::Unverified;
+            }
+            return std::cmp::min(receipt.trust_level(), ceiling);
+        }
+        // Without a receipt the producer metadata is declarative only.
+        if envelope.consumer_verified || envelope.effective_trust_level.is_some() {
+            // An unsubstantiated verification claim: nothing was verified.
+            return TrustLevel::Unverified;
+        }
+        if envelope.producer_identity.is_some() {
+            // An identity was claimed but never verified by the consumer.
             return TrustLevel::SelfReported;
         }
-        // Otherwise fall through to the policy value.
-        Self::evaluate(producer_kind, evidence_type, verification_status)
+        // No verification claim at all: trusted by policy only.
+        Self::unverified_policy_level(envelope)
     }
 
-    /// Effective trust level decided by the consumer using the real system clock.
+    /// Effective trust level decided by the consumer using the system clock.
     ///
-    /// Prefer [`TrustPolicy::effective_trust_at`] with an injected clock in tests so
+    /// The wall clock is read **only** inside
+    /// [`crate::clock::SystemTrustClock`]. Prefer
+    /// [`TrustPolicy::effective_trust_at`] with an injected clock in tests so
     /// expiry decisions are deterministic.
     pub fn effective_trust(
-        producer_kind: ProducerKind,
-        evidence_type: EvidenceType,
-        verification_status: VerificationStatus,
-        identity: &ProducerIdentity,
+        envelope: &EvidenceEnvelope,
+        receipt: Option<&crate::verification::VerificationReceipt>,
     ) -> TrustLevel {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        Self::effective_trust_at(
-            producer_kind,
-            evidence_type,
-            verification_status,
-            identity,
-            now,
-        )
+        let now = crate::clock::SystemTrustClock.now_unix();
+        Self::effective_trust_at(envelope, receipt, now)
     }
 }
 
@@ -390,6 +455,26 @@ mod tests {
         envelope
     }
 
+    /// An envelope carrying the given producer identity.
+    ///
+    /// The consumer has verified nothing here: the envelope carries the
+    /// producer's own (declarative) identity metadata and no consumer receipt.
+    fn envelope_with_identity(
+        producer_kind: ProducerKind,
+        evidence_type: EvidenceType,
+        trust_level: TrustLevel,
+        identity: ProducerIdentity,
+    ) -> EvidenceEnvelope {
+        let mut envelope = envelope(
+            producer_kind,
+            evidence_type,
+            trust_level,
+            VerificationStatus::Verified,
+        );
+        envelope.producer_identity = Some(identity);
+        envelope
+    }
+
     #[test]
     fn agent_cannot_assert_more_than_self_reported() {
         // Over-leveling declaration: an agent self-report claiming "human authorized", even with verification_status of Verified
@@ -559,10 +644,13 @@ mod tests {
     fn unauthenticated_producer_cannot_elevate_trust() {
         let identity = ProducerIdentity::unauthenticated("key:evil-producer", 1);
         let level = TrustPolicy::effective_trust(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
@@ -581,10 +669,13 @@ mod tests {
         identity.signature_verified_by = Some("consumer-verifier".to_string());
         identity.revoked = true;
         let level = TrustPolicy::effective_trust(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
@@ -602,10 +693,13 @@ mod tests {
         identity.signature_valid = true;
         identity.expires_at = Some("2000-01-01T00:00:00Z".to_string());
         let level = TrustPolicy::effective_trust(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
@@ -621,10 +715,13 @@ mod tests {
         identity.authenticated = true;
         // No signature set
         let level = TrustPolicy::effective_trust(
-            ProducerKind::Tool,
-            EvidenceType::ToolResult,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::Tool,
+                EvidenceType::ToolResult,
+                TrustLevel::SelfReported,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
@@ -646,10 +743,13 @@ mod tests {
         // Even though the envelope self-declares HumanAuthorized, effective trust is
         // computed from the verified identity — an Agent can only reach SelfReported.
         let level = TrustPolicy::effective_trust(
-            ProducerKind::Agent,
-            EvidenceType::AgentSelfReport,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::Agent,
+                EvidenceType::AgentSelfReport,
+                TrustLevel::HumanAuthorized,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
@@ -667,28 +767,37 @@ mod tests {
         // Both unauthenticated → both Unverified
         assert_eq!(
             TrustPolicy::effective_trust(
-                ProducerKind::ExternalSystem,
-                EvidenceType::ExternalConfirmation,
-                VerificationStatus::Verified,
-                &v1,
+                &envelope_with_identity(
+                    ProducerKind::ExternalSystem,
+                    EvidenceType::ExternalConfirmation,
+                    TrustLevel::ExternallyConfirmed,
+                    v1,
+                ),
+                None,
             ),
             TrustLevel::Unverified
         );
         assert_eq!(
             TrustPolicy::effective_trust(
-                ProducerKind::ExternalSystem,
-                EvidenceType::ExternalConfirmation,
-                VerificationStatus::Verified,
-                &v2,
+                &envelope_with_identity(
+                    ProducerKind::ExternalSystem,
+                    EvidenceType::ExternalConfirmation,
+                    TrustLevel::ExternallyConfirmed,
+                    v2,
+                ),
+                None,
             ),
             TrustLevel::Unverified
         );
     }
 
-    /// F02: Fully verified identity (authenticated + valid signature + non-revoked + unexpired)
-    /// reaches the policy value.
+    /// REV-019: a fully "authenticated" identity is **not** enough any more.
+    ///
+    /// The producer's own metadata is declarative only: without a consumer
+    /// receipt the level stays at §SelfReported§, whatever the producer
+    /// asserted about its own signature.
     #[test]
-    fn fully_verified_identity_reaches_policy_value() {
+    fn fully_verified_identity_without_receipt_cannot_reach_policy_value() {
         let mut identity = ProducerIdentity::unauthenticated("key:good", 1);
         identity.authenticated = true;
         identity.signature = Some("sig".to_string());
@@ -697,15 +806,18 @@ mod tests {
         identity.signature_verification_method = Some("Ed25519".to_string());
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let level = TrustPolicy::effective_trust(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
         );
         assert_eq!(
             level,
-            TrustLevel::ExternallyConfirmed,
-            "future expiry reaches policy value"
+            TrustLevel::SelfReported,
+            "producer metadata alone must not reach the policy value"
         );
     }
 
@@ -721,10 +833,13 @@ mod tests {
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
             now,
         );
         assert_eq!(
@@ -746,10 +861,13 @@ mod tests {
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
             now,
         );
         assert_eq!(
@@ -771,10 +889,13 @@ mod tests {
         identity.expires_at = Some("2026-01-01T00:00:00Z".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
             now,
         );
         assert_eq!(
@@ -795,10 +916,13 @@ mod tests {
         identity.expires_at = Some("not-a-timestamp".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
             now,
         );
         assert_eq!(
@@ -818,10 +942,13 @@ mod tests {
         identity.expires_at = Some("2099-12-31T23:59:59Z".to_string());
         let now = parse_rfc3339("2026-07-01T00:00:00Z").expect("valid now");
         let level = TrustPolicy::effective_trust_at(
-            ProducerKind::ExternalSystem,
-            EvidenceType::ExternalConfirmation,
-            VerificationStatus::Verified,
-            &identity,
+            &envelope_with_identity(
+                ProducerKind::ExternalSystem,
+                EvidenceType::ExternalConfirmation,
+                TrustLevel::ExternallyConfirmed,
+                identity,
+            ),
+            None,
             now,
         );
         assert_eq!(

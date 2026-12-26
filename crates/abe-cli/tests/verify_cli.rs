@@ -211,13 +211,24 @@ fn a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero() {
     // so the verdict must be `Unknown`, the exit code non-zero, and `Verified` must not appear in the output.
     // Also assert the written `.tla` / `.cfg` files for "file stem == module header" and
     // "cfg references only operators actually defined in the module" (AC4/AC5).
+    // The CLI refuses to execute an artifact that does not match the pinned
+    // digest, so the fake launcher can only be exercised with the real pinned
+    // jar. When it is not vendored/prepared, skip rather than fake a pass.
+    let pinned_jar = repo_root().join("tools/tla/tla2tools.jar");
+    if !pinned_jar.is_file() {
+        println!(
+            "SKIP a_fake_tlc_reporting_no_error_is_unknown_and_exits_non_zero:              pinned tla2tools.jar not vendored (tools/tla/tla2tools.jar); the argv contract              is covered by crates/abe-formal-tla/tests/argv_contract.rs"
+        );
+        return;
+    }
+
     let dir = std::env::temp_dir().join(format!("abe-cli-fake-tlc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).expect("bin dir");
     let workdir = dir.join("tmp").join("abe-formal-tla");
     std::fs::create_dir_all(&workdir).expect("workdir");
-    std::fs::write(workdir.join("tla2tools.jar"), b"jar placeholder").expect("jar placeholder");
+    std::fs::copy(&pinned_jar, workdir.join("tla2tools.jar")).expect("jar copy");
 
     let argv_file = dir.join("seen-argv.txt");
     let script = bin.join("java");

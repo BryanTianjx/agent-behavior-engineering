@@ -182,7 +182,7 @@ async fn verify_evidence(
             Json(serde_json::json!({
                 "verified": true,
                 "consumer_verified": true,
-                "trust_level": verified.receipt.trust_level,
+                "trust_level": verified.trust_level(),
                 "receipt": verified.receipt,
             })),
         )
@@ -887,7 +887,7 @@ fn conformance_report(payload: &serde_json::Value) -> (StatusCode, serde_json::V
         }
     };
 
-    let engine = ConformanceEngine::new();
+    let engine = ConformanceEngine::new().strict_no_verifier();
     let report = match &payloads {
         Some(repository) => engine.check_with_payloads(&contract, &events, &evidence, repository),
         None => engine.check(&contract, &events, &evidence),

@@ -17,7 +17,10 @@
 use serde::{Deserialize, Serialize};
 
 use abe_contract::RuntimeContract;
-use abe_evidence::{EvidenceEnvelope, EvidenceRequirementBinding};
+use abe_evidence::clock::TrustClock;
+use abe_evidence::{
+    EvidenceEnvelope, EvidenceRequirementBinding, TrustLevel, TrustPolicy, VerificationReceipt,
+};
 use abe_model::verifier::{VerificationOutcome, VerificationReport};
 
 use crate::events::RuntimeEventKind;
@@ -191,6 +194,13 @@ pub struct AssuranceInputs<'a> {
     pub evidence: &'a [EvidenceEnvelope],
     /// Formal verification reports (empty by default means "no verification conclusion", not "verification passed").
     pub formal_reports: &'a [VerificationReport],
+    /// The consumer receipts that back the consumer-derived trust levels.
+    ///
+    /// A receipt cannot be produced from producer input, so the effective
+    /// level reported by this view comes from the consumer's own verifier. An
+    /// envelope without a receipt is reported at the level the consumer grants
+    /// to unverified evidence.
+    pub receipts: &'a [VerificationReceipt],
     /// Whether evidence payloads were supplied (determines whether `integrity_digest` is actually recomputed).
     pub payloads_supplied: bool,
 }
@@ -208,10 +218,12 @@ pub fn assurance_view(inputs: AssuranceInputs<'_>) -> AssuranceView {
                 producer_kind: requirement.producer_kind.as_deref(),
                 source: requirement.source.as_str(),
             };
-            let satisfied = inputs
-                .evidence
-                .iter()
-                .any(|envelope| binding.is_satisfied_by(envelope));
+            let satisfied = inputs.evidence.iter().any(|envelope| {
+                binding.is_satisfied_by_with_level(
+                    envelope,
+                    Some(consumer_level(envelope, inputs.receipts)),
+                )
+            });
             AssuranceRequirementStatus {
                 requirement_id: requirement.evidence_requirement_id.as_str().to_string(),
                 evidence_type: requirement.evidence_type.clone(),
@@ -221,7 +233,11 @@ pub fn assurance_view(inputs: AssuranceInputs<'_>) -> AssuranceView {
                 detail: if satisfied {
                     None
                 } else {
-                    Some(requirement_gap_detail(&binding, inputs.evidence))
+                    Some(requirement_gap_detail(
+                        &binding,
+                        inputs.evidence,
+                        inputs.receipts,
+                    ))
                 },
             }
         })
@@ -231,7 +247,14 @@ pub fn assurance_view(inputs: AssuranceInputs<'_>) -> AssuranceView {
     let mut evidence: Vec<AssuranceEvidenceItem> = inputs
         .evidence
         .iter()
-        .map(|envelope| evidence_item(inputs.timeline, envelope, inputs.payloads_supplied))
+        .map(|envelope| {
+            evidence_item(
+                inputs.timeline,
+                envelope,
+                inputs.receipts,
+                inputs.payloads_supplied,
+            )
+        })
         .collect();
     evidence.sort_by(|left, right| left.evidence_id.cmp(&right.evidence_id));
 
@@ -339,9 +362,42 @@ pub fn assurance_view(inputs: AssuranceInputs<'_>) -> AssuranceView {
     }
 }
 
+/// The consumer-derived trust level of an envelope.
+///
+/// With a receipt the level is the one the consumer established (and the
+/// receipt's own verification instant is the clock); without one the level is
+/// what the trust policy grants to unverified evidence — never the producer's
+/// declared level.
+fn consumer_level(envelope: &EvidenceEnvelope, receipts: &[VerificationReceipt]) -> TrustLevel {
+    let receipt = receipts
+        .iter()
+        .find(|receipt| receipt.evidence_id() == envelope.evidence_id.as_str());
+    let now = receipt
+        .map(|receipt| receipt.verified_at_unix())
+        .unwrap_or_else(|| abe_evidence::SystemTrustClock.now_unix());
+    let Some(receipt) = receipt else {
+        // Without a consumer receipt, a producer-asserted verification claim
+        // (verification_status, producer identity, or a declared trust level)
+        // is declarative only and must not satisfy a requirement. Plain
+        // unclaimed evidence keeps the policy floor.
+        let claimed = envelope.verification_status == abe_evidence::VerificationStatus::Verified
+            || envelope.producer_identity.is_some()
+            || envelope.consumer_verified
+            || envelope.effective_trust_level.is_some()
+            || envelope.trust_level != abe_evidence::TrustPolicy::unverified_policy_level(envelope);
+        return if claimed {
+            abe_evidence::TrustLevel::Unverified
+        } else {
+            abe_evidence::TrustPolicy::unverified_policy_level(envelope)
+        };
+    };
+    TrustPolicy::effective_trust_at(envelope, Some(receipt), now)
+}
+
 fn evidence_item(
     timeline: &ExecutionTimeline,
     envelope: &EvidenceEnvelope,
+    receipts: &[VerificationReceipt],
     payloads_supplied: bool,
 ) -> AssuranceEvidenceItem {
     let tool_call_id = envelope
@@ -373,7 +429,7 @@ fn evidence_item(
         producer: envelope.producer.clone(),
         producer_kind: envelope.producer_kind.as_str().to_string(),
         source_ref: envelope.source_ref.clone(),
-        trust_level: envelope.trust_level.as_str().to_string(),
+        trust_level: consumer_level(envelope, receipts).as_str().to_string(),
         verification_status: verification_status_name(envelope.verification_status).to_string(),
         integrity_reverified: payloads_supplied && !envelope.payload_ref.trim().is_empty(),
         linked_events,
@@ -398,6 +454,7 @@ fn verification_status_name(status: abe_evidence::VerificationStatus) -> &'stati
 fn requirement_gap_detail(
     binding: &EvidenceRequirementBinding<'_>,
     evidence: &[EvidenceEnvelope],
+    receipts: &[VerificationReceipt],
 ) -> String {
     if let Some(gap) = binding.requirement_gap() {
         return format!(
@@ -409,14 +466,25 @@ fn requirement_gap_detail(
         .iter()
         .find(|envelope| binding.evidence_type_matches(envelope));
     match nearest {
-        Some(candidate) => match binding.gap(candidate) {
-            Some(gap) => format!(
-                "no envelope satisfies the binding; nearest candidate `{}` misses `{}`",
-                candidate.evidence_id,
-                gap.dimension()
-            ),
-            None => "no envelope satisfies the binding".to_string(),
-        },
+        Some(candidate) => {
+            let level = consumer_level(candidate, receipts);
+            match binding.gap_with_level(candidate, Some(level)) {
+                Some(gap) => {
+                    let mut detail = format!(
+                        "no envelope satisfies the binding; nearest candidate `{}` misses `{}`",
+                        candidate.evidence_id,
+                        gap.dimension()
+                    );
+                    if level == TrustLevel::Unverified {
+                        detail.push_str(
+                            " — no consumer verification receipt; trust cannot be established without one",
+                        );
+                    }
+                    detail
+                }
+                None => "no envelope satisfies the binding".to_string(),
+            }
+        }
         None => format!(
             "no envelope carries evidence_type `{}` (producer_kind `{}`, source `{}`)",
             binding.evidence_type,

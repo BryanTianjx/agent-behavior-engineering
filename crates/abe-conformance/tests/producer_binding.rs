@@ -18,7 +18,11 @@ use abe_conformance::{
 };
 use abe_contract::RuntimeContract;
 use abe_core::StableId;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+
+#[path = "../src/test_support.rs"]
+mod trust;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -53,7 +57,13 @@ fn producer_of(event: &RuntimeEvent) -> Option<String> {
 #[test]
 fn producer_bound_collector_closes_the_provenance_chain_from_real_collection() {
     let contract = contract();
-    let envelopes = envelopes();
+    let mut envelopes = envelopes();
+    let receipts = trust::sign_and_verify(&mut envelopes);
+    let receipt_map: HashMap<String, abe_evidence::VerificationReceipt> = envelopes
+        .iter()
+        .zip(&receipts)
+        .map(|(envelope, receipt)| (envelope.evidence_id.as_str().to_string(), receipt.clone()))
+        .collect();
     let env_refs: Vec<&abe_evidence::EvidenceEnvelope> = envelopes.iter().collect();
     let execution_id = id("exec:local");
     let tool_call_id = id("tc-1");
@@ -87,10 +97,11 @@ fn producer_bound_collector_closes_the_provenance_chain_from_real_collection() {
         );
     }
 
-    let chain = ProvenanceChain::from_execution(
+    let chain = ProvenanceChain::from_execution_with_receipts(
         &contract,
         &events,
         env_refs.as_slice(),
+        &receipt_map,
         "conformance:report",
     );
     assert_eq!(
@@ -103,7 +114,9 @@ fn producer_bound_collector_closes_the_provenance_chain_from_real_collection() {
 
     // The report carries the same verdict — it is derived from the same
     // events the collector wrote, not from a separately constructed fixture.
-    let report = ConformanceEngine::new().check(&contract, &events, &envelopes);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check(&contract, &events, &envelopes);
     assert_eq!(report.provenance_verdict, Some(ChainVerdict::Verified));
 }
 

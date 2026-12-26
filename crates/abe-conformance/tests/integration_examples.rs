@@ -26,6 +26,9 @@ use abe_contract::{RuntimeCompatibility, RuntimeContract};
 use abe_core::{Digest, StableId};
 use abe_evidence::{EvidenceEnvelope, TrustPolicy};
 
+#[path = "../src/test_support.rs"]
+mod trust;
+
 /// The five integration directories.
 const INTEGRATION_DIRS: &[&str] = &["codex", "hermes", "claude", "generic", "runtime-contract"];
 
@@ -429,11 +432,12 @@ fn reference_sample_is_conformant_with_payloads() {
     let contract = shipped_contract();
     let events = load_events("runtime-contract");
     let mut evidence = load_evidence("runtime-contract");
-    verify_consumer_evidence(&mut evidence);
+    let _receipts = trust::sign_and_verify(&mut evidence);
     let repository = DirectoryPayloadRepository::new(integration_dir("runtime-contract"));
 
-    let report =
-        ConformanceEngine::new().check_with_payloads(&contract, &events, &evidence, &repository);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check_with_payloads(&contract, &events, &evidence, &repository);
 
     assert!(
         report.violations.is_empty(),
@@ -469,15 +473,6 @@ fn load_evidence(name: &str) -> Vec<EvidenceEnvelope> {
     let raw = read_integration_file(name, "evidence.example.json");
     serde_json::from_str(&raw)
         .unwrap_or_else(|e| panic!("integrations/{name}: evidence failed to parse: {e}"))
-}
-
-/// Marks the reference example's evidence as consumer-verified with the consumer's effective
-/// trust level; the JSON fixture carries producer claims, not consumer verification.
-fn verify_consumer_evidence(evidence: &mut [EvidenceEnvelope]) {
-    for envelope in evidence {
-        envelope.consumer_verified = true;
-        envelope.effective_trust_level = Some(envelope.trust_level);
-    }
 }
 
 fn check_stable_id(dir: &str, field: &str, value: &str) {

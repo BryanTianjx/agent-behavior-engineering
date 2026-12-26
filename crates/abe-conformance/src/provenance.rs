@@ -20,7 +20,7 @@
 //! external claims and do not elevate trust beyond what `TrustPolicy` permits.
 
 use abe_contract::RuntimeContract;
-use abe_evidence::{EvidenceEnvelope, TrustLevel, VerificationStatus};
+use abe_evidence::{EvidenceEnvelope, TrustLevel, VerificationReceipt, VerificationStatus};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -250,6 +250,25 @@ impl ProvenanceChain {
         evidence: &[&EvidenceEnvelope],
         report_id: &str,
     ) -> Self {
+        // Without receipts the consumer verification link stays unverified:
+        // the chain never reports `Verified` on the producer's word alone.
+        Self::from_execution_with_receipts(contract, events, evidence, &HashMap::new(), report_id)
+    }
+
+    /// Builds the provenance chain from a REAL execution, with the
+    /// **consumer receipts** that back the consumer verification link.
+    ///
+    /// The `consumer_verification` (6) node is verified only when a consumer
+    /// receipt exists for the evidence envelope **and** is bound to it (same
+    /// evidence id, same execution). The producer's declared
+    /// `verification_status` and `trust_level` are never read as proof.
+    pub fn from_execution_with_receipts(
+        contract: &RuntimeContract,
+        events: &[RuntimeEvent],
+        evidence: &[&EvidenceEnvelope],
+        receipts: &HashMap<String, VerificationReceipt>,
+        report_id: &str,
+    ) -> Self {
         let rt = LinkSourceKind::Runtime;
         let mut chain = ProvenanceChain::new();
 
@@ -302,18 +321,31 @@ impl ProvenanceChain {
         // only when the envelope itself is verified.
         if let Some(envelope) = evidence.first() {
             let envelope_id = envelope.evidence_id.as_str().to_string();
-            let consumer_verified = envelope.verification_status == VerificationStatus::Verified;
+            // The consumer verification link is backed by a receipt, and only
+            // by a receipt: the producer's declared `verification_status` and
+            // `trust_level` are not proof.
+            let receipt = receipts.get(&envelope_id);
+            let consumer_verified = receipt.is_some_and(|receipt| {
+                receipt.evidence_id() == envelope_id
+                    && receipt.execution_id() == envelope.execution_id.as_str()
+            });
+            let trust_level = receipt.map(|receipt| receipt.trust_level());
+            let verification_status = if consumer_verified {
+                VerificationStatus::Verified
+            } else {
+                VerificationStatus::Unverified
+            };
             chain.add_link(ProvenanceChain::evidence_envelope(
                 &envelope_id,
                 rt,
                 consumer_verified,
-                Some(envelope.trust_level),
-                envelope.verification_status,
+                trust_level,
+                verification_status,
             ));
             chain.add_link(ProvenanceChain::consumer_verification(
                 &format!("consumer:{}", envelope_id),
                 consumer_verified,
-                Some(envelope.trust_level),
+                trust_level,
             ));
         }
 
@@ -322,6 +354,19 @@ impl ProvenanceChain {
         // tool_call_id than the linked runtime event, the chain contradicts
         // itself — that is a real contradiction, not an incomplete chain.
         if let (Some(event), Some(envelope)) = (linked_event, evidence.first()) {
+            // Execution binding: the evidence must belong to the execution the
+            // runtime event belongs to. Evidence of another execution is a
+            // contradiction, never a pass.
+            if event.execution_id != envelope.execution_id {
+                chain.mark_contradiction(
+                    5,
+                    format!(
+                        "evidence envelope {} belongs to execution {}, but the linked runtime event \
+                         belongs to execution {}",
+                        envelope.evidence_id, envelope.execution_id, event.execution_id
+                    ),
+                );
+            }
             if let (Some(event_tc), Some(env_tc)) =
                 (event.tool_call_id.as_ref(), envelope.tool_call_id.as_ref())
             {
