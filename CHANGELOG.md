@@ -14,6 +14,53 @@
 
 ## [Unreleased]
 
+### Added — ABE 保障整改与闭环阶段：真实 Hermes Runtime 端到端接入
+
+> 阶段：ABE Assurance Remediation & Closure Phase
+> 关联任务：ABE-TD-001 / TD-002 / TD-004（Issue #113 的技术部分）
+> 关联 Issue：#113
+
+- **Hermes Runtime 适配器** —— 新增 `crates/abe-cli/src/runtime_hermes.rs`：解析真实
+  `hermes chat --format stream-json` 事件流，映射为 ABE `RuntimeEvent` 与 `EvidenceEnvelope`，
+  并经既有 `ToolCallCollector` 绑定 producer `rt:hermes`（不代签外部事件、不编造 IR 引用）。
+  新增采集工具 `crates/abe-cli/src/bin/abe-hermes-capture.rs`：驱动真实进程，
+  失败 / 超时 / 截断 / 空捕获均非零退出。
+- **真实 Runtime E2E** —— 新增 `crates/abe-cli/tests/hermes_real_runtime.rs`（5 个用例）与真实会话夹具
+  `fixtures/runtime/hermes/stream-2026-12-26-001.jsonl`（2 次真实 shell 工具调用，
+  sha256 `074a8e4d…c5`）。**live 路径实测通过**：`ABE_HERMES_LIVE=1` 下对真实 `hermes` 进程
+  执行 17.05s，真实 `session_id` / `tool_call_id`，provenance 链 `Verified`，
+  消费端重算摘要 `VERIFIED`。live 用例受环境变量门控（CI runner 无该运行时与其凭据），
+  CI 跑录制夹具路径；**跳过的 live 运行不计为通过**。
+- **整改基线** —— 新增 `docs/assurance/`（整改执行基线 R1.1、状态跟踪表 R1.2、六个工作包证据区、
+  闭环报告骨架、REV-019 结构化发现表）。登记表升至 R1.26：**无行状态变更**，
+  §5 全表口径 62 条与分布 5 / 51 / 0 / 6 不变。
+
+### Fixed — CI 与 Windows 门禁
+
+- **格式门禁** —— `crates/abe-conformance/src/test_support.rs:52` 不符合 rustfmt 规范，导致
+  `scripts/tests` 的 `test_repository_current_tree_is_formatted` 失败，CI 的 `gate-self-tests`
+  作业为红。`cargo fmt --all` 修复后 **85 项全绿**（字节等价，不改行为语义）。
+- **Windows clippy 作业回归** —— T3 存储收敛（`3b4b1b0`）引入两处平台专属告警：
+  `crates/abe-storage/src/sqlite_index.rs:77` / `:87` 未使用变量（句柄相对打开仅 Linux 可用，
+  但变量在所有平台计算）、`crates/abe-storage/tests/confinement_boundaries.rs:35` / `:39` 死代码
+  （挂载命名空间常量仅 Linux 测试使用），使 `windows-clippy` 作业 **exit 101**。
+  已修复为**仅静默告警**（`#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]` +
+  常量 cfg 化），运行时行为逐平台不变；原生 Windows
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` 现为 **exit 0**。
+
+### Known limitations（本轮**未**完成，不得按已完成引用）
+
+- **适配器的架构落点未裁定** —— ABE-ENG-001 §5 冻结 22 个 crate，且其中没有第三方 Runtime
+  适配器实现的槽位。适配器因此落在 `abe-cli`（L7），**未改动**任何冻结常量；
+  提升为独立 L4 crate 需 **ADR + ABE-ENG-001 R1.1 修订**，属维护者裁定。
+- **签名归属** —— 证据由**适配器**的密钥签名，证明「适配器观察到了该载荷」，
+  **不证明** Hermes 自身身份；Codex 适配器仍因 `codex login status ⇒ Not logged in` 被认证阻塞
+  （登录属用户专属步骤）。
+- **符合性结论** —— Hermes 无契约状态机、事件不带 IR 引用，故 `behavior_element_refs` 为空，
+  符合性报告**不是** `CONFORMANT`（尽管 provenance 链闭合为 `Verified`）。
+- **独立复核** —— `ABE-REV-020` 已发起，**裁定未返回**；本轮**未**申请任何登记表行升级
+  （按登记表 §7 规则 1 / 6）。
+
 ### Added — ABE-REV-019 独立复核报告与治理闭环记录
 
 > 复核基线：`52dc1c4`（冻结快照）；集成后基线：`3b4b1b0`（T1–T4 合并后）

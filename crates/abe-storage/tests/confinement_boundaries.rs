@@ -32,10 +32,12 @@ use abe_storage::{FileStore, SqliteIndex};
 const SKIP_MARKER: &str = "ABE-STORAGE-SKIP";
 
 /// Marker printed by the mount-namespace child once it exercised the boundary.
+#[cfg(target_os = "linux")]
 const MOUNT_CHILD_MARKER: &str = "ABE-STORAGE-MOUNT-CHILD-OK";
 
 /// Environment variable that tells a re-executed child that it already runs
 /// inside a private mount namespace.
+#[cfg(target_os = "linux")]
 const MOUNT_CHILD_ENV: &str = "ABE_STORAGE_MOUNT_CHILD";
 
 /// The bytes that must never be reachable through a project package.

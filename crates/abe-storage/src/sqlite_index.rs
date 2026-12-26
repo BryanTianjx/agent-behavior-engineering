@@ -74,6 +74,10 @@ pub(crate) fn open_confined_connection(path: &Path, label: &str) -> Result<Confi
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    // Only the Linux handle-derived path needs the file name; the other
+    // platforms open the ambient path. The value is still computed on every
+    // platform so the "no file name" error stays the same everywhere.
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
     let file_name = path.file_name().ok_or_else(|| {
         Error::Other(format!(
             "cannot open {label}: {} has no file name",
@@ -84,6 +88,10 @@ pub(crate) fn open_confined_connection(path: &Path, label: &str) -> Result<Confi
     // The directory that holds the database is opened first, as a handle.
     // A missing directory is an error: the database is not created in a
     // directory the caller did not ask for.
+    // The directory handle is opened on every platform — a missing
+    // directory is an error everywhere — but only Linux can turn it into a
+    // handle-derived path, so on the other platforms it is not read.
+    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
     let parent = ConfinedResolver::open_existing_directory(parent_path)
         .map_err(|error| Error::Other(format!("cannot open {label}: {error}")))?;
 

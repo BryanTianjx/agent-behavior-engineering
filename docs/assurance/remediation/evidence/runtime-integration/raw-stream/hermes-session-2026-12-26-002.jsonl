@@ -1,0 +1,7 @@
+{"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1798273455931}
+{"type": "tool_use", "name": "terminal", "tool_call_id": "call-eacfc49b-3716-4aa4-b6e4-84f43525cd10", "input": {"command": "echo abe-td-003-probe"}, "timestamp": 1798273464298}
+{"type": "tool_result", "name": "terminal", "tool_call_id": "call-eacfc49b-3716-4aa4-b6e4-84f43525cd10", "output": "{\"output\": \"abe-td-003-probe\", \"exit_code\": 0, \"error\": null}", "duration_ms": 498, "is_error": false, "timestamp": 1798273464797}
+{"type": "text", "text": "\n\nabe", "timestamp": 1798273467726}
+{"type": "text", "text": "-td-0", "timestamp": 1798273467729}
+{"type": "text", "text": "03-probe", "timestamp": 1798273467729}
+{"type": "result", "session_id": "local-9825dafc302aadbf6c2fb5a32bf2eba239ee8ad3122750c579b0700ac966dbed", "exit_code": 0, "text": "abe-td-003-probe", "tokens": {"input": 62088, "output": 131, "total": 62219, "cache_read": 30352, "cache_write": 0}, "duration_ms": 11946, "timestamp": 1798273467877}

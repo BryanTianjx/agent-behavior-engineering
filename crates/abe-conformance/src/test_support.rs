@@ -52,8 +52,7 @@ pub fn sign_and_verify(evidence: &mut [EvidenceEnvelope]) -> Vec<VerificationRec
     let verifier = verifier();
     let mut receipts = Vec::new();
     for envelope in evidence {
-        sign_envelope(envelope, KEY_ID, KEY_VERSION, &signing)
-            .expect("fixture evidence signs");
+        sign_envelope(envelope, KEY_ID, KEY_VERSION, &signing).expect("fixture evidence signs");
         let verified = verifier
             .verify_at(envelope, None, NOW)
             .expect("fixture evidence verifies");

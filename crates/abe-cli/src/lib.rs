@@ -11,6 +11,7 @@
 
 pub mod commands;
 pub mod output;
+pub mod runtime_hermes;
 pub mod workspace;
 
 pub use commands::{Cli, Command};

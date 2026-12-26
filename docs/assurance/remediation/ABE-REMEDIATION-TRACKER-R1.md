@@ -1,0 +1,184 @@
+---
+文档类型：整改状态跟踪表
+版本：R1.0
+基线 commit：790022045a7a4330e2965c537dc136fd714e4d5a
+建立日期：2026-12-26
+对应基线：docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md
+状态权威提醒：docs/architecture/assurance-gaps.md（R1.25）
+---
+
+# ABE-REMEDIATION-TRACKER-R1
+
+**本表是 28 项整改任务的唯一实时状态来源。**
+
+> ⚠️ 本表**不是**登记表。登记表行状态（62 条）由 `docs/architecture/assurance-gaps.md` 维护，
+> 按 §7 规则 1 / 6 升级。本表 `VERIFIED` **不自动**导致登记表行 `VERIFIED`
+> （见计划 §3.1、§3.4）。
+
+---
+
+## 1. 状态图例
+
+| 状态 | 含义 | 进入条件 |
+| --- | --- | --- |
+| `OPEN` | 已确认的差距，尚未开始 | 复核判定 + 来源锚点 |
+| `IN_PROGRESS` | 已开工，尚未形成可判定的产出 | 实施方登记开工（任务侧便利态） |
+| `IMPLEMENTED` | 代码/文档已实现，无针对它的独立验证 | 代码位置 `文件:行号` |
+| `TESTED` | 有自动化用例覆盖（含负向），本地门禁通过 | 用例名 + 命令 + 真实输出 |
+| `VERIFIED` | 有**独立于实现方**的复核证据，绑定 commit | 复核报告路径 + 被复核 sha |
+| `CLOSED` | 已在缺陷跟踪系统中关闭 | Issue 编号 + 关闭裁定记录 |
+
+**禁止**：`IMPLEMENTED` → `CLOSED` 直跳。**禁止**：改个状态标签就关缺陷（登记表 §2）。
+
+---
+
+## 2. 工作包进度
+
+| 工作包 | 任务数 | OPEN | IN_PROGRESS | IMPLEMENTED | TESTED | VERIFIED | CLOSED |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P0 真实 Runtime 集成 | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
+| P1 Evidence Trust | 4 | 4 | 0 | 0 | 0 | 0 | 0 |
+| P2 Durable Execution | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| P3 Storage Safety | 4 | 2 | 1 | 0 | 1 | 0 | 0 |
+| P4 Release Assurance | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| P5 CI 与治理 | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
+| **合计（28）** | **28** | **22** | **1** | **0** | **5** | **0** | **0** |
+
+| G 验收项 | 状态 | 阻断项 |
+| --- | --- | --- |
+| G1 Runtime Integration | `IN_PROGRESS` | TD-003（未实施） |
+| G2 Evidence Trust | `OPEN` | TD-006 |
+| G3 Durable Execution | `OPEN` | TD-010 |
+| G4 Storage Safety | `IN_PROGRESS` | TD-016, TD-017, TD-018 |
+| G5 Provenance | `IN_PROGRESS` | TD-008 |
+| G6 Release Assurance | `OPEN` | TD-019 |
+| G7 CI & Governance | `IN_PROGRESS` | TD-025（远端 run 证据仍缺） |
+| G8 Documentation | `OPEN` | 全部前置 |
+
+---
+
+## 3. 任务状态表
+
+### 3.1 P0 · 真实 Runtime 集成验证
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-001 | Hermes 真实 Runtime E2E | — | `TESTED` | `evidence/runtime-integration/` | ABE-REV-020（复核中） | 适配器 `crates/abe-cli/src/runtime_hermes.rs`；采集器 `crates/abe-cli/src/bin/abe-hermes-capture.rs`；E2E `crates/abe-cli/tests/hermes_real_runtime.rs`。**live 路径实跑通过**（`ABE_HERMES_LIVE=1`，17.05s，真实 session id）。live 用例受环境变量门控，CI 不自动跑 |
+| ABE-TD-002 | 多 ToolCall 验证 | TD-001 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实会话含 **2 次**工具调用，复合键唯一、begin/completion 配对；负向：未绑定 producer 时链不得闭合 |
+| ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `OPEN` | — | — | **未实施**。适配器已能处理失败与未完成会话（单测覆盖），但未接入真实崩溃/重启场景 |
+| ABE-TD-004 | Provenance 闭环 | TD-002 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实事件 → 8 阶段链 → 证据 → 消费者 = `Verified`；消费端重算摘要 `VERIFIED` |
+| ABE-TD-005 | 第三方 Runtime 兼容性边界 | TD-001 ~ 004 | `OPEN` | — | — | 需产出能力对照表 |
+
+### 3.2 P1 · Evidence Trust 独立复核
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-006 | 密码学路径复核 | — | `OPEN` | — | — | **须以代码为准核对 REV-019 §2.1（REM-R1-F02）** |
+| ABE-TD-007 | Evidence 完整性（负向） | TD-006 | `OPEN` | — | — | 篡改/删除/截断/重排四类 |
+| ABE-TD-008 | Provenance 可信性 | TD-006, TD-004 | `OPEN` | — | — | 须区分「已断言」与「已核验」 |
+| ABE-TD-009 | Trust 边界 | TD-006, TD-007 | `OPEN` | — | — | 越权场景六类 |
+
+### 3.3 P2 · Durable Execution 独立复核
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-010 | 崩溃一致性 | — | `OPEN` | — | — | 崩溃点矩阵 |
+| ABE-TD-011 | 幂等恢复 | TD-010 | `OPEN` | — | — | — |
+| ABE-TD-012 | 部分完成恢复 | TD-010 | `OPEN` | — | — | — |
+| ABE-TD-013 | 外部副作用验证 | TD-011 | `OPEN` | — | — | 须含 exactly-once 限定措辞成文 |
+| ABE-TD-014 | Indeterminate 状态处理 | TD-010 | `OPEN` | — | — | UNKNOWN / RECONCILIATION_REQUIRED |
+
+### 3.4 P3 · Storage Safety 与 Windows 原生验证
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-015 | Windows 原生 Junction 验证 | — | `TESTED` | `evidence/storage-safety/` | 待独立复核 | **原生 Windows 11 实跑**：5 个 junction 负向全通过（read / write / delete / rename + 经词法遍历的 junction 文件），exit 0 |
+| ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `OPEN` | — | — | 不含 junction 之外的变体 |
+| ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `OPEN` | — | — | — |
+| ABE-TD-018 | 跨平台行为一致性 | TD-015 ~ 017 | `OPEN` | — | — | 差异须逐项登记 |
+
+### 3.5 P4 · Release Assurance
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-019 | Artifact Digest 复核 | — | `OPEN` | — | — | — |
+| ABE-TD-020 | Toolchain 证据固化 | — | `OPEN` | — | — | — |
+| ABE-TD-021 | Policy Decision 证据 | TD-019, TD-020 | `OPEN` | — | — | 83 条例外须重新核验 |
+| ABE-TD-022 | Release Evidence 完整性 | TD-019 ~ 021 | `OPEN` | — | — | — |
+| ABE-TD-023 | 发布独立复核 | TD-022 | `OPEN` | — | — | 复核方须未参与 T1–T4 |
+
+### 3.6 P5 · CI 与仓库治理
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-TD-024 | CI 失败修复 | — | `TESTED` | `evidence/ci-governance/` | 待独立复核 | 已修 **两项**真实失败：REM-R1-F01（`cargo fmt --all`）与 REM-R1-F06（原生 Windows clippy 101 → 0）。`scripts/tests` 85 项全绿 |
+| ABE-TD-025 | CI 可复现性 | TD-024 | `OPEN` | — | — | 远端 run 证据缺失 |
+| ABE-TD-026 | main 分支保护 | TD-024 | `OPEN` | — | — | **外部能力阻塞**：需维护者授权 |
+| ABE-TD-027 | 双仓库状态核对 | TD-024 | `OPEN` | — | — | GitHub / Forgejo / Forgejo LAN |
+| ABE-TD-028 | 最终工作区检查 | TD-023 ~ 027 | `OPEN` | — | — | 须绑定闭环提交 sha |
+
+---
+
+## 3.7 已归档证据（2026-12-26）
+
+| 证据 | 路径 | 摘要 / 要点 |
+| --- | --- | --- |
+| Runtime 集成实现报告 | `evidence/runtime-integration/ABE-RUNTIME-INTEGRATION-E2E-REPORT-R1.0.md` | 实施侧报告，**未经独立复核**；含 7 条范围限制 |
+| Runtime 集成清单 | `evidence/runtime-integration/manifest.json` | 4 条命令 + 5 个产物摘要 |
+| 真实会话原始流 ×2 | `evidence/runtime-integration/raw-stream/*.jsonl` | `074a8e4d…c5`（2 次工具调用）/ `f2b93fb1…89`（第 2 次独立采集） |
+| 仓库夹具 | `fixtures/runtime/hermes/stream-2026-12-26-001.jsonl` | 与第 1 份原始流**字节相同**（`074a8e4d…c5`） |
+| Windows 存储安全清单 | `evidence/storage-safety/manifest.json` | 原生 Windows 11，cmd.exe 调用，D:\abe-td015；junction 负向 **5/5**；workspace 873/0；clippy 0 |
+| CI 治理清单 | `evidence/ci-governance/manifest.json` | 9 条命令全绿；`scripts/tests` 85 项全绿；workspace 909/0 |
+
+**独立复核状态**：`ABE-REV-020` 已于 2026-12-26 发起（复核方未参与实现），
+**裁定未返回**。因此本表**无** `VERIFIED` 状态，登记表亦**未**申请任何行升级。
+
+---
+
+## 4. TUI 可视化工作包（独立，不阻塞）
+
+| ID | 功能 | 优先级 | 依赖 | 状态 |
+| --- | --- | --- | --- | --- |
+| TUI-001 | Project / Model Explorer | P1 | — | `OPEN` |
+| TUI-002 | Graph Viewer | P1 | TUI-001 | `OPEN` |
+| TUI-003 | Traceability | P1 | TUI-001 | `OPEN` |
+| TUI-004 | Execution Monitor | P2 | TUI-002, TD-010 | `OPEN` |
+| TUI-005 | Evidence Viewer | P1 | TUI-001, TD-004 | `OPEN` |
+
+> TUI **不得**成为核心领域模型或执行引擎的依赖（只读消费 IR / 轨迹 / 证据）。
+
+---
+
+## 5. 阻塞登记
+
+| 阻塞项 | 类型 | 影响 | 解除条件 | 负责人 |
+| --- | --- | --- | --- | --- |
+| Codex `Not logged in` | 用户专属步骤 | TD-005 部分 | 用户完成 `codex login` | 用户 |
+| main 分支保护未生效 | 外部能力阻塞 | TD-026 | 维护者配置并留拒绝操作证据 | 维护者 |
+| CI 当前为红（fmt） | **已解除** | TD-024 | `cargo fmt --all` 已执行，`scripts/tests` 85 项全绿 | 实施方 |
+| `windows-clippy` 作业红（T3 回归） | **已解除** | TD-024 | 原生 Windows clippy exit 101 → **0**；但**远端** CI run 证据仍缺 | 实施方 |
+| 远端 CI run 证据缺失 | 外部能力 | TD-025 | GitHub Actions run 产出 `runner_id > 0` / `steps > 0` | 维护者 |
+| Windows `/proc/self/fd` 缺失 | 平台限制 | TD-018 | 显式登记为已知限制并写入正式文档 | 实施方 + 复核方 |
+| ADR 证据例外 83 条待核验 | 待核验 | TD-021 | 到期（2027-06-30）前重新核验 | 实施方 |
+
+---
+
+## 6. 如何更新本表
+
+1. **只改状态列与备注列**，不删行（登记表 §7 规则 2 的同源纪律）。
+2. 状态推进到 `TESTED` 时，必须同时填入**证据列**（用例名 + 门禁命令 + 真实输出）。
+3. 推进到 `VERIFIED` 时，必须同时填入**独立复核列**（复核报告路径 + 被复核 commit sha），
+   且复核报告已归档 `docs/reviews/` 并登记进 `docs/reviews/README.md` 清单。
+4. 推进到 `CLOSED` 时，必须填入 Issue 编号与关闭裁定记录。
+5. 每次更新须在 §7 变更记录追加一行，注明依据。
+6. **不得**在本表内修改登记表行状态，也不得以本表内容作为登记表升级依据。
+
+---
+
+## 7. 变更记录
+
+| 版本 | 日期 | 变更 | 依据 |
+| --- | --- | --- | --- |
+| R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
+| R1.1 | 2026-12-26 | 记录首轮实施结果：ABE-TD-001 / 002 / 004 / 015 / 024 → `TESTED`；ABE-TD-003 保持 `OPEN`。新增 3 条实测发现（REM-R1-F05 适配器无 crate 落点 / F06 `windows-clippy` 回归 / `cargo fmt -a` 非法命令）。独立复核 **ABE-REV-020 已发起**，尚未裁定，故无 `VERIFIED` | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.1；实测：Linux 全量 909/0、原生 Windows clippy 0、原生 Windows `abe-storage` 0（junction 5/5）、live Hermes E2E 通过 |
+| R1.0 | 2026-12-26 | 建立跟踪表：28 项任务 + 5 项 TUI 任务全部 `OPEN`；建立工作包与 G 验收项计数、阻塞登记、更新纪律 | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` R1.0；本机实测基线（897/0；1 项 fmt 失败；Hermes 可用；Windows 路径可用） |

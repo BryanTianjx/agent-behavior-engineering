@@ -1,0 +1,33 @@
+{
+  "task_id": "ABE-TD-024",
+  "work_package": "ci-governance",
+  "baseline_commit": "790022045a7a4330e2965c537dc136fd714e4d5a",
+  "produced_at": "2026-12-26T16:40:00+08:00",
+  "environment": {
+    "os": "Ubuntu 26.04.1 (WSL2) for the Linux gates; Windows 11 native for the Windows gates",
+    "toolchain": "rustc 1.98.1"
+  },
+  "commands": [
+    { "cmd": "cargo fmt --all", "exit_code": 0, "result": "fixed crates/abe-conformance/src/test_support.rs:52 (one folded call)" },
+    { "cmd": "cargo fmt --all --check", "exit_code": 0, "result": "clean" },
+    { "cmd": "cargo clippy --workspace --all-targets --locked -- -D warnings", "exit_code": 0, "result": "0 diagnostics (Linux)" },
+    { "cmd": "python3 -m unittest discover -s scripts/tests", "exit_code": 0, "result": "85 tests OK (was: 1 failure, test_repository_current_tree_is_formatted)" },
+    { "cmd": "python3 scripts/check_assurance_register.py", "exit_code": 0, "result": "PASS (62 rows)" },
+    { "cmd": "python3 scripts/check_adr_consistency.py", "exit_code": 0, "result": "PASS" },
+    { "cmd": "python3 scripts/check_doc_consistency.py", "exit_code": 0, "result": "PASS" },
+    { "cmd": "python3 scripts/check_workflow_yaml.py .github/workflows/ci.yml", "exit_code": 0, "result": "PASS" },
+    { "cmd": "cargo test --workspace --locked --no-fail-fast", "exit_code": 0, "result": "909 passed / 0 failed / 0 ignored (101 test result blocks); the baseline was 897" }
+  ],
+  "artifacts": [],
+  "independent_review": {
+    "report": null,
+    "reviewer": null,
+    "reviewed_commit": null,
+    "verdict": null
+  },
+  "limitations": [
+    "The remote GitHub Actions run evidence (runner_id > 0 / steps > 0) is still not obtained — REV-019 section 1.3 recorded this gap and it remains open.",
+    "Both fixes are local: the CI result itself is only proven by the next remote run.",
+    "The Windows clippy fix silences two platform-specific warnings; the variables are still computed on every platform, so runtime behaviour is unchanged (verified on Linux: abe-storage 60 passed / 0 failed)."
+  ]
+}

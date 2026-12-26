@@ -1,0 +1,59 @@
+{
+  "task_id": "ABE-TD-001",
+  "work_package": "runtime-integration",
+  "baseline_commit": "790022045a7a4330e2965c537dc136fd714e4d5a",
+  "produced_at": "2026-12-26T16:30:00+08:00",
+  "environment": {
+    "os": "Ubuntu 26.04.1 (WSL2) — the capture host",
+    "toolchain": "rustc 1.98.1",
+    "runtime": "hermes v1.0.8 (local a6a705983d77)",
+    "note": "the Hermes runtime is an external agent runtime; it is not part of the ABE workspace"
+  },
+  "commands": [
+    {
+      "cmd": "hermes chat --format stream-json -q 'Use the shell tool to run exactly: echo abe-td-001-probe. Then use the shell tool again to run exactly: echo abe-td-002-probe. Then reply with the two outputs.'",
+      "exit_code": 0,
+      "output_sha256": "074a8e4d4f73a334e27341a432589bb1c5f1a8ce62b50e22d0cd81bbf5bcc3c5"
+    },
+    {
+      "cmd": "cargo run -q -p abe-cli --bin abe-hermes-capture -- --prompt '...' --out .../hermes-session-2026-12-26-002.jsonl",
+      "exit_code": 0,
+      "output_sha256": "f2b93fb19c4d2405db5f7c3cd1a1e4a0d2c6e798df078f732ebf860fc6758789"
+    },
+    {
+      "cmd": "cargo test -p abe-cli --test hermes_real_runtime",
+      "exit_code": 0,
+      "result": "5 passed / 0 failed (the live case is gated on ABE_HERMES_LIVE=1)"
+    },
+    {
+      "cmd": "ABE_HERMES_LIVE=1 cargo test -p abe-cli --test hermes_real_runtime live_hermes -- --nocapture",
+      "exit_code": 0,
+      "result": "1 passed in 17.05s against a real hermes process"
+    }
+  ],
+  "artifacts": [
+    { "path": "raw-stream/hermes-session-2026-12-26-001.jsonl", "sha256": "074a8e4d4f73a334e27341a432589bb1c5f1a8ce62b50e22d0cd81bbf5bcc3c5", "note": "two real shell tool calls; identical bytes to the repo fixture" },
+    { "path": "raw-stream/hermes-session-2026-12-26-002.jsonl", "sha256": "f2b93fb19c4d2405db5f7c3cd1a1e4a0d2c6e798df078f732ebf860fc6758789", "note": "a second, independently captured session (reproducibility)" },
+    { "path": "../../../../../fixtures/runtime/hermes/stream-2026-12-26-001.jsonl", "sha256": "074a8e4d4f73a334e27341a432589bb1c5f1a8ce62b50e22d0cd81bbf5bcc3c5", "note": "the same capture, committed as the CI-visible fixture" }
+  ],
+  "implementation": [
+    { "path": "crates/abe-cli/src/runtime_hermes.rs", "sha256": "223c1a9e8f5aa8ea2a170b86c4d5ca130f02951dee4a5ec48233f2f014154d74" },
+    { "path": "crates/abe-cli/src/bin/abe-hermes-capture.rs", "sha256": "9fba1ec33eeb7f94fd3ed2e287ce743afdc52a7418c5748100a7ea46e22a1f2e" },
+    { "path": "crates/abe-cli/tests/hermes_real_runtime.rs", "sha256": "ef4c76f6f98089a76651723fd241ebd7e7f5df641a7c23d7fd1e92968ee77dde" }
+  ],
+  "independent_review": {
+    "report": null,
+    "reviewer": "independent verifier (dispatched 2026-12-26)",
+    "reviewed_commit": null,
+    "verdict": null,
+    "note": "ABE-REV-020 was dispatched and has not yet returned a verdict. No VERIFIED claim may be made until it does."
+  },
+  "limitations": [
+    "The live path depends on the external Hermes runtime and its provider credentials; the CI-visible test runs against the recorded capture instead, and the live case is gated on ABE_HERMES_LIVE=1. A skipped live run is not a pass.",
+    "Codex is NOT covered: 'codex login status' returns 'Not logged in', and authentication is a user-only step.",
+    "The evidence is signed by the ADAPTER's key, not by the Hermes runtime. The signature attests that the adapter observed the payload; it says nothing about the runtime's own identity.",
+    "behavior_element_refs are left empty because Hermes has no contract state machine and reports no IR references; the conformance report therefore cannot be CONFORMANT even though the provenance chain closes as Verified.",
+    "The collector stamps clock_source = 'system' on the events it writes, while the timestamps themselves come from the Hermes clock; sub-second precision is dropped (second-precision RFC 3339, as the repository's own helpers use).",
+    "The adapter lives in the CLI layer (abe-cli, L7) because ABE-ENG-001 section 5 freezes the workspace at 22 crates and provides no slot for a third-party runtime adapter. Promoting it to a dedicated L4 crate is an ADR-governed change that was NOT performed here."
+  ]
+}

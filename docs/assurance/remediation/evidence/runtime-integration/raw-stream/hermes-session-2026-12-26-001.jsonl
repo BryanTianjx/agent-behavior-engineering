@@ -1,0 +1,14 @@
+{"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1798273072246}
+{"type": "tool_use", "name": "terminal", "tool_call_id": "call-cb7ccc49-b240-487a-b97b-fcf97be04c01", "input": {"command": "echo abe-td-001-probe"}, "timestamp": 1798273084021}
+{"type": "tool_result", "name": "terminal", "tool_call_id": "call-cb7ccc49-b240-487a-b97b-fcf97be04c01", "output": "{\"output\": \"abe-td-001-probe\", \"exit_code\": 0, \"error\": null}", "duration_ms": 519, "is_error": false, "timestamp": 1798273084540}
+{"type": "tool_use", "name": "terminal", "tool_call_id": "call-f30c1f1c-4f11-4d6b-b61f-7965a62aa079", "input": {"command": "echo abe-td-002-probe"}, "timestamp": 1798273084562}
+{"type": "tool_result", "name": "terminal", "tool_call_id": "call-f30c1f1c-4f11-4d6b-b61f-7965a62aa079", "output": "{\"output\": \"abe-td-002-probe\", \"exit_code\": 0, \"error\": null}", "duration_ms": 145, "is_error": false, "timestamp": 1798273084707}
+{"type": "text", "text": "\n\nCommand", "timestamp": 1798273086410}
+{"type": "text", "text": " 1 output:\n\n", "timestamp": 1798273086412}
+{"type": "text", "text": "abe-td-", "timestamp": 1798273086412}
+{"type": "text", "text": "001-pro", "timestamp": 1798273086413}
+{"type": "text", "text": "be\n\nCommand ", "timestamp": 1798273086413}
+{"type": "text", "text": "2 output:\n\nabe", "timestamp": 1798273086438}
+{"type": "text", "text": "-td-0", "timestamp": 1798273086468}
+{"type": "text", "text": "02-probe", "timestamp": 1798273086659}
+{"type": "result", "session_id": "local-5374ba8924ad8e29bb78b9c62aad99b46ad0ff26fb957522540894efb2a56ddf", "exit_code": 0, "text": "Command 1 output:\n\nabe-td-001-probe\n\nCommand 2 output:\n\nabe-td-002-probe", "tokens": {"input": 60771, "output": 182, "total": 60953, "cache_read": 56368, "cache_write": 0}, "duration_ms": 14584, "timestamp": 1798273086831}
