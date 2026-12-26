@@ -29,6 +29,8 @@
 | [ABE-REV-016 Windows Storage / API 路径可移植性独立复核 R1.0](ABE-REV-016-WIN-STORAGE-INDEPENDENT-REVIEW_R1.0.md) | `ce985b0` / `4b9fdcc` / `a340db1` / `4e50264`（tree `36cb4a431dc17affdd5b90b191fd3212bafca2b9`） | AC-1 PASS / AC-2 PASS / AC-3 PASS（附 P3-1 说明）；P0/P1 = 0，P2 = 2（非阻塞），P3 = 5 | 1) Windows 写/删/改名侧负向未逐项执行（仅读侧 junction）；2) 仅覆盖 junction（`/J`），`/D` 符号链接、one-way/reparse point、cloud-placeholder 未覆盖——不暗示所有 reparse tag 已覆盖；3) 18 项 installer 的独立 E2E 复核未做（仅本地重跑 18 项 OK 佐证计数，需网络）；4) Windows clippy 门失败（P2-1）不在三条 AC 判据内 |
 
 
+| [ABE-REV-019 Independent Review R1.0](ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md) | `52dc1c4`（冻结基线）/ `3b4b1b0`（T1–T4 集成后基线漂移状态） | NOT READY / Engineering Preview 维持；#111 CONFIRMED、#112/#114/#115/#116 DESIGN GAP（T1–T4 已整改，待独立复核）、#113 INSUFFICIENT EVIDENCE（唯一未关闭 P0） | 1) 无真实第三方 Agent Runtime 的端到端证据（Codex 认证阻塞，登录属用户专属步骤）；2) Windows 侧负向（junction / reparse point / symlink-swap 竞态）本机（WSL2 Linux）不可实跑；3) T1–T4 整改条目未获独立复核，按登记表 §7 规则 1/6 不得自行升 `VERIFIED`；4) GitHub Actions 远端 run 的 `runner_id > 0` / `steps > 0` 证据未取得 |
+
 | [ABE-AUD-003-F02 Deep-Gate Independent Review R1.0](ABE-AUD-003-F02-DEEP-GATE-INJECTION-INDEPENDENT-REVIEW_R1.0.md) | `52dc1c4` / `e5253ef` | PASS（Linux 范围），P0/P1/P2 = 0，P3 = 5（非阻塞） | 1) 注入验证在本地完成，未在 GitHub Actions CI 中运行；2) 仓库中无 proptest/quickcheck 等 property-test 框架；3) 注入仅在 main 分支 push 时运行，PR 事件将被跳过；4) `test_deep_gate_negative.py` 未编入任何 CI 作业；5) 尚无 GitHub Actions 运行直接执行注入失败行为的记录 |
 
 ## 归档说明

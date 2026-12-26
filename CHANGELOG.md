@@ -14,6 +14,34 @@
 
 ## [Unreleased]
 
+### Added — ABE-REV-019 独立复核报告与治理闭环记录
+
+> 复核基线：`52dc1c4`（冻结快照）；集成后基线：`3b4b1b0`（T1–T4 合并后）
+> 关联 Issue：#111、#112、#113、#114、#115、#116
+
+- **独立复核报告 R1.0** —— 新增 `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`，
+  对 Issue #111–#116 逐项给出四类判定（`CONFIRMED` / `NOT REPRODUCED` / `DESIGN GAP` /
+  `INSUFFICIENT EVIDENCE`）：#111 `CONFIRMED`；#112（Evidence Trust，P0）、#114（Durable Execution，P0）、
+  #115（Storage TOCTOU，P1）、#116（Release Gates，P1）判 `DESIGN GAP`，分别由 T1/T2/T3/T4 整改落地但
+  **尚未取得独立复核**；#113（真实 Runtime E2E，P0）判 `INSUFFICIENT EVIDENCE`——真实第三方 Agent Runtime
+  的端到端证据仍缺失（Codex 适配器因 `codex login status ⇒ Not logged in` 被认证阻塞，登录属用户专属步骤），
+  是本轮唯一未关闭的 P0。整体结论**维持 NOT READY FOR PRODUCTION / Engineering Preview**。
+- **复核方法学** —— 冻结基线先行、结论不回改漂移；证据边界显式登记（真实 Runtime E2E、Windows 原生复跑、
+  GitHub Actions `runner_id > 0` / `steps > 0` 三类证据本轮**未取得**，依赖它们的结论一律标
+  `INSUFFICIENT EVIDENCE`，不以「本地绿」替代「远端真跑过」）。
+- **登记表 R1.25** —— `docs/architecture/assurance-gaps.md` 新增 R1.25 变更行登记本次复核；
+  本轮**无行状态变更**（按 §7 规则 1/6，T1–T4 条目最高只能写「待重新验证」，不得自行升 `VERIFIED`），
+  §5 全表口径 62 条与归属分布 5 / 51 / 0 / 6 均不变；顺带修正 R1.24 遗留的版本号内部不一致
+  （文档首行标题此前仍写 `R1.23`、§5 标注 `（R1.23）`，而 §8 变更记录最新行已是 `R1.24`），并把表头基线
+  从 `4e50264` 更新到 `3b4b1b0`。
+- **R2.0 执行记录** —— `docs/roadmaps/ABE-ROADMAP-002_Engineering-Assurance-Closure_R1.0.md` §9 新增
+  「R2.0 Execution Record — REV-019 Independent Review」，记录 T1–T4 的合并顺序（按 T4 → T3 → T2 → T1
+  避免依赖倒置）、四道门禁的当前裁定（Gate A 成立；B / C / D 未达）、#113 作为唯一 open P0 的原因，
+  以及三条显式登记的已知限制（Windows 侧负向本机不可实跑、SQLite 无 `/proc/self/fd`、CI 远端执行证据缺口）。
+- **复核记录集登记** —— `docs/reviews/README.md` 清单新增 REV-019 行，写明复核对象
+  （`52dc1c4` / `3b4b1b0`）、结论与四条范围限制。
+
+
 ### Changed — Repository documentation
 
 - 标准化根目录 README、贡献指南与安全策略之间的职责边界和交叉引用。

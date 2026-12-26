@@ -807,3 +807,60 @@ Gate A must prove that Required Checks actually take effect, not just that the R
 | **F12** | Issue #... | TASK-... | Gate D | ... |
 
 *Note: Specific Issue/TASK mapping should be verified against the current GitHub Issue list and ABE-AUD-005 R1.0 findings.*
+
+---
+
+## 9. R2.0 Execution Record — REV-019 Independent Review (2026-12-26)
+
+This section records the R2.0 phase execution state after the ABE-REV-019
+independent review and the T1–T4 integration. It supplements the roadmap; it
+does not change any Gate verdict.
+
+### 9.1 What was executed
+
+| Track | Delivered | Merged into `main` |
+| --- | --- | --- |
+| **T4** | Fail-closed release gates; formal artifact digests; ADR evidence exceptions register (23 files) | 1st (fast-forward) |
+| **T3** | Handle-relative storage convergence and confinement; `confinement_boundaries.rs` (538 lines) | 2nd |
+| **T2** | Durable execution persistence and idempotency; `execution_store.rs`; three recovery/idempotency test files | 3rd |
+| **T1** | Consumer trust verification with receipt-anchored trust model; wire schema v0.2 migration (22 evidence documents); `scripts/migrate_evidence_schema.py` | 4th |
+
+`main` = `3b4b1b0`, synced to GitHub and Forgejo; all seven feature branches deleted.
+
+### 9.2 Gate impact
+
+| Gate | Verdict | Basis |
+| --- | --- | --- |
+| **Gate A — Engineering Baseline Ready** | Holds | `cargo test --workspace --locked` exit 0 (897 passed / 0 failed / 0 ignored, 77 test binaries); `check_assurance_register.py` / `check_adr_consistency.py` / `check_doc_consistency.py` all PASS |
+| **Gate B — Core Assurance Ready** | Not reached | T1's trust model is implemented but not independently re-reviewed (register §7 rules 1/6 cap it at 待重新验证) |
+| **Gate C — Runtime Assurance Ready** | Not reached | No end-to-end evidence from a real third-party Agent runtime (Issue #113) |
+| **Gate D — Independent Closure Review** | Not reached | Requires a signer independent of the T1–T4 implementers |
+
+### 9.3 The one open P0
+
+Issue **#113** (Provenance chain and real Runtime end-to-end conformance) remains
+`INSUFFICIENT EVIDENCE`. The Codex adapter is blocked by
+`codex login status ⇒ Not logged in`; authentication is a user-only step. Hermes
+(`hermes chat --format stream-json`, emitting `tool_use` / `tool_result` / `result`)
+is a viable substitute runtime for the E2E suite but has not yet been turned into
+a repeatable test suite. This is the single item preventing an upgrade from
+Engineering Preview, and it is an external-capability item, not a code defect.
+
+### 9.4 Explicit known limitations
+
+- Windows-side negatives (junction / reparse point / symlink-swap races) cannot be
+  executed on this host (WSL2 Linux); they must be evidenced by the `path-safety`
+  job (`windows-latest`) or by a maintainer run.
+- SQLite has no `/proc/self/fd` on Windows, so handle-relative opening is expected
+  to close as a "known limitation" under plan R3 — it must be registered explicitly.
+- GitHub Actions remote runs have not yet produced `runner_id > 0` / `steps > 0` evidence.
+
+### 9.5 Cross-references
+
+- Review report: `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`
+- Register: `docs/architecture/assurance-gaps.md` R1.25
+- Evidence archive: `~/.hermes/cache/scratch/abe-rev-008-phase4/`
+- Issues: #111, #112, #113, #114, #115, #116
+
+*Section added 2026-12-26. Verdicts here are declarations backed by the commands
+recorded in the review report; they are not CI or merge evidence.*
