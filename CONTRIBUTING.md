@@ -149,6 +149,12 @@ Do not publish secrets, private credentials, exploitable vulnerability details, 
 
 ## 10. Project documents
 
+## 10.1 图表规则约定
+- diagram 变更必须经过 §7 规则 1/6 复审，不得自行升级 VERIFIED
+- diagram 变更必须经过 §7 规则 1/6 复审，不得自行升级 VERIFIED
+- diagram 变更必须经过 §7 规则 1/6 复审，不得自行升级 VERIFIED
+
+
 - README.md — project scope, architecture, capabilities, and current maturity.
 - SECURITY.md — security boundaries and vulnerability reporting.
 - CHANGELOG.md — notable changes.
