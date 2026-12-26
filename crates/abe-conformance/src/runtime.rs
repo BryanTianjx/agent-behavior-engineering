@@ -22,7 +22,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
+use crate::durable_execution::OutcomeState;
 use crate::events::{Clock, RuntimeEvent, RuntimeEventKind, SystemClock};
+use std::collections::HashMap;
 
 /// Evidence self-name when the contract declares no `runtime_observation` requirement (the Reference Runtime's internal code name).
 const DEFAULT_RUNTIME_SOURCE: &str = "reference-runtime";
@@ -43,6 +45,12 @@ pub enum RejectionReason {
     TransitionNotAllowed,
     /// The action is not allowed in the current state.
     ActionNotAllowedInState,
+    /// The action is explicitly listed in the contract's `prohibited_behaviors`.
+    ProhibitedBehavior,
+    /// The action carries an `unknown_outcome` classification and its previous
+    /// outcome was unknown, so it must not be dispatched again before it has been
+    /// reconciled.
+    UnknownOutcomeNotRetryable,
 }
 
 impl RejectionReason {
@@ -54,6 +62,8 @@ impl RejectionReason {
             RejectionReason::ActionNotAllowed => "action_not_allowed",
             RejectionReason::TransitionNotAllowed => "transition_not_allowed",
             RejectionReason::ActionNotAllowedInState => "action_not_allowed_in_state",
+            RejectionReason::ProhibitedBehavior => "prohibited_behavior",
+            RejectionReason::UnknownOutcomeNotRetryable => "unknown_outcome_not_retryable",
         }
     }
 }
@@ -107,6 +117,12 @@ fn rejection_remediation(reason: RejectionReason) -> &'static str {
         }
         RejectionReason::ActionNotAllowedInState => {
             "dispatch the action only in the states listed by the contract"
+        }
+        RejectionReason::ProhibitedBehavior => {
+            "remove the prohibited behavior from the contract or stop dispatching the action"
+        }
+        RejectionReason::UnknownOutcomeNotRetryable => {
+            "reconcile the unknown outcome with the external system before dispatching the action again"
         }
     }
 }
@@ -177,6 +193,9 @@ pub struct ReferenceRuntime {
     clock: Box<dyn Clock>,
     /// Runtime Adapter (required for interception; None = fail-closed).
     adapter: Option<Box<dyn RuntimeAdapter>>,
+    /// Last recorded outcome state per action (used to refuse an automatic retry of
+    /// an action whose previous outcome was unknown).
+    outcomes_by_action: HashMap<String, OutcomeState>,
     /// Contract verification evidence (proof that the contract was verified before startup).
     contract_verification_evidence: Option<ContractVerificationEvidence>,
 }
@@ -227,6 +246,7 @@ impl ReferenceRuntime {
             event_seq: 0,
             clock: Box::new(SystemClock),
             adapter: None,
+            outcomes_by_action: HashMap::new(),
             contract_verification_evidence: None,
         })
     }
@@ -472,6 +492,43 @@ impl ReferenceRuntime {
         executor: &dyn ToolExecutor,
     ) -> DispatchDecision {
         let action_str = action_id.as_str().to_string();
+
+        // 0. Contract policy enforcement (fail-closed, before anything is
+        // dispatched):
+        //  - a prohibited action must never reach the adapter or the executor;
+        //  - an action classified as `unknown_outcome` whose previous outcome was
+        //    unknown must not be dispatched again before it has been reconciled
+        //    (ABE-IMPL-001 §15 P4: UNKNOWN_OUTCOME is never retried automatically).
+        if let Some(prohibition) = self.prohibited_behavior_for(&action_str) {
+            let message = format!(
+                "action `{action_str}` cannot be dispatched: the Runtime Contract prohibits it ({prohibition})"
+            );
+            self.record_rejection(
+                RejectionReason::ProhibitedBehavior,
+                &message,
+                &[format!("action:{action_str}")],
+                Some(action_id.clone()),
+            );
+            return DispatchDecision::Reject {
+                reason: RejectionReason::ProhibitedBehavior,
+                message,
+            };
+        }
+        if self.unknown_outcome_blocks(&action_str) {
+            let message = format!(
+                "action `{action_str}` cannot be dispatched: its previous outcome is unknown and the contract classifies it as `unknown_outcome` — reconcile with the external system first"
+            );
+            self.record_rejection(
+                RejectionReason::UnknownOutcomeNotRetryable,
+                &message,
+                &[format!("action:{action_str}")],
+                Some(action_id.clone()),
+            );
+            return DispatchDecision::Reject {
+                reason: RejectionReason::UnknownOutcomeNotRetryable,
+                message,
+            };
+        }
 
         // 0. Runtime Adapter interception (fail-closed).
         // Compute the call_id first, then obtain the adapter decision in a
@@ -727,30 +784,35 @@ impl ReferenceRuntime {
             producer: self.producer.clone(),
         });
 
-        // Execute the tool (may fail or return indeterminate)
-        match executor.execute(&call_id, &action_str) {
-            ExecutionOutcome::Succeeded { output } => {
+        // Execute the tool (may fail or return indeterminate).
+        // The outcome is interpreted through the canonical state machine
+        // (`OutcomeState`): exactly one place decides what an outcome means.
+        let outcome = executor.execute(&call_id, &action_str);
+        let state = outcome.state();
+        // Remember the outcome: an action whose previous outcome was unknown must
+        // not be dispatched again before it has been reconciled (P4).
+        self.record_action_outcome(&action_str, state);
+        match state {
+            OutcomeState::Succeeded => {
+                let output = match &outcome {
+                    ExecutionOutcome::Succeeded { output } => output.clone(),
+                    _ => String::new(),
+                };
                 // Record execution outcome with the adapter before returning.
                 if let Some(adapter) = &self.adapter {
-                    adapter.record_execution(
-                        &call_id,
-                        &ExecutionOutcome::Succeeded {
-                            output: output.clone(),
-                        },
-                    );
+                    adapter.record_execution(&call_id, &outcome);
                 }
                 self.record_tool_evidence(&call_id, action_id, &action_str, &output);
                 DispatchDecision::Allow
             }
-            ExecutionOutcome::FailedNoEffect { error } => {
+            OutcomeState::FailedNoEffect => {
                 if let Some(adapter) = &self.adapter {
-                    adapter.record_execution(
-                        &call_id,
-                        &ExecutionOutcome::FailedNoEffect {
-                            error: error.clone(),
-                        },
-                    );
+                    adapter.record_execution(&call_id, &outcome);
                 }
+                let error = match &outcome {
+                    ExecutionOutcome::FailedNoEffect { error } => error.clone(),
+                    _ => String::new(),
+                };
                 let message =
                     format!("the tool call `{call_id}` failed before any side effect: {error}");
                 self.record_rejection(
@@ -764,9 +826,31 @@ impl ReferenceRuntime {
                     message,
                 }
             }
-            ExecutionOutcome::Indeterminate => {
+            OutcomeState::FailedWithEffect => {
                 if let Some(adapter) = &self.adapter {
-                    adapter.record_execution(&call_id, &ExecutionOutcome::Indeterminate);
+                    adapter.record_execution(&call_id, &outcome);
+                }
+                let error = match &outcome {
+                    ExecutionOutcome::FailedWithEffect { error } => error.clone(),
+                    _ => String::new(),
+                };
+                let message = format!(
+                    "the tool call `{call_id}` failed after a side effect was applied: {error}"
+                );
+                self.record_rejection(
+                    RejectionReason::IllegalState,
+                    &message,
+                    &[format!("action:{action_str}")],
+                    Some(action_id.clone()),
+                );
+                DispatchDecision::Reject {
+                    reason: RejectionReason::IllegalState,
+                    message,
+                }
+            }
+            OutcomeState::Indeterminate | OutcomeState::LostResponse => {
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(&call_id, &outcome);
                 }
                 let message = format!(
                     "the tool call `{call_id}` may have taken effect but the result is unknown"
@@ -784,7 +868,10 @@ impl ReferenceRuntime {
             }
             // NotStarted / Started are produced by the admission/recovery layer,
             // not by a synchronous executor invocation.
-            ExecutionOutcome::NotStarted { .. } | ExecutionOutcome::Started => {
+            _ => {
+                if let Some(adapter) = &self.adapter {
+                    adapter.record_execution(&call_id, &outcome);
+                }
                 let message = format!("the tool call `{call_id}` did not start execution");
                 self.record_rejection(
                     RejectionReason::IllegalState,
@@ -798,6 +885,71 @@ impl ReferenceRuntime {
                 }
             }
         }
+    }
+
+    /// The prohibition that explicitly references this action, if any.
+    ///
+    /// Only explicit element references are enforced: a prohibition that names the
+    /// action (or its `action:<id>` element) blocks the dispatch.
+    fn prohibited_behavior_for(&self, action_id: &str) -> Option<String> {
+        let action_ref = format!("action:{action_id}");
+        self.contract
+            .prohibited_behaviors
+            .iter()
+            .find_map(|prohibition| {
+                let reference = prohibition.ir_element_ref.as_deref()?;
+                if reference == action_ref || reference == action_id {
+                    Some(prohibition.prohibition_id.as_str().to_string())
+                } else {
+                    None
+                }
+            })
+    }
+
+    /// Whether an unknown previous outcome blocks another dispatch of this action.
+    ///
+    /// Only actions whose contract retry policy classifies them as
+    /// `unknown_outcome` are blocked: an action with an idempotent retry class
+    /// may be dispatched again because the external system deduplicates it.
+    fn unknown_outcome_blocks(&self, action_id: &str) -> bool {
+        let classified_unknown = self
+            .contract
+            .retry_and_timeout_policies
+            .iter()
+            .find(|policy| policy.action_id.as_str() == action_id)
+            .map(|policy| policy.retry_class == "unknown_outcome")
+            .unwrap_or(false);
+        if !classified_unknown {
+            return false;
+        }
+        self.outcomes_by_action
+            .get(action_id)
+            .map(|state| state.is_unknown())
+            .unwrap_or(false)
+    }
+
+    /// Remember the outcome state of an action.
+    fn record_action_outcome(&mut self, action_id: &str, state: OutcomeState) {
+        self.outcomes_by_action.insert(action_id.to_string(), state);
+    }
+
+    /// The last recorded outcome state of an action.
+    pub fn outcome_state_for(&self, action_id: &str) -> Option<OutcomeState> {
+        self.outcomes_by_action.get(action_id).copied()
+    }
+
+    /// Record the reconciled outcome of an action.
+    ///
+    /// Reconciliation is the only way to unblock an action whose previous outcome
+    /// was unknown: the caller asserts what the external system reported.
+    /// Returns the previously recorded state.
+    pub fn reconcile_action_outcome(
+        &mut self,
+        action_id: &StableId,
+        resolved: OutcomeState,
+    ) -> Option<OutcomeState> {
+        self.outcomes_by_action
+            .insert(action_id.as_str().to_string(), resolved)
     }
 
     /// Produce one Runtime observation evidence (to satisfy the contract's evidence requirements).
@@ -962,7 +1114,12 @@ pub enum AdapterDecision {
 }
 
 /// Outcome of a tool execution (for evidence and reconciliation).
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// The canonical state machine of the Durable Execution Contract is
+/// [`OutcomeState`]. This enum is a detail-carrying view of exactly one outcome
+/// state and delegates to it through [`ExecutionOutcome::state`] — it is kept so
+/// that adapters written against the older API keep compiling.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ExecutionOutcome {
     /// The request was rejected before any execution began (adapter denial,
     /// capability denial, terminated runtime, disallowed action/state). No side
@@ -975,10 +1132,27 @@ pub enum ExecutionOutcome {
     Succeeded { output: String },
     /// The tool call failed before any observable side effect.
     FailedNoEffect { error: String },
+    /// The tool call failed **after** a side effect was applied: the failure and
+    /// the side effect must both be reported, never collapsed into "no effect".
+    FailedWithEffect { error: String },
     /// The external side effect may have occurred but local confirmation is
     /// missing (timeout / lost response) — never falsely report Succeeded or
     /// FailedNoEffect.
     Indeterminate,
+}
+
+impl ExecutionOutcome {
+    /// The canonical outcome state of this outcome.
+    pub fn state(&self) -> OutcomeState {
+        match self {
+            ExecutionOutcome::NotStarted { .. } => OutcomeState::NotStarted,
+            ExecutionOutcome::Started => OutcomeState::Started,
+            ExecutionOutcome::Succeeded { .. } => OutcomeState::Succeeded,
+            ExecutionOutcome::FailedNoEffect { .. } => OutcomeState::FailedNoEffect,
+            ExecutionOutcome::FailedWithEffect { .. } => OutcomeState::FailedWithEffect,
+            ExecutionOutcome::Indeterminate => OutcomeState::Indeterminate,
+        }
+    }
 }
 
 /// Health status of a Runtime Adapter.
@@ -1108,20 +1282,15 @@ impl ExecutionReconciler {
         local_outcome: &ExecutionOutcome,
         external_state: Option<String>,
     ) -> bool {
-        let matched = match (local_outcome, &external_state) {
+        let matched = match local_outcome.state() {
             // A locally-recorded success is reconciled only when the external
             // system confirms it.
-            (ExecutionOutcome::Succeeded { .. }, Some(_)) => true,
-            // No external confirmation: not reconciled.
-            (ExecutionOutcome::Succeeded { .. }, None) => false,
+            OutcomeState::Succeeded => external_state.is_some(),
             // Failed before any side effect: nothing external to reconcile.
-            (ExecutionOutcome::FailedNoEffect { .. }, _) => false,
             // Side effect may have occurred but result unknown: cannot reconcile.
-            (ExecutionOutcome::Indeterminate, _) => false,
             // Rejected before start: no execution took place.
-            (ExecutionOutcome::NotStarted { .. }, _) => false,
             // Started but result not yet known: cannot reconcile yet.
-            (ExecutionOutcome::Started, _) => false,
+            _ => false,
         };
         self.reconciliations.push(ReconciliationRecord {
             tool_call_id: tool_call_id.to_string(),
