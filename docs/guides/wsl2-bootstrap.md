@@ -53,7 +53,7 @@ bash tools/scripts/wsl2-bootstrap.sh --skip-formal
 | Rust | 根目录 `rust-toolchain.toml` | `rustup`, `rustc`, `cargo`, 组件清单 |
 | TLA+ TLC | `tools/tla/tool.lock.json` | 既有下载脚本的 SHA-256 校验 + `verify-tool.sh` |
 | Alloy Analyzer | `tools/alloy/tool.lock.json` | checksum 未登记时拒绝安装/执行，不降级绕过 |
-| Java | Ubuntu APT 的 OpenJDK 17 Runtime | `java -version`，最低要求 11 |
+| Java | Ubuntu APT 的默认 headless JRE（发行版提供版本，最低要求 Java 11） | `java -version`，最低要求 11 |
 | Graphviz | Ubuntu APT | `dot -V` + 实际图形渲染 |
 | 其他工程依赖 | Ubuntu APT 仓库 | `dpkg-query` 包安装状态 |
 

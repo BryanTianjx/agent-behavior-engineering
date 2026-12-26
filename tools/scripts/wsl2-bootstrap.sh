@@ -112,7 +112,7 @@ apt_packages=(
   build-essential pkg-config libssl-dev cmake ninja-build
   git curl wget ca-certificates gnupg unzip zip
   python3 python3-venv python3-pip
-  openjdk-17-jre-headless graphviz
+  default-jre-headless graphviz
 )
 
 install_apt_dependencies() {
