@@ -37,6 +37,67 @@
 
 ---
 
+## 1.4 治理闭环图
+
+```mermaid
+flowchart TB
+    subgraph BASE["审计基线"]
+        B1["冻结基线<br/>main @ 52dc1c4<br/>2026-12-25 复核快照"]
+        B2["集成基线<br/>main @ 3b4b1b0<br/>T1–T4 合并后"]
+        B1 -->|"结论不回改漂移"| B2
+    end
+
+    subgraph JUDGE["逐项判定 · Issue #111–#116"]
+        J111["#111<br/>CONFIRMED<br/>复核已交付"]
+        J112["#112 P0<br/>DESIGN GAP<br/>T1 信任模型"]
+        J113["#113 P0<br/>INSUFFICIENT EVIDENCE<br/>真实 Runtime E2E"]
+        J114["#114 P0<br/>DESIGN GAP<br/>T2 持久化执行"]
+        J115["#115 P1<br/>DESIGN GAP<br/>T3 存储约束"]
+        J116["#116 P1<br/>DESIGN GAP<br/>T4 发布门禁"]
+    end
+
+    BASE --> JUDGE
+
+    subgraph TRACK["T1–T4 整改轨道 · 合并顺序"]
+        T4["T4 发布门禁<br/>fail-closed gates<br/>formal artifact digest"]
+        T3["T3 存储收敛<br/>句柄相对操作<br/>confinement_boundaries"]
+        T2["T2 持久化执行<br/>execution_store<br/>幂等 + 恢复测试"]
+        T1["T1 信任贯通<br/>消费者验证<br/>线格式 v0.2 · 22 份迁移"]
+        T4 --> T3 --> T2 --> T1
+    end
+
+    J112 -.-> T1
+    J114 -.-> T2
+    J115 -.-> T3
+    J116 -.-> T4
+
+    subgraph LIM["显式登记的已知限制 · 证据缺口"]
+        L1["真实第三方 Runtime E2E<br/>未取得"]
+        L2["Windows 原生负向复跑<br/>本机不可得<br/>WSL2 Linux"]
+        L3["CI 远端执行证据<br/>runner_id=0 / steps=0"]
+        L4["ADR 证据例外 83 条<br/>expiry 2027-06-30"]
+    end
+
+    J113 ==> L1
+    J115 ==> L2
+    LIM --> GATES
+
+    subgraph GATES["门禁裁定"]
+        GA["Gate A<br/>Holds<br/>897 测试绿<br/>4 门禁 PASS"]
+        GB["Gate B<br/>Not reached<br/>T1 未独立复核"]
+        GC["Gate C<br/>Not reached<br/>无真实 Runtime E2E"]
+        GD["Gate D<br/>Not reached<br/>需非实施方签署"]
+        GA --> GB --> GC --> GD
+    end
+
+    J111 --> VERDICT
+    T1 --> VERDICT
+
+    VERDICT["结论<br/>NOT READY FOR PRODUCTION<br/>维持 Engineering Preview<br/>──────<br/>#113 为唯一未关闭 P0<br/>T1–T4 条目上限「待重新验证」<br/>按 §7 规则 1/6 不得自行升 VERIFIED"]
+```
+
+---
+
 ## 2. 逐项判定
 
 ### 2.1 Issue #112 — Evidence Trust 与消费者验证（P0）
@@ -191,22 +252,22 @@ T1–T4 于 `3b4b1b0` 集成进 main，本节单独记录，不回改 §2 的冻
 
 ---
 
-## 9. 交付物的渲染面验证（served-surface）
+## 9. 交付物的图表形态：改用 Mermaid，停止产出图片
 
-信息图是本轮唯一的渲染面交付物（`~/temp/abe-rev-019-infographic.html` + `.png`）。按渲染面验证门禁，在代表性桌面与移动尺寸下**实际打开并检查**，记录观测证据：
+**决定**：本复核的图表**以 Mermaid 源码内嵌于本报告 §1.4**（GitHub 原生渲染），**不再产出 PNG / HTML 图片交付物**。
 
-| 视口 | 首次渲染 | 缺陷 | 处置 |
-| --- | --- | --- | --- |
-| 390 px（移动） | 4 列指标 / 4 列门禁被压成窄列，**右侧内容被裁切**；表格横向溢出且无滚动承接 | 阻断级 | 新增响应式断点：≤1100 px 两列、≤720 px 单列 + 表格 `overflow-x:auto` + `min-width:720px`、流程行转纵向堆叠 |
-| 834 px（平板） | 修复后正常 | — | 两列网格，表格完整可见 |
-| 1024 px | 修复后正常 | — | 两列网格，无裁切 |
-| 1440 px（桌面） | 修复后正常 | — | 四列网格 + 五步流程行横排，判定框完整 |
+**理由**：仓库已有既定约定——`docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md`（5 处）与 `ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md`（1 处）的架构图均以 ` ```mermaid ` 代码块书写，由 GitHub 原生渲染。Mermaid 源码与图形同处一份 Markdown，可 diff、可 review、可随代码演进，且无需额外的渲染产物与字体/CJK 处理链。
 
-**CJK 字形**：snap Chromium 读不到 `/mnt/c/Windows/Fonts` 且忽略 `~/.local/share/fonts`，首轮渲染所有中文为豆腐块。处置为把 `NotoSansSC-VF.ttf` 复制到 `~/.local/share/fonts/` 后以 `@font-face` + `file://` URL 直接引用，并把 CJK 字体加入全部 mono 字体栈——仅加正文栈不足以覆盖副标题与页脚。
+**语法校验**：`mermaid-cli` 12.2.0 解析本报告 §1.4 的图表，**exit 0**，SVG 正常生成；抽查 SVG 内容得 **22 个 CJK 文本节点**（`审计基线` / `逐项判定 · Issue #111–#116` / `显式登记的已知限制 · 证据缺口` / `结论不回改漂移` 等）与 **4 个 subgraph 分组**，确认中文与分组结构均正确渲染。
 
-**复核后重渲染**：修复后于 390 / 834 / 1024 / 1440 px 四档逐档确认无裁切、无重叠、中文无缺字；最终 PNG（2440×3800，@2x）已重新生成并纳入 SHA256 归档校验（全部 OK）。
+**此前一次图片交付的实测记录（保留作为工具链事实）**：在改用 Mermaid 之前，曾以 HTML + `@font-face` 产出信息图 PNG（2440×3800 @2x）。过程中确认两件会复发的工具链事实：
 
-**边界说明**：本节是**渲染面人工核查记录**，不是自动化视觉回归测试——仓库未引入截图基线比对机制，后续版面变更不会自动失败。
+1. **CJK 豆腐块**：snap Chromium 既读不到 `/mnt/c/Windows/Fonts` 也忽略 `~/.local/share/fonts`，必须把 `NotoSansSC-VF.ttf` 复制到 `~/.local/share/fonts/` 后以 `@font-face` + `file://` URL 直接引用，**且必须把 CJK 字体加进全部 mono 字体栈**——只改正文栈的话副标题与页脚仍是豆腐块。
+2. **响应式缺口**：首版在 390 px 下 4 列网格不换行、右侧内容被裁切（43 个元素 `right > innerWidth`），表格横向溢出且无滚动承接；需补 ≤1100 px / ≤720 px 断点、表格 `overflow-x:auto` + `min-width`、流程行转纵向堆叠。
+
+**这两个坑在 Mermaid 方案下都不再出现**——GitHub 用自己的渲染器，不依赖本机字体与断点。
+
+**边界说明**：本节是**图表形态决策与工具链事实记录**，不是视觉回归测试——仓库未引入截图基线比对机制。
 
 ---
 

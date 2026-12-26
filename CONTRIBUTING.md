@@ -155,3 +155,31 @@ Do not publish secrets, private credentials, exploitable vulnerability details, 
 - LICENSE and NOTICE — legal terms and notices.
 - docs/audits/ — engineering audit findings and remediation baselines.
 - docs/adr/ — architecture decisions.
+
+### 10.1 Diagrams in Markdown
+
+**Write diagrams as Mermaid source inside a ` ```mermaid ` code block. Do not commit rendered
+image files for diagrams.**
+
+Rationale and the conventions this replaces:
+
+- Mermaid source lives next to the prose it explains, so a diagram is diffable and reviewable
+  in the same pull request as the text it supports.
+- GitHub renders Mermaid natively, so no extra renderer, artifact, or build step is needed.
+- Committed images drift silently from the text they illustrate and cannot be regenerated
+  deterministically from a reviewable source.
+
+Conventions:
+
+- Use `flowchart` / `graph` / `sequenceDiagram` / `stateDiagram` as the diagram type.
+- Put Chinese or punctuation-bearing labels in double quotes: `A["节点标签"]`,
+  `subgraph ID["分组标题"]`.
+- Use `<br/>` for line breaks inside a label; avoid raw newlines in a label.
+- Existing examples: `docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md`
+  and `docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md`.
+- Before merging, validate the diagram parses — `mermaid-cli` (`mmdc`) exits non-zero on a
+  syntax error. Rendering to a local file is a check, not a deliverable.
+
+If a diagram genuinely cannot be expressed in Mermaid (a photographic asset, a rendered
+chart with non-reproducible styling), state why in the pull request rather than silently
+committing an image.
