@@ -38,11 +38,15 @@ fn contract() -> RuntimeContract {
     serde_json::from_str(&raw).expect("contract fixture parses")
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test: fixture files always exist under test fixtures directory"
+)]
 fn td003_fixture(name: &str) -> String {
     let path = repo_root()
         .join("fixtures/runtime/hermes")
         .join(format!("{name}.jsonl"));
-    std::fs::read_to_string(&path).expect(&format!("td-003 fixture {name} is readable"))
+    std::fs::read_to_string(&path).unwrap()
 }
 
 fn signing_key() -> SigningKey {

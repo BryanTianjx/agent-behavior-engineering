@@ -23,6 +23,7 @@ use abe_model::{
 
 use abe_backend_bpmn::{parse_bpmn, BpmnBackend, BPMN_SUBSET_VERSION};
 
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn id(raw: &str) -> StableId {
     StableId::new(raw).expect("valid stable id")
 }
@@ -120,6 +121,7 @@ fn artifact(content: &str) -> ModelArtifact {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_parse_hand_written_artifact_recovers_ir_element_ref() {
     let backend = BpmnBackend::new();
     let xml = "<definitions xmlns:abe=\"https://abe.dev/bpmn/extension\"><process id=\"P\">\
@@ -140,6 +142,7 @@ fn positive_parse_hand_written_artifact_recovers_ir_element_ref() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_generate_emits_tasks_extension_refs_and_flows() {
     let backend = BpmnBackend::new();
     let ir = ir_with_workflow();
@@ -166,6 +169,7 @@ fn positive_generate_emits_tasks_extension_refs_and_flows() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_parse_recovers_activities_and_ir_element_refs() {
     let backend = BpmnBackend::new();
     let generated = backend
@@ -197,6 +201,7 @@ fn positive_parse_recovers_activities_and_ir_element_refs() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_validate_accepts_generated_model() {
     let backend = BpmnBackend::new();
     let generated = backend
@@ -212,6 +217,7 @@ fn positive_validate_accepts_generated_model() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_parse_malformed_xml_returns_parse_diagnostics() {
     // Negative input: end tag does not match start tag.
     // ABE-BUG-01 D1: `parse_bpmn` must collect diagnostics before deciding what to return; malformed XML must not be
@@ -230,6 +236,7 @@ fn negative_parse_malformed_xml_returns_parse_diagnostics() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_parse_does_not_register_illegal_activity_identifier() {
     // ABE-BUG-01 D1: diagnostics for illegal activity identifiers were previously discarded; they must now be returned as ABE-PARSE-001
     // error-level diagnostics, and the activity node must not be registered (Err does not hand out a half-built document).
@@ -248,6 +255,7 @@ fn negative_parse_does_not_register_illegal_activity_identifier() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_validate_warns_when_no_activity_is_parsed() {
     let backend = BpmnBackend::new();
     let document = parse_bpmn("<definitions></definitions>").expect("parse empty definitions");
@@ -263,6 +271,7 @@ fn negative_validate_warns_when_no_activity_is_parsed() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_parse_empty_document_yields_empty_ast_with_warning() {
     // ABE-BUG-01 D1: warnings for an empty document (ABE-PARSE-003) were previously discarded; they are now attached to
     // `ModelDocument::diagnostics` — successful parsing does not mean no diagnostics.
@@ -276,6 +285,7 @@ fn boundary_parse_empty_document_yields_empty_ast_with_warning() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_generate_without_actions_keeps_valid_skeleton() {
     let backend = BpmnBackend::new();
     let generated = backend
@@ -298,6 +308,7 @@ fn boundary_generate_without_actions_keeps_valid_skeleton() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_parse_truncated_document_yields_no_activities_but_reports_warnings() {
     // ABE-BUG-01 D1: unclosed activities (ABE-PARSE-004) and empty documents (ABE-PARSE-003) are both
     // non-blocking warnings that must be surfaced with the document rather than discarded.
@@ -328,6 +339,7 @@ fn boundary_parse_truncated_document_yields_no_activities_but_reports_warnings()
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_parse_is_deterministic_for_same_input() {
     let xml = BpmnBackend::new()
         .generate(&ir_with_workflow(), &BackendOptions::default())
