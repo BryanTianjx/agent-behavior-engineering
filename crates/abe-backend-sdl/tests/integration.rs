@@ -24,6 +24,7 @@ use abe_model::{
 
 use abe_backend_sdl::{SdlBackend, SDL_SUBSET_VERSION};
 
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn id(raw: &str) -> StableId {
     StableId::new(raw).expect("valid stable id")
 }
@@ -115,6 +116,7 @@ fn artifact(content: &str) -> ModelArtifact {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_generate_emits_states_transitions_and_guards() {
     let backend = SdlBackend::new();
     let ir = ir_with_states();
@@ -154,6 +156,7 @@ fn positive_generate_emits_states_transitions_and_guards() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_parse_recovers_states_and_initial_terminal_flags() {
     let backend = SdlBackend::new();
     // Subset syntax (without a line-ending terminator) is a form the parser declares support for.
@@ -185,6 +188,7 @@ fn positive_parse_recovers_states_and_initial_terminal_flags() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_parse_recovers_transitions_from_generated_content() {
     let backend = SdlBackend::new();
     let generated = backend
@@ -208,6 +212,7 @@ fn positive_parse_recovers_transitions_from_generated_content() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_round_trip_preserves_initial_and_terminal_flags() {
     // ABE-BUG-01 D2: the generator outputs `state CREATED INITIAL;`, so the parser must first strip the line-ending
     // terminator before judging the kind, otherwise `initial` is lost after generate → parse.
@@ -240,6 +245,7 @@ fn positive_round_trip_preserves_initial_and_terminal_flags() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_validate_accepts_model_parsed_from_generate() {
     let backend = SdlBackend::new();
     let generated = backend
@@ -259,6 +265,7 @@ fn positive_validate_accepts_model_parsed_from_generate() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_validate_rejects_transition_to_unknown_state() {
     let backend = SdlBackend::new();
     let document = ModelDocument {
@@ -300,6 +307,7 @@ fn negative_validate_rejects_transition_to_unknown_state() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_parse_malformed_transition_returns_parse_error() {
     // Negative input: `transition A ->` (missing target state).
     //
@@ -326,6 +334,7 @@ fn negative_parse_malformed_transition_returns_parse_error() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_parse_ignores_unknown_lines_without_panicking() {
     let backend = SdlBackend::new();
     let document = backend
@@ -339,6 +348,7 @@ fn boundary_parse_ignores_unknown_lines_without_panicking() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn negative_parse_rejects_illegal_state_identifier() {
     let backend = SdlBackend::new();
     let result = backend.parse(
@@ -353,6 +363,7 @@ fn negative_parse_rejects_illegal_state_identifier() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_generate_without_states_emits_complete_skeleton() {
     let backend = SdlBackend::new();
     let generated = backend
@@ -372,6 +383,7 @@ fn boundary_generate_without_states_emits_complete_skeleton() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_parse_ignores_comments_and_blank_lines() {
     let backend = SdlBackend::new();
     let document = backend
@@ -391,6 +403,7 @@ fn boundary_parse_ignores_comments_and_blank_lines() {
 /// split on top-level commas, `strip_guard` / `strip_action` both fail to match → `guard=None`,
 /// `action_refs=[]`, leaving only one `unknown SDL effect` warning (the AST silently loses semantics).
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
     let backend = SdlBackend::new();
     // (case name, effects-suffix fragment, expected restored guard text).
@@ -469,6 +482,7 @@ fn boundary_guard_escaped_quotes_keep_guard_and_action_refs() {
 /// `escape_quoted` (generator.rs) and `unescape_quoted` (parser.rs) must be symmetric for `\` and `"`
 /// combinations: after generate → parse the guard text is restored verbatim and action references are not lost.
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
     let backend = SdlBackend::new();
     let guard_texts = [
@@ -524,6 +538,7 @@ fn positive_round_trip_preserves_guard_quotes_and_backslashes() {
 /// Such an unbalanced input cannot be "fixed" — the splitter must degrade to **one warning with no panic**,
 /// it must neither treat a partial suffix as a valid effect nor discard the entire transition line.
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn boundary_unterminated_guard_quote_degrades_to_warning() {
     let backend = SdlBackend::new();
     let document = backend

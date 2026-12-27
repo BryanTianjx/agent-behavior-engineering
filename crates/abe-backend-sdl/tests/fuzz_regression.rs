@@ -12,6 +12,7 @@ fn crash_dir() -> PathBuf {
     repo_root().join("tests").join("fuzz").join("crashes")
 }
 
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn fixture_names() -> Vec<String> {
     let dir = crash_dir();
     let mut names: Vec<String> = std::fs::read_dir(&dir)
@@ -30,6 +31,7 @@ fn fixture_names() -> Vec<String> {
 }
 
 #[test]
+#[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
 fn sdl_crash_fixtures_do_not_panic() {
     let names = fixture_names();
     assert!(
@@ -50,6 +52,7 @@ fn sdl_crash_fixtures_do_not_panic() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn sdl_crash_fixture_is_recorded_in_crashes_md() {
     let md = crash_dir().join("CRASHES.md");
     let content = std::fs::read_to_string(&md).expect("CRASHES.md readable");
