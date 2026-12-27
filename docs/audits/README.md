@@ -8,7 +8,8 @@
 | ABE-AUD-002 | [ABE-AUD-002 全面工程审计与整改基线 R1.0](./ABE-AUD-002_全面工程审计与整改基线_R1.0.md) | 早期工程审计与整改 | 历史 |
 | ABE-AUD-003 | [ABE-AUD-003 全面工程审计与整改基线 R1.0](./ABE-AUD-003_全面工程审计与整改基线_R1.0.md) | Runtime / Evidence / CI / Storage 专项扩展审计 | 历史基线 |
 | ABE-AUD-004 | [ABE-AUD-004 Full Engineering Audit R1.0](./ABE-AUD-004_Full_Engineering_Audit_R1.0.md) | main @ `4e8f8fae0bd4087176eadca7ba2cc94f5d88d918` | 历史基线 |
-| ABE-AUD-005 | [ABE-AUD-005 Full Engineering Audit R1.0](./ABE-AUD-005_Full_Engineering_Audit_R1.0.md) | main @ `506146941cf7342706c75caee1da08c8fd1c9550` | **最新审计；Not Ready；整改开放** |
+| ABE-AUD-005 | [ABE-AUD-005 Full Engineering Audit R1.0](./ABE-AUD-005_Full_Engineering_Audit_R1.0.md) | main @ `506146941cf7342706c75caee1da08c8fd1c9550` | 历史基线（被 ABE-AUD-006 取代） |
+| ABE-AUD-006 | [ABE-AUD-006 全面工程与安全审计 R1.0](./ABE-AUD-006_Full_Engineering_Audit_R1.0.md) | main @ `a808e9caa16bd91263b484af10e6f89a95f4f92a` | **最新审计；NOT READY FOR PRODUCTION；整改开放** |
 
 ## 审计治理规则
 
