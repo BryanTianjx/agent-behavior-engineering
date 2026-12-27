@@ -1214,7 +1214,13 @@ fn stable_id(value: &str) -> Result<StableId, HermesError> {
 ///
 /// Second precision, matching the repository's own timestamp helpers; the
 /// event order is carried by `seq`, not by the timestamp.
+///
+/// A missing timestamp is normalised to `0` by [`parse_stream`]; it is
+/// treated as unknown rather than fabricating the Unix epoch.
 fn timestamp_rfc3339(millis: i64) -> String {
+    if millis == 0 {
+        return String::new();
+    }
     format_rfc3339_utc(millis.div_euclid(1000))
 }
 
@@ -1280,7 +1286,7 @@ mod tests {
 
     #[test]
     fn timestamps_convert_to_rfc3339_utc() {
-        assert_eq!(timestamp_rfc3339(0), "1970-01-01T00:00:00Z");
+        assert_eq!(timestamp_rfc3339(0), "");
         assert_eq!(timestamp_rfc3339(1_767_225_600_000), "2026-01-01T00:00:00Z");
         assert_eq!(timestamp_rfc3339(1_798_273_084_021), "2026-12-26T08:18:04Z");
     }
