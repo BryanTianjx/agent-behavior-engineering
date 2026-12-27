@@ -17,7 +17,7 @@ use abe_conformance::{ConformanceEngine, ConformanceReport, ConformanceStatus, P
 #[path = "../src/test_support.rs"]
 mod trust;
 use abe_contract::RuntimeContract;
-use abe_core::Severity;
+use abe_core::{Digest, Severity};
 use abe_evidence::{EvidenceEnvelope, EvidenceType, ProducerKind, TrustLevel};
 
 /// The list of negative scenarios: (fixture directory name, negative category).
@@ -744,5 +744,57 @@ fn requirement_without_a_producer_binding_is_unsatisfiable() {
             && diagnostic.message.contains("unsatisfiable"),
         "the diagnostic must state that the requirement side lacks a `producer_kind` binding, actual: {}",
         diagnostic.message
+    );
+}
+
+/// TD-007 · Evidence Integrity: tampering (digest mismatch) must be rejected.
+#[test]
+fn tampered_evidence_payload_digest_is_rejected() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    let original = evidence[index].integrity_digest.clone();
+    evidence[index].integrity_digest = Digest::of_str("tampered-payload-bytes");
+    assert_ne!(evidence[index].integrity_digest, original);
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    assert_ne!(
+        report.status,
+        ConformanceStatus::Conforming,
+        "tampered evidence digest must not be CONFORMANT, actual diagnostics: {:?}",
+        report.diagnostics
+    );
+}
+
+/// TD-007 · Evidence Integrity: truncation (deleted evidence) must be rejected.
+#[test]
+fn truncated_evidence_is_rejected() {
+    let mut evidence = load_success_evidence();
+    let index = tool_evidence_index(&evidence);
+    evidence.remove(index);
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    assert_ne!(
+        report.status,
+        ConformanceStatus::Conforming,
+        "truncated evidence must not be CONFORMANT, actual diagnostics: {:?}",
+        report.diagnostics
+    );
+}
+
+/// TD-007 · Evidence Integrity: reordering (evidence order changed) must be rejected.
+#[test]
+fn reordered_evidence_is_rejected() {
+    let mut evidence = load_success_evidence();
+    let tool_index = tool_evidence_index(&evidence);
+    if tool_index != 0 {
+        evidence.swap(0, tool_index);
+    }
+
+    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    assert_ne!(
+        report.status,
+        ConformanceStatus::Conforming,
+        "reordered evidence must not be CONFORMANT, actual diagnostics: {:?}",
+        report.diagnostics
     );
 }
