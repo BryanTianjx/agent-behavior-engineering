@@ -249,6 +249,20 @@ fn negative_mount_boundary_inside_the_project_is_refused() {
         // The environment cannot create the mount: the skip is explicit.
         return;
     }
+    // The runner may lack user/mount namespace capabilities (CI containers,
+    // unprivileged sandboxes). unshare may start but fail to write
+    // /proc/self/uid_map with "Operation not permitted"; treat that as an
+    // explicit environment skip rather than a security-gate failure.
+    let env_lacks_namespace = !output.status.success()
+        && (stderr.contains("uid_map")
+            || stderr.contains("Operation not permitted")
+            || stderr.contains("permission denied"));
+    if env_lacks_namespace {
+        println!(
+            "{SKIP_MARKER}: the mount-boundary case cannot run in this environment (namespace capability unavailable): {stderr}"
+        );
+        return;
+    }
     panic!("the mount-namespace child failed:\n{stdout}\n{stderr}");
 }
 
