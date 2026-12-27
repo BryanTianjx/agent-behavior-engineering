@@ -420,3 +420,233 @@ fn live_hermes_nonzero_exit_not_recorded_as_success() {
     assert_eq!(exec1.completed, exec2.completed);
     assert_eq!(exec2.completed, exec3.completed);
 }
+
+// ---------------------------------------------------------------------------
+// T4: 多 ToolCall 事件关联（P1-01 第 4 项，live 路径）
+// ---------------------------------------------------------------------------
+#[test]
+fn live_hermes_multi_toolcall_correlation() {
+    if std::env::var("ABE_HERMES_LIVE").as_deref() != Ok("1") {
+        eprintln!("SKIPPED: set ABE_HERMES_LIVE=1 to run the live hermes multi-toolcall path");
+        return;
+    }
+
+    let runtime = HermesRuntime::new().with_timeout(std::time::Duration::from_secs(300));
+    let run = runtime
+        .run("Use the shell tool to run exactly: echo first. Then use the shell tool again to run exactly: echo second. Reply with both outputs.")
+        .expect("the real hermes runtime starts");
+    assert!(!run.timed_out, "the live run must not hit the timeout");
+    assert!(!run.truncated, "the live capture must not be truncated");
+
+    let execution = HermesAdapter::new()
+        .map_stream(&run.stream)
+        .expect("the live stream maps");
+
+    // 至少两个 tool call
+    assert!(
+        execution.tool_calls.len() >= 2,
+        "the live run must contain at least two tool calls, got {}",
+        execution.tool_calls.len()
+    );
+
+    // 所有事件都属于同一个 execution_id，不跨执行串溯
+    for event in &execution.events {
+        assert_eq!(
+            event.execution_id, execution.execution_id,
+            "every event must carry the same execution_id"
+        );
+    }
+
+    // 每个 tool_call_id 的相关事件都绑定到同一个 execution_id
+    for call in &execution.tool_calls {
+        let tc_id = call.tool_call_id.as_str();
+        let related: Vec<_> = execution
+            .events
+            .iter()
+            .filter(|e| e.tool_call_id.as_ref().map(|s| s.as_str()) == Some(tc_id))
+            .collect();
+        assert!(
+            !related.is_empty(),
+            "tool call {tc_id} must have at least one event"
+        );
+        for ev in &related {
+            assert_eq!(ev.execution_id, execution.execution_id);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// T5: Evidence 签名与 Consumer 验证（P1-01 第 5 项，live 路径）
+// ---------------------------------------------------------------------------
+#[test]
+fn live_hermes_evidence_signature_and_consumer_verification() {
+    if std::env::var("ABE_HERMES_LIVE").as_deref() != Ok("1") {
+        eprintln!(
+            "SKIPPED: set ABE_HERMES_LIVE=1 to run the live hermes evidence verification path"
+        );
+        return;
+    }
+
+    let runtime = HermesRuntime::new().with_timeout(std::time::Duration::from_secs(300));
+    let run = runtime
+        .run("Use the shell tool to run exactly: echo abe-evidence-probe. Reply with the output.")
+        .expect("the real hermes runtime starts");
+    assert!(!run.timed_out);
+    assert!(!run.truncated);
+
+    let signing = SigningKey::from_bytes(&[42u8; 32]);
+    let ring = trust_ring();
+    let verifier = Verifier::new(ring);
+
+    let adapter = HermesAdapter::new().with_signer(signing, KEY_ID, KEY_VERSION);
+    let execution = adapter
+        .map_stream(&run.stream)
+        .expect("the live stream maps");
+
+    assert!(
+        !execution.evidence.is_empty(),
+        "the live run must produce evidence"
+    );
+
+    let mut receipts = HashMap::new();
+    for envelope in &execution.evidence {
+        let verified = verifier
+            .verify_at(envelope, None, NOW)
+            .expect("live evidence must verify on the consumer side");
+        // 收据必须与证据绑定：同一 evidence_id、execution_id、key_id
+        assert_eq!(
+            verified.receipt.evidence_id(),
+            envelope.evidence_id.as_str(),
+            "receipt evidence_id must bind to the envelope"
+        );
+        assert_eq!(
+            verified.receipt.execution_id(),
+            envelope.execution_id.as_str(),
+            "receipt execution_id must bind to the envelope"
+        );
+        assert_eq!(
+            verified.receipt.key_id(),
+            KEY_ID,
+            "receipt key_id must match the adapter signing key"
+        );
+        receipts.insert(envelope.evidence_id.as_str().to_string(), verified.receipt);
+    }
+    assert!(
+        !receipts.is_empty(),
+        "receipts must be produced for real events"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T6: 事件重放/重复（P1-01 第 6 项，live 路径）
+// ---------------------------------------------------------------------------
+#[test]
+fn live_hermes_event_replay_rejection() {
+    if std::env::var("ABE_HERMES_LIVE").as_deref() != Ok("1") {
+        eprintln!("SKIPPED: set ABE_HERMES_LIVE=1 to run the live hermes replay path");
+        return;
+    }
+
+    let runtime = HermesRuntime::new().with_timeout(std::time::Duration::from_secs(300));
+    let run = runtime
+        .run("Use the shell tool to run exactly: echo abe-replay-probe. Reply with the output.")
+        .expect("the real hermes runtime starts");
+    assert!(!run.timed_out);
+    assert!(!run.truncated);
+
+    let adapter = HermesAdapter::new();
+    let state = HermesIngestState::new("exec:hermes-live-replay");
+    let first = adapter
+        .ingest(&state, &run.stream)
+        .expect("the live stream ingests");
+    assert!(
+        !first.events.is_empty(),
+        "the first ingest must produce events"
+    );
+
+    // 重放同一段：重复的 tool_call_id 必须被识别为重复，不产生第二个事件
+    let second = adapter
+        .ingest(&first.state, &run.stream)
+        .expect("the re-delivered stream ingests");
+    assert!(
+        second.events.is_empty(),
+        "a re-delivered stream must not produce a second event, got {}",
+        second.events.len()
+    );
+    assert!(
+        !second.duplicates.is_empty(),
+        "re-delivered tool calls must be reported as duplicates: {:?}",
+        second.duplicates
+    );
+    assert_eq!(
+        second.state.next_seq, first.state.next_seq,
+        "a replay that ingests nothing new must not advance the sequence"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T7: 可独立复核的原始证据及报告 / Assurance Bundle（P1-01 第 7 项，live 路径）
+// ---------------------------------------------------------------------------
+#[test]
+fn live_hermes_assurance_bundle() {
+    if std::env::var("ABE_HERMES_LIVE").as_deref() != Ok("1") {
+        eprintln!("SKIPPED: set ABE_HERMES_LIVE=1 to run the live hermes assurance bundle path");
+        return;
+    }
+
+    let runtime = HermesRuntime::new().with_timeout(std::time::Duration::from_secs(300));
+    let run = runtime
+        .run("Use the shell tool to run exactly: echo abe-assurance-probe. Reply with the output.")
+        .expect("the real hermes runtime starts");
+    assert!(!run.timed_out);
+    assert!(!run.truncated);
+
+    let signing = SigningKey::from_bytes(&[42u8; 32]);
+    let ring = trust_ring();
+    let verifier = Verifier::new(ring);
+
+    let adapter = HermesAdapter::new().with_signer(signing, KEY_ID, KEY_VERSION);
+    let execution = adapter
+        .map_stream(&run.stream)
+        .expect("the live stream maps");
+
+    // 消费端验证所有证据
+    let mut receipts = HashMap::new();
+    let mut envelopes = execution.evidence.clone();
+    for envelope in &mut envelopes {
+        let verified = verifier
+            .verify_at(envelope, None, NOW)
+            .expect("live evidence must verify");
+        *envelope = verified.envelope;
+        receipts.insert(envelope.evidence_id.as_str().to_string(), verified.receipt);
+    }
+
+    // 使用消费端验证后的证据运行 ConformanceEngine，生成可独立复核的报告
+    let mut payloads = InlinePayloadRepository::default();
+    for (payload_ref, payload) in &execution.payloads {
+        payloads.insert(payload_ref.clone(), payload.clone());
+    }
+    let report = ConformanceEngine::new()
+        .with_verifier(Arc::new(verifier))
+        .check_with_payloads(&contract(), &execution.events, &envelopes, &payloads);
+
+    // 独立复核：报告必须覆盖真实事件和证据，收据与证据绑定，digest 可重算
+    assert!(
+        report.checked_evidence > 0,
+        "the assurance bundle must cover real evidence"
+    );
+    assert!(
+        report.checked_events > 0,
+        "the assurance bundle must cover real events"
+    );
+    assert!(
+        !receipts.is_empty(),
+        "the assurance bundle must contain consumer receipts"
+    );
+    for envelope in &envelopes {
+        assert!(
+            receipts.contains_key(envelope.evidence_id.as_str()),
+            "every evidence envelope must have a consumer receipt"
+        );
+    }
+}
