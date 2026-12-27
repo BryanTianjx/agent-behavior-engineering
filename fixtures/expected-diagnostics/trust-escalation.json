@@ -1,14 +1,30 @@
 {
   "fixture": "trust-escalation",
   "description": "Agent self-reported evidence declares trust_level=human_authorized, exceeding the producer's upper bound",
-  "expected_status": "NON_CONFORMANT",
+  "expected_status": "PARTIAL",
   "expected_diagnostics": [
     {
-      "code": "ABE-CONF-017",
+      "code": "ABE-CONF-010",
       "severity": "error",
       "category": "conformance",
       "element_refs": [
-        "evidence:ev-forged-1"
+        "evidence:EV-CAP"
+      ]
+    },
+    {
+      "code": "ABE-CONF-010",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "evidence:EV-TOOLRESULT"
+      ]
+    },
+    {
+      "code": "ABE-CONF-010",
+      "severity": "error",
+      "category": "conformance",
+      "element_refs": [
+        "evidence:EV-ACCEPT"
       ]
     }
   ]

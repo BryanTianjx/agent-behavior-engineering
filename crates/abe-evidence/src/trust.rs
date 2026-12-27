@@ -821,6 +821,28 @@ mod tests {
         );
     }
 
+    /// P1-02: 生产者自称 ProducerKind::Runtime 并带 producer identity，但无
+    /// Consumer Verification Receipt，不得获得 RuntimeObserved；未经消费者
+    /// 认证的 identity 会导致信任坍塌到 Unverified。
+    #[test]
+    fn runtime_producer_without_receipt_cannot_reach_runtime_observed() {
+        let identity = ProducerIdentity::unauthenticated("key:claimed-runtime", 1);
+        let level = TrustPolicy::effective_trust(
+            &envelope_with_identity(
+                ProducerKind::Runtime,
+                EvidenceType::RuntimeObservation,
+                TrustLevel::RuntimeObserved,
+                identity,
+            ),
+            None,
+        );
+        assert_eq!(
+            level,
+            TrustLevel::Unverified,
+            "runtime producer identity claim without consumer receipt must not reach RuntimeObserved"
+        );
+    }
+
     /// F04: Invalid signature (signature_valid == false) caps trust at SelfReported
     /// even when a signature string is present.
     #[test]

@@ -261,7 +261,7 @@ impl Default for ConformanceEngine {
         Self {
             clock_skew_tolerance_seconds: DEFAULT_CLOCK_SKEW_TOLERANCE_SECONDS,
             verifier: None,
-            strict_no_verifier: false,
+            strict_no_verifier: true,
             clock: Arc::new(SystemTrustClock),
         }
     }

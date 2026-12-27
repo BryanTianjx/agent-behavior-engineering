@@ -168,7 +168,11 @@ impl PayloadRepository for FixedPayloads {
     }
 }
 
-fn run(name: &str, engine: &ConformanceEngine, with_payloads: bool) -> ConformanceReport {
+fn run(name: &str, engine: ConformanceEngine, with_payloads: bool) -> ConformanceReport {
+    // Bare engine: strict_no_verifier, no consumer verifier. Producer-only
+    // claims cannot establish trust (P1-02); matches the fresh engine used
+    // inside `reconstruct_execution_timelines`, so timeline verdict and
+    // `engine.check()` stay byte-identical.
     let contract = contract();
     let events = load_events(name);
     let evidence = load_evidence(name);
@@ -266,7 +270,7 @@ fn every_conformance_fixture_matches_its_expected_diagnostics() {
     for (name, _) in SCENARIOS {
         let expected = load_expected(name);
         let with_payloads = matches!(*name, "forged-digest");
-        let report = run(name, &ConformanceEngine::new(), with_payloads);
+        let report = run(name, ConformanceEngine::new(), with_payloads);
 
         assert_eq!(
             serialized(report.status),
@@ -286,7 +290,7 @@ fn every_conformance_fixture_matches_its_expected_diagnostics() {
 /// AC2: out-of-order events → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn out_of_order_events_are_partial_not_conformant() {
-    let report = run("out-of-order-events", &ConformanceEngine::new(), false);
+    let report = run("out-of-order-events", ConformanceEngine::new(), false);
     assert_eq!(report.status, ConformanceStatus::Partial);
     assert!(
         report.violations.is_empty(),
@@ -302,7 +306,7 @@ fn out_of_order_events_are_partial_not_conformant() {
 /// AC2: missing events → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn missing_events_are_partial_not_conformant() {
-    let report = run("missing-events", &ConformanceEngine::new(), false);
+    let report = run("missing-events", ConformanceEngine::new(), false);
     assert_eq!(report.status, ConformanceStatus::Partial);
     assert!(
         report.violations.is_empty(),
@@ -318,7 +322,7 @@ fn missing_events_are_partial_not_conformant() {
 /// AC2: clock skew → the specific state `PARTIAL` (not CONFORMANT).
 #[test]
 fn clock_skew_is_partial_not_conformant() {
-    let report = run("clock-skew", &ConformanceEngine::new(), false);
+    let report = run("clock-skew", ConformanceEngine::new(), false);
     assert_eq!(report.status, ConformanceStatus::Partial);
     assert!(report
         .diagnostics
@@ -330,7 +334,7 @@ fn clock_skew_is_partial_not_conformant() {
 /// AC3: integrity_digest mismatch → diagnostic + `NON_CONFORMANT`.
 #[test]
 fn forged_digest_is_detected_as_non_conformant() {
-    let report = run("forged-digest", &ConformanceEngine::new(), true);
+    let report = run("forged-digest", ConformanceEngine::new(), true);
     assert_eq!(report.status, ConformanceStatus::NonConforming);
     assert!(
         !report.violations.is_empty(),
@@ -350,10 +354,16 @@ fn forged_digest_is_detected_as_non_conformant() {
             && diagnostic.severity == Severity::Error));
 }
 
-/// AC3: trust_level escalation → diagnostic + `NON_CONFORMANT`.
+/// AC3: trust_level escalation → diagnostic + `NON_CONFORMANT` when the
+/// consumer verifies the evidence. With a verifier attached, the receipt
+/// establishes the consumer-derived ceiling and the producer's self-declared
+/// escalation is flagged (P1-02).
 #[test]
 fn trust_escalation_is_detected_as_non_conformant() {
-    let report = run("trust-escalation", &ConformanceEngine::new(), false);
+    let mut evidence = load_evidence("trust-escalation");
+    trust::sign_and_verify(&mut evidence);
+    let engine = ConformanceEngine::new().with_verifier(trust::verifier_arc());
+    let report = engine.check(&contract(), &load_events("trust-escalation"), &evidence);
     assert_eq!(report.status, ConformanceStatus::NonConforming);
     assert!(!report.violations.is_empty());
     assert!(report
@@ -385,8 +395,11 @@ fn tool_result_claiming_more_than_its_policy_value_is_detected() {
 
     // The old reference Runtime's self-certification: two levels above the policy value
     evidence[index].trust_level = TrustLevel::ExternallyConfirmed;
-
-    let report = ConformanceEngine::new().check(&contract(), &load_success_events(), &evidence);
+    // 修改后的证据由消费者验证器建立收据；strict 默认下无收据不得成立 RuntimeObserved。
+    trust::sign_and_verify(&mut evidence);
+    let report = ConformanceEngine::new()
+        .with_verifier(trust::verifier_arc())
+        .check(&contract(), &load_success_events(), &evidence);
     assert_eq!(
         report.status,
         ConformanceStatus::NonConforming,
@@ -493,7 +506,7 @@ fn matching_payload_produces_no_forgery_diagnostic() {
 fn clock_skew_tolerance_is_configurable() {
     let engine = ConformanceEngine::new().with_clock_skew_tolerance_seconds(4_000);
     assert_eq!(engine.clock_skew_tolerance_seconds(), 4_000);
-    let report = run("clock-skew", &engine, false);
+    let report = run("clock-skew", engine.clone(), false);
     assert!(
         !report
             .diagnostics
@@ -511,7 +524,7 @@ fn clock_skew_tolerance_is_configurable() {
 /// When the payload is missing, integrity must not be claimed as verified (the assurance_note must state this limitation).
 #[test]
 fn absence_of_payload_repository_is_disclosed() {
-    let report = run("out-of-order-events", &ConformanceEngine::new(), false);
+    let report = run("out-of-order-events", ConformanceEngine::new(), false);
     let note = report.assurance_note.expect("assurance note is present");
     assert!(
         note.contains("NOT re-verified"),
