@@ -36,23 +36,23 @@
 
 | 工作包 | 任务数 | OPEN | IN_PROGRESS | IMPLEMENTED | TESTED | VERIFIED | CLOSED |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P0 真实 Runtime 集成 | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
+| P0 真实 Runtime 集成 | 5 | 1 | 0 | 0 | 4 | 0 | 0 |
 | P1 Evidence Trust | 4 | 3 | 0 | 0 | 1 | 0 | 0 |
 | P2 Durable Execution | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| P3 Storage Safety | 4 | 2 | 1 | 0 | 1 | 0 | 0 |
+| P3 Storage Safety | 4 | 3 | 1 | 0 | 0 | 0 | 0 |
 | P4 Release Assurance | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| P5 CI 与治理 | 5 | 4 | 0 | 0 | 1 | 0 | 0 |
-| **合计（28）** | **28** | **19** | **1** | **0** | **8** | **0** | **0** |
+| P5 CI 与治理 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| **合计（28）** | **28** | **22** | **1** | **0** | **5** | **0** | **0** |
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
-| G1 Runtime Integration | `IN_PROGRESS` | TD-003 待独立复核（ABE-REV-020 裁定未返回） |
-| G2 Evidence Trust | `OPEN` | TD-006 |
+| G1 Runtime Integration | `IN_PROGRESS` | TD-001 证据未落盘（§3.7）+ TD-003 待独立复核（ABE-REV-020 裁定未返回） |
+| G2 Evidence Trust | `OPEN` | TD-006（已 `TESTED`，待 REV-020 裁定升 `VERIFIED`） |
 | G3 Durable Execution | `OPEN` | TD-010 |
-| G4 Storage Safety | `IN_PROGRESS` | TD-016, TD-017, TD-018 |
+| G4 Storage Safety | `IN_PROGRESS` | TD-015 证据未落盘（§3.7）+ TD-016, TD-017, TD-018 |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
 | G6 Release Assurance | `OPEN` | TD-019 |
-| G7 CI & Governance | `IN_PROGRESS` | TD-025（远端 run 证据仍缺） |
+| G7 CI & Governance | `IN_PROGRESS` | TD-024 证据未落盘（§3.7）+ TD-025（远端 run 证据仍缺） |
 | G8 Documentation | `OPEN` | 全部前置 |
 
 ---
@@ -63,7 +63,7 @@
 
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ABE-TD-001 | Hermes 真实 Runtime E2E | — | `TESTED` | `evidence/runtime-integration/` | ABE-REV-020（复核中） | 适配器 `crates/abe-cli/src/runtime_hermes.rs`；采集器 `crates/abe-cli/src/bin/abe-hermes-capture.rs`；E2E `crates/abe-cli/tests/hermes_real_runtime.rs`。**live 路径实跑通过**（`ABE_HERMES_LIVE=1`，17.05s，真实 session id）。live 用例受环境变量门控，CI 不自动跑 |
+| ABE-TD-001 | Hermes 真实 Runtime E2E | — | `OPEN` | `evidence/runtime-integration/`（**部分缺失**：实现报告 / manifest / raw-stream 均未落盘，见 §3.7） | ABE-REV-020（复核中） | 适配器 `crates/abe-cli/src/runtime_hermes.rs`；采集器 `crates/abe-cli/src/bin/abe-hermes-capture.rs`；E2E `crates/abe-cli/tests/hermes_real_runtime.rs`。**live 路径实跑通过**（`ABE_HERMES_LIVE=1`，17.05s，真实 session id）。live 用例受环境变量门控，CI 不自动跑。⚠️ 2026-12-27 回退：证据未落盘 |
 | ABE-TD-002 | 多 ToolCall 验证 | TD-001 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实会话含 **2 次**工具调用，复合键唯一、begin/completion 配对；负向：未绑定 producer 时链不得闭合 |
 || ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `TESTED` | `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例：td003_fixtures_are_well_formed、tool_nonzero_exit_is_recorded_as_failure、tool_partial_completion_is_partial_with_diagnostic、collector_restart_does_not_reexecute、recovery_evidence_digest_matches_payload、live_hermes_nonzero_exit_not_recorded_as_success（gated）） + `fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`；命令 `cargo test -p abe-cli --test hermes_exception_recovery`，输出 `test result: ok. 6 passed; 0 failed` | — | 三类中断（非零退出码、部分完成、采集器重启）均在真实 Hermes 录制流上验证；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()` |
 | ABE-TD-004 | Provenance 闭环 | TD-002 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实事件 → 8 阶段链 → 证据 → 消费者 = `Verified`；消费端重算摘要 `VERIFIED` |
@@ -92,10 +92,10 @@
 
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ABE-TD-015 | Windows 原生 Junction 验证 | — | `TESTED` | `evidence/storage-safety/` | 待独立复核 | **原生 Windows 11 实跑**：5 个 junction 负向全通过（read / write / delete / rename + 经词法遍历的 junction 文件），exit 0 |
+| ABE-TD-015 | Windows 原生 Junction 验证 | — | `OPEN` | `evidence/storage-safety/`（**目录不存在**，manifest 未落盘，见 §3.7） | 待独立复核 | **原生 Windows 11 实跑**：5 个 junction 负向全通过（read / write / delete / rename + 经词法遍历的 junction 文件），exit 0。⚠️ 2026-12-27 回退：证据未落盘 |
 | ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `OPEN` | — | — | 不含 junction 之外的变体 |
 | ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `OPEN` | — | — | — |
-| ABE-TD-018 | 跨平台行为一致性 | TD-015 ~ 017 | `OPEN` | — | — | 差异须逐项登记 |
+| ABE-TD-018 | 跨平台行为一致性 | TD-015 ~ 017 | `IN_PROGRESS` | — | — | 差异须逐项登记。⚠️ 2026-12-27 更正：状态列此前误写 `OPEN`，实际按 R1.2 变更记录应为 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做） |
 
 ### 3.5 P4 · Release Assurance
 
@@ -111,7 +111,7 @@
 
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ABE-TD-024 | CI 失败修复 | — | `TESTED` | `evidence/ci-governance/` | 待独立复核 | 已修 **两项**真实失败：REM-R1-F01（`cargo fmt --all`）与 REM-R1-F06（原生 Windows clippy 101 → 0）。`scripts/tests` 85 项全绿 |
+| ABE-TD-024 | CI 失败修复 | — | `OPEN` | `evidence/ci-governance/`（**目录不存在**，manifest 未落盘，见 §3.7） | 待独立复核 | 已修 **两项**真实失败：REM-R1-F01（`cargo fmt --all`）与 REM-R1-F06（原生 Windows clippy 101 → 0）。`scripts/tests` 85 项全绿。⚠️ 2026-12-27 回退：证据未落盘 |
 | ABE-TD-025 | CI 可复现性 | TD-024 | `OPEN` | — | — | 远端 run 证据缺失 |
 | ABE-TD-026 | main 分支保护 | TD-024 | `OPEN` | — | — | **外部能力阻塞**：需维护者授权 |
 | ABE-TD-027 | 双仓库状态核对 | TD-024 | `OPEN` | — | — | GitHub / Forgejo / Forgejo LAN |
@@ -121,17 +121,32 @@
 
 ## 3.7 已归档证据（2026-12-26）
 
-| 证据 | 路径 | 摘要 / 要点 |
-| --- | --- | --- |
-| Runtime 集成实现报告 | `evidence/runtime-integration/ABE-RUNTIME-INTEGRATION-E2E-REPORT-R1.0.md` | 实施侧报告，**未经独立复核**；含 7 条范围限制 |
-| Runtime 集成清单 | `evidence/runtime-integration/manifest.json` | 4 条命令 + 5 个产物摘要 |
-| 真实会话原始流 ×2 | `evidence/runtime-integration/raw-stream/*.jsonl` | `074a8e4d…c5`（2 次工具调用）/ `f2b93fb1…89`（第 2 次独立采集） |
-| 仓库夹具 | `fixtures/runtime/hermes/stream-2026-12-26-001.jsonl` | 与第 1 份原始流**字节相同**（`074a8e4d…c5`） |
-| Windows 存储安全清单 | `evidence/storage-safety/manifest.json` | 原生 Windows 11，cmd.exe 调用，D:\abe-td015；junction 负向 **5/5**；workspace 873/0；clippy 0 |
-| CI 治理清单 | `evidence/ci-governance/manifest.json` | 9 条命令全绿；`scripts/tests` 85 项全绿；workspace 909/0 |
+> ⚠️ **2026-12-27 复核更正**：本节原先引用的 6 个证据路径中，**5 个在仓库中并不存在**
+> （`evidence/runtime-integration/ABE-RUNTIME-INTEGRATION-E2E-REPORT-R1.0.md`、
+> `evidence/runtime-integration/manifest.json`、`evidence/runtime-integration/raw-stream/`、
+> `evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`）。
+> 它们由实施方声称产出，但**从未落盘进仓**。因此依赖这些路径的
+> ABE-TD-001 / ABE-TD-015 / ABE-TD-024 的 `TESTED` 状态**缺少可复跑的仓内证据**，
+> 按本表 §6 规则 2 应回退为 `OPEN`，直至证据落盘。
+> 下表仅保留**经复核确认存在于仓库**的条目。
+
+| 证据 | 路径 | 存在性（2026-12-27 实测） | 摘要 / 要点 |
+| --- | --- | --- | --- |
+| 密码学路径复核报告 | `evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md` | ✅ 存在（git 已跟踪） | 6 链路重跑：信任环加载、密钥版本轮换、撤销标记、过期 `expires_at`、`producer_kind` 绑定、收据字段私有；`cargo test -p abe-evidence` → 70 passed / 0 failed |
+| 密码学路径复核清单 | `evidence/evidence-trust/manifest.json` | ✅ 存在（git 已跟踪） | 复核命令与产物摘要 |
+| 第三方 Runtime 能力对照表 ×5 | `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md` | ✅ 存在（git 已跟踪） | 三态齐全（0 enforced / 3 conditional / 1 native-unbound / 4 not-enforced / 2 unknown）；codex 保留 `Not logged in` 事实 |
+| 真实会话原始流（夹具） | `fixtures/runtime/hermes/stream-2026-12-26-001.jsonl` | ✅ 存在（git 已跟踪） | 与实施方声称的原始流 `074a8e4d…c5` 字节相同 |
+| ~~Runtime 集成实现报告~~ | `evidence/runtime-integration/ABE-RUNTIME-INTEGRATION-E2E-REPORT-R1.0.md` | ❌ **不存在** | 实施方声称产出，**未落盘** |
+| ~~Runtime 集成清单~~ | `evidence/runtime-integration/manifest.json` | ❌ **不存在** | 未落盘 |
+| ~~真实会话原始流 ×2~~ | `evidence/runtime-integration/raw-stream/*.jsonl` | ❌ **不存在** | 未落盘 |
+| ~~Windows 存储安全清单~~ | `evidence/storage-safety/manifest.json` | ❌ **不存在** | 未落盘；原生 Windows 实跑结论无仓内可复跑证据 |
+| ~~CI 治理清单~~ | `evidence/ci-governance/manifest.json` | ❌ **不存在** | 未落盘 |
 
 **独立复核状态**：`ABE-REV-020` 已于 2026-12-26 发起（复核方未参与实现），
 **裁定未返回**。因此本表**无** `VERIFIED` 状态，登记表亦**未**申请任何行升级。
+
+**证据缺口结论（2026-12-27 实测）**：G1 / G4 / G7 三个验收项的仓内证据链不完整，
+在缺失证据落盘并经独立复核前，**不得**申请 REV-020 的 `VERIFIED` 裁定。
 
 ---
 
@@ -179,6 +194,7 @@
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
+| R1.6 | 2026-12-27 | **独立复核更正（本轮）**：§3.7 归档证据表原引用 6 个证据路径，实测 **5 个在仓库中不存在**（`evidence/runtime-integration/ABE-RUNTIME-INTEGRATION-E2E-REPORT-R1.0.md`、`evidence/runtime-integration/manifest.json`、`evidence/runtime-integration/raw-stream/`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`）——实施方声称产出但从未落盘进仓。按 §6 规则 2（`TESTED` 须有「用例名 + 门禁命令 + 真实输出」且证据可复跑），**ABE-TD-001 / TD-015 / TD-024 由 `TESTED` 回退为 `OPEN`**；**ABE-TD-018 状态列由 `OPEN` 更正为 `IN_PROGRESS`**（R1.2 变更记录与 §2 汇总均已如此记载，状态列此前为漏改）。计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**（§2 汇总与逐行状态经脚本交叉核对一致）。G1 / G4 / G7 阻断项补记证据缺口。**结论：G1–G8 未全部满足，不得申请 REV-020 的 `VERIFIED` 裁定** | 实测：`find evidence -type f` 仅 7 个文件（`evidence/evidence-trust/` 2 + `evidence/runtime-integration/` 5 个 capability-matrix）；`evidence/storage-safety/`、`evidence/ci-governance/` 目录不存在；§3.7 六路径逐个 `-e` 存在性核对，5 个 MISSING；`scripts/check_doc_consistency.py` PASS、`scripts/check_assurance_register.py` PASS（62 行）、`cargo fmt --all -- --check` exit 0、`cargo clippy --workspace --all-targets --all-features -- -D warnings` exit 0 |
 | R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
 | R1.3 | 2026-12-26 | ABE-TD-003 由 `OPEN` 转 `TESTED`（三类异常恢复：非零退出码、部分完成、采集器重启）；新增 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例，6 passed / 0 failed）与 3 个 fixture；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()`；计数器同步为 **21 OPEN / 1 IN_PROGRESS / 6 TESTED**；G1 阻塞项改为 "TD-003 待独立复核" | `cargo test -p abe-cli --test hermes_exception_recovery`（6 passed / 0 failed）；`cargo clippy -D warnings` exit 0；`cargo fmt --all` 无 diff；`pytest scripts/tests` 132 passed |
 | R1.4 | 2026-12-26 | ABE-TD-005 由 `OPEN` 转 `TESTED`（第三方 Runtime 兼容性边界）；新增 `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md`（5 个对照表，三态齐全）；计数器同步为 **20 OPEN / 1 IN_PROGRESS / 7 TESTED**；G1 阻塞项保持 "TD-003 待独立复核"（TD-005 不阻塞 G1） | 四门禁全绿：`cargo fmt --all -- --check` 无 diff、`cargo clippy -D warnings` exit 0、`cargo test -p abe-cli -p abe-conformance` 全绿；人工审查 5 个对照表（无伪装 enforced、codex 保留 `Not logged in`） |
