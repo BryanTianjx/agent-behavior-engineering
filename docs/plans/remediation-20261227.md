@@ -1,6 +1,6 @@
 # ABE 主线整改计划（基于 2026-12-27 全面 Code Review）
 
-状态：待用户接受（草稿，未执行任何代码改动）
+状态：【ARCHIVED 已归档】全部 16 项任务（T1–T16）均已完成并本地 commit，未 push。见 git log 76179e9b…e09ac08e。
 审计基准：main @ 6865e972（本地与 github/main 已分支，未推送）
 宪法：`CONTRIBUTING.md`（项目不可协商原则，见下文“宪法检查”）
 

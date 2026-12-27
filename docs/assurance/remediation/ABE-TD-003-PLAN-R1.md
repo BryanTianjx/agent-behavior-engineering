@@ -1,6 +1,6 @@
 # Plan: ABE-TD-003 异常恢复验证（Exception Recovery Verification）
 
-版本：R1.0（已接受，已实施 T1–T7）
+> **状态：【ARCHIVED 已归档】版本 R1.0（已接受，已实施 T1–T7）。** 见 git log 和 `docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` §3.1（ABE-TD-003 状态：TESTED，6 用例 6 passed / 0 failed）。
 基线：main @ 4b87e29
 对应任务卡：`docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` § `ABE-TD-003 — 异常恢复验证`（当前 `TESTED`）
 对应审计发现：Issue #113；`AUD3-F13`；`ABE-AUD-002-F07`
