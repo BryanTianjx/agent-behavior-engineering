@@ -30,8 +30,9 @@ pub use envelope::{EvidenceEnvelope, EvidenceType, ProducerKind, VerificationSta
 pub use integrity::{canonical_digest, IntegrityError};
 pub use trust::{TrustLevel, TrustPolicy};
 pub use verification::{
-    sign_envelope, EvidenceVerifier, InMemoryReplayGuard, ReplayGuard, ReplayKey, TrustAnchor,
-    TrustRing, VerificationError, VerificationReceipt, VerifiedEvidence, Verifier,
+    sign_envelope, EvidenceVerifier, InMemoryReplayGuard, ReplayGuard, ReplayKey,
+    SqliteReplayGuard, TrustAnchor, TrustRing, VerificationError, VerificationReceipt,
+    VerifiedEvidence, Verifier,
 };
 
 /// Re-export of the Ed25519 implementation used by the evidence verifier.

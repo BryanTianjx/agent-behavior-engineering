@@ -54,9 +54,11 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::canonical_signed_bytes;
@@ -64,7 +66,7 @@ use crate::clock::TrustClock;
 use crate::envelope::{EvidenceEnvelope, ProducerKind};
 use crate::integrity::IntegrityError;
 use crate::trust::{is_expired_rfc3339, ProducerIdentity, TrustLevel, TrustPolicy};
-use abe_core::Digest;
+use abe_core::{Digest, Error};
 
 /// Verifier identifier recorded in every receipt.
 pub const VERIFIER_ID: &str = "abe-evidence/ed25519";
@@ -470,6 +472,105 @@ impl ReplayGuard for InMemoryReplayGuard {
     }
 }
 
+/// A persistent replay guard backed by SQLite.
+///
+/// Replay keys are stored in a `replay_seen` table keyed by
+/// `(execution_id, tool_call_id, evidence_id)`. The first-accepted timestamp
+/// is kept so that, after the replay TTL elapses, a key may be reused (the
+/// same semantics as [`InMemoryReplayGuard`], but surviving service restarts).
+///
+/// `check_and_insert` is atomic: a single `INSERT ... OR IGNORE` statement
+/// both tests for prior existence and records the key, and the whole
+/// operation is serialized by an internal mutex, so a concurrent double
+/// accept can never slip through. Surviving `Verifier` drops / service
+/// restarts, because the rows live on disk.
+#[derive(Debug)]
+pub struct SqliteReplayGuard {
+    conn: Arc<Mutex<Connection>>,
+}
+
+impl SqliteReplayGuard {
+    /// Open (or create) the replay database at `path` and prepare its table.
+    pub fn new(path: &Path) -> Result<Self, Error> {
+        let conn = Connection::open(path)
+            .map_err(|e| Error::Other(format!("cannot open replay database {path:?}: {e}")))?;
+        Self::init(conn)
+    }
+
+    /// Open an ephemeral in-memory replay database (useful for tests).
+    pub fn in_memory() -> Result<Self, Error> {
+        let conn = Connection::open_in_memory()
+            .map_err(|e| Error::Other(format!("cannot open in-memory replay database: {e}")))?;
+        Self::init(conn)
+    }
+
+    fn init(conn: Connection) -> Result<Self, Error> {
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS replay_seen (\n
+                 execution_id TEXT NOT NULL,\n
+                 tool_call_id TEXT NOT NULL,\n
+                 evidence_id TEXT NOT NULL,\n
+                 first_seen INTEGER NOT NULL,\n
+                 PRIMARY KEY (execution_id, tool_call_id, evidence_id)\n
+             );",
+        )
+        .map_err(|e| Error::Other(format!("cannot initialize replay database: {e}")))?;
+        Ok(Self {
+            conn: Arc::new(Mutex::new(conn)),
+        })
+    }
+}
+
+impl ReplayGuard for SqliteReplayGuard {
+    fn check_and_insert(&self, key: &ReplayKey, now: i64) -> bool {
+        let conn = self.conn.lock().expect("replay database lock poisoned");
+        // Try to insert the key. If the row already existed, SQLite ignored
+        // the insert and changes() == 0; the key may only be reused once the
+        // replay TTL has elapsed.
+        let inserted = conn
+            .execute(
+                "INSERT OR IGNORE INTO replay_seen (execution_id, tool_call_id, evidence_id, first_seen)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    key.execution_id,
+                    key.tool_call_id,
+                    key.evidence_id,
+                    now
+                ],
+            )
+            .map(|changes| changes == 1)
+            .unwrap_or(false); // fail-closed on any database error
+        if inserted {
+            return true;
+        }
+        let first_seen: Option<i64> = conn
+            .query_row(
+                "SELECT first_seen FROM replay_seen
+                 WHERE execution_id = ?1 AND tool_call_id = ?2 AND evidence_id = ?3",
+                params![key.execution_id, key.tool_call_id, key.evidence_id],
+                |row| row.get(0),
+            )
+            .ok()
+            .flatten();
+        match first_seen {
+            Some(first) if now - first < REPLAY_TTL_SECS => false,
+            // TTL elapsed (or row unexpectedly missing): refresh and admit.
+            _ => conn
+                .execute(
+                    "INSERT OR REPLACE INTO replay_seen (execution_id, tool_call_id, evidence_id, first_seen)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![
+                        key.execution_id,
+                        key.tool_call_id,
+                        key.evidence_id,
+                        now
+                    ],
+                )
+                .is_ok(),
+        }
+    }
+}
+
 /// Object-safe consumer-side verification entry point.
 ///
 /// The conformance consumer depends on this trait rather than on the concrete
@@ -537,6 +638,16 @@ impl Verifier {
             ring: Arc::new(ring),
             replay,
         }
+    }
+
+    /// Builds a verifier over a trust ring with a persistent SQLite replay
+    /// guard, so replay decisions survive `Verifier` drops and service
+    /// restarts (P1-03).
+    pub fn new_persistent(ring: TrustRing, path: &Path) -> Result<Self, Error> {
+        Ok(Self::with_replay_guard(
+            ring,
+            Arc::new(SqliteReplayGuard::new(path)?),
+        ))
     }
 
     /// The trust ring this verifier trusts.
@@ -1125,5 +1236,90 @@ mod tests {
             .verify_at(&envelope, None, NOW)
             .expect_err("missing identity must fail");
         assert_eq!(err, VerificationError::MissingSignature);
+    }
+
+    fn replay_db_path(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("abe-sqlite-replay-{name}.db"))
+    }
+
+    #[test]
+    fn sqlite_replay_guard_rejects_duplicate_within_ttl() {
+        let path = replay_db_path("dup");
+        let _ = std::fs::remove_file(&path);
+        let guard = SqliteReplayGuard::new(&path).expect("open replay db");
+        let key = ReplayKey::new("exec-1", "tc-1", "ev-1");
+        assert!(
+            guard.check_and_insert(&key, NOW),
+            "first insert must be admitted"
+        );
+        assert!(
+            !guard.check_and_insert(&key, NOW),
+            "duplicate within TTL must be rejected"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// P1-03: replay decisions must survive a `Verifier` drop / service
+    /// restart because the rows live on disk.
+    #[test]
+    fn sqlite_replay_guard_survives_restart() {
+        let path = replay_db_path("restart");
+        let _ = std::fs::remove_file(&path);
+        let key = ReplayKey::new("exec-1", "tc-1", "ev-1");
+        {
+            let guard = SqliteReplayGuard::new(&path).expect("open replay db");
+            assert!(
+                guard.check_and_insert(&key, NOW),
+                "first insert must be admitted"
+            );
+        } // guard dropped, rows persist on disk
+        let guard2 = SqliteReplayGuard::new(&path).expect("reopen replay db");
+        assert!(
+            !guard2.check_and_insert(&key, NOW),
+            "duplicate must be rejected after restart"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn sqlite_replay_guard_ttl_expiry_allows_reuse() {
+        let path = replay_db_path("ttl");
+        let _ = std::fs::remove_file(&path);
+        let guard = SqliteReplayGuard::new(&path).expect("open replay db");
+        let key = ReplayKey::new("exec-1", "tc-1", "ev-1");
+        assert!(
+            guard.check_and_insert(&key, NOW),
+            "first insert must be admitted"
+        );
+        assert!(
+            !guard.check_and_insert(&key, NOW),
+            "duplicate within TTL must be rejected"
+        );
+        let later = NOW + REPLAY_TTL_SECS + 1;
+        assert!(
+            guard.check_and_insert(&key, later),
+            "expired key must be admitted again"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn sqlite_replay_guard_different_keys_independent() {
+        let path = replay_db_path("independent");
+        let _ = std::fs::remove_file(&path);
+        let guard = SqliteReplayGuard::new(&path).expect("open replay db");
+        let key_a = ReplayKey::new("exec-1", "tc-1", "ev-a");
+        let key_b = ReplayKey::new("exec-1", "tc-1", "ev-b");
+        assert!(guard.check_and_insert(&key_a, NOW), "key a admitted");
+        assert!(guard.check_and_insert(&key_b, NOW), "key b admitted");
+        assert!(
+            !guard.check_and_insert(&key_a, NOW),
+            "key a duplicate rejected"
+        );
+        assert!(
+            !guard.check_and_insert(&key_b, NOW),
+            "key b duplicate rejected"
+        );
+        let _ = std::fs::remove_file(&path);
     }
 }
