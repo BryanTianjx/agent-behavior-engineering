@@ -1,7 +1,7 @@
 ---
 文档类型：阶段闭环报告骨架
 版本：R1.0（骨架，未裁定）
-基线 commit：790022045a7a4330e2965c537dc136fd714e4d5a
+基线 commit：a808e9caa16bd91263b484af10e6f89a95f4f92a
 建立日期：2026-12-26
 对应基线：docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md
 ---

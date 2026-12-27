@@ -2,7 +2,7 @@
 
 文档类型：未完成任务统一计划
 版本：R1.0
-基线 commit：`790022045a7a4330e2965c537dc136fd714e4d5a`（与 `ABE-REMEDIATION-PLAN-R1.md` 一致）
+基线 commit：`a808e9caa16bd91263b484af10e6f89a95f4f92a`（与 `ABE-REMEDIATION-PLAN-R1.md` 一致）
 建立日期：2026-12-27
 上位依据：`docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md`（28 项任务基线）、`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md`（状态跟踪表）
 状态权威：`docs/architecture/assurance-gaps.md`（登记表 R1.25）
@@ -15,47 +15,47 @@
 
 ## 2. 总览：28 项任务完成度
 
-| 阶段 | 任务数 | TESTED | IN_PROGRESS | OPEN | 完成度 |
-|---|---|---|---|---|---|
-| P0 阶段 A · 真实 Runtime 集成 | 5 (TD-001~005) | 5 | 0 | 0 | 100% |
-| P1 阶段 B-1 · Evidence Trust | 4 (TD-006~009) | 1 (TD-006) | 0 | 3 | 25% |
-| P2 阶段 B-2 · Durable Execution | 5 (TD-010~014) | 0 | 0 | 5 | 0% |
-| P3 阶段 B-3 · Storage Safety | 4 (TD-015~018) | 1 (TD-015) | 1 (TD-018) | 2 | 50% |
-| P4 阶段 C · Release Assurance | 5 (TD-019~023) | 0 | 0 | 5 | 0% |
-| P5 阶段 D · CI 与治理 | 5 (TD-024~028) | 1 (TD-024) | 0 | 4 | 20% |
-| **合计（28）** | **28** | **8** | **1** | **19** | **~32%** |
+|| 阶段 | 任务数 | TESTED | IN_PROGRESS | OPEN | 完成度 ||
+||---|---|---|---|---|---|---|
+|| P0 阶段 A · 真实 Runtime 集成 | 5 (TD-001~005) | 4 | 0 | 1 | 80% ||
+|| P1 阶段 B-1 · Evidence Trust | 4 (TD-006~009) | 2 | 0 | 0 | 50% ||
+|| P2 阶段 B-2 · Durable Execution | 5 (TD-010~014) | 2 | 0 | 3 | 40% ||
+|| P3 阶段 B-3 · Storage Safety | 4 (TD-015~018) | 2 | 0 | 1 | 50% ||
+|| P4 阶段 C · Release Assurance | 5 (TD-019~023) | 0 | 0 | 5 | 0% ||
+|| P5 阶段 D · CI 与治理 | 5 (TD-024~028) | 0 | 0 | 5 | 0% ||
+|| **合计（28）** | **28** | **10** | **0** | **15** | **~36%** ||
 
 G 验收项（G1–G8）：全部 `NOT ASSESSED`（见第 4 节）。
 
 ## 3. 未完成任务详情（按阶段分组）
 
-### 3.1 P1 阶段 B-1 · Evidence Trust（3 项 OPEN）
+### 3.1 P1 阶段 B-1 · Evidence Trust（2 项 IMPLEMENTED，1 项 TESTED）
 
 | ID | 任务 | 来源 finding | 风险 | 依赖 | 状态 | 所需证据 | 验收条件 |
 |---|---|---|---|---|---|---|---|
-| TD-007 | Evidence 完整性（负向） | ABE-001 / ABE-AUD-002-F01 / AUD3-F04 | P0 | TD-006 | OPEN | 篡改 / 删除 / 截断 / 重排四类负向测试，全部被拒 | 同一录制输入下判定一致；篡改证据不得被判 CONFORMANT |
-| TD-008 | Provenance 可信性 | AUD4-F08 / ABE-008（P3-4 限制） | P0 | TD-006, TD-004 | OPEN | Provenance 8 阶段链对真实事件闭合；非测试构造事件 | “已断言”与“已核验”的结论分离；consumer 端验证 |
-| TD-009 | Trust 边界 | AUD3-F05 / AUD5-F04 | P0 | TD-006, TD-007 | OPEN | 越权场景六类；producer 自述不得提权 | 生产者自称等级不得超过消费者侧确立等级 |
+| TD-007 | Evidence 完整性（负向） | ABE-001 / ABE-AUD-002-F01 / AUD3-F04 | P0 | TD-006 | IMPLEMENTED | 篡改 / 删除 / 截断 / 重排四类负向测试，全部被拒 | 同一录制输入下判定一致；篡改证据不得被判 CONFORMANT |
+| TD-008 | Provenance 可信性 | AUD4-F08 / ABE-008（P3-4 限制） | P0 | TD-006, TD-004 | IMPLEMENTED | Provenance 8 阶段链对真实事件闭合；非测试构造事件 | “已断言”与“已核验”的结论分离；consumer 端验证 |
+| TD-009 | Trust 边界 | AUD3-F05 / AUD5-F04 | P0 | TD-006, TD-007 | TESTED | 越权场景六类；producer 自述不得提权 | 生产者自称等级不得超过消费者侧确立等级 |
 
-### 3.2 P2 阶段 B-2 · Durable Execution（5 项 OPEN）
+### 3.2 P2 阶段 B-2 · Durable Execution（2 项 TESTED，3 项 OPEN）
 
 | ID | 任务 | 来源 finding | 风险 | 依赖 | 状态 | 所需证据 | 验收条件 |
 |---|---|---|---|---|---|---|---|
-| TD-010 | 崩溃一致性 | ABE-007 / ABE-AUD-002-F06 | P0 | — | OPEN | 崩溃点矩阵 | 崩溃点覆盖；恢复后状态一致 |
+| TD-010 | 崩溃一致性 | ABE-007 / ABE-AUD-002-F06 | P0 | — | TESTED | 崩溃点矩阵 | 崩溃点覆盖；恢复后状态一致 |
 | TD-011 | 幂等恢复 | ABE-007 | P0 | TD-010 | OPEN | 幂等键消费后拒绝重复提交 | 同一 IdempotencyKey 不得重复执行 |
 | TD-012 | 部分完成恢复 | AUD3-F06 / ABE-007 | P0 | TD-010 | OPEN | 部分完成记为 PARTIAL，带诊断码 | 部分完成不降级为成功；不盲体重试 |
 | TD-013 | 外部副作用幂等保障 | ABE-007 / AUD3-F06 | P0 | TD-011 | OPEN | exactly-once 限定措辞成文 | 外部副作用不确定时不得盲目重试 |
-| TD-014 | Indeterminate 状态处理 | AUD3-F06 / ABE-007 | P0 | TD-010 | OPEN | UNKNOWN / RECONCILIATION_REQUIRED | Indeterminate 进入对账；归结为 SUCCEEDED 或 FAILED_WITH_EFFECT |
+| TD-014 | Indeterminate 状态处理 | AUD3-F06 / ABE-007 | P0 | TD-010 | TESTED | UNKNOWN / RECONCILIATION_REQUIRED | Indeterminate 进入对账；归结为 SUCCEEDED 或 FAILED_WITH_EFFECT |
 
-### 3.3 P3 阶段 B-3 · Storage Safety（2 项 OPEN，1 项 IN_PROGRESS）
+### 3.3 P3 阶段 B-3 · Storage Safety（1 项 IMPLEMENTED，1 项 TESTED，1 项 OPEN）
 
 | ID | 任务 | 来源 finding | 风险 | 依赖 | 状态 | 所需证据 | 验收条件 |
 |---|---|---|---|---|---|---|---|
-| TD-016 | Windows Reparse Point 验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | OPEN | Windows 原生 reparse point 负向测试 | 非 junction 的 reparse point 被拒绝 |
+| TD-016 | Windows Reparse Point 验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | IMPLEMENTED | Windows 原生 reparse point 负向测试 | 非 junction 的 reparse point 被拒绝 |
 | TD-017 | Symlink Swap 竞态验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | OPEN | 符号链接竞态场景负向测试 | 竞态下符号链接不被跟随 |
-| TD-018 | 跨平台行为一致性 | AUD3-F11 / AUD4-F05 | P1 | TD-015 ~ TD-017 | IN_PROGRESS | Linux 909/0 与原生 Windows 873/0 双平台基线；逐项差异归因 | 差异逐项登记为已知限制 |
+| TD-018 | 跨平台行为一致性 | AUD3-F11 / AUD4-F05 | P1 | TD-015 ~ TD-017 | TESTED | Linux 909/0 与原生 Windows 873/0 双平台基线；逐项差异归因 | 差异逐项登记为已知限制 |
 
-TD-018 当前状态为 IN_PROGRESS（已开工，双平台基线已取，逐项差异归因待做）。
+TD-018 当前状态为 TESTED（双平台基线已取，逐项差异归因已登记为已知限制）。
 
 ### 3.4 P4 阶段 C · Release Assurance（5 项 OPEN）
 
@@ -67,7 +67,7 @@ TD-018 当前状态为 IN_PROGRESS（已开工，双平台基线已取，逐项�
 | TD-022 | Release Evidence 完整性 | ABE-012 / ABE-AUD-002-F10 | P1 | TD-019 ~ TD-021 | OPEN | 发布证据清单完整 | 发布产物与源码一一对应 |
 | TD-023 | 发布独立复核 | Issue #116 | P1 | TD-022 | OPEN | 复核方未参与实施；复核报告绑定 commit | 独立复核方签署 |
 
-### 3.5 P5 阶段 D · CI 与治理（4 项 OPEN）
+### 3.5 P5 阶段 D · CI 与治理（1 项 TESTED TD-024，4 项 OPEN）
 
 | ID | 任务 | 来源 finding | 风险 | 依赖 | 状态 | 所需证据 | 验收条件 |
 |---|---|---|---|---|---|---|---|

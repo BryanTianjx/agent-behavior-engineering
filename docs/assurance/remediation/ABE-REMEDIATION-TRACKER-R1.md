@@ -1,7 +1,7 @@
 ---
 文档类型：整改状态跟踪表
 版本：R1.0
-基线 commit：790022045a7a4330e2965c537dc136fd714e4d5a
+基线 commit：a808e9caa16bd91263b484af10e6f89a95f4f92a
 建立日期：2026-12-26
 对应基线：docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md
 状态权威提醒：docs/architecture/assurance-gaps.md（R1.25）
