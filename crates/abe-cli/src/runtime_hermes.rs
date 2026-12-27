@@ -803,7 +803,10 @@ impl HermesAdapter {
                         tool_call_id: tool_call_id.clone(),
                         tool: name.clone(),
                         action_id: format!("hermes:{name}"),
-                        succeeded: !*is_error,
+                        succeeded: match reported_exit_code {
+                            Some(code) if code != 0 => false,
+                            _ => !*is_error,
+                        },
                         exit_code: reported_exit_code,
                         duration_ms: *duration_ms,
                     });
@@ -1218,14 +1221,35 @@ fn timestamp_rfc3339(millis: i64) -> String {
 /// Extract the exit code the runtime reported for a tool invocation.
 ///
 /// The runtime reports the tool's result as a JSON document such as
-/// `{"output": "...", "exit_code": 3, "error": null}`. A tool output that is
-/// not in that shape simply has no reported exit code — the failure signal
-/// stays the runtime's own `is_error` flag.
+/// `{"output": "...", "exit_code": 3, "error": null}`. Some runtimes (for
+/// example Hermes) wrap the user command and echo the real exit code in the
+/// output text (e.g. `EXIT_CODE=3`) while the JSON `exit_code` reflects the
+/// wrapper command itself. The structured field wins when it is non-zero;
+/// when it is absent or zero, fall back to the exit code echoed in the text.
 fn tool_exit_code(output: &str) -> Option<i32> {
-    serde_json::from_str::<serde_json::Value>(output)
-        .ok()
-        .and_then(|value| value.get("exit_code").and_then(|code| code.as_i64()))
-        .and_then(|code| i32::try_from(code).ok())
+    let value: serde_json::Value = match serde_json::from_str(output) {
+        Ok(value) => value,
+        Err(_) => return None,
+    };
+    let structured = value
+        .get("exit_code")
+        .and_then(|code| code.as_i64())
+        .and_then(|code| i32::try_from(code).ok());
+    match structured {
+        Some(code) if code != 0 => Some(code),
+        _ => {
+            // Fall back to an exit code echoed in the output text, for example
+            // "EXIT_CODE=3", which some runtimes emit instead of a structured
+            // non-zero exit code.
+            let text = value
+                .get("output")
+                .and_then(|o| o.as_str())
+                .unwrap_or(output);
+            text.split_whitespace()
+                .find_map(|word| word.strip_prefix("EXIT_CODE="))
+                .and_then(|n| n.parse::<i32>().ok())
+        }
+    }
 }
 
 #[cfg(test)]
