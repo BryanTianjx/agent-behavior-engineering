@@ -919,6 +919,7 @@ fn is_symlink_refusal(error: &std::io::Error) -> bool {
     #[cfg(windows)]
     {
         error.raw_os_error() == Some(1271) // ERROR_STOPPED_ON_SYMLINK
+            || error.raw_os_error() == Some(681) // 评审 P1-01-D：Windows 打开符号链接根返回 OS error 681，必须映射为 ABE-STOR-004
     }
     #[cfg(not(any(unix, windows)))]
     {
