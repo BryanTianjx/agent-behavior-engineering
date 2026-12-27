@@ -398,15 +398,18 @@ impl ToolCallCollector {
 mod tests {
     use super::*;
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn test_execution_id() -> StableId {
         StableId::new("exec-test-001").unwrap()
     }
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn test_tool_call_id() -> StableId {
         StableId::new("tc-001").unwrap()
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn begin_tool_call_emits_event_and_tracks_pending() {
         let mut collector = ToolCallCollector::new();
         let exec = test_execution_id();
@@ -458,6 +461,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn complete_unknown_tool_call_is_ignored() {
         let mut collector = ToolCallCollector::new();
         let exec = test_execution_id();
@@ -609,11 +613,13 @@ mod tests {
         assert_eq!(seqs, vec![0, 1, 2]);
     }
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn test_execution_id_b() -> StableId {
         StableId::new("exec-test-002").unwrap()
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn cross_execution_complete_is_rejected_and_keeps_original_pending() {
         let mut collector = ToolCallCollector::new();
         let exec_a = test_execution_id();
@@ -668,6 +674,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn cross_execution_fail_is_rejected_and_keeps_original_pending() {
         let mut collector = ToolCallCollector::new();
         let exec_a = test_execution_id();
@@ -716,6 +723,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn reused_tool_call_id_across_executions_does_not_overwrite_or_cross_resolve() {
         let mut collector = ToolCallCollector::new();
         let exec_a = test_execution_id();
@@ -770,6 +778,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn repeated_terminal_events_are_idempotent_for_both_paths() {
         let mut collector = ToolCallCollector::new();
         let exec = test_execution_id();
@@ -846,6 +855,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn duplicate_begin_while_pending_is_idempotent_and_preserves_original_action() {
         let mut collector = ToolCallCollector::new();
         let exec = test_execution_id();
@@ -901,6 +912,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn duplicate_begin_after_terminal_is_idempotent_and_does_not_resurrect() {
         let mut collector = ToolCallCollector::new();
         let exec = test_execution_id();
@@ -960,6 +972,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn duplicate_begin_in_one_execution_does_not_affect_cross_execution_reuse() {
         let mut collector = ToolCallCollector::new();
         let exec_a = test_execution_id();
@@ -1024,6 +1037,8 @@ mod tests {
     /// and duplicate rejection; a missing producer stays `None` and is omitted
     /// from the JSON form (wire format not weakened).
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn producer_is_bound_and_survives_collection_and_dedup() {
         use crate::trace::RuntimeEventCollector;
 
@@ -1083,6 +1098,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn provenance_chain_threads_runtime_event_producer() {
         let make_event = |producer: Option<&str>| RuntimeEvent {
             event_id: StableId::new("evt-e2e").unwrap(),

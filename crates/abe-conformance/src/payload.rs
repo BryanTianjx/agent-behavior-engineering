@@ -116,6 +116,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn directory_repository_reads_files_inside_the_root() {
         // Use this crate's Cargo.toml as a payload known to exist, to avoid depending on a temp directory.
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -127,6 +128,7 @@ mod tests {
     }
 
     /// A per-test private temp directory (not shared with other tests or concurrent processes).
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn temp_root(tag: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!(
             "abe-payload-repository-{tag}-{}",
@@ -138,6 +140,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn directory_repository_refuses_to_escape_the_root() {
         let root = temp_root("escape");
         std::fs::write(root.join("inside.json"), b"inside").expect("control payload is writable");
@@ -163,6 +166,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn directory_repository_refuses_symlinks_that_escape_the_root() {
         let base = temp_root("symlink");
         let root = base.join("root");

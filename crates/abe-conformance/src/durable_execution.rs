@@ -1670,18 +1670,22 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn instance_id() -> StableId {
         StableId::new("inst:1").expect("valid")
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn contract_id() -> StableId {
         StableId::new("contract:1").expect("valid")
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn initial_state() -> StableId {
         StableId::new("CREATED").expect("valid")
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn attempt_id(n: u32) -> StableId {
         StableId::new(format!("attempt:{n}")).expect("valid")
     }
@@ -1693,6 +1697,7 @@ mod tests {
     }
 
     impl MemoryJournal {
+        #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
         fn rows(&self) -> Vec<PersistedAttempt> {
             self.rows.lock().expect("journal lock").clone()
         }
@@ -1711,6 +1716,7 @@ mod tests {
                 .collect())
         }
 
+        #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
         fn persist_intent(&self, attempt: &PersistedAttempt) -> Result<(), DurableError> {
             let mut rows = self.rows.lock().expect("journal lock");
             if rows
@@ -1725,6 +1731,7 @@ mod tests {
             Ok(())
         }
 
+        #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
         fn persist_retry_intent(&self, attempt: &PersistedAttempt) -> Result<(), DurableError> {
             let mut rows = self.rows.lock().expect("journal lock");
             match rows
@@ -1742,6 +1749,7 @@ mod tests {
             }
         }
 
+        #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
         fn mark_dispatch_started(
             &self,
             execution_id: &str,
@@ -1756,6 +1764,7 @@ mod tests {
             Ok(())
         }
 
+        #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
         fn persist_result(
             &self,
             execution_id: &str,
@@ -1777,6 +1786,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn create_instance_and_start_attempt() {
         let mut engine = DurableEngine::new();
         let inst = engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1793,6 +1803,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn duplicate_idempotency_key_is_rejected() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1810,6 +1821,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn terminated_instance_rejects_new_attempts() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1823,6 +1835,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn external_effect_unconfirmed_is_outcome_unknown_candidate() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1858,6 +1871,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn unjustified_unknown_is_a_violation() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1881,6 +1895,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn checkpoint_persists_state() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1906,6 +1922,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn retry_exhausted_when_max_retries_reached() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1941,6 +1958,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn lease_prevents_second_worker() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1962,6 +1980,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn expired_lease_allows_new_worker() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -1986,6 +2005,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn reconciliation_with_unmatched_state_is_recorded() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2002,6 +2022,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn unknown_attempt_with_unreconciled_state_is_justified() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2026,6 +2047,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn complete_attempt_is_terminal() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2040,6 +2062,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn cannot_retry_non_terminal_attempt() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2053,6 +2076,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn verify_contract_pass_for_clean_instance() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2069,6 +2093,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn verify_contract_fail_for_missing_instance() {
         let engine = DurableEngine::new();
         let violations = engine.verify_contract(&StableId::new("inst:nonexistent").expect("valid"));
@@ -2083,6 +2108,7 @@ mod tests {
     /// ABE-007: Crash before local ack — external effect applied before crash but
     /// not confirmed locally → mark Unknown (justified), never falsely Success/Failure.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn crash_before_local_ack_produces_justified_unknown() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2117,6 +2143,7 @@ mod tests {
 
     /// ABE-007: Blind retry of Unknown is prohibited — must reconcile first.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn retry_on_unknown_is_prohibited() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2139,6 +2166,7 @@ mod tests {
 
     /// ABE-007: Duplicate dispatch after restart — same idempotency key rejected.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn duplicate_dispatch_after_restart_is_rejected() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2161,6 +2189,7 @@ mod tests {
     /// ABE-007: Compensation after Unknown — reconcile with mismatch, then mark Unknown,
     /// then record a compensating external effect.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn compensation_after_unknown_is_recorded() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2223,6 +2252,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn illegal_transition_leaves_the_recorded_state_unchanged() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2247,6 +2278,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn failed_with_effect_is_distinguishable_from_failed_no_effect() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2291,6 +2323,7 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn idempotency_key_derivation_is_deterministic() {
         let first = IdempotencyKey::derive(&instance_id(), &contract_id(), "tc-1");
         let second = IdempotencyKey::derive(&instance_id(), &contract_id(), "tc-1");
@@ -2313,6 +2346,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn retry_reuses_the_same_idempotency_key() {
         let mut engine = DurableEngine::new();
         engine.create_instance(instance_id(), contract_id(), initial_state());
@@ -2356,6 +2390,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn derived_attempt_key_is_stable_across_a_restart() {
         let key = IdempotencyKey::derive(&instance_id(), &contract_id(), "tc-1");
         let rows = vec![PersistedAttempt {
@@ -2388,6 +2423,7 @@ mod tests {
     // Recovery (Issue #114)
     // -----------------------------------------------------------------------
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn journal_with(state: OutcomeState, effect_confirmed: Option<bool>) -> MemoryJournal {
         let journal = MemoryJournal::default();
         journal
@@ -2416,6 +2452,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn recovery_of_an_undispatched_attempt_is_retry_safe() {
         let journal = journal_with(OutcomeState::Started, Some(false));
         let mut engine = DurableEngine::new();
@@ -2428,6 +2465,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn recovery_of_an_unknown_effect_requires_reconciliation() {
         let journal = journal_with(OutcomeState::Started, None);
         let mut engine = DurableEngine::new();
@@ -2452,6 +2490,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn recovery_never_downgrades_an_unknown_outcome() {
         let journal = journal_with(OutcomeState::Indeterminate, None);
         let mut engine = DurableEngine::new();
@@ -2467,6 +2506,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn recovery_never_dispatches_a_side_effect() {
         let journal = MemoryJournal::default();
         let mut engine = DurableEngine::new();

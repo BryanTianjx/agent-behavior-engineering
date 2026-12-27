@@ -862,6 +862,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn duplicate_position_is_ignored_idempotently() {
         let mut chain = ProvenanceChain::new();
         let link1 = make_verified_link(0, "ir_element", "ir-1");

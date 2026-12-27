@@ -1576,6 +1576,7 @@ impl ContractVerifier {
 mod tests {
     use super::*;
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn contract() -> RuntimeContract {
         RuntimeContract {
             contract_id: StableId::new("contract:test").unwrap(),
@@ -1642,6 +1643,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn refuses_to_start_without_initial_state() {
         let mut c = contract();
         c.allowed_states[0].initial = false;
@@ -1649,6 +1651,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn poc_007_rejects_dispatch_in_illegal_state() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1678,6 +1681,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn poc_006_rejects_dispatch_without_capability() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1702,6 +1706,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn allows_dispatch_with_capability_in_correct_state() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1724,6 +1729,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn rejects_action_not_in_contract() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1747,6 +1753,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn rejects_unauthorized_transition() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1770,6 +1777,8 @@ mod tests {
     /// | Runtime observation | runtime | runtime_observation | runtime_observed | runtime_observed |
     /// | Tool result | tool | tool_result | self_reported | self_reported |
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn runtime_evidence_trust_levels_are_the_policy_values() {
         let mut runtime =
             ReferenceRuntime::new(contract(), StableId::new("exec:1").unwrap()).unwrap();
@@ -1837,6 +1846,8 @@ mod tests {
     /// (`reference-tool`) as a `tool_result` cannot satisfy a requirement declaring `read-only-tool`
     /// as `EV-TOOLRESULT` — the Reference Runtime's own artifacts would fail the contract it consumes.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn evidence_producer_follows_the_contract_declared_source() {
         let mut contract = contract();
         contract
@@ -1905,6 +1916,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn new_verified_rejects_mismatched_digests_and_accepts_matching_ones() {
         let c = contract();
         let contract_digest = c.digest();
@@ -1931,6 +1944,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn new_rejects_contract_containing_forbidden_secret_markers() {
         let mut c = contract();
         c.prohibited_behaviors
@@ -1945,6 +1960,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn dispatch_after_reaching_terminal_state_is_rejected() {
         let mut c = contract();
         c.allowed_states.push(abe_contract::ContractState {
@@ -1989,6 +2006,7 @@ mod tests {
 
     /// F05: Capability with same name but different resource must be rejected.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_different_resource_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2023,6 +2041,7 @@ mod tests {
 
     /// F05: Capability with different tenant must be rejected.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_different_tenant_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2057,6 +2076,7 @@ mod tests {
 
     /// F05: Capability with different project must be rejected.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_different_project_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2091,6 +2111,7 @@ mod tests {
 
     /// F05: Capability with different object must be rejected.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_different_object_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2125,6 +2146,7 @@ mod tests {
 
     /// F05: Capability with different action must be rejected.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_different_action_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2159,6 +2181,7 @@ mod tests {
 
     /// F05: Missing scope in contract requirement must be rejected (fail-closed).
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_missing_in_contract_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope = None;
@@ -2192,6 +2215,7 @@ mod tests {
 
     /// F05: Invalid scope format in contract requirement must be rejected (fail-closed).
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_invalid_format_is_rejected() {
         let mut c = contract();
         c.capability_requirements[0].scope = None;
@@ -2224,6 +2248,7 @@ mod tests {
 
     /// F05: Granted scope without object cannot satisfy requirement naming an object.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_grant_without_object_cannot_satisfy_object_requirement() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2258,6 +2283,7 @@ mod tests {
 
     /// F05: Capability with broader scope (no object) satisfies requirement without object.
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn capability_scope_grant_without_object_satisfies_requirement_without_object() {
         let mut c = contract();
         c.capability_requirements[0].scope =
@@ -2289,6 +2315,8 @@ mod tests {
     // ---------------------------------------------------------------------------
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn contract_loader_load_and_verify_matching_digests() {
         let c = contract();
         let digest = c.digest();
@@ -2313,6 +2341,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn contract_loader_load_and_verify_mismatched_digest_rejected() {
         let c = contract();
         let wrong_digest = Digest::of_str("wrong-digest");
@@ -2335,6 +2364,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn contract_verifier_adapter_compatible_binds() {
         let c = contract();
         let (evidence, ok) =
@@ -2373,6 +2403,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn reference_runtime_new_verified_records_evidence() {
         let c = contract();
         let digest = c.digest();
@@ -2400,6 +2432,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn reference_runtime_new_verified_mismatched_digest_rejected() {
         let c = contract();
         let wrong_digest = Digest::of_str("wrong-digest");
@@ -2418,6 +2451,7 @@ mod tests {
     // ---- ABE-AUD-003 R1.0 / AUD3-F05 (Issue #48): trust anchors ----
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn new_verified_rejects_when_no_trust_anchor() {
         let c = contract();
         let err = ReferenceRuntime::new_verified(
@@ -2433,6 +2467,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn new_verified_accepts_only_contract_digest() {
         let c = contract();
         let digest = c.digest();
@@ -2455,6 +2491,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn new_verified_accepts_only_ir_digest() {
         let c = contract();
         let ir_digest = c.source_ir_digest.clone();
@@ -2477,6 +2515,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn new_verified_rejects_mismatched_ir_digest() {
         let c = contract();
         let wrong_ir = Digest::of_str("wrong-ir-digest");
@@ -2493,6 +2532,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn load_and_verify_rejects_when_no_trust_anchor() {
         let c = contract();
         let tmp_dir = std::env::temp_dir().join(format!(
@@ -2510,6 +2550,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn load_and_verify_accepts_only_contract_digest() {
         let c = contract();
         let digest = c.digest();
@@ -2525,6 +2566,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn load_and_verify_rejects_contract_digest_mismatch() {
         let c = contract();
         let wrong_digest = Digest::of_str("wrong-digest");
@@ -2543,6 +2585,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn reference_runtime_set_adapter_incompatible_not_installed() {
         let c = contract();
         let mut runtime =
@@ -2591,6 +2634,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn reference_runtime_set_adapter_compatible_installed() {
         let c = contract();
         let mut runtime =

@@ -230,6 +230,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn ordering_is_monotonic() {
         let earlier = parse_rfc3339_utc("2026-11-28T10:00:00Z").expect("parses");
         let later = parse_rfc3339_utc("2026-11-28T10:00:01Z").expect("parses");
@@ -279,6 +280,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn formatting_round_trips_with_parsing() {
         for raw in [
             "1970-01-01T00:00:00Z",

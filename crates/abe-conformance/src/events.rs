@@ -258,6 +258,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn event_provenance_fields_are_present() {
         let event = RuntimeEvent::transition(
             StableId::new("evt-1").expect("valid"),
@@ -276,6 +277,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn event_roundtrips_through_json() {
         let event = RuntimeEvent::tool_call(
             StableId::new("evt-2").expect("valid"),
@@ -294,6 +296,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn persisted_at_and_clock_source_are_optional() {
         let mut event = RuntimeEvent::transition(
             StableId::new("evt-3").expect("valid"),

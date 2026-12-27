@@ -1364,6 +1364,7 @@ mod tests {
     use abe_evidence::{EvidenceType, ProducerKind};
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn status_uses_the_documented_four_state_names() {
         let documented = [
             (ConformanceStatus::Conforming, "\"CONFORMANT\""),
@@ -1392,6 +1393,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn provenance_chain_from_real_execution_is_closed_when_producer_bound() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1454,6 +1456,7 @@ mod tests {
     /// different tool_call than the linked runtime event, so the chain contradicts
     /// itself -> Contradiction (not merely incomplete), surfaced with ABE-CONF-025.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn provenance_chain_with_mismatched_tool_call_id_is_contradiction() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1522,6 +1525,7 @@ mod tests {
     /// blocking no-observation diagnostic (019) exactly once and must NOT also
     /// emit the provenance diagnostic (025).
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn empty_stream_emits_only_the_no_observation_diagnostic() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1545,6 +1549,7 @@ mod tests {
     /// source nodes unbound, so the chain is not closed and the report must not
     /// claim a fully verified provenance.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn provenance_chain_without_producer_is_not_closed() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1616,6 +1621,7 @@ mod tests {
     /// `ABE-CONF-025` diagnostic. (The missing chain is a diagnostic; the
     /// status is governed by the other rules, not by this gap alone.)
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn provenance_chain_without_tool_call_link_is_missing_link() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1679,6 +1685,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn action_outside_allowed_states_is_non_conformant() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1713,6 +1720,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn action_in_a_state_its_transition_does_not_touch_is_non_conformant() {
         // ABE-ADR-013: `allowed_in_states` lists every state the action's own transition
         // touches (source **and** target). The constraint must still reject a dispatch in a
@@ -1772,6 +1780,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn prohibited_behavior_ref_in_executed_event_is_non_conformant() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1807,6 +1816,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn prohibited_behavior_ref_on_rejected_event_is_not_a_violation() {
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
         let contract: RuntimeContract = serde_json::from_str(raw).expect("contract parses");
@@ -1837,6 +1847,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn evidence_integrity_not_evaluated_when_no_payloads() {
         // F01: API must not report complete Evidence Integrity when payloads are not supplied.
         // check() without payloads => evidence_integrity_status = NOT_EVALUATED, status != Conforming.
@@ -1890,6 +1901,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn evidence_integrity_failed_when_payload_digest_mismatch() {
         // F01: tampered payload (content changed, digest unchanged) => FAILED + NonConforming.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -1957,6 +1969,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn evidence_integrity_failed_when_payload_unavailable() {
         // F01: payload_ref that cannot be resolved => FAILED + NonConforming.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -2015,6 +2028,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn evidence_integrity_verified_when_all_payloads_match() {
         // F01: all payloads supplied and digests match => VERIFIED + Conforming.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -2079,6 +2093,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn evidence_integrity_unknown_when_some_envelopes_lack_payload_ref() {
         // F01/F08: when some envelopes carry a verifiable payload_ref and others do not,
         // integrity cannot be established for the whole evidence set → Unknown.
@@ -2159,6 +2174,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn trust_identity_no_identity_claim_is_backward_compatible() {
         // F02: evidence with no producer identity claim → no CONF_TRUST_IDENTITY_UNVERIFIED
         // (backward-compatible; identity claim is optional for legacy evidence).
@@ -2209,6 +2225,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn trust_identity_unverified_when_not_consumer_verified() {
         // F02: producer_identity present but consumer_verified=false → CONF_TRUST_IDENTITY_UNVERIFIED.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -2270,6 +2287,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn trust_identity_unverified_when_key_revoked() {
         // F02: revoked key → CONF_TRUST_IDENTITY_UNVERIFIED.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -2331,6 +2349,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn trust_identity_unverified_when_no_signature() {
         // F02: missing signature → CONF_TRUST_IDENTITY_UNVERIFIED.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");
@@ -2392,6 +2411,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn trust_identity_verified_when_fully_authenticated() {
         // F02: fully authenticated identity → no CONF_TRUST_IDENTITY_UNVERIFIED diagnostic.
         let raw = include_str!("../../../examples/tool-agent/generated/tool-agent.contract.json");

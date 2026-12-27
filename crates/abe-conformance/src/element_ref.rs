@@ -243,6 +243,7 @@ mod tests {
 
     /// Use the contract shipped with the repository, so tests don't fabricate a "looks-like" contract:
     /// resolution rules must hold for the real artifact.
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn contract() -> RuntimeContract {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
@@ -253,6 +254,7 @@ mod tests {
         serde_json::from_str(&raw).expect("the shipped contract parses")
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn event(id: &str, kind: RuntimeEventKind, refs: &[&str]) -> RuntimeEvent {
         RuntimeEvent {
             event_id: abe_core::StableId::new(id).expect("valid id"),
@@ -298,6 +300,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn unknown_target_is_unresolved_with_reason() {
         let contract = contract();
         let events = vec![event("ev-1", RuntimeEventKind::ActionDispatched, &[])];
