@@ -1236,8 +1236,12 @@ fn tool_exit_code(output: &str) -> Option<i32> {
         .and_then(|code| code.as_i64())
         .and_then(|code| i32::try_from(code).ok());
     match structured {
-        Some(code) if code != 0 => Some(code),
-        _ => {
+        // The structured field wins when present: a real non-zero exit code
+        // must not be masked by a wrapper's success, and a structured zero is
+        // an honest success report rather than a signal to keep scanning the
+        // output text for an echoed EXIT_CODE=<n>.
+        Some(code) => Some(code),
+        None => {
             // Fall back to an exit code echoed in the output text, for example
             // "EXIT_CODE=3", which some runtimes emit instead of a structured
             // non-zero exit code.
