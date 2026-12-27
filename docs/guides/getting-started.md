@@ -1,5 +1,7 @@
 # 快速上手
 
+> **环境基线：** 本项目主要开发和本地部署环境为 WSL2 Ubuntu。请先阅读 [WSL2 开发与本地部署指南](wsl2-development-and-deployment.md)，并在 WSL2 Linux shell 中执行本指南命令。不要在 Windows mounted filesystem（如 `/mnt/c`）中放置日常源码 checkout。
+
 ## 0. 前置
 
 - Rust 工具链由 `rust-toolchain.toml` 锁定（1.98.1，含 rustfmt / clippy）。

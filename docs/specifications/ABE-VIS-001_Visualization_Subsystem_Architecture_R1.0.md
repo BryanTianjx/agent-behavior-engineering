@@ -1,5 +1,7 @@
 # 《Agent Behavior Engineering（ABE）可视化子系统总体设计方案 R1.0》
 
+> **当前范围说明（2026-12-26）：** 本文保留为历史总体设计基线。当前阶段的交互式可视化界面仅实现 TUI；Web Visualization 不属于当前阶段交付范围，Desktop GUI 不建设。CLI 静态图形导出继续保留。当前产品范围与实现优先级以 [ABE-ADR-014](../adr/ABE-ADR-014-web-tui-visualization-architecture.md) 为准；本文中关于 Web、双入口或桌面 UI 的历史建议不构成当前实施承诺。
+
 | 属性 | 内容 |
 | --- | --- |
 | 文档编号 / 版本 | ABE-VIS-001 / R1.0 |

@@ -129,7 +129,7 @@ Canonical Behavior IR --+----------------------+
 | Evidence / Conformance | 组织执行事件、证据并检查符合性 | 基础能力已实现；信任验证存在未关闭审计项 |
 | Storage / Project | 项目包、工件和相关数据管理 | 已实现；安全边界持续审计 |
 | CLI / API | 提供命令行和服务接口 | 已建立 |
-| Visualization | 从模型派生结构化可视化视图 | 已实现多种视图与输出格式；Web 工作台已存在，TUI 仍为设计提案 |
+| Visualization | 从模型派生结构化可视化视图 | CLI 静态图形导出已实现；当前交互式可视化交付范围为 TUI-only，TUI 尚待实施；Web UI 不属于当前阶段交付范围 |
 | Runtime Integrations | 对接外部 Agent Runtime 并采集执行事实 | 通用基础组件、接入契约与样例已存在；真实第三方 Runtime Hook / Adapter 尚未完成端到端验收 |
 
 ## 开发阶段与发布路线
@@ -164,10 +164,14 @@ ABE 使用两条相互独立的进度轴：
 
 ### 环境要求
 
+- **主要开发与本地部署环境：Windows 11 + WSL2 + Ubuntu。** 源码检出、Rust 工具链、构建、测试、静态分析及本地服务均在 WSL2 Linux 环境中执行。
 - Rust toolchain：以仓库根目录的 `rust-toolchain.toml` 为准。
 - Cargo：随 Rust toolchain 安装。
-- Git：用于获取源码。
+- Git：在 WSL2 内用于获取源码和执行版本管理。
 - TLA+ / Alloy：仅在需要执行相应形式化验证时安装；工具缺失或未执行时，结果不能视为验证通过。
+- CI 仍以原生 Linux runner 为主要验证基线，并保留 Windows runner 做跨平台兼容性回归；CI 平台矩阵不因本地开发环境调整而缩减。
+
+完整环境准备、源码目录、构建、测试和本地部署约束见 [WSL2 开发与部署指南](docs/guides/wsl2-development-and-deployment.md)。
 
 ### 获取源码并构建
 
@@ -211,7 +215,7 @@ cargo test --workspace
   --target-runtime reference
 ```
 
-Windows 用户请使用对应的 `target/debug/abe.exe` 路径。各命令的完整参数以 `abe <command> --help` 和仓库示例为准。
+本项目的主要本地开发与运行基线为 WSL2 Ubuntu；请在 WSL2 shell 中使用 Linux 可执行文件路径。Windows 原生二进制仅用于明确指定的兼容性验证，不作为主要本地构建或部署路径。各命令的完整参数以 `abe <command> --help` 和仓库示例为准。
 
 ### 运行质量门禁
 
@@ -320,8 +324,9 @@ ABE 将测试结果、CI 状态和安全结论视为工程证据，而不是文�
 | [ABE-ENG-001](docs/specifications/ABE-ENG-001_Independent_Project_Architecture_Technology_Engineering_Spec_R1.0.pdf) | 项目架构、技术选型与工程规范 |
 | [ABE-IMPL-001](docs/specifications/ABE-IMPL-001_Agent_Behavior_Engineering_Assurance_Implementation_R1.0.pdf) | 实施方案与工程分解 |
 | [ABE-DES-001](docs/architecture/ABE-DES-001_Design-Principles-and-Architectural-Boundaries_R1.0.md) | 设计原则与架构边界 |
-| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计（R1.0 历史基线） |
-| [ABE-VIS-005](docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口架构补充（待 ADR-014 评审） |
+| [ABE-VIS-001](docs/specifications/ABE-VIS-001_Visualization_Subsystem_Architecture_R1.0.md) | 可视化子系统总体设计（历史基线；当前交互界面范围以 ADR-014 为准） |
+| [ABE-VIS-005](docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md) | Web UI + TUI 双入口方案（已由 TUI-only 决策取代，仅保留历史记录） |
+| [ABE-ADR-014](docs/adr/ABE-ADR-014-web-tui-visualization-architecture.md) | 当前 TUI-only 可视化范围与架构决策 |
 | [Development & Release Roadmap](docs/roadmaps/ABE-Development-and-Release-Roadmap_R1.0.md) | 能力路线与发布里程碑 |
 | [Architecture Decision Records](docs/adr/) | 架构决策及其演进记录 |
 | [Engineering Audit Reports](docs/audits/) | 工程审计、风险发现与整改证据 |
