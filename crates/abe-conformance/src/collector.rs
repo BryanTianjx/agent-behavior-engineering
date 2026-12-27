@@ -1151,4 +1151,151 @@ mod tests {
         assert_ne!(chain2.verdict(), crate::ChainVerdict::Verified);
         assert_eq!(chain2.verdict(), crate::ChainVerdict::PartiallyVerified);
     }
+
+    /// P1-04: an unavailable collection clock must not be faked as the Unix
+    /// epoch; collected_at must stay empty (unavailable) instead.
+    #[test]
+    fn collected_at_is_empty_when_collection_clock_is_unavailable() {
+        let mut collector = RuntimeEventCollector::with_clock(|| String::new());
+        let event = test_event();
+        assert!(collector.collect_one(event));
+        assert_eq!(collector.collected()[0].collected_at, "");
+    }
+
+    /// P1-04: under a working clock, collected_at must be a parseable RFC 3339
+    /// stamp and never the faked Unix epoch.
+    #[test]
+    fn collected_at_is_a_real_stamp_under_working_clock() {
+        let mut collector = RuntimeEventCollector::new();
+        let event = test_event();
+        assert!(collector.collect_one(event));
+        let stamp = &collector.collected()[0].collected_at;
+        assert_ne!(stamp, "1970-01-01T00:00:00Z");
+        assert!(
+            crate::timeline::parse_rfc3339_utc(stamp).is_some(),
+            "collected_at must parse as RFC 3339, got {stamp}"
+        );
+    }
+
+    fn test_event() -> RuntimeEvent {
+        RuntimeEvent {
+            event_id: StableId::new("ev-clock").unwrap(),
+            seq: 0,
+            kind: RuntimeEventKind::ToolCall,
+            execution_id: test_execution_id(),
+            attempt_id: None,
+            tool_call_id: Some(test_tool_call_id()),
+            event_time: "2026-12-20T00:00:00Z".to_string(),
+            observed_at: "2026-12-20T00:00:00Z".to_string(),
+            persisted_at: None,
+            clock_source: None,
+            behavior_element_refs: Vec::new(),
+            source_state: None,
+            target_state: None,
+            action_id: None,
+            producer: None,
+        }
+    }
+
+    /// P1-03 / multi-ToolCall correlation: two ToolCalls in the same execution
+    /// resolve independently; a completion/failure for one tool_call_id never
+    /// cross-resolves another, and every emitted event carries its own
+    /// execution_id / tool_call_id so the provenance chain can bind them.
+    #[test]
+    fn multi_tool_call_resolves_independently_within_one_execution() {
+        let mut collector = ToolCallCollector::new();
+        let exec = test_execution_id();
+        let tc_a = StableId::new("tc-multi-a").unwrap();
+        let tc_b = StableId::new("tc-multi-b").unwrap();
+        let act_a = StableId::new("act-multi-a").unwrap();
+        let act_b = StableId::new("act-multi-b").unwrap();
+
+        collector.begin_tool_call(
+            exec.clone(),
+            tc_a.clone(),
+            Some(act_a.clone()),
+            "2026-12-20T00:00:00Z",
+            "2026-12-20T00:00:00Z",
+        );
+        collector.begin_tool_call(
+            exec.clone(),
+            tc_b.clone(),
+            Some(act_b.clone()),
+            "2026-12-20T00:00:01Z",
+            "2026-12-20T00:00:01Z",
+        );
+        let pending = collector.pending_tool_calls();
+        assert_eq!(pending.len(), 2, "both tool calls are pending");
+        assert!(pending.contains(&tc_a));
+        assert!(pending.contains(&tc_b));
+
+        // Completing tc_a must not resolve tc_b.
+        collector
+            .complete_tool_call(
+                exec.clone(),
+                tc_a.clone(),
+                "2026-12-20T00:00:02Z",
+                "2026-12-20T00:00:02Z",
+            )
+            .expect("tc_a completes");
+        assert!(
+            collector.pending_tool_calls().contains(&tc_b),
+            "tc_b stays pending"
+        );
+        assert!(
+            !collector.pending_tool_calls().contains(&tc_a),
+            "tc_a resolved"
+        );
+
+        // Failing tc_b resolves it independently.
+        collector
+            .fail_tool_call(
+                exec.clone(),
+                tc_b.clone(),
+                "capability_denied",
+                "2026-12-20T00:00:03Z",
+                "2026-12-20T00:00:03Z",
+            )
+            .expect("tc_b fails");
+        assert!(collector.pending_tool_calls().is_empty());
+
+        // Every emitted event carries its own execution_id / tool_call_id.
+        let events: Vec<_> = collector
+            .collected()
+            .iter()
+            .map(|c| c.event.clone())
+            .collect();
+        let a_events: Vec<_> = events
+            .iter()
+            .filter(|e| e.tool_call_id.as_ref() == Some(&tc_a))
+            .collect();
+        let b_events: Vec<_> = events
+            .iter()
+            .filter(|e| e.tool_call_id.as_ref() == Some(&tc_b))
+            .collect();
+        assert_eq!(a_events.len(), 2, "tc_a: begin + complete");
+        assert_eq!(b_events.len(), 2, "tc_b: begin + fail");
+        for ev in &a_events {
+            assert_eq!(ev.execution_id, exec);
+            assert_eq!(
+                ev.action_id.as_ref().map(|s| s.as_str()),
+                Some("act-multi-a")
+            );
+        }
+        for ev in &b_events {
+            assert_eq!(ev.execution_id, exec);
+            assert_eq!(
+                ev.action_id.as_ref().map(|s| s.as_str()),
+                Some("act-multi-b")
+            );
+        }
+        assert!(
+            b_events.iter().any(|ev| {
+                ev.behavior_element_refs
+                    .iter()
+                    .any(|r| r == "error:capability_denied")
+            }),
+            "tc_b failure event must carry the denial ref"
+        );
+    }
 }
