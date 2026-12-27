@@ -1156,7 +1156,7 @@ mod tests {
     /// epoch; collected_at must stay empty (unavailable) instead.
     #[test]
     fn collected_at_is_empty_when_collection_clock_is_unavailable() {
-        let mut collector = RuntimeEventCollector::with_clock(|| String::new());
+        let mut collector = RuntimeEventCollector::with_clock(String::new);
         let event = test_event();
         assert!(collector.collect_one(event));
         assert_eq!(collector.collected()[0].collected_at, "");
