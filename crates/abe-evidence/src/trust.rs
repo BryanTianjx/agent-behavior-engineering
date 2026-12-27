@@ -132,13 +132,21 @@ impl TrustPolicy {
     ///
     /// Only the reference runtime's own observations are trusted by policy
     /// (`RuntimeObserved` — the runtime produces them inside the trust
-    /// boundary). Everything else is at most the producer's own claim
-    /// (`SelfReported`) until a consumer receipt proves more: an external
-    /// system, a human approval or a relayed external confirmation all need a
-    /// signature the consumer checked itself.
+    /// boundary), and only when the runtime carries a producer identity that
+    /// the consumer can bind to a trusted reference instance. A bare
+    /// `producer_kind = Runtime` claim is not proof of runtime identity:
+    /// without an identity, the envelope stays at `Unverified`. Everything
+    /// else is at most the producer's own claim (`SelfReported`) until a
+    /// consumer receipt proves more.
     pub fn unverified_policy_level(envelope: &EvidenceEnvelope) -> TrustLevel {
         match envelope.producer_kind {
-            ProducerKind::Runtime => TrustLevel::RuntimeObserved,
+            ProducerKind::Runtime => {
+                if envelope.producer_identity.is_some() {
+                    TrustLevel::RuntimeObserved
+                } else {
+                    TrustLevel::Unverified
+                }
+            }
             _ => TrustLevel::SelfReported,
         }
     }
@@ -840,6 +848,28 @@ mod tests {
             level,
             TrustLevel::Unverified,
             "runtime producer identity claim without consumer receipt must not reach RuntimeObserved"
+        );
+    }
+
+    /// P1-02: 生产者完全不提供 producer identity，仅凭 producer_kind =
+    /// Runtime 也不得获得 RuntimeObserved；应坍缩到 Unverified。
+    #[test]
+    fn runtime_without_identity_cannot_reach_runtime_observed() {
+        let envelope = envelope(
+            ProducerKind::Runtime,
+            EvidenceType::RuntimeObservation,
+            TrustLevel::RuntimeObserved,
+            VerificationStatus::Verified,
+        );
+        assert_eq!(
+            envelope.producer_identity, None,
+            "this case intentionally carries no producer identity at all"
+        );
+        let level = TrustPolicy::effective_trust(&envelope, None);
+        assert_eq!(
+            level,
+            TrustLevel::Unverified,
+            "runtime evidence without any identity must not reach RuntimeObserved"
         );
     }
 
