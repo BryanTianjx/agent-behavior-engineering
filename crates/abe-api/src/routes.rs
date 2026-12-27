@@ -146,11 +146,28 @@ struct VerifyEvidenceRequest {
     payload: Option<String>,
 }
 
-fn now_unix() -> i64 {
+/// Error returned when the system clock is unavailable.
+///
+/// Used by [`now_unix`] so that callers cannot mistake the Unix epoch for
+/// a valid timestamp and accidentally treat expired keys as still valid.
+#[derive(Debug)]
+pub(crate) struct ClockUnavailable;
+
+impl std::fmt::Display for ClockUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("system clock is unavailable")
+    }
+}
+
+impl std::error::Error for ClockUnavailable {}
+
+/// Reads the current Unix timestamp, failing closed when the clock is
+/// unavailable rather than falling back to the Unix epoch.
+fn now_unix() -> Result<i64, ClockUnavailable> {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|duration| duration.as_secs() as i64)
-        .unwrap_or(0)
+        .map_err(|_| ClockUnavailable)
 }
 
 /// Consumer-side verification boundary (REV-016).
@@ -176,7 +193,21 @@ async fn verify_evidence(
     };
 
     let payload = request.payload.map(|text| text.into_bytes());
-    match verifier.verify_at(&request.envelope, payload.as_deref(), now_unix()) {
+    let now = match now_unix() {
+        Ok(now) => now,
+        Err(_) => {
+            return (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(serde_json::json!({
+                    "verified": false,
+                    "code": "clock_unavailable",
+                    "error": "system clock is unavailable; expiry checks cannot be performed fail-closed",
+                })),
+            )
+                .into_response();
+        }
+    };
+    match verifier.verify_at(&request.envelope, payload.as_deref(), now) {
         Ok(verified) => (
             StatusCode::OK,
             Json(serde_json::json!({
