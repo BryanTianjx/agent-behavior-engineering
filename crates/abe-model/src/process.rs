@@ -310,6 +310,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn large_output_does_not_deadlock_and_is_not_a_timeout() {
         // 2 MiB far exceeds the pipe buffer: the old implementation would deadlock once full and be judged TIMEOUT.
         let output = supervise(
@@ -341,6 +342,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn timeout_kills_the_process_group_promptly() {
         let started = Instant::now();
         let output = supervise(
@@ -360,6 +362,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn large_output_does_not_deadlock_and_is_not_a_timeout() {
         // Emits far more than the pipe buffer without blocking: the old
         // implementation would deadlock once full and be judged TIMEOUT.
@@ -392,6 +395,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn timeout_kills_the_process_promptly() {
         // `ping` blocks for ~30s without needing a console or POSIX utilities.
         let started = Instant::now();
@@ -411,6 +415,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn empty_argv_is_rejected_instead_of_panicking() {
         let error = supervise(&[], Duration::from_secs(1), 16).expect_err("empty argv must fail");
         assert!(error.contains("empty argv"), "actual: {error}");

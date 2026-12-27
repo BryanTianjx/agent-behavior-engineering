@@ -729,6 +729,7 @@ mod tests {
         SigningKey::from_bytes(&[42u8; 32])
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn ring_for(
         signing: &SigningKey,
         key_id: &str,
@@ -751,6 +752,7 @@ mod tests {
         TrustRing::parse(&value.to_string()).expect("test ring parses")
     }
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn envelope() -> EvidenceEnvelope {
         let payload = br#"{"ok":true}"#;
         let mut envelope = EvidenceEnvelope::new(
@@ -772,6 +774,7 @@ mod tests {
 
     const NOW: i64 = 1_765_000_000;
 
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn signed(signing: &SigningKey, key_id: &str, version: u64) -> EvidenceEnvelope {
         let mut envelope = envelope();
         sign_envelope(&mut envelope, key_id, version, signing).expect("sign");
@@ -779,6 +782,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn valid_signature_verifies_and_elevates_trust() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -813,6 +817,7 @@ mod tests {
     /// The receipt binds the evidence to the execution and the tool call it was
     /// verified for.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn receipt_binds_execution_and_tool_call() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -838,6 +843,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn tampered_metadata_fails_signature() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -852,6 +858,7 @@ mod tests {
     /// The execution id is covered by the canonical bytes, so moving the
     /// evidence to another execution invalidates the signature.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn moving_evidence_to_another_execution_fails_the_signature() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -864,6 +871,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn tampered_signature_fails() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -879,6 +888,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn revoked_key_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, true, ALGORITHM);
@@ -890,6 +900,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn expired_key_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(
@@ -908,6 +919,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn malformed_expiry_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(
@@ -926,6 +938,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn wrong_key_version_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 2, None, false, ALGORITHM);
@@ -937,6 +950,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn unknown_key_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:other", 1, None, false, ALGORITHM);
@@ -948,6 +962,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn wrong_public_key_fails_closed() {
         let signing = signing_key();
         let other = SigningKey::from_bytes(&[43u8; 32]);
@@ -960,6 +975,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn unsupported_algorithm_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, "RS256");
@@ -973,6 +989,7 @@ mod tests {
     /// A trust anchor that pins the producer kind makes the producer kind a
     /// consumer-verified fact.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn producer_kind_mismatch_fails_closed() {
         let signing = signing_key();
         let verifying = VerifyingKey::from(&signing);
@@ -1004,6 +1021,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn replay_is_rejected() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -1021,6 +1039,7 @@ mod tests {
     /// The replay key is scoped to the execution: the same evidence id under a
     /// different execution is a different key.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn replay_key_is_scoped_to_the_execution() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -1039,6 +1058,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn payload_mismatch_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -1050,6 +1070,8 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn missing_signature_fails_closed() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -1063,6 +1085,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn producer_asserted_flags_without_signature_do_not_elevate() {
         let signing = signing_key();
         let ring = ring_for(&signing, "key:test", 1, None, false, ALGORITHM);
@@ -1087,12 +1110,14 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn malformed_trust_ring_fails_closed() {
         let err = TrustRing::parse("{ not json").expect_err("malformed ring must fail");
         assert!(matches!(err, VerificationError::MalformedKeyRing(_)));
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn unsigned_envelope_without_identity_fails_closed() {
         let ring = ring_for(&signing_key(), "key:test", 1, None, false, ALGORITHM);
         let envelope = envelope();

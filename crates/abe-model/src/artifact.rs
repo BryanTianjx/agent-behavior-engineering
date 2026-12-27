@@ -127,6 +127,7 @@ mod tests {
 
     /// Legacy serialized data (without the `diagnostics` field) must still deserialize into the current structure.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn model_document_deserializes_without_diagnostics_field() {
         let raw = r#"{
             "backend_id": "msc",
@@ -143,6 +144,7 @@ mod tests {
 
     /// Non-blocking diagnostics must round-trip with the document and must not be lost during serialization.
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn model_document_round_trips_diagnostics() {
         let document = ModelDocument {
             backend_id: "bpmn".to_string(),

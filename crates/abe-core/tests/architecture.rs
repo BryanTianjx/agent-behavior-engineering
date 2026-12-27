@@ -32,6 +32,7 @@ fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn facts() -> ArchitectureFacts {
     ArchitectureFacts::from_repo_root(&repo_root()).expect("architecture facts are readable")
 }
@@ -109,6 +110,7 @@ fn ir_model_contract_evidence_do_not_depend_on_api_storage_or_backends() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn dependency_direction_never_points_upward() {
     // Dependencies may only point to the **same or a lower layer**, never to a higher layer.
     //
@@ -135,6 +137,7 @@ fn dependency_direction_never_points_upward() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn no_cyclic_dependencies() {
     // Topological sort: if it cannot be completed, a cycle exists
     let facts = facts();
@@ -177,6 +180,7 @@ fn no_cyclic_dependencies() {
 }
 
 #[test]
+#[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
 fn every_crate_declares_its_responsibility() {
     // Every crate's Cargo.toml must include a description, so reviewers can check it against the §5 responsibility table
     for name in all_crates() {

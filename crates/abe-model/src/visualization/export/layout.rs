@@ -307,6 +307,7 @@ mod tests {
     use crate::visualization::ViewKind;
     use abe_core::{Digest, StableId};
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn artifact(nodes: Vec<DiagramNode>, edges: Vec<DiagramEdge>) -> DiagramArtifact {
         DiagramArtifact {
             diagram_id: StableId::new("diagram:test:layout").unwrap(),
@@ -331,6 +332,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn layout_is_deterministic_and_orders_rows_by_depth() {
         let n = |id: &str| DiagramNode::for_external(id, DiagramNodeType::Crate, id);
         let edges = vec![

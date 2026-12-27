@@ -440,6 +440,7 @@ mod contract_tests {
     use super::*;
     use crate::ViewKind;
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn valid_artifact() -> DiagramArtifact {
         let content = "flowchart LR\n    A-->B";
         DiagramArtifact {

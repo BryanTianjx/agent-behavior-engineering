@@ -319,6 +319,7 @@ mod tests {
     use super::*;
     use abe_domain::{AgentKind, StateKind};
 
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn sample_package() -> CanonicalIrPackage {
         CanonicalIrPackage {
             package_id: StableId::new("pkg:tool-agent").unwrap(),
@@ -361,6 +362,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn round_trips_through_json() {
         let p = sample_package();
         let json = p.to_canonical_json().expect("serialize");
@@ -388,6 +390,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn canonical_json_is_deterministic() {
         let p = sample_package();
         let json1 = p.to_canonical_json().expect("serialize");
@@ -399,6 +402,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::unwrap_used, reason = "test: fixture values are always valid")]
     fn digest_changes_on_modification() {
         let p1 = sample_package();
         let d1 = p1.digest();
@@ -422,6 +426,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::expect_used, reason = "test: fixture values are always valid")]
     fn round_trip_preserves_digest() {
         let p = sample_package();
         let digest_before = p.digest();
