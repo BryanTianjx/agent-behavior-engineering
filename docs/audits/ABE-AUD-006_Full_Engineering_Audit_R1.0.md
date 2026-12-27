@@ -135,7 +135,7 @@ ABE-AUD-005 基线 `50614694...`，当前 main `a808e9ca...`。主要差异：
 2. 本报告 ABE-AUD-006 取代 ABE-AUD-005 为最新审计；建议在 `docs/audits/README.md` 追加本报告条目。
 3. 实时验证 Ruleset 与 Required Status Checks（C-05 / Issue #77）。
 4. 清理重复和过期 Issues（#117 在 TUI-only 范围下可标记 Deferred / Out of Scope）。
-5. 解决品牌规范与发布文档一致性（README 仍用 JIANMU / 建木，需全球品牌冲突检查）。
+5. 解决品牌规范与发布文档一致性（JIANMU/建木 品牌已于 2026-12-27 放弃，相关文档归档至 `docs/brand/archived/`，README 品牌标题已移除；后续品牌命名需重新进行全球商标冲突检索后另行决定）。
 
 ---
 
