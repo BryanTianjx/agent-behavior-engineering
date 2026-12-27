@@ -571,7 +571,13 @@ async fn evidence_verify_endpoint_verifies_signed_envelope_and_rejects_tampering
     envelope.verification_status = VerificationStatus::Verified;
     sign_envelope(&mut envelope, "key:test", 1, &signing).expect("sign");
 
-    let app = router(ApiState::default().with_verifier(Arc::new(Verifier::new(ring))));
+    let db_path = std::env::temp_dir().join(format!(
+        "abe-api-persistent-replay-{}.db",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&db_path);
+    let verifier = Verifier::new_persistent(ring, &db_path).expect("persistent replay db opens");
+    let app = router(ApiState::default().with_verifier(Arc::new(verifier)));
 
     let body = serde_json::json!({
         "envelope": envelope,
@@ -611,4 +617,85 @@ async fn evidence_verify_endpoint_verifies_signed_envelope_and_rejects_tampering
     let value: Value = serde_json::from_slice(&bytes).expect("json response");
     assert_eq!(value["verified"], false);
     assert_eq!(value["code"], "invalid_signature");
+}
+
+/// P1-7: persistent ReplayGuard survives Verifier drop / service restart.
+/// The same envelope must not be accepted twice, even across a new Verifier
+/// instance bound to the same SQLite database.
+#[test]
+fn persistent_replay_guard_rejects_replay_after_restart() {
+    use abe_core::{Digest, StableId};
+    use abe_evidence::verification::{TrustRing, VerificationError, Verifier};
+    use abe_evidence::{
+        sign_envelope, EvidenceEnvelope, EvidenceType, ProducerKind, VerificationStatus,
+    };
+    use ed25519_dalek::{SigningKey, VerifyingKey};
+
+    let make_ring = || -> TrustRing {
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let verifying = VerifyingKey::from(&signing);
+        TrustRing::parse(
+            &serde_json::json!({
+                "keys": [{
+                    "key_id": "key:test",
+                    "key_version": 1,
+                    "algorithm": "Ed25519",
+                    "public_key_hex": hex::encode(verifying.to_bytes()),
+                    "expires_at": null,
+                    "revoked": false,
+                }]
+            })
+            .to_string(),
+        )
+        .expect("test ring parses")
+    };
+
+    let make_envelope = || -> EvidenceEnvelope {
+        let signing = SigningKey::from_bytes(&[7u8; 32]);
+        let mut envelope = EvidenceEnvelope::new(
+            StableId::new("ev-replay-restart").expect("evidence id"),
+            EvidenceType::ExternalConfirmation,
+            "external-system",
+            ProducerKind::ExternalSystem,
+            StableId::new("exec-replay-restart").expect("execution id"),
+            "2026-12-16T00:00:00Z",
+            "corr-replay-restart",
+            "src://test/replay-restart",
+            Digest::of_bytes(br#"{"ok":true}"#),
+        );
+        envelope.payload_media_type = "application/json".to_string();
+        envelope.payload_ref = "payload-replay-restart".to_string();
+        envelope.verification_status = VerificationStatus::Verified;
+        sign_envelope(&mut envelope, "key:test", 1, &signing).expect("sign");
+        envelope
+    };
+
+    let db_path = std::env::temp_dir().join(format!(
+        "abe-api-persistent-restart-{}.db",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&db_path);
+
+    // First Verifier instance: accepts the envelope.
+    {
+        let verifier =
+            Verifier::new_persistent(make_ring(), &db_path).expect("persistent replay db opens");
+        let envelope = make_envelope();
+        let result = verifier.verify_at(&envelope, Some(br#"{"ok":true}"#), 1_798_273_084);
+        assert!(result.is_ok(), "first verification must accept: {result:?}");
+    } // Verifier dropped, rows persist on disk
+
+    // Second Verifier instance (simulates service restart): must reject replay.
+    {
+        let verifier =
+            Verifier::new_persistent(make_ring(), &db_path).expect("persistent replay db reopens");
+        let envelope = make_envelope();
+        let result = verifier.verify_at(&envelope, Some(br#"{"ok":true}"#), 1_798_273_084);
+        assert!(
+            matches!(result, Err(VerificationError::Replay { .. })),
+            "replay after restart must be rejected: {result:?}"
+        );
+    }
+
+    let _ = std::fs::remove_file(&db_path);
 }
