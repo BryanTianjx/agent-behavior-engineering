@@ -755,6 +755,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      GITHUB_REF: ${{ github.ref }}
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -775,7 +778,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${github.event_name}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             # Fast subset: the critical capability file only, same test suite,
             # same threshold. The full subset is reserved for main pushes.
             cargo mutants --file crates/abe-core/src/capability_scope.rs --test-workspace true --output target/cargo-mutants
@@ -791,9 +794,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${github.event_name}" = "pull_request" ]; then
+          if [ "$EVENT_NAME" = "pull_request" ]; then
             echo "::notice::Mutation gate scope: fast subset (crates/abe-core/src/capability_scope.rs) executed on this pull request; the full subset runs on main pushes"
-          elif [ "${github.ref}" = "refs/heads/main" ]; then
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
             echo "::notice::Mutation gate scope: full subset (evidence + conformance + capability) executed on this main push"
           else
             echo "::notice::Mutation gate scope: NOT RUN - the fast subset runs on pull requests and the full subset on main pushes; this event/branch executed neither"
