@@ -49,7 +49,7 @@
 | G1 Runtime Integration | `IN_PROGRESS` | TD-003 待独立复核（ABE-REV-020 裁定未返回） |
 | G2 Evidence Trust | `IN_PROGRESS` | TD-007 / TD-008（已实施，待独立复核）；TD-006 / TD-009 已 TESTED（本地门禁通过） |
 | G3 Durable Execution | `IN_PROGRESS` | TD-010 已 TESTED（本地）；TD-011 / TD-012 / TD-013 / TD-014 均需独立复核（TD-014 已本地实施） |
-| G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-016 / TD-018 已本地实施（TD-015 / TD-018 TESTED，TD-016 IMPLEMENTED）；TD-017 仍 OPEN；Windows 写/删/改名与其他 reparse 负向未逐项执行 |
+| G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 由 `OPEN`/`IMPLEMENTED` 推进到 **Windows 原生部分覆盖**（2026-12-28，基线 `a808e9ca`：one-way junction 变体 + junction 换入竞态真实执行，组合 mutation 敏感性达成）；**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
 | G6 Release Assurance | `OPEN` | TD-019 |
 | G7 CI & Governance | `IN_PROGRESS` | TD-025（远端 run 证据仍缺） |
@@ -93,8 +93,8 @@
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-015 | Windows 原生 Junction 验证 | — | `TESTED` | `evidence/storage-safety/` | 待独立复核 | **原生 Windows 11 实跑**：5 个 junction 负向全通过（read / write / delete / rename + 经词法遍历的 junction 文件），exit 0 |
-| ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `IMPLEMENTED` | `crates/abe-storage/src/confined.rs`（`is_symlink_refusal` 追加错误码 681 映射到 `ABE-STOR-004`，与 `confined.rs` 的 `CODE_ROOT_IS_SYMLINK` 对齐；Windows `open_root` 以 `no_follow_directory_options()` 打开根） | — | 错误码 681 映射已补齐；Windows 侧 reparse 点变体（symlink/one-way/其他 reparse 标签）与写/删/改名侧负向仍未逐项执行，本机 WSL2 无法跑 Windows，故不升 TESTED |
-| ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `OPEN` | — | — | — |
+| ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `IMPLEMENTED` | `evidence/storage-safety/`（`reparse-matrix.md`、`ABE-TD-016-017-reparse-windows.out`、`ABE-TD-016-017-mutation-*.out`）；代码锚点：`crates/abe-storage/src/confined.rs`（`is_symlink_refusal` 追加错误码 681 映射到 `ABE-STOR-004`，与 `confined.rs` 的 `CODE_ROOT_IS_SYMLINK` 对齐；Windows `open_root` 以 `no_follow_directory_options()` 打开根） | — | **Windows 原生实跑（2026-12-28，基线 `a808e9ca`）**：新增 `crates/abe-storage/tests/windows_reparse_boundaries.rs`（blob `994e8ed890ee2ae6aa9d99b7b8e7050282dc40df`），10 passed / 0 failed（连续 3 次稳定）。one-way junction（`IO_REPARSE_TAG_LX_SYMLINK`）变体真实执行并被拒（存储根 → `ABE-STOR-004`，项目内路径分量 → `ABE-STOR-002`）。**AC-3 已达成**：存储根用例断言**特定诊断码**且显式禁止退化为路径分量码，关闭根路径 no-follow 防御（`ABE_MUTATE_FOLLOW_SYMLINKS`）或组合关闭四层 → 该用例**必须失败**（exit 101），逐项 mutation 测得根拒绝的必要条件是根路径的 no-follow 打开（属性检查与词法层在该场景为冗余纵深防御）。**仍不升 TESTED**：目录/文件符号链接变体因 `SeCreateSymbolicLinkPrivilege` 不可得而**显式 SKIP**（`raw_os_error=1314`），自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；已覆盖变体只验证**拒绝路径**，不验证"跟随后逃逸"路径 |
+| ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `IMPLEMENTED` | `evidence/storage-safety/`（`symlink-swap-runs.md`、`ABE-TD-016-017-reparse-windows.out`）；代码锚点：`crates/abe-storage/tests/windows_reparse_boundaries.rs`（新增 `td017_reparse_point_swap_race_write_never_escapes` 等 6 例） | — | **Windows 原生实跑（2026-12-28，基线 `a808e9ca`）**：junction 换入竞态真实执行（200 次写 × 多次独立运行，`escaped=false`，外部字节恒为 `TOP-SECRET-BYTES` 不等于 `PAYLOAD`，含**正向对照**证明未受约束写入确实会逃逸）。**仍不升 TESTED**：5 个符号链接竞态/负向用例**显式 SKIP**（`raw_os_error=1314`）；**已登记缺口**：竞态用例对逐项与组合 mutation **均不敏感**（零逃逸由 cap-primitives 层保证而非本模块词法层），且真实交换次数仅个位数到十位数（`mklink /J` 为进程启动） |
 | ABE-TD-018 | 跨平台行为一致性 | TD-015 ~ 017 | `TESTED` | Linux 基线 `cargo test --workspace --locked` 838+ / 0（2026-12-19）；原生 Windows `cargo test --workspace --locked` 800 / 0（94 目标，junction 负向 5/5）；`cargo clippy --workspace --all-targets -- -D warnings` 两平台 0 诊断；`cargo fmt --all --check` 干净 | — | 双平台基线已取；逐项差异归因（Windows `/proc/self/fd` 缺失等）已在 `docs/assurance/remediation/ABE-REMEDIATION-PENDING-R1.md` §5 阻塞登记显式登记 |
 
 ### 3.5 P4 · Release Assurance

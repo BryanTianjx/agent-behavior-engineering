@@ -1,39 +1,152 @@
 {
-  "task_id": "ABE-TD-015",
+  "task_id": "ABE-TD-016 / ABE-TD-017",
   "work_package": "storage-safety",
-  "baseline_commit": "790022045a7a4330e2965c537dc136fd714e4d5a",
-  "produced_at": "2026-12-26T16:40:00+08:00",
+  "baseline_commit": "c759d257d04a0056ef54024b17531cce288a1e7e",
+  "produced_at": "2026-12-28T09:05:00+08:00",
   "environment": {
-    "os": "Windows 11 (native, NOT WSL) — reached through cmd.exe from a WSL2 shell",
-    "workspace": "D:\\abe-td015 (a synced copy of the repository)",
-    "toolchain": "cargo 1.98.1 (797e8a9bc), rustc 1.98.1 (48a229cea)",
+    "os": "Windows 11 (native, 25H2 build 26200.10251) — NOT WSL. Rust target x86_64-pc-windows-msvc; the test binary is a native Windows PE.",
+    "workspace": "D:\\temp_workspace\\abe-td016-017 (git worktree, detached HEAD @ a808e9ca)",
+    "toolchain": "cargo 1.98.1 (797e8a9bc), rustc 1.98.1 (48a229cea) — matches rust-toolchain.toml",
+    "elevation": "NOT elevated (net session -> access denied, error 5)",
+    "developer_mode": "OFF — HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\AppModelUnlock does not exist; symlink creation fails with ERROR_PRIVILEGE_NOT_HELD (1314)",
+    "uac_elevation_attempt": "ShellExecuteW(runas) -> rc=5 (refused); cmd /c start -> failed",
+    "reparse_point_capabilities": "mklink /J (junction) WORKS without privilege; WSL `ln -s` on /mnt/c and /mnt/d produces real NTFS reparse points visible to the native Windows side; mklink /D and file symlinks are refused (1314)",
+    "fixture_volume": "D:\\temp_workspace\\td016-017-fixtures — the one-way-junction fixtures are created through WSL, and a DrvFs volume's bridge cost differs by an order of magnitude: C: ~31 s (WSAETIMEDOUT) vs D: ~1.8 s. Overridable with ABE_TD016_FIXTURE_ROOT.",
     "note": "the Linux-side results of this repository do NOT substitute for this run"
   },
   "commands": [
     {
-      "cmd": "cmd.exe /c \"cd /d D:\\abe-td015 && cargo test -p abe-storage --locked junction -- --nocapture\"",
+      "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
-      "result": "5 passed / 0 failed / 0 ignored (junction negatives)",
-      "output_sha256": "25a07d47e40bcb711987462923cf0624018ce2059e47ab2bff0dde7c3ae26bc6"
+      "result": "10 passed / 0 failed / 0 ignored. 3 cases really executed (one-way junction storage root, one-way junction inside the project, reparse-point swap race); 7 cases printed ABE-STORAGE-SKIP with raw_os_error=1314. Diagnostic codes observed: ABE-STOR-004 (storage root), ABE-STOR-002 (path component), zero escapes. Verified reproducible: 3 consecutive runs, SKIP count stable at 7 and the storage-root case executed every time.",
+      "output_sha256": "aa3d6b9863ace90eb98bb2a862701bd085794c7e21bce3322e71747f71ad59c3",
+      "output_path": "ABE-TD-016-017-reparse-windows.out"
     },
     {
-      "cmd": "cmd.exe /c \"cd /d D:\\abe-td015 && cargo test -p abe-storage --locked --no-fail-fast\"",
+      "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
-      "result": "27 passed / 0 failed across the trailing test blocks; the full workspace run is recorded separately"
+      "result": "second independent run: 10 passed / 0 failed",
+      "output_sha256": "3efc83f02819b8987276de835a1b16c3977cfd347e56e6c378890c603069d514",
+      "output_path": "ABE-TD-016-017-reparse-windows-run2.out"
     },
     {
-      "cmd": "cmd.exe /c \"cd /d D:\\abe-td015 && cargo test --workspace --locked --no-fail-fast\"",
+      "cmd": "cargo test -p abe-storage --locked --no-fail-fast",
       "exit_code": 0,
-      "result": "873 passed / 0 failed / 0 ignored (101 test result blocks). Linux on the same tree: 909 passed / 0 failed (101 blocks); the 36-test delta is platform-gated cases (Linux-only mount namespace / Unix paths vs Windows-only paths)."
+      "result": "full abe-storage suite: 58 passed / 0 failed / 0 ignored across 8 test result blocks (11 + 3 + 7 + 12 + 11 + 4 + 10 + 0).",
+      "output_sha256": "85b46d491ac3bb90bc612c9eaf831536fd5610755e22c26546e8e0447f502784",
+      "output_path": "ABE-TD-016-017-storage-suite-windows.out"
     },
     {
-      "cmd": "cmd.exe /c \"cd /d D:\\abe-td015 && cargo clippy --workspace --all-targets --locked -- -D warnings\"",
+      "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture   (no mutation)",
       "exit_code": 0,
-      "result": "0 diagnostics (was exit 101 with 2 errors before the fix — see REM-R1-F06)",
-      "output_sha256": "2610df1606f138bcf8b40d835fab4416e4867e60f2ce2fde44e034a348035369"
+      "result": "MUTATION BASELINE: 10 passed / 0 failed",
+      "output_sha256": "92f3675e8d1323bade5cb028369450d26e2b97678db093cfb9b362d588a8d66f",
+      "output_path": "ABE-TD-016-017-mutation-base-windows.out"
+    },
+    {
+      "cmd": "ABE_MUTATE_FOLLOW_SYMLINKS=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
+      "exit_code": 101,
+      "result": "MUTATION — DIRECTORY path (the one the storage root is opened through): 9 passed / 1 FAILED. td016_one_way_junction_storage_root_is_refused panics with 'a reparse-point storage root must be refused with ABE-STOR-004 (the root-specific code), got: io error: cannot open storage root: Unsupported reparse point type'. This is the AC-3 sensitivity: weakening the root's no-follow defence MUST make the case fail, and it does.",
+      "output_sha256": "360e6749f06c925cfb6e1aaff2e81afb3945ca3e1d3af0100441e189bc14eb0b",
+      "output_path": "ABE-TD-016-017-mutation-dir-follow-windows.out"
+    },
+    {
+      "cmd": "ABE_MUTATE_FOLLOW_SYMLINKS_FILE=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
+      "exit_code": 0,
+      "result": "MUTATION — FILE path only: 10 passed / 0 failed. The storage-root refusal does not depend on the file-open path.",
+      "output_sha256": "88cf844d5457bbc467ec83374b205377d1bc5ed647b7b840b8ce41ef563e41a2",
+      "output_path": "ABE-TD-016-017-mutation-file-follow-windows.out"
+    },
+    {
+      "cmd": "ABE_MUTATE_DISABLE_REPARSE_CHECK=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
+      "exit_code": 0,
+      "result": "MUTATION — reparse-attribute check disabled: 10 passed / 0 failed. The storage root's refusal is carried by the no-follow open, not by the attribute check.",
+      "output_sha256": "5162accd526454d0f0622969e49665d5889cecefac82c87049de5dd324c4249a",
+      "output_path": "ABE-TD-016-017-mutation-reparse-check-windows.out"
+    },
+    {
+      "cmd": "ABE_MUTATE_DISABLE_SYMLINK_REFUSAL=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
+      "exit_code": 0,
+      "result": "MUTATION — lexical component walk disabled: 10 passed / 0 failed. The storage root is refused before the lexical walk applies.",
+      "output_sha256": "070761c861e26293d3ef7da50ba8862fcc6bb4a802eef9cbb1d8fa80c328ec68",
+      "output_path": "ABE-TD-016-017-mutation-lexical-windows.out"
+    },
+    {
+      "cmd": "ABE_MUTATE_DISABLE_SYMLINK_REFUSAL=1 ABE_MUTATE_FOLLOW_SYMLINKS=1 ABE_MUTATE_FOLLOW_SYMLINKS_FILE=1 ABE_MUTATE_DISABLE_REPARSE_CHECK=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
+      "exit_code": 101,
+      "result": "COMBINED MUTATION — all four layers disabled: 9 passed / 1 FAILED (the same storage-root case). Plan AC-3 is satisfied for the one-way-junction storage-root variant.",
+      "output_sha256": "31fda9b5ce39c9bbce9b5017e8c04b07aaf49b92b7c1484a2b64b36593b7bd06",
+      "output_path": "ABE-TD-016-017-mutation-combined-windows.out"
+    },
+    {
+      "cmd": "cargo clippy -p abe-storage --all-targets --locked -- -D warnings",
+      "exit_code": 0,
+      "result": "0 diagnostics"
+    },
+    {
+      "cmd": "cargo fmt --all --check",
+      "exit_code": 0,
+      "result": "clean"
+    },
+    {
+      "cmd": "python3 scripts/check_assurance_register.py",
+      "exit_code": 0,
+      "result": "ASSURANCE REGISTER GATE PASS: 62 rows, rule-6 attribution/status consistency holds, §5 distribution matches the AUD-005 rows."
+    },
+    {
+      "cmd": "python3 scripts/check_doc_consistency.py",
+      "exit_code": 0,
+      "result": "DOC-CONSISTENCY PASS: README, ADR index, ENG/VIS specs and CI workflows agree."
+    },
+    {
+      "cmd": "python3 scripts/check_adr_consistency.py",
+      "exit_code": 1,
+      "result": "FAILS -- but PRE-EXISTING UPSTREAM DEFECT, not a regression of this work package. Verified by running the same gate on the upstream base c759d257d04a0056ef54024b17531cce288a1e7e inside this tree: it fails with the IDENTICAL three errors. The three failing rows are in docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md §5 (rows 1-3: `ChainLink.verified`, `ChainLink.source_kind`, `ChainVerdict::Verified`), whose 提交哈希 cell is the placeholder `—` while the gate requires Implemented rows to carry a real commit. ADR-015 was introduced by upstream commit c5b4afb ('docs(adr): ADR-015 Provenance 已断言 vs 已核验 分离'). This work package does not touch any file under docs/adr/ -- `git diff c759d257..HEAD -- docs/adr/` is empty and the commit stat lists no ADR file -- so the defect is inherited from upstream main and is tracked separately (ABE-TD-024 class: governance gate red on main). The candidate commits for those three rows are 99365a3 (feat(t1): consumer trust verification and injected clock) / 071b874 / 4f0536b, but fixing ADR-015 is OUT OF SCOPE for TD-016/TD-017 and is deliberately NOT done here."
     }
   ],
-  "artifacts": [],
+  "artifacts": [
+    {
+      "path": "ABE-TD-016-017-reparse-windows.out",
+      "sha256": "aa3d6b9863ace90eb98bb2a862701bd085794c7e21bce3322e71747f71ad59c3"
+    },
+    {
+      "path": "ABE-TD-016-017-reparse-windows-run2.out",
+      "sha256": "3efc83f02819b8987276de835a1b16c3977cfd347e56e6c378890c603069d514"
+    },
+    {
+      "path": "ABE-TD-016-017-storage-suite-windows.out",
+      "sha256": "85b46d491ac3bb90bc612c9eaf831536fd5610755e22c26546e8e0447f502784"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-base-windows.out",
+      "sha256": "92f3675e8d1323bade5cb028369450d26e2b97678db093cfb9b362d588a8d66f"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-dir-follow-windows.out",
+      "sha256": "360e6749f06c925cfb6e1aaff2e81afb3945ca3e1d3af0100441e189bc14eb0b"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-file-follow-windows.out",
+      "sha256": "88cf844d5457bbc467ec83374b205377d1bc5ed647b7b840b8ce41ef563e41a2"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-reparse-check-windows.out",
+      "sha256": "5162accd526454d0f0622969e49665d5889cecefac82c87049de5dd324c4249a"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-lexical-windows.out",
+      "sha256": "070761c861e26293d3ef7da50ba8862fcc6bb4a802eef9cbb1d8fa80c328ec68"
+    },
+    {
+      "path": "ABE-TD-016-017-mutation-combined-windows.out",
+      "sha256": "31fda9b5ce39c9bbce9b5017e8c04b07aaf49b92b7c1484a2b64b36593b7bd06"
+    },
+    {
+      "path": "crates/abe-storage/tests/windows_reparse_boundaries.rs",
+      "git_blob": "994e8ed890ee2ae6aa9d99b7b8e7050282dc40df",
+      "note": "the new test file; production code (crates/abe-storage/src/confined.rs) is byte-identical to the baseline (verified with git diff --exit-code after the mutation probes were reverted)"
+    }
+  ],
   "independent_review": {
     "report": null,
     "reviewer": null,
@@ -42,8 +155,18 @@
     "note": "an independent review of this Windows evidence has not been performed yet; the implementation-side run alone cannot close any register row (rule 1 / rule 6)."
   },
   "limitations": [
-    "Only the junction (/J) reparse form is covered. The one-way junction (/D), other reparse point forms and cloud placeholders are NOT covered — the Windows mount-namespace constants exist but the test that uses them was never written.",
+    "TD-016 is only PARTIALLY covered. The one-way junction (IO_REPARSE_TAG_LX_SYMLINK) variant was really executed and refused with ABE-STOR-002 / ABE-STOR-004; the directory-symlink and file-symlink variants printed ABE-STORAGE-SKIP (raw_os_error=1314) because Developer Mode is off and UAC elevation was refused. A skip is NOT a pass.",
+    "The one-way junction fixture stores a WSL-side target that Windows cannot resolve (read fails with os error 1920). It therefore proves the REFUSAL path, not the follow-through-and-escape path. The escape path needs a Windows-native symlink.",
+    "The custom (non-Microsoft) reparse tag, cloud placeholder (WCI/WCI2), APPEXECLINK and volume mount point variants are NOT covered. The workspace sets unsafe_code = \"forbid\", so the test file may not call FSCTL_SET_REPARSE_POINT / FSCTL_ADD_REPARSE_POINT directly; a non-Microsoft tag additionally needs a registered GUID.",
+    "TD-017 is only PARTIALLY covered. The junction swap race really ran (200 writes x multiple independent runs, escaped=false, outside bytes unchanged, positive control included), but the five symlink-based race / negative cases printed ABE-STORAGE-SKIP (raw_os_error=1314).",
+    "Plan AC-3 is satisfied for the one-way-junction STORAGE-ROOT case: disabling the root's no-follow defence (ABE_MUTATE_FOLLOW_SYMLINKS) or all four defence layers makes that case FAIL (exit 101). It is NOT satisfied for the path-component and race cases: those assert the security property (refused + outside bytes unchanged), which survives every mutation because the refusal migrates to another layer.",
+    "The junction swap race achieved only a handful of real swaps across 200 writes, because mklink /J is a process launch (~50-200 ms) while a write is microseconds. The race window was entered, but only tens of times, not thousands.",
+    "The WSL bridge used to create the one-way-junction fixtures is flaky under load and was observed to fail with WSAETIMEDOUT; a failed bridge would silently SKIP the case. The test now retries the bridge 4 times and the fixture root sits on the fast DrvFs volume; the storage-root case was verified to execute on 3 consecutive runs. A CI runner whose WSL bridge is unreliable must still check the SKIP count, not just the exit code.",
     "The Windows run is an implementation-side execution, not an independent review. Under the register's rule 1 / rule 6 it cannot by itself close any row.",
-    "The symlink-swap race (TD-017) is not exercised by this run; the covered cases are the static junction read / write / delete / rename boundaries."
-  ]
+    "G4 Storage Safety must NOT be concluded from this run: the symlink-flavour negative coverage is still missing."
+  ],
+  "measured_baseline_commit": "a808e9caa16bd91263b484af10e6f89a95f4f92a",
+  "rebased_onto": "c759d257d04a0056ef54024b17531cce288a1e7e",
+  "rebase_note": "The measurements were taken on a808e9caa16bd91263b484af10e6f89a95f4f92a. Before committing, the branch was rebased onto the then-current upstream main c759d257d04a0056ef54024b17531cce288a1e7e (11 commits later, which added ABE-AUD-006 and ABE-ADR-015). The rebase was conflict-free and changed no blob: every sha256 and git_blob in this manifest was re-verified against the committed blobs after the rebase (0 mismatches).",
+  "hash_verification_note": "Every sha256 in this manifest is the hash of the COMMITTED BLOB (LF line endings), which is what a Linux verifier reads. On a Windows checkout with core.autocrlf=true the .out files are re-materialised with CRLF, so hashing the WORKING-TREE file there yields a different digest; that is a checkout artifact, not an evidence defect. Verify with `git show :<path> | sha256sum` (or `git cat-file blob <blob>`), not with `sha256sum <file>` on a Windows working tree."
 }

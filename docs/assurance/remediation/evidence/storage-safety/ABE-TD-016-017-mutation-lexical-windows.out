@@ -1,0 +1,29 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.86s
+     Running tests\windows_reparse_boundaries.rs (target\debug\deps\windows_reparse_boundaries-509f805ea2f64f0c.exe)
+
+running 10 tests
+ABE-STORAGE-SKIP: td017_remove_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td016_directory_symlink_storage_root_is_refused — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td017_rename_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td016_file_symlink_project_directory_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_remove_through_an_existing_symlink_spares_the_outside_file ... ok
+test td016_directory_symlink_storage_root_is_refused ... ok
+test td017_rename_through_an_existing_symlink_spares_the_outside_file ... ok
+test td016_file_symlink_project_directory_is_refused ... ok
+ABE-STORAGE-SKIP: td017_project_directory_swap_race_never_escapes — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td017_write_through_an_existing_symlink_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_project_directory_swap_race_never_escapes ... ok
+test td017_write_through_an_existing_symlink_is_refused ... ok
+ABE-STORAGE-SKIP: td017_symlink_swap_race_write_never_escapes — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_symlink_swap_race_write_never_escapes ... ok
+  td017: reparse-point swap race, iterations=200, accepted=200, refused=0, swaps=9
+test td017_reparse_point_swap_race_write_never_escapes ... ok
+    rejection: ABE-STOR-004: invalid relative artifact path `linked-root`: the storage root is a symbolic link, which is never followed; the path must remain inside the project package
+  td016: one-way junction storage root => Refused
+test td016_one_way_junction_storage_root_is_refused ... ok
+    rejection: io error: ABE-STOR-003: cannot create the parent directory of `oneway/escaped.txt` in project package: 当文件已存在时，无法创建该文件。 (os error 183)
+  td016: one-way junction (LX_SYMLINK) => Refused
+test td016_one_way_junction_inside_the_project_is_refused ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.00s
+
