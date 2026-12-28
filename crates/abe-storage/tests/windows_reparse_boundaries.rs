@@ -1,6 +1,13 @@
 //! Windows-specific reparse-point and symlink-swap boundary tests
 //! (ABE-TD-016 / ABE-TD-017, P3 · Storage Safety).
 //!
+//! This whole file is Windows-only: it exercises NTFS reparse points and
+//! the Windows symlink-replacement race. On a non-Windows target the crate
+//! compiles to nothing rather than to a set of skipped cases, so the
+//! Ubuntu CI job neither reports a misleading "0 tests" nor fails to
+//! build. The crate-level gate is why the individual `#[cfg(windows)]`
+//! attributes below are redundant but kept for readability.
+//!
 //! # What this file is for
 //!
 //! ABE-TD-015 established that a **junction** pointing outside the project
@@ -56,6 +63,12 @@
 //!    is a reparse point, so a negative cannot pass against a dead link.
 //! 3. A case that cannot run prints `ABE-STORAGE-SKIP` with the reason and
 //!    returns — it never passes silently.
+
+// The whole file is Windows-only (NTFS reparse points, symlink-swap race).
+// Without this crate-level gate the file fails to build on Linux: the
+// shared `TempRoot` helper calls `fixture_root()`, which only exists on
+// Windows.
+#![cfg(windows)]
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};

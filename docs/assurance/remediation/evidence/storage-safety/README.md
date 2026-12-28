@@ -20,6 +20,7 @@
 | `ABE-TD-016-017-reparse-windows.out` | TD-016 / TD-017 | Windows 原生 `cargo test` 完整输出（10 passed / 0 failed） |
 | `ABE-TD-016-017-reparse-windows-run2.out` | TD-016 / TD-017 | 第二次独立运行（可重复性证据） |
 | `ABE-TD-016-017-storage-suite-windows.out` | TD-016 / TD-017 | 全 `abe-storage` 套件（58 passed / 0 failed，8 块） |
+| `ABE-TD-016-017-linux-build-gate.out` | TD-016 / TD-017 | **Linux 构建门禁**：新测试目标在 Linux 上编译通过（0 测试，因文件带 `#![cfg(windows)]` crate 级门禁）+ Linux clippy exit 0 + Linux 全套 60 passed / 0 failed |
 | `ABE-TD-016-017-mutation-base-windows.out` | TD-016 | mutation 基线（无变异）：10 passed / 0 failed |
 | `ABE-TD-016-017-mutation-dir-follow-windows.out` | TD-016 | **目录 no-follow（根路径）**：**exit 101 / 9 passed / 1 FAILED** ← AC-3 证据 |
 | `ABE-TD-016-017-mutation-file-follow-windows.out` | TD-016 | 文件 no-follow：exit 0 / 10 passed |
@@ -50,6 +51,7 @@
 | TD-017 实测结果 | **部分覆盖**：junction 换入竞态真实执行（200 写 × 多次独立运行，零逃逸，含正向对照）；5 个符号链接竞态/负向用例 **显式 SKIP** |
 | 全 `abe-storage` 套件 | **58 passed / 0 failed / 0 ignored**（8 个 test result 块），exit 0 |
 | clippy / fmt | `cargo clippy -p abe-storage --all-targets --locked -- -D warnings` → exit 0；`cargo fmt --all --check` → exit 0 |
+| Linux 构建门禁 | **已修** —— 测试文件带 crate 级 `#![cfg(windows)]`，在 Linux 上编译通过并报 0 测试；Linux clippy exit 0；Linux 全 `abe-storage` 套件 60 passed / 0 failed。（**修前**：Linux 上 `error[E0425]: cannot find function fixture_root in this scope` —— 共享的 `TempRoot` 调用了仅 Windows 存在的 `fixture_root()`，会让 Ubuntu CI job 变红） |
 | 逐项 mutation（AC-3） | **达成**：关闭根路径 no-follow（`ABE_MUTATE_FOLLOW_SYMLINKS`）或组合关闭四层 → 存储根用例**必须失败**（exit 101 / 9 passed / 1 FAILED）；属性检查与词法层单独关闭不致失败（根拒绝的必要条件是根路径 no-follow 打开） |
 | 可重复性 | 连续 3 次运行，SKIP 计数恒为 **7**，存储根用例每次真实执行 |
 | 独立复核报告 | **未开始** —— 本目录是**实施侧**执行，按登记表 §7 规则 1 / 6 **不能**自行关闭任何行 |

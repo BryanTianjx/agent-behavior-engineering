@@ -19,63 +19,70 @@
       "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
       "result": "10 passed / 0 failed / 0 ignored. 3 cases really executed (one-way junction storage root, one-way junction inside the project, reparse-point swap race); 7 cases printed ABE-STORAGE-SKIP with raw_os_error=1314. Diagnostic codes observed: ABE-STOR-004 (storage root), ABE-STOR-002 (path component), zero escapes. Verified reproducible: 3 consecutive runs, SKIP count stable at 7 and the storage-root case executed every time.",
-      "output_sha256": "aa3d6b9863ace90eb98bb2a862701bd085794c7e21bce3322e71747f71ad59c3",
+      "output_sha256": "d0f611320244a337163d01afcc41dd8dc4c55dd94f789f7bea03912e4fdfa89e",
       "output_path": "ABE-TD-016-017-reparse-windows.out"
+    },
+    {
+      "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries --no-run --locked  (on Linux, WSL2 Ubuntu 26.04)",
+      "exit_code": 0,
+      "result": "The new test target COMPILES on Linux (exit 0) and reports 0 tests, because the file carries the crate-level `#![cfg(windows)]` gate. Before that gate was added the file FAILED to build on Linux with error[E0425]: cannot find function `fixture_root` in this scope -- the shared `TempRoot` helper calls `fixture_root()`, which only exists on Windows. This is the gate that keeps the Ubuntu CI job green. `cargo clippy -p abe-storage --all-targets --locked -- -D warnings` on Linux: exit 0. Full abe-storage suite on Linux: 60 passed / 0 failed (13+5+7+12+19+4).",
+      "output_sha256": "1195099333974a109ff8e6b3ecbfe92010b76f01f61b582ece39c1e64a415ad4",
+      "output_path": "ABE-TD-016-017-linux-build-gate.out"
     },
     {
       "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
       "result": "second independent run: 10 passed / 0 failed",
-      "output_sha256": "3efc83f02819b8987276de835a1b16c3977cfd347e56e6c378890c603069d514",
+      "output_sha256": "f43a09b8209813ba341139f70c2b4dac0d87703e4e5abc45cfa0512552061750",
       "output_path": "ABE-TD-016-017-reparse-windows-run2.out"
     },
     {
       "cmd": "cargo test -p abe-storage --locked --no-fail-fast",
       "exit_code": 0,
       "result": "full abe-storage suite: 58 passed / 0 failed / 0 ignored across 8 test result blocks (11 + 3 + 7 + 12 + 11 + 4 + 10 + 0).",
-      "output_sha256": "85b46d491ac3bb90bc612c9eaf831536fd5610755e22c26546e8e0447f502784",
+      "output_sha256": "250b4de4613184c41eb722b951925bab84c219698fc02051de1073f1f317a1d0",
       "output_path": "ABE-TD-016-017-storage-suite-windows.out"
     },
     {
       "cmd": "cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture   (no mutation)",
       "exit_code": 0,
       "result": "MUTATION BASELINE: 10 passed / 0 failed",
-      "output_sha256": "92f3675e8d1323bade5cb028369450d26e2b97678db093cfb9b362d588a8d66f",
+      "output_sha256": "fb5a178b93c21e3c15f44d4029f46f129444ee19ef13a9435a90bfc80ffbfc6f",
       "output_path": "ABE-TD-016-017-mutation-base-windows.out"
     },
     {
       "cmd": "ABE_MUTATE_FOLLOW_SYMLINKS=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 101,
       "result": "MUTATION — DIRECTORY path (the one the storage root is opened through): 9 passed / 1 FAILED. td016_one_way_junction_storage_root_is_refused panics with 'a reparse-point storage root must be refused with ABE-STOR-004 (the root-specific code), got: io error: cannot open storage root: Unsupported reparse point type'. This is the AC-3 sensitivity: weakening the root's no-follow defence MUST make the case fail, and it does.",
-      "output_sha256": "360e6749f06c925cfb6e1aaff2e81afb3945ca3e1d3af0100441e189bc14eb0b",
+      "output_sha256": "3eb675dd03cc157bbc9ae269cb8573df66d40f7d6e1baae41e58f634c21f2f28",
       "output_path": "ABE-TD-016-017-mutation-dir-follow-windows.out"
     },
     {
       "cmd": "ABE_MUTATE_FOLLOW_SYMLINKS_FILE=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
       "result": "MUTATION — FILE path only: 10 passed / 0 failed. The storage-root refusal does not depend on the file-open path.",
-      "output_sha256": "88cf844d5457bbc467ec83374b205377d1bc5ed647b7b840b8ce41ef563e41a2",
+      "output_sha256": "a2ae4014e37000c3ed367bc7a13da58ba9dc427921684e7528662dd34d923f56",
       "output_path": "ABE-TD-016-017-mutation-file-follow-windows.out"
     },
     {
       "cmd": "ABE_MUTATE_DISABLE_REPARSE_CHECK=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
       "result": "MUTATION — reparse-attribute check disabled: 10 passed / 0 failed. The storage root's refusal is carried by the no-follow open, not by the attribute check.",
-      "output_sha256": "5162accd526454d0f0622969e49665d5889cecefac82c87049de5dd324c4249a",
+      "output_sha256": "bb55ac5290214690b1751c0339b9509a0f9c722aa8d266e83efb1cd303f44fb6",
       "output_path": "ABE-TD-016-017-mutation-reparse-check-windows.out"
     },
     {
       "cmd": "ABE_MUTATE_DISABLE_SYMLINK_REFUSAL=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 0,
       "result": "MUTATION — lexical component walk disabled: 10 passed / 0 failed. The storage root is refused before the lexical walk applies.",
-      "output_sha256": "070761c861e26293d3ef7da50ba8862fcc6bb4a802eef9cbb1d8fa80c328ec68",
+      "output_sha256": "4f30be87fe9c1b93645dfbe73a24cc0ec52b898cb81cebc96db1c6efc96b99d3",
       "output_path": "ABE-TD-016-017-mutation-lexical-windows.out"
     },
     {
       "cmd": "ABE_MUTATE_DISABLE_SYMLINK_REFUSAL=1 ABE_MUTATE_FOLLOW_SYMLINKS=1 ABE_MUTATE_FOLLOW_SYMLINKS_FILE=1 ABE_MUTATE_DISABLE_REPARSE_CHECK=1 cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture",
       "exit_code": 101,
       "result": "COMBINED MUTATION — all four layers disabled: 9 passed / 1 FAILED (the same storage-root case). Plan AC-3 is satisfied for the one-way-junction storage-root variant.",
-      "output_sha256": "31fda9b5ce39c9bbce9b5017e8c04b07aaf49b92b7c1484a2b64b36593b7bd06",
+      "output_sha256": "fa3c55a1606aca2565160e7ea9bc7a16f929a890fd71f502c364e51695440be5",
       "output_path": "ABE-TD-016-017-mutation-combined-windows.out"
     },
     {
@@ -107,44 +114,48 @@
   "artifacts": [
     {
       "path": "ABE-TD-016-017-reparse-windows.out",
-      "sha256": "aa3d6b9863ace90eb98bb2a862701bd085794c7e21bce3322e71747f71ad59c3"
+      "sha256": "d0f611320244a337163d01afcc41dd8dc4c55dd94f789f7bea03912e4fdfa89e"
     },
     {
       "path": "ABE-TD-016-017-reparse-windows-run2.out",
-      "sha256": "3efc83f02819b8987276de835a1b16c3977cfd347e56e6c378890c603069d514"
+      "sha256": "f43a09b8209813ba341139f70c2b4dac0d87703e4e5abc45cfa0512552061750"
     },
     {
       "path": "ABE-TD-016-017-storage-suite-windows.out",
-      "sha256": "85b46d491ac3bb90bc612c9eaf831536fd5610755e22c26546e8e0447f502784"
+      "sha256": "250b4de4613184c41eb722b951925bab84c219698fc02051de1073f1f317a1d0"
     },
     {
       "path": "ABE-TD-016-017-mutation-base-windows.out",
-      "sha256": "92f3675e8d1323bade5cb028369450d26e2b97678db093cfb9b362d588a8d66f"
+      "sha256": "fb5a178b93c21e3c15f44d4029f46f129444ee19ef13a9435a90bfc80ffbfc6f"
     },
     {
       "path": "ABE-TD-016-017-mutation-dir-follow-windows.out",
-      "sha256": "360e6749f06c925cfb6e1aaff2e81afb3945ca3e1d3af0100441e189bc14eb0b"
+      "sha256": "3eb675dd03cc157bbc9ae269cb8573df66d40f7d6e1baae41e58f634c21f2f28"
     },
     {
       "path": "ABE-TD-016-017-mutation-file-follow-windows.out",
-      "sha256": "88cf844d5457bbc467ec83374b205377d1bc5ed647b7b840b8ce41ef563e41a2"
+      "sha256": "a2ae4014e37000c3ed367bc7a13da58ba9dc427921684e7528662dd34d923f56"
     },
     {
       "path": "ABE-TD-016-017-mutation-reparse-check-windows.out",
-      "sha256": "5162accd526454d0f0622969e49665d5889cecefac82c87049de5dd324c4249a"
+      "sha256": "bb55ac5290214690b1751c0339b9509a0f9c722aa8d266e83efb1cd303f44fb6"
     },
     {
       "path": "ABE-TD-016-017-mutation-lexical-windows.out",
-      "sha256": "070761c861e26293d3ef7da50ba8862fcc6bb4a802eef9cbb1d8fa80c328ec68"
+      "sha256": "4f30be87fe9c1b93645dfbe73a24cc0ec52b898cb81cebc96db1c6efc96b99d3"
     },
     {
       "path": "ABE-TD-016-017-mutation-combined-windows.out",
-      "sha256": "31fda9b5ce39c9bbce9b5017e8c04b07aaf49b92b7c1484a2b64b36593b7bd06"
+      "sha256": "fa3c55a1606aca2565160e7ea9bc7a16f929a890fd71f502c364e51695440be5"
     },
     {
       "path": "crates/abe-storage/tests/windows_reparse_boundaries.rs",
-      "git_blob": "994e8ed890ee2ae6aa9d99b7b8e7050282dc40df",
+      "git_blob": "3ce7a242b215298673aecd8f5fbdf3cb7c850208",
       "note": "the new test file; production code (crates/abe-storage/src/confined.rs) is byte-identical to the baseline (verified with git diff --exit-code after the mutation probes were reverted)"
+    },
+    {
+      "path": "ABE-TD-016-017-linux-build-gate.out",
+      "git_blob": "5d1da50e13546e0ffe334ba2446a998ed33f6dc9"
     }
   ],
   "independent_review": {
@@ -168,5 +179,6 @@
   "measured_baseline_commit": "a808e9caa16bd91263b484af10e6f89a95f4f92a",
   "rebased_onto": "c759d257d04a0056ef54024b17531cce288a1e7e",
   "rebase_note": "The measurements were taken on a808e9caa16bd91263b484af10e6f89a95f4f92a. Before committing, the branch was rebased onto the then-current upstream main c759d257d04a0056ef54024b17531cce288a1e7e (11 commits later, which added ABE-AUD-006 and ABE-ADR-015). The rebase was conflict-free and changed no blob: every sha256 and git_blob in this manifest was re-verified against the committed blobs after the rebase (0 mismatches).",
-  "hash_verification_note": "Every sha256 in this manifest is the hash of the COMMITTED BLOB (LF line endings), which is what a Linux verifier reads. On a Windows checkout with core.autocrlf=true the .out files are re-materialised with CRLF, so hashing the WORKING-TREE file there yields a different digest; that is a checkout artifact, not an evidence defect. Verify with `git show :<path> | sha256sum` (or `git cat-file blob <blob>`), not with `sha256sum <file>` on a Windows working tree."
+  "hash_verification_note": "Every sha256 in this manifest is the hash of the COMMITTED BLOB (LF line endings), which is what a Linux verifier reads. On a Windows checkout with core.autocrlf=true the .out files are re-materialised with CRLF, so hashing the WORKING-TREE file there yields a different digest; that is a checkout artifact, not an evidence defect. Verify with `git show :<path> | sha256sum` (or `git cat-file blob <blob>`), not with `sha256sum <file>` on a Windows working tree.",
+  "linux_build_gate_note": "The test file carries a crate-level `#![cfg(windows)]` gate. Without it the file does not build on Linux: error[E0425] cannot find function `fixture_root` in this scope, because the shared `TempRoot` helper calls `fixture_root()`, which is itself `#[cfg(windows)]`. This was found by actually compiling the new target on Linux (WSL2 Ubuntu 26.04) rather than assuming the per-item gates were sufficient. With the gate the target compiles and reports 0 tests on Linux, so the Ubuntu CI job stays green while the Windows job runs the 10 real cases."
 }

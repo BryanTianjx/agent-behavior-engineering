@@ -1,28 +1,28 @@
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.70s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.89s
      Running tests\windows_reparse_boundaries.rs (target\debug\deps\windows_reparse_boundaries-509f805ea2f64f0c.exe)
 
 running 10 tests
-ABE-STORAGE-SKIP: td016_directory_symlink_storage_root_is_refused — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
 ABE-STORAGE-SKIP: td017_project_directory_swap_race_never_escapes — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
-ABE-STORAGE-SKIP: td017_remove_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
-test td016_directory_symlink_storage_root_is_refused ... ABE-STORAGE-SKIP: td016_file_symlink_project_directory_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
-ok
 test td017_project_directory_swap_race_never_escapes ... ok
-test td017_remove_through_an_existing_symlink_spares_the_outside_file ... ok
+ABE-STORAGE-SKIP: td016_directory_symlink_storage_root_is_refused — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td016_directory_symlink_storage_root_is_refused ... ok
+ABE-STORAGE-SKIP: td016_file_symlink_project_directory_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td017_rename_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td017_remove_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
 test td016_file_symlink_project_directory_is_refused ... ok
+test td017_rename_through_an_existing_symlink_spares_the_outside_file ... ok
+test td017_remove_through_an_existing_symlink_spares_the_outside_file ... ok
 ABE-STORAGE-SKIP: td017_symlink_swap_race_write_never_escapes — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
 test td017_symlink_swap_race_write_never_escapes ... ok
 ABE-STORAGE-SKIP: td017_write_through_an_existing_symlink_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
 test td017_write_through_an_existing_symlink_is_refused ... ok
-ABE-STORAGE-SKIP: td017_rename_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
-test td017_rename_through_an_existing_symlink_spares_the_outside_file ... ok
+  td017: reparse-point swap race, iterations=200, accepted=200, refused=0, swaps=19
+test td017_reparse_point_swap_race_write_never_escapes ... ok
 
-thread 'td016_one_way_junction_storage_root_is_refused' (11548) panicked at crates\abe-storage\tests\windows_reparse_boundaries.rs:685:5:
+thread 'td016_one_way_junction_storage_root_is_refused' (16208) panicked at crates\abe-storage\tests\windows_reparse_boundaries.rs:698:5:
 a reparse-point storage root must be refused with ABE-STOR-004 (the root-specific code), got: io error: cannot open storage root: Unsupported reparse point type
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 test td016_one_way_junction_storage_root_is_refused ... FAILED
-  td017: reparse-point swap race, iterations=200, accepted=198, refused=2, swaps=25
-test td017_reparse_point_swap_race_write_never_escapes ... ok
     rejection: ABE-STOR-002: invalid relative artifact path `oneway/escaped.txt`: the path traverses a symbolic link, which is never followed; the path must remain inside the project package
   td016: one-way junction (LX_SYMLINK) => Refused
 test td016_one_way_junction_inside_the_project_is_refused ... ok
@@ -32,6 +32,6 @@ failures:
 failures:
     td016_one_way_junction_storage_root_is_refused
 
-test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.30s
 
 error: test failed, to rerun pass `-p abe-storage --test windows_reparse_boundaries`
