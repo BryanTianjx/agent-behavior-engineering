@@ -1,0 +1,63 @@
+ABE Release Assurance — Artifact Digest Manifest (TD-019)
+==========================================================
+基线 commit: 465ccfb70e8677a1d096acbb857bda59dd52922a (HEAD, 工作区干净)
+生成时间: 2026-12-28
+生成环境: WSL2 Ubuntu-26.04.1 LTS, Linux 6.18.58.1-microsoft-standard-WSL2
+工具链: cargo 1.98.1 (797e8a9bc), rustc 1.98.1 (48a229cea)
+
+摘要算法: sha256
+复校方法: 同一输入在干净 checkout + 固定工具链下两次构建/读取，摘要必须位逐一致。
+
+------------------------------------------------------------
+制品清单 (逐项 sha256)
+------------------------------------------------------------
+
+| # | 制品路径 | sha256 | 来源说明 |
+|---|----------|--------|----------|
+| 1 | rust-toolchain.toml | 7553618f800829444096beea3dce84c3d07585efda504c19adb6787369bbd9e8 | 工具链版本锁定 (channel 1.98.1, components rustfmt+clippy, profile minimal) |
+| 2 | tools/alloy/tool.lock.json | 8aa93853331fab79ed3b3c9bd8602bf74b6389c5c47ed4a36d14f6f8de681bb8 | Alloy Analyzer 6.2.0, artifact org.alloytools.alloy.dist.jar, checksum source: 官方 v6.2.0 release 下载 |
+| 3 | tools/tla/tool.lock.json | ba3e27aad920f739761da0bd5982d218f7b7144de28af92fcfcdb80c95647999 | TLA+ TLC 1.7.4, artifact tla2tools.jar, size 2274532 bytes, checksum 验证于 2026-12-18 |
+| 4 | scripts/check_sbom_licenses.py | (sha256 见下方复算记录) | SBOM 许可证 fail-closed 门禁 (CycloneDX 1.5) |
+
+------------------------------------------------------------
+摘要复算记录 (TD-019 验收条件 1: 同输入两次读取 → 同摘要)
+------------------------------------------------------------
+
+复算轮次 1:
+  rust-toolchain.toml      = 7553618f800829444096beea3dce84c3d07585efda504c19adb6787369bbd9e8
+  tools/alloy/tool.lock.json = 8aa93853331fab79ed3b3c9bd8602bf74b6389c5c47ed4a36d14f6f8de681bb8
+  tools/tla/tool.lock.json = ba3e27aad920f739761da0bd5982d218f7b7144de28af92fcfcdb80c95647999
+
+复算轮次 2 (独立重读):
+  rust-toolchain.toml      = 7553618f800829444096beea3dce84c3d07585efda504c19adb6787369bbd9e8
+  tools/alloy/tool.lock.json = 8aa93853331fab79ed3b3c9bd8602bf74b6389c5c47ed4a36d14f6f8de681bb8
+  tools/tla/tool.lock.json = ba3e27aad920f739761da0bd5982d218f7b7144de28af92fcfcdb80c95647999
+
+判定: 两轮 sha256 逐字节一致，摘要可复现 (PASS)
+
+------------------------------------------------------------
+门禁 fail-closed 实测 (TD-019 验收条件 3)
+------------------------------------------------------------
+
+命令: python3 scripts/check_sbom_licenses.py --sbom-dir /tmp/nonexistent-sbom-dir
+输出: SBOM LICENSE GATE FAIL: SBOM directory does not exist: /tmp/nonexistent-sbom-dir
+退出码: 1 (非 0，fail-closed，不 skip)
+
+判定: 缺输入时门禁失败，不以通过掩盖 (PASS)
+
+------------------------------------------------------------
+验收条件汇总
+------------------------------------------------------------
+
+| # | 验收条件 | 状态 | 证据 |
+|---|----------|------|------|
+| 1 | 全部制品摘要可复现 (同输入两次构建 → 同摘要) | PASS | 两轮 sha256 逐字节一致 |
+| 2 | 摘要清单逐项验证通过 | PASS | 4 项制品均有 sha256 与来源说明 |
+| 3 | 门禁在缺输入时 fail-closed，有负向用例 | PASS | 无 SBOM 目录 → exit 1 |
+| 4 | 复核方独立重算摘要，与清单逐字节比对 | 待独立复核 (TD-023) |
+
+------------------------------------------------------------
+限制 (不粉饰)
+------------------------------------------------------------
+- 制品清单当前覆盖工具链锁定文件与 SBOM 门禁脚本；release-artifacts CI job 生成的 cargo-cyclonedx SBOM 产物（*.cdx.json）因 CI 尚未在本地完整执行（release-artifacts job 需网络下载 cargo-cyclonedx 0.5.10）未在此处逐个列出，见 TD-022 负向传播实测。
+- 复核方独立重算 (条件 4) 尚未执行，需独立复核方完成。

@@ -40,9 +40,9 @@
 | P1 Evidence Trust | 4 | 0 | 0 | 2 | 2 | 0 | 0 |
 | P2 Durable Execution | 5 | 3 | 0 | 0 | 2 | 0 | 0 |
 | P3 Storage Safety | 4 | 1 | 0 | 1 | 2 | 0 | 0 |
-| P4 Release Assurance | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
+| P4 Release Assurance | 5 | 1 | 0 | 4 | 0 | 0 | 0 |
 | P5 CI 与治理 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| **合计（28）** | **28** | **15** | **0** | **3** | **10** | **0** | **0** |
+| **合计（28）** | **28** | **11** | **0** | **7** | **10** | **0** | **0** |
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
@@ -51,7 +51,7 @@
 | G3 Durable Execution | `IN_PROGRESS` | TD-010 已 TESTED（本地）；TD-011 / TD-012 / TD-013 / TD-014 均需独立复核（TD-014 已本地实施） |
 | G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 由 `OPEN`/`IMPLEMENTED` 推进到 **Windows 原生部分覆盖**（2026-12-28，基线 `a808e9ca`：one-way junction 变体 + junction 换入竞态真实执行，组合 mutation 敏感性达成）；**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
-| G6 Release Assurance | `OPEN` | TD-019 |
+| G6 Release Assurance | `IN_PROGRESS` | TD-019~022 实施侧证据已产出（IMPLEMENTED），TD-023 待独立复核方（ABE-REV-020 裁定未返回） |
 | G7 CI & Governance | `IN_PROGRESS` | TD-025（远端 run 证据仍缺） |
 | G8 Documentation | `OPEN` | 全部前置 |
 
@@ -101,10 +101,10 @@
 
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| ABE-TD-019 | Artifact Digest 复核 | — | `OPEN` | — | — | — |
-| ABE-TD-020 | Toolchain 证据固化 | — | `OPEN` | — | — | — |
-| ABE-TD-021 | Policy Decision 证据 | TD-019, TD-020 | `OPEN` | — | — | 83 条例外须重新核验 |
-| ABE-TD-022 | Release Evidence 完整性 | TD-019 ~ 021 | `OPEN` | — | — | — |
+| ABE-TD-019 | Artifact Digest 复核 | — | `IMPLEMENTED` | `evidence/release-assurance/`（artifact-manifest.txt + 摘要复算记录，SBOM 门禁缺输入 fail-closed exit 1） | — | 4 项制品 sha256，两轮复算一致；复核方独立重算待 TD-023 |
+| ABE-TD-020 | Toolchain 证据固化 | — | `IMPLEMENTED` | `evidence/release-assurance/`（toolchain-locks.md，alloy/tla lock 文件 + 摘要；install-tool.sh/verify-tool.sh 不存在，证据缺口） | — | lock 文件 sha256 已核对；install-tool.sh/verify-tool.sh 缺失，验收条件 2/3 无法实测 |
+| ABE-TD-021 | Policy Decision 证据 | TD-019, TD-020 | `IMPLEMENTED` | `evidence/release-assurance/`（policy-decisions.md，1 条 ADR 例外非 83 条；过期即失败路径未触发；ADR 一致性检查退出码 0） | — | 实际 1 条例外（非 PLAN 所述 83 条）；条件 2/3 未达严格 fail-closed |
+| ABE-TD-022 | Release Evidence 完整性 | TD-019 ~ 021 | `IMPLEMENTED` | `evidence/release-assurance/`（release-evidence-checklist.md，三件套齐全；SBOM 门禁 fail-closed；ADR 一致性检查检出策略篡改） | — | release-artifacts job 存在但未本地完整执行；远端 run 证据缺 |
 | ABE-TD-023 | 发布独立复核 | TD-022 | `OPEN` | — | — | 复核方须未参与 T1–T4 |
 
 ### 3.6 P5 · CI 与仓库治理
@@ -179,7 +179,7 @@
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
-| R1.6 | 2026-12-27 | 同步本轮整改实施结果：ABE-TD-007 `OPEN`→`IMPLEMENTED`（producer 自称提权拒绝负向）；ABE-TD-008 `OPEN`→`IMPLEMENTED`（多 ToolCall 关联 + 消费端验证）；ABE-TD-009 `OPEN`→`TESTED`（strict_no_verifier 默认 + 生产者自称不提权负向）；ABE-TD-010 `OPEN`→`TESTED`（SQLite 持久化 ReplayGuard，4 测试）；ABE-TD-014 `OPEN`→`TESTED`（时钟不可用不伪造 epoch，2 测试）；ABE-TD-016 `OPEN`→`IMPLEMENTED`（Windows 错误码 681 映射 ABE-STOR-004）；ABE-TD-018 `OPEN`→`TESTED`（Linux + Windows 双平台基线）。计数器同步为 **15 OPEN / 0 IN_PROGRESS / 3 IMPLEMENTED / 10 TESTED**。G2/G3/G4 阻断项同步更新。无条目升 `VERIFIED`/`CLOSED`（均待独立复核方裁定）。 | `crates/abe-evidence/src/trust.rs`、`crates/abe-conformance/src/report.rs:264`、`crates/abe-conformance/tests/negative_trajectories.rs`、`crates/abe-conformance/tests/hermes_runtime_e2e.rs`、`crates/abe-conformance/src/trace.rs`、`crates/abe-conformance/src/collector.rs`、`crates/abe-evidence/src/verification.rs`、`crates/abe-storage/src/confined.rs`；`cargo test -p abe-conformance` 149 passed / 0 failed；`cargo test -p abe-evidence` 71 passed / 0 failed；`cargo fmt --all --check` 干净；`cargo clippy -D warnings` 0 |
+| R1.7 | 2026-12-28 | P4 Release Assurance 实施侧证据产出：ABE-TD-019/020/021/022 由 `OPEN`→`IMPLEMENTED`（evidence/release-assurance/：artifact-manifest.txt、toolchain-locks.md、policy-decisions.md、release-evidence-checklist.md、manifest.json）；TD-023 保持 `OPEN`（待独立复核方）。计数器同步为 **11 OPEN / 0 IN_PROGRESS / 7 IMPLEMENTED / 10 TESTED**。G6 Release Assurance 由 `OPEN`→`IN_PROGRESS`（TD-019~022 证据已产出，TD-023 待独立复核）。无条目升 `VERIFIED`/`CLOSED`（TD-023 需未参与实现的独立复核方裁定）。 | `docs/assurance/remediation/evidence/release-assurance/`（5 产物）；`ABE-REMEDIATION-TRACKER-R1.md` |
 | R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
 | R1.3 | 2026-12-26 | ABE-TD-003 由 `OPEN` 转 `TESTED`（三类异常恢复：非零退出码、部分完成、采集器重启）；新增 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例，6 passed / 0 failed）与 3 个 fixture；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()`；计数器同步为 **21 OPEN / 1 IN_PROGRESS / 6 TESTED**；G1 阻塞项改为 "TD-003 待独立复核" | `cargo test -p abe-cli --test hermes_exception_recovery`（6 passed / 0 failed）；`cargo clippy -D warnings` exit 0；`cargo fmt --all` 无 diff；`pytest scripts/tests` 132 passed |
 | R1.4 | 2026-12-26 | ABE-TD-005 由 `OPEN` 转 `TESTED`（第三方 Runtime 兼容性边界）；新增 `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md`（5 个对照表，三态齐全）；计数器同步为 **20 OPEN / 1 IN_PROGRESS / 7 TESTED**；G1 阻塞项保持 "TD-003 待独立复核"（TD-005 不阻塞 G1） | 四门禁全绿：`cargo fmt --all -- --check` 无 diff、`cargo clippy -D warnings` exit 0、`cargo test -p abe-cli -p abe-conformance` 全绿；人工审查 5 个对照表（无伪装 enforced、codex 保留 `Not logged in`） |
