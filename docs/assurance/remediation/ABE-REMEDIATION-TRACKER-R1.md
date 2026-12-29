@@ -1,7 +1,7 @@
 ---
 文档类型：整改状态跟踪表
-版本：R1.0
-基线 commit：31c9e130750b2e37fa87240dbc19d6b47a0e10b0（2026-12-29 按 ABE-AUD-007 同步）
+版本：R1.10
+基线 commit：aea6d67774fd93573ae9397b1146f9c535284e47（2026-12-30 按 R1.10 同步：TD-011/012/013 与 TD-007/008 状态升级、新增 ABE-DOC-001）
 建立日期：2026-12-26
 对应基线：docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md
 整改响应登记：docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md

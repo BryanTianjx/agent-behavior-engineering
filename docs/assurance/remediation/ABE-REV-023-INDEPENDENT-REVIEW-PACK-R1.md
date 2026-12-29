@@ -1,7 +1,7 @@
 ---
 文档类型：独立复核执行包（实施侧准备的复核说明与命令清单）
 版本：R1.0
-基线 commit：__BASELINE_SHA__（本文件成文时的 main；复核方执行前务必 `git rev-parse HEAD` 核对并记录实际 sha）
+基线 commit：aea6d67774fd93573ae9397b1146f9c535284e47（本文件成文时的 main；复核方执行前务必 `git rev-parse HEAD` 核对并记录实际 sha）
 建立日期：2026-12-30
 关联任务：ABE-TD-023（发布独立复核）
 关联文档：docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md（冻结基线 `52dc1c4`）、docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md（状态来源）
@@ -22,7 +22,7 @@
 | 项 | 值 |
 |---|---|
 | 仓库 | `BryanTianjx/agent-behavior-engineering` |
-| 被复核基线 | `main @ __BASELINE_SHA__`（复核方执行前用 `git rev-parse HEAD` 核对） |
+| 被复核基线 | `main @ aea6d67774fd93573ae9397b1146f9c535284e47`（复核方执行前用 `git rev-parse HEAD` 核对） |
 | 冻结参考 | `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`（冻结基线 `52dc1c4`） |
 | 复核性质 | **独立复核**：复核方须**未参与** T1–T4（TD-001~TD-028）的任何代码实现、文档撰写或 Tracker 状态登记 |
 | 复核方权限 | 复核方**只记录证据并签署结论**；不得自行把 Tracker 条目升 `VERIFIED` / `CLOSED`——升级按登记表 §7 规则 1/6 另行申请 |
@@ -30,7 +30,7 @@
 ## 2. 独立性声明（复核方签署）
 
 > 我声明：未参与本仓库 T1–T4（TD-001~TD-028）以及 ABE-DOC-001 的任何代码实现、文档撰写或 Tracker 状态登记；
-> 本复核仅基于本包所列命令在基线 `__BASELINE_SHA__` 上的**实时输出**；
+> 本复核仅基于本包所列命令在基线 `aea6d67774fd93573ae9397b1146f9c535284e47` 上的**实时输出**；
 > 我了解：按登记表 §7 规则 1/6，本包复核结论不等同于登记表行升级，升级需另行申请。
 
 复核方姓名 / 资质：__________  
