@@ -577,6 +577,13 @@ jobs:
       - name: Run assurance gap register consistency gate
         run: python3 scripts/check_assurance_register.py
 
+      # The remediation tracker carries its status twice (§2 work package
+      # summary, §3 task table) and the two copies drifted apart more than
+      # once (ABE-AUD-007 ABE-N10). This gate recomputes the summary from the
+      # task rows and fails closed on any disagreement.
+      - name: Run remediation tracker consistency gate
+        run: python3 scripts/check_remediation_tracker.py
+
   # Evidence manifest digest gate (ABE-AUD-007 finding ABE-N09).
   #
   # The release-assurance manifest shipped with PLACEHOLDER_PENDING_GIT_BLOB_HASH
@@ -672,6 +679,9 @@ jobs:
 
       - name: Run evidence manifest gate tests (ABE-AUD-007 ABE-N09)
         run: python3 scripts/tests/test_check_evidence_manifest.py
+
+      - name: Run remediation tracker gate tests (ABE-AUD-007 ABE-N10)
+        run: python3 scripts/tests/test_check_remediation_tracker.py
 
       # Issue #45: the deep gates (fuzz / mutation / deep quality) were made
       # fail-closed, but a workflow that merely *reads* as fail-closed is not

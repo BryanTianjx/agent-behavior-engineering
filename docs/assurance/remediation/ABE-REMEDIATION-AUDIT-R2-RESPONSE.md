@@ -265,25 +265,24 @@ ABE 当前具备 Observation / Evidence / Verification / Conformance 四层基�
 
 审计指出「多份文档状态数据互相冲突」。核对发现 **Tracker §2 工作包进度表与 §3 任务状态表本身
 不一致**（P0 记 1 OPEN + 4 TESTED，实际 5 TESTED；P3 记 1 OPEN + 1 IMPLEMENTED，实际
-2 IMPLEMENTED + 2 TESTED）。本轮以**任务状态表**为准校正汇总表：
+2 IMPLEMENTED + 2 TESTED；P5 记 5 OPEN，实际 1 TESTED + 4 OPEN）。本轮以**任务状态表**为准校正汇总表。
 
-| 口径 | 审计时点汇总表 | 以任务表为准 |
-| --- | --- | --- |
-| OPEN | 11 | 9 |
-| IN_PROGRESS | 0 | 0 |
-| IMPLEMENTED | 7 | 8 |
-| TESTED | 10 | 11 |
-| VERIFIED / CLOSED | 0 / 0 | 0 / 0 |
+> **口径**：所有计数均由 §3 任务状态表**逐行解析**得出（28 行，状态列四取一），不再由汇总表反推。
+> 首版本登记曾把「审计时点汇总表」的数字误当作「任务表为准」的数字（11/7/10），已更正。
 
-再叠加本轮 TD-019 ~ 022 由 `IMPLEMENTED` → `TESTED`（有自动化用例 + 真实退出码 + 可复跑证据）：
+| 口径 | 审计时点汇总表（错） | 审计时点任务表（对） | 本轮后任务表 |
+| --- | --- | --- | --- |
+| OPEN | 11 | 8 | 6 |
+| IN_PROGRESS | 0 | 0 | 0 |
+| IMPLEMENTED | 7 | 8 | 4 |
+| TESTED | 10 | 12 | 18 |
+| VERIFIED / CLOSED | 0 / 0 | 0 / 0 | 0 / 0 |
 
-| 口径 | 校正前 | 本轮后 |
-| --- | --- | --- |
-| OPEN | 11 | 9 |
-| IN_PROGRESS | 0 | 0 |
-| IMPLEMENTED | 7 | 4 |
-| TESTED | 10 | 15 |
-| VERIFIED / CLOSED | 0 / 0 | 0 / 0 |
+「本轮后」叠加了两件事：
+
+1. TD-019 ~ 022 由 `IMPLEMENTED` → `TESTED`（有自动化用例 + 真实退出码 + 可复跑证据）；
+2. TD-025 / TD-027 由 `OPEN` → `TESTED`（远端 CI run `52535949089` 的 runner_id / steps 证据；
+   github / forgejo 逐远端 refs 核对），对应主线合并与分支清理后的状态回填。
 
 合计 28 项不变。**VERIFIED / CLOSED 仍为 0**：本轮没有任何一项取得独立复核结论。
 

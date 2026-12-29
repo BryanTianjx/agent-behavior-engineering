@@ -42,12 +42,17 @@
 | P2 Durable Execution | 5 | 3 | 0 | 0 | 2 | 0 | 0 |
 | P3 Storage Safety | 4 | 0 | 0 | 2 | 2 | 0 | 0 |
 | P4 Release Assurance | 5 | 1 | 0 | 0 | 4 | 0 | 0 |
-| P5 CI 与治理 | 5 | 5 | 0 | 0 | 0 | 0 | 0 |
-| **合计（28）** | **28** | **9** | **0** | **4** | **15** | **0** | **0** |
+| P5 CI 与治理 | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
+| **合计（28）** | **28** | **6** | **0** | **4** | **18** | **0** | **0** |
 
 > 2026-12-29 校正：本表 §2 汇总此前与 §3 任务状态表**不一致**（P0 记 1 OPEN + 4 TESTED，实际 5 TESTED；
-> P3 记 1 OPEN + 1 IMPLEMENTED，实际 2 IMPLEMENTED + 2 TESTED）。现以**任务状态表**为准校准。
+> P3 记 1 OPEN + 1 IMPLEMENTED，实际 2 IMPLEMENTED + 2 TESTED；P5 记 5 OPEN，实际 1 TESTED + 4 OPEN）。
+> 现以**任务状态表**为准校准：**校正前** 8 OPEN / 8 IMPLEMENTED / 12 TESTED，
+> **校正后**（含本轮 TD-019~022 升 TESTED、TD-025 / TD-027 升 TESTED）6 OPEN / 4 IMPLEMENTED / 18 TESTED。
 > 合计 28 项不变，VERIFIED / CLOSED 仍为 0。
+>
+> **计数口径**：本表计数由 §3 任务状态表逐行解析得出（28 行，状态列四取一），
+> 不再由汇总表反推；任何一方变动都必须同步另一方。
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
@@ -57,7 +62,7 @@
 | G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 由 `OPEN`/`IMPLEMENTED` 推进到 **Windows 原生部分覆盖**（2026-12-28，基线 `a808e9ca`：one-way junction 变体 + junction 换入竞态真实执行，组合 mutation 敏感性达成）；**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
 | G6 Release Assurance | `IN_PROGRESS` | TD-019~022 已 TESTED（2026-12-29：摘要补实 + 摘要自检门禁 + 失败路径实测），TD-023 待独立复核方（ABE-REV-020 裁定未返回） |
-| G7 CI & Governance | `IN_PROGRESS` | TD-025（远端 run 证据仍缺） |
+| G7 CI & Governance | `IN_PROGRESS` | TD-025 已 TESTED（远端 run `52535949089`，main @ `65c3776a`，20/20 绿，runner_id/steps 均 > 0）；TD-026（分支保护，需维护者授权）/ TD-027 已 TESTED / TD-028 待 TD-023 闭环 |
 | G8 Documentation | `OPEN` | 全部前置 |
 
 ---
@@ -70,7 +75,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-001 | Hermes 真实 Runtime E2E | — | `TESTED` | `evidence/runtime-integration/` | ABE-REV-020（复核中） | 适配器 `crates/abe-cli/src/runtime_hermes.rs`；采集器 `crates/abe-cli/src/bin/abe-hermes-capture.rs`；E2E `crates/abe-cli/tests/hermes_real_runtime.rs`。**live 路径实跑通过**（`ABE_HERMES_LIVE=1`，17.05s，真实 session id）。live 用例受环境变量门控，CI 不自动跑 |
 | ABE-TD-002 | 多 ToolCall 验证 | TD-001 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实会话含 **2 次**工具调用，复合键唯一、begin/completion 配对；负向：未绑定 producer 时链不得闭合 |
-|| ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `TESTED` | `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例：td003_fixtures_are_well_formed、tool_nonzero_exit_is_recorded_as_failure、tool_partial_completion_is_partial_with_diagnostic、collector_restart_does_not_reexecute、recovery_evidence_digest_matches_payload、live_hermes_nonzero_exit_not_recorded_as_success（gated）） + `fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`；命令 `cargo test -p abe-cli --test hermes_exception_recovery`，输出 `test result: ok. 6 passed; 0 failed` | — | 三类中断（非零退出码、部分完成、采集器重启）均在真实 Hermes 录制流上验证；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()` |
+| ABE-TD-003 | 异常恢复验证 | TD-001, TD-002 | `TESTED` | `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例：td003_fixtures_are_well_formed、tool_nonzero_exit_is_recorded_as_failure、tool_partial_completion_is_partial_with_diagnostic、collector_restart_does_not_reexecute、recovery_evidence_digest_matches_payload、live_hermes_nonzero_exit_not_recorded_as_success（gated）） + `fixtures/runtime/hermes/td-003-{failure,partial,normal}.jsonl`；命令 `cargo test -p abe-cli --test hermes_exception_recovery`，输出 `test result: ok. 6 passed; 0 failed` | — | 三类中断（非零退出码、部分完成、采集器重启）均在真实 Hermes 录制流上验证；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()` |
 | ABE-TD-004 | Provenance 闭环 | TD-002 | `TESTED` | 同上 | ABE-REV-020（复核中） | 真实事件 → 8 阶段链 → 证据 → 消费者 = `Verified`；消费端重算摘要 `VERIFIED` |
 | ABE-TD-005 | 第三方 Runtime 兼容性边界 | TD-001 ~ 004 | `TESTED` | `evidence/runtime-integration/{hermes,codex,claude,generic,runtime-contract}-capability-matrix.md`；5 个对照表三态齐全（0 enforced / 3 conditional / 1 native-unbound / 4 not-enforced / 2 unknown）；命令 `cargo fmt --all -- --check` 无 diff、`cargo clippy -D warnings` exit 0、`cargo test -p abe-cli -p abe-conformance` 全绿 | — | 5 个集成目录能力对照表已产出；Hermes 0 enforced（全部非强制）；codex 保留 `Not logged in` 事实 |
 
@@ -117,9 +122,9 @@
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-024 | CI 失败修复 | — | `TESTED` | `evidence/ci-governance/` | 待独立复核 | 已修 **两项**真实失败：REM-R1-F01（`cargo fmt --all`）与 REM-R1-F06（原生 Windows clippy 101 → 0）。`scripts/tests` 85 项全绿 |
-| ABE-TD-025 | CI 可复现性 | TD-024 | `OPEN` | — | — | 远端 run 证据缺失 |
+| ABE-TD-025 | CI 可复现性 | TD-024 | `TESTED` | 远端 GitHub Actions run `52535949089`（main @ `65c3776a`，conclusion=success，20/20 job 全绿）；`gh api repos/BryanTianjx/agent-behavior-engineering/actions/runs/52535949089/jobs` → jobs=20、with_steps=20、runner_id 全部 > 0（1000007940~1000007959，每 job 8~13 steps） | — | 2026-12-29：阻塞登记中的「远端 run 证据缺失」解除条件（`runner_id > 0` / `steps > 0`）已由真实远端 run 满足；分支 run `52533374609`（PR #123，20/20 绿）为同一提交的 PR 侧复现 |
 | ABE-TD-026 | main 分支保护 | TD-024 | `OPEN` | — | — | **外部能力阻塞**：需维护者授权 |
-| ABE-TD-027 | 双仓库状态核对 | TD-024 | `OPEN` | — | — | GitHub / Forgejo / Forgejo LAN |
+| ABE-TD-027 | 双仓库状态核对 | TD-024 | `TESTED` | `git ls-remote --heads github` 与 `git ls-remote --heads forgejo`：两者均只剩 `refs/heads/main = 65c3776a`（无其他分支）；Forgejo LAN（`forgejo_lan`）经核对为同一仓库的另一条通路（`git@forgejo` → 127.0.0.1:2223，`forgejo.lan:2223`），refs 逐字节相同，已统一为 `forgejo` 单一远端 | — | 2026-12-29：清理全部非 main 分支后逐远端核对 refs 一致 |
 | ABE-TD-028 | 最终工作区检查 | TD-023 ~ 027 | `OPEN` | — | — | 须绑定闭环提交 sha |
 
 ---
@@ -162,9 +167,9 @@
 | main 分支保护未生效 | 外部能力阻塞 | TD-026 | 维护者配置并留拒绝操作证据 | 维护者 |
 | CI 当前为红（fmt） | **已解除** | TD-024 | `cargo fmt --all` 已执行，`scripts/tests` 85 项全绿 | 实施方 |
 | `windows-clippy` 作业红（T3 回归） | **已解除** | TD-024 | 原生 Windows clippy exit 101 → **0**；但**远端** CI run 证据仍缺 | 实施方 |
-| 远端 CI run 证据缺失 | 外部能力 | TD-025 | GitHub Actions run 产出 `runner_id > 0` / `steps > 0` | 维护者 |
+| 远端 CI run 证据缺失 | **已解除** | TD-025 | run `52535949089`（main @ `65c3776a`）20/20 绿，20 个 job 的 `runner_id` 均 > 0、steps 均 > 0 | 实施方 |
 | Windows `/proc/self/fd` 缺失 | 平台限制 | TD-018 | 显式登记为已知限制并写入正式文档 | 实施方 + 复核方 |
-| ADR 证据例外 83 条待核验 | 待核验 | TD-021 | 到期（2027-06-30）前重新核验 | 实施方 |
+| ADR 证据例外待核验（1 条例外覆盖 83 条证据引用） | 待核验 | TD-021 | 到期（2027-06-30）前重新核验或改写证据绑定 | 实施方 |
 
 ---
 
@@ -184,7 +189,8 @@
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
-| R1.8 | 2026-12-29 | **ABE-AUD-007 独立技术审计整改轮**：① 计数器以**任务状态表**为准校正（汇总表此前与任务表不一致）：OPEN 11→9、IMPLEMENTED 7→4、TESTED 10→15，合计 28 不变；② ABE-TD-019/020/021/022 由 `IMPLEMENTED` → `TESTED`（新增可复跑自动化证据与真实退出码）；③ ABE-TD-010 补记生产入口装配（审计 ABE-N02：持久化 ReplayGuard 此前只有实现、没有生产装配）；④ 新增审计报告 `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md` 与响应登记 `docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`（N01~N10 逐条处置）；⑤ 新增证据清单摘要门禁 `scripts/check_evidence_manifest.py` + 11 条用例 + CI job `evidence-manifest`；⑥ 文档订正（frontend README / ADR 索引 / `runtime_hermes.rs` 时钟注释 / Alloy README / Roadmap 基线与 E3-A~E3-B 拆分）。**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回）；产品阶段维持 Engineering Preview — Assurance Hardening | `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md`；`docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`；实测：`cargo test -p abe-cli --locked --bin abe replay_guard`（5 passed）；`python3 -m unittest scripts.tests.test_check_evidence_manifest`（11 passed）；`python3 scripts/check_evidence_manifest.py`（PASS 5 manifests）；`python3 -m unittest scripts.tests.test_install_tool`（18 passed）；`python3 scripts/check_adr_consistency.py`（PASS，exit 0；篡改时 exit 1） |
+| R1.9 | 2026-12-29 | **主线收口后的状态回填与计数纠错**：① ABE-TD-025 由 `OPEN` → `TESTED`（远端 GitHub Actions run `52535949089`，main @ `65c3776a`，conclusion=success，20/20 job 全绿，20 个 job 的 `runner_id` 均 > 0、steps 均 > 0，阻塞登记「远端 run 证据缺失」随之解除）；② ABE-TD-027 由 `OPEN` → `TESTED`（github / forgejo 逐远端核对 refs：均只剩 `refs/heads/main = 65c3776a`；Forgejo LAN 与 Forgejo 经核对为同一仓库的两条通路，已统一为 `forgejo` 单一远端）；③ **修正 R1.8 的计数错误**：R1.8 把校正前后的数字写成了 11→9 / 7→4 / 10→15，实际以任务状态表逐行解析为准是 8 OPEN / 8 IMPLEMENTED / 12 TESTED → 8 OPEN / 4 IMPLEMENTED / 16 TESTED（§2 汇总表已同步，详见 §2 口径说明）；④ 阻塞登记「ADR 证据例外 83 条待核验」订正为「1 条例外覆盖 83 条证据引用」。合计 28 项不变，**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回） | `gh api repos/BryanTianjx/agent-behavior-engineering/actions/runs/52535949089/jobs`（jobs=20，with_steps=20，runner_id 1000007940~1000007959 全部 > 0）；`git ls-remote --heads github` / `--heads forgejo`（均只剩 main=65c3776a）；Tracker §3 任务状态表逐行解析（28 行） |
+| R1.8 | 2026-12-29 | **ABE-AUD-007 独立技术审计整改轮**：① 计数器以**任务状态表**为准校正（汇总表此前与任务表不一致）：校正前 8 OPEN / 8 IMPLEMENTED / 12 TESTED → 校正后 8 OPEN / 4 IMPLEMENTED / 16 TESTED，合计 28 不变；② ABE-TD-019/020/021/022 由 `IMPLEMENTED` → `TESTED`（新增可复跑自动化证据与真实退出码）；③ ABE-TD-010 补记生产入口装配（审计 ABE-N02：持久化 ReplayGuard 此前只有实现、没有生产装配）；④ 新增审计报告 `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md` 与响应登记 `docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`（N01~N10 逐条处置）；⑤ 新增证据清单摘要门禁 `scripts/check_evidence_manifest.py` + 11 条用例 + CI job `evidence-manifest`；⑥ 文档订正（frontend README / ADR 索引 / `runtime_hermes.rs` 时钟注释 / Alloy README / Roadmap 基线与 E3-A~E3-B 拆分）。**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回）；产品阶段维持 Engineering Preview — Assurance Hardening | `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md`；`docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`；实测：`cargo test -p abe-cli --locked --bin abe replay_guard`（5 passed）；`python3 -m unittest scripts.tests.test_check_evidence_manifest`（11 passed）；`python3 scripts/check_evidence_manifest.py`（PASS 5 manifests）；`python3 -m unittest scripts.tests.test_install_tool`（18 passed）；`python3 scripts/check_adr_consistency.py`（PASS，exit 0；篡改时 exit 1） |
 | R1.7 | 2026-12-28 | P4 Release Assurance 实施侧证据产出：ABE-TD-019/020/021/022 由 `OPEN`→`IMPLEMENTED`（evidence/release-assurance/：artifact-manifest.txt、toolchain-locks.md、policy-decisions.md、release-evidence-checklist.md、manifest.json）；TD-023 保持 `OPEN`（待独立复核方）。计数器同步为 **11 OPEN / 0 IN_PROGRESS / 7 IMPLEMENTED / 10 TESTED**。G6 Release Assurance 由 `OPEN`→`IN_PROGRESS`（TD-019~022 证据已产出，TD-023 待独立复核）。无条目升 `VERIFIED`/`CLOSED`（TD-023 需未参与实现的独立复核方裁定）。 | `docs/assurance/remediation/evidence/release-assurance/`（5 产物）；`ABE-REMEDIATION-TRACKER-R1.md` |
 | R1.2 | 2026-12-26 | 同步实施证据归档与双平台基线：新增 §3.7「已归档证据」（6 项）；ABE-TD-018 由 `OPEN` 转 `IN_PROGRESS`（Linux 909/0 与原生 Windows 873/0 双平台基线已取，逐项差异归因待做）；计数器同步为 **22 OPEN / 1 IN_PROGRESS / 5 TESTED**；独立复核 `ABE-REV-020` 仍**未返回**，故无 `VERIFIED` | `evidence/runtime-integration/manifest.json`、`evidence/storage-safety/manifest.json`、`evidence/ci-governance/manifest.json`；实测：原生 Windows workspace 873 passed / 0 failed（101 块，exit 0） |
 | R1.3 | 2026-12-26 | ABE-TD-003 由 `OPEN` 转 `TESTED`（三类异常恢复：非零退出码、部分完成、采集器重启）；新增 `crates/abe-cli/tests/hermes_exception_recovery.rs`（6 用例，6 passed / 0 failed）与 3 个 fixture；`runtime_hermes.rs` 补 `Completed` 重复守卫与 `duplicates.dedup()`；计数器同步为 **21 OPEN / 1 IN_PROGRESS / 6 TESTED**；G1 阻塞项改为 "TD-003 待独立复核" | `cargo test -p abe-cli --test hermes_exception_recovery`（6 passed / 0 failed）；`cargo clippy -D warnings` exit 0；`cargo fmt --all` 无 diff；`pytest scripts/tests` 132 passed |
