@@ -41,6 +41,7 @@ CI_JOBS = [
     "license-sbom-consistency",
     "adr-consistency",
     "assurance-register",
+    "evidence-manifest",
     "gate-self-tests",
     "fuzz-testing",
     "mutation-testing",

@@ -577,6 +577,24 @@ jobs:
       - name: Run assurance gap register consistency gate
         run: python3 scripts/check_assurance_register.py
 
+  # Evidence manifest digest gate (ABE-AUD-007 finding ABE-N09).
+  #
+  # The release-assurance manifest shipped with PLACEHOLDER_PENDING_GIT_BLOB_HASH
+  # in every digest field, so the machine-readable evidence index could not
+  # verify a single artifact even though the prose reports listed real digests.
+  # This gate recomputes every declared digest from the committed blob and
+  # fails closed on a placeholder, a missing digest, or a mismatch.
+  evidence-manifest:
+    name: Evidence Manifest Gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Recompute and verify every evidence manifest digest
+        run: python3 scripts/check_evidence_manifest.py
+
   # Gate self-tests: a gate is only evidence if its own tests actually run.
   # These Python suites were previously dead code in CI (Issue #45, #52, #53).
   gate-self-tests:
@@ -624,6 +642,7 @@ jobs:
             --require-job license-sbom-consistency \
             --require-job adr-consistency \
             --require-job assurance-register \
+            --require-job evidence-manifest \
             --require-job gate-self-tests \
             --require-job fuzz-testing \
             --require-job mutation-testing \
@@ -650,6 +669,9 @@ jobs:
 
       - name: Run assurance register gate tests (ABE-AUD-005 governance)
         run: python3 scripts/tests/test_check_assurance_register.py
+
+      - name: Run evidence manifest gate tests (ABE-AUD-007 ABE-N09)
+        run: python3 scripts/tests/test_check_evidence_manifest.py
 
       # Issue #45: the deep gates (fuzz / mutation / deep quality) were made
       # fail-closed, but a workflow that merely *reads* as fail-closed is not

@@ -3,7 +3,7 @@
 工作包：P4 · Release Assurance
 任务：ABE-TD-019 ~ 023
 建立日期：2026-12-26
-状态：实施侧证据已产出 (TD-019~022 IMPLEMENTED)，TD-023 待独立复核
+状态：实施侧证据已产出并复校 (TD-019~022 TESTED，2026-12-29)，TD-023 待独立复核
 ---
 # P4 · Release Assurance · 证据区
 
@@ -23,8 +23,9 @@
 
 | 项 | 值 |
 |---|---|
-| 已归档任务数 | 4 (TD-019 ~ 022 实施侧证据已产出) |
-| 已产出 `manifest.json` | 是 |
+| 已归档任务数 | 4 (TD-019 ~ 022 实施侧证据已产出并复校，状态 TESTED) |
+| 已产出 `manifest.json` | 是（四项制品摘要均为实测值，非占位符） |
+| 摘要自检门禁 | `python3 scripts/check_evidence_manifest.py`（fail-closed；CI job `evidence-manifest`） |
 | 独立复核报告 | 未开始（TD-023 需独立复核方，产物归档 `docs/reviews/`，不在本目录） |
 
 实施侧证据已就绪，可供独立复核方复核。TD-023 发布独立复核须由**未参与 TD-019~022 任何实现**的独立复核方完成，复核报告归档 `docs/reviews/` 并登记进 `docs/reviews/README.md` 清单。

@@ -81,6 +81,15 @@ pub struct ServeArgs {
     /// Optional bearer token protecting `/v1/*` routes (defaults to `ABE_API_TOKEN` if set).
     #[arg(long)]
     pub bearer_token: Option<String>,
+    /// SQLite replay-guard database for the evidence verification service.
+    ///
+    /// Required as soon as a trust ring is configured (`ABE_TRUST_KEYS`): the
+    /// verification service refuses to start without a persistent replay
+    /// guard, because an in-memory guard drops every replay decision on
+    /// restart and is not shared between instances (audit finding ABE-N02).
+    /// Defaults to `ABE_REPLAY_DB` when that variable is set.
+    #[arg(long)]
+    pub replay_db: Option<String>,
 }
 
 /// The `abe workspace` subcommands.

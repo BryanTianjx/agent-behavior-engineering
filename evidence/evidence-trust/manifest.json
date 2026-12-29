@@ -4,7 +4,7 @@
   "risk": "P0",
   "baseline_commit": "33eaeac",
   "review_report": "docs/reviews/ABE-EVIDENCE-TRUST-REVIEW-R1.md",
-  "review_report_sha256": "TBD",
+  "review_report_sha256": "fb1579c70dc5254a62d3a37c92c508e7f9d9774010b7bab89ff9651093c2cb70",
   "evidence_items": [
     {
       "name": "六条链路独立重跑记录",

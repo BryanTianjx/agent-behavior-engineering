@@ -138,7 +138,7 @@ ABE 仓库里存在多份审计报告，每份各自编号。这些编号**语�
 | AUD3-F02 | Fuzz / Mutation / Deep Quality 失败被吞 | P0 | `IMPLEMENTED` | `scripts/mutation_gate.py` — 无 `\|\| true` 吞错路径 | 待重新验证 |
 | AUD3-F03 | ADR Consistency 状态与证据检查不完整 | P0 | `IMPLEMENTED` | `scripts/check_adr_consistency.py:78`；`scripts/test_adr_consistency_negative.py` | 待重新验证 |
 | AUD3-F04 | Evidence Trust 未强制消费签名验证结果 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs`（`Verifier::verify_at`）；`crates/abe-api/src/routes.rs:162`（`/v1/evidence/verify`） | 待重新验证 |
-| AUD3-F05 | Verified Contract 缺少强制信任锚点 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs:199`（`TrustRing` — 非生产者输入）；`crates/abe-cli/src/main.rs:1840`（`ABE_TRUST_KEYS`） | 待重新验证 |
+| AUD3-F05 | Verified Contract 缺少强制信任锚点 | P0 | `IMPLEMENTED` | `crates/abe-evidence/src/verification.rs:199`（`TrustRing` — 非生产者输入）；`crates/abe-cli/src/main.rs:1892`（`ABE_TRUST_KEYS` → `build_verifier`，要求持久化 ReplayGuard） | 待重新验证 |
 | AUD3-F06 | Runtime Execution Outcome 语义不一致 | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/runtime.rs:940`；`crates/abe-conformance/tests/runtime_outcome.rs:155` | 待重新验证 |
 | AUD3-F07 | Runtime 默认时间戳使用固定 Epoch | P0 | `IMPLEMENTED` | `crates/abe-conformance/src/events.rs:192`（`trait Clock`）、`:201`（`SystemClock`） | 待重新验证 |
 | AUD3-F08 | Fuzz Harness 与 Property Test 未达到验收标准 | P0 | `IMPLEMENTED` | `fuzz/fuzz_targets/`；`crates/abe-backend-*/tests/fuzz_regression.rs` | 待重新验证 |

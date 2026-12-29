@@ -56,6 +56,11 @@ Production wiring:
   the verifier. If the variable is set but invalid, startup fails closed. If it
   is unset, the endpoint returns 503 rather than falling back to producer
   assertions.
+- **2026-12-29 更新（ABE-AUD-007 / ABE-N02）**：验证服务不再使用内存 ReplayGuard。
+  `abe serve` 必须同时给出信任环与**持久化** ReplayGuard 数据库
+  （`--replay-db <path>` 或 `ABE_REPLAY_DB`）；缺数据库、缺信任环、或数据库打不开，
+  一律**拒绝启动**（不静默降级为进程内内存 guard）。装配逻辑见
+  `crates/abe-cli/src/main.rs::build_verifier`。
 
 ## 3. Tests
 

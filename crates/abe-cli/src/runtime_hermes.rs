@@ -59,11 +59,17 @@
 //!   reports the failure, and the adapter records the failure together with
 //!   the exit code the runtime reported — it never upgrades a failed call to
 //!   a success, and it never discards the output the runtime really produced.
-//! - The collector stamps `clock_source = "system"` on the events it writes,
-//!   while the timestamps themselves come from the **Hermes** clock. The
-//!   sub-second precision of the runtime's own millisecond timestamps is
-//!   dropped (the repository's RFC 3339 helpers are second-precision);
-//!   ordering is carried by `seq`, not by the timestamp.
+//! - The collector does **not** stamp a system clock on the events it
+//!   writes. Every `observed_at` comes from the **Hermes** event's own
+//!   timestamp, and the collector only names the clock it can actually
+//!   attribute: the session-completion event carries
+//!   `clock_source = "hermes"`, while the tool-call events the adapter
+//!   constructs leave `clock_source` unset rather than claim a clock they
+//!   cannot attribute (see the collector's `clock_source` contract in
+//!   `abe-conformance`). The sub-second precision of the runtime's own
+//!   millisecond timestamps is dropped (the repository's RFC 3339 helpers
+//!   are second-precision); ordering is carried by `seq`, not by the
+//!   timestamp.
 //!
 //! **Where this lives, and why.** ABE-ENG-001 §5 freezes the workspace at
 //! **22 crates**, and that set contains no slot for a third-party runtime

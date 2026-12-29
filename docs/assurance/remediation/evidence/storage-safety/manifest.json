@@ -150,12 +150,17 @@
     },
     {
       "path": "crates/abe-storage/tests/windows_reparse_boundaries.rs",
+      "sha256": "a3d7cedbcdf2e0cc5fce9890c3109de89ceae57ce731ab43332c587666ca6197",
       "git_blob": "3ce7a242b215298673aecd8f5fbdf3cb7c850208",
-      "note": "the new test file; production code (crates/abe-storage/src/confined.rs) is byte-identical to the baseline (verified with git diff --exit-code after the mutation probes were reverted)"
+      "digest_scope": "committed-blob-content-sha256",
+      "note": "the new test file; production code (crates/abe-storage/src/confined.rs) is byte-identical to the baseline (verified with git diff --exit-code after the mutation probes were reverted). 'sha256' is the committed blob CONTENT digest, 'git_blob' is the git object id (SHA-1); the two are different things."
     },
     {
       "path": "ABE-TD-016-017-linux-build-gate.out",
-      "git_blob": "5d1da50e13546e0ffe334ba2446a998ed33f6dc9"
+      "sha256": "1195099333974a109ff8e6b3ecbfe92010b76f01f61b582ece39c1e64a415ad4",
+      "git_blob": "5d1da50e13546e0ffe334ba2446a998ed33f6dc9",
+      "digest_scope": "committed-blob-content-sha256",
+      "note": "the Linux build-gate transcript; 'sha256' is the committed blob CONTENT digest, 'git_blob' is the git object id (SHA-1)"
     }
   ],
   "independent_review": {

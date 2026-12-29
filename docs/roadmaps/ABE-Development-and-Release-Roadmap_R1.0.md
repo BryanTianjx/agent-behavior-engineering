@@ -5,7 +5,13 @@
 > 版本：R1.0  
 > 日期：2026-12-07  
 > 适用基线：当前 main 工程状态、ABE-IMPL-001 R1.0、ABE-AUD-003 R1.0（GitHub PR #58 待合并）  
-> 关系：本文件补充 ABE-IMPL-001 的阶段治理、依赖顺序和发布门禁；不替换 ABE-ARCH-001、ABE-ENG-001、ABE-IMPL-001，不覆盖 ABE-AUD-002 / ABE-AUD-003 的审计证据。
+> 关系：本文件补充 ABE-IMPL-001 的阶段治理、依赖顺序和发布门禁；不替换 ABE-ARCH-001、ABE-ENG-001、ABE-IMPL-001，不覆盖 ABE-AUD-002 / ABE-AUD-003 的审计证据。  
+>
+> **基线状态（2026-12-29 更新）**：本文件正文中的审计基线是 **ABE-AUD-003 R1.0**（PR #58，2026-12-07），
+> 属于**历史基线**，其中的代码行号、commit 引用与阶段状态均以该基线为准，不再随 main 前进。
+> 当前审计基线已推进到 **ABE-AUD-007**（见 `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md`），
+> 整改登记见 `docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`。
+> 本文件保留原文不改写，以便对照历史决策。
 
 ---
 
@@ -108,6 +114,18 @@ E0–E6 继续作为架构与能力分解，不因发布版本变化而重新定
 - E6：外部 Runtime Integration。
 
 其中 E3、E6 继续保持进行中；E4、E5 的阶段标记只表示对应基础能力已实现，不代表 ABE-AUD-003 的安全和生产验收已通过。
+
+**E3 拆分（2026-12-29，依据 ABE-AUD-007 §4.2）**：E3 一度把「工具链可调用」与「行为性质已验证」
+混为一谈。投影文件当前把 IR 中的性质与不变量保存为注释，**不生成**真实的 TLA+ Predicate 或
+Alloy Assert（`properties_encoded: false`）。这是刻意的安全设计——生成恒真性质会制造虚假的
+验证成功——但它意味着 CI 的 TLA+ / Alloy Job 通过**不代表**行为性质已被形式化验证。因此 E3 拆为：
+
+| 阶段 | 目标 | 完成标志 |
+|---|---|---|
+| E3-A 形式化工具链与投影基础设施 | 工具链锁定、投影生成、受限执行、结果归一化、UNKNOWN / TIMEOUT 非通过语义 | 已具备（工具链与投影可复现，UNKNOWN 不计通过） |
+| E3-B 实际性质编码与状态空间验证 | 把 IR 性质与不变量编码为真实 Predicate / Assert，穷尽或受界搜索状态空间，反例可回指 IR 元素 | 未开始（`properties_encoded` 仍为 false） |
+
+在 E3-B 完成之前，对外不得宣称「ABE 的行为性质已通过形式化验证」，只能宣称「形式化工具链与投影基础设施可用」。
 
 ### 2.2 发布轴（新增治理维度）
 

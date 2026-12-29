@@ -9,7 +9,12 @@
 | ABE-AUD-003 | [ABE-AUD-003 全面工程审计与整改基线 R1.0](./ABE-AUD-003_全面工程审计与整改基线_R1.0.md) | Runtime / Evidence / CI / Storage 专项扩展审计 | 历史基线 |
 | ABE-AUD-004 | [ABE-AUD-004 Full Engineering Audit R1.0](./ABE-AUD-004_Full_Engineering_Audit_R1.0.md) | main @ `4e8f8fae0bd4087176eadca7ba2cc94f5d88d918` | 历史基线 |
 | ABE-AUD-005 | [ABE-AUD-005 Full Engineering Audit R1.0](./ABE-AUD-005_Full_Engineering_Audit_R1.0.md) | main @ `506146941cf7342706c75caee1da08c8fd1c9550` | 历史基线（被 ABE-AUD-006 取代） |
-| ABE-AUD-006 | [ABE-AUD-006 全面工程与安全审计 R1.0](./ABE-AUD-006_Full_Engineering_Audit_R1.0.md) | main @ `a808e9caa16bd91263b484af10e6f89a95f4f92a` | **最新审计；NOT READY FOR PRODUCTION；整改开放** |
+| ABE-AUD-006 | [ABE-AUD-006 全面工程与安全审计 R1.0](./ABE-AUD-006_Full_Engineering_Audit_R1.0.md) | main @ `a808e9caa16bd91263b484af10e6f89a95f4f92a` | 历史基线（被 ABE-AUD-007 取代） |
+| ABE-AUD-007 | [ABE-AUD-007 独立技术审计 R1.0](./ABE-AUD-007_Independent_Technical_Audit_R1.0.md) | main @ `31c9e130750b2e37fa87240dbc19d6b47a0e10b0` | **最新审计；NOT READY FOR PRODUCTION；整改开放** |
+
+> ABE-AUD-007 的逐条整改响应登记见
+> [`docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`](../assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md)；
+> 整改状态以 [`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md`](../assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md) 为唯一实时来源。
 
 ## 审计治理规则
 

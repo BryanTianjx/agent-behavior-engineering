@@ -37,7 +37,7 @@
     { "path": "../../../../../fixtures/runtime/hermes/stream-2026-12-26-001.jsonl", "sha256": "074a8e4d4f73a334e27341a432589bb1c5f1a8ce62b50e22d0cd81bbf5bcc3c5", "note": "the same capture, committed as the CI-visible fixture" }
   ],
   "implementation": [
-    { "path": "crates/abe-cli/src/runtime_hermes.rs", "sha256": "223c1a9e8f5aa8ea2a170b86c4d5ca130f02951dee4a5ec48233f2f014154d74" },
+    { "path": "crates/abe-cli/src/runtime_hermes.rs", "sha256": "0303fd2ff5c8b77656a25aa982c13b2f7c1399c1dffe48b63c85e538ca10c642" },
     { "path": "crates/abe-cli/src/bin/abe-hermes-capture.rs", "sha256": "9fba1ec33eeb7f94fd3ed2e287ce743afdc52a7418c5748100a7ea46e22a1f2e" },
     { "path": "crates/abe-cli/tests/hermes_real_runtime.rs", "sha256": "ef4c76f6f98089a76651723fd241ebd7e7f5df641a7c23d7fd1e92968ee77dde" }
   ],

@@ -2,11 +2,15 @@
 
 ABE-VIS-001 §9 的 **Phase 2 载体**：React Flow + ELK.js 的只读模型工作台。
 授权依据是 [`docs/adr/ABE-ADR-012-frontend-visualization-workspace.md`](../../docs/adr/ABE-ADR-012-frontend-visualization-workspace.md)
-（`Accepted`，2026-11-29，BryanTianjx 签署）。双入口架构提案见
-[`ABE-ADR-014`](../../docs/adr/ABE-ADR-014-web-tui-visualization-architecture.md) 与
-[`ABE-VIS-005`](../../docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md)。
+（`Accepted`，2026-11-29，BryanTianjx 签署）。当前阶段的交互式可视化范围以
+[`ABE-ADR-014`](../../docs/adr/ABE-ADR-014-web-tui-visualization-architecture.md)
+（`Accepted`，2026-12-26，维护者明确决策）为准；
+[`ABE-VIS-005`](../../docs/specifications/ABE-VIS-005_Web_TUI_Visualization_Architecture_R1.0.md)
+的「Web UI + TUI 双入口」提案已被 ADR-014 取代（Superseded / Historical）。
 
-本目录仅包含浏览器 Web UI，不是桌面客户端，也不包含 TUI。拟议架构为 Web UI 与独立 Rust TUI 共享 Rust 后端及版本化 API；TUI 的设计与实施不属于本目录。ABE-ADR-014 当前为 Under Review，签署前该方向仍是设计提案。
+本目录仅包含浏览器 Web UI，不是桌面客户端，也不包含 TUI。TUI 的设计与实施不属于本目录。
+
+**当前交付范围：TUI-only。** ADR-014 已把本阶段收敛为 TUI-only，Web UI 不属于当前阶段交付范围，本目录仅作为历史 / 实验性资产保留，不再作为当前交付物推进；也不建设桌面 GUI。本 README 描述的是该目录**现状**（ABE-ADR-012 的只读约束仍然有效），不是当前阶段的交付计划。
 
 ## 1. 只读约束（强制，非建议）
 

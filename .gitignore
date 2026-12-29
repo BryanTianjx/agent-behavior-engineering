@@ -1,6 +1,9 @@
 # Worktrees created by Kanban dispatch are **dispatch artifacts**, not repository content.
 # Without this rule, `git add -A` would sweep the entire worktree into the commit (ABE-GOV-03).
 /.worktrees/
+# Same rule for the `workspaces/<id>/` dispatch layout: it holds per-card scratch
+# output (patches, logs), not repository content.
+/workspaces/
 
 # Rust / Cargo
 /target/

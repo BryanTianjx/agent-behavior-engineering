@@ -4,49 +4,51 @@
   "tasks": ["ABE-TD-019", "ABE-TD-020", "ABE-TD-021", "ABE-TD-022"],
   "baseline_commit": "465ccfb70e8677a1d096acbb857bda59dd52922a",
   "generated_at": "2026-12-28T00:00:00Z",
+  "revalidated_at": "2026-12-29",
   "generated_env": "WSL2 Ubuntu-26.04.1 LTS, Linux 6.18.58.1-microsoft-standard-WSL2, cargo 1.98.1, rustc 1.98.1",
+  "digest_scope": "committed-blob-content-sha256",
+  "digest_scope_note": "Every sha256 in this manifest is the SHA-256 of the COMMITTED BLOB CONTENT (the file bytes with LF line endings). It is NOT a git object id: where a manifest carries a 'git_blob' field, that field is a git object id (SHA-1) and is a different thing from a content digest. 'scripts/check_evidence_manifest.py' recomputes both and fails closed on any mismatch, on a placeholder digest, or on a missing digest.",
   "products": [
     {
       "name": "artifact-manifest.txt",
-      "path": "evidence/release-assurance/artifact-manifest.txt",
+      "path": "docs/assurance/remediation/evidence/release-assurance/artifact-manifest.txt",
       "task": "TD-019",
-      "sha256": "PLACEHOLDER_PENDING_GIT_BLOB_HASH",
-      "description": "Artifact Digest 复核：4 项制品 sha256，两轮复算一致，SBOM 门禁缺输入 fail-closed (exit 1)"
+      "sha256": "2b7f38346eee90b26706b3623cc83185bd325282cc8b87f07963a11f0cab5280",
+      "description": "Artifact Digest 复核：6 项制品 sha256，三轮复算一致，SBOM 门禁缺输入 fail-closed (exit 1)"
     },
     {
       "name": "toolchain-locks.md",
-      "path": "evidence/release-assurance/toolchain-locks.md",
+      "path": "docs/assurance/remediation/evidence/release-assurance/toolchain-locks.md",
       "task": "TD-020",
-      "sha256": "PLACEHOLDER_PENDING_GIT_BLOB_HASH",
-      "description": "Toolchain 证据固化：rust-toolchain.toml + tools/alloy/tool.lock.json + tools/tla/tool.lock.json；install-tool.sh/verify-tool.sh 不存在 (证据缺口)"
+      "sha256": "84743aeb45813262f74c2be37f3016cc2ad989b09c4760d5b551f2da37d082c3",
+      "description": "Toolchain 证据固化：rust-toolchain.toml + tools/alloy/tool.lock.json + tools/tla/tool.lock.json；install-tool.sh / verify-tool.sh 存在且失败路径已实测（原记录称其不存在，已更正）"
     },
     {
       "name": "policy-decisions.md",
-      "path": "evidence/release-assurance/policy-decisions.md",
+      "path": "docs/assurance/remediation/evidence/release-assurance/policy-decisions.md",
       "task": "TD-021",
-      "sha256": "PLACEHOLDER_PENDING_GIT_BLOB_HASH",
-      "description": "策略决策表：1 条 ADR 例外 (非 PLAN 所述 83 条)；过期即失败路径未触发；ADR 一致性检查退出码 0 (严格 fail-closed 未达标)"
+      "sha256": "eae9201ed91078997b797efcd49937ec878becee3a6123e8016995da77337d6e",
+      "description": "策略决策表：1 条 ADR 例外覆盖 83 条证据引用 (非 PLAN 所述 83 条例外)；过期即失败路径未触发；ADR 一致性检查篡改时退出码 1 (严格 fail-closed)"
     },
     {
       "name": "release-evidence-checklist.md",
-      "path": "evidence/release-assurance/release-evidence-checklist.md",
+      "path": "docs/assurance/remediation/evidence/release-assurance/release-evidence-checklist.md",
       "task": "TD-022",
-      "sha256": "PLACEHOLDER_PENDING_GIT_BLOB_HASH",
-      "description": "发布证据清单：三件套齐全；SBOM 门禁缺输入 fail-closed；ADR 一致性检查检出策略篡改；release-artifacts CI job 存在但未本地完整执行"
+      "sha256": "245e678ec40c14ae9d13817311bd708aca5a03fd7be38136549fc5c876b31226",
+      "description": "发布证据清单：三件套齐全；SBOM 门禁缺输入 exit 1；ADR 一致性检查篡改 exit 1；必需 job 改名后工作流门禁 exit 1 (负向传播已实测)"
     }
   ],
   "limitations": [
-    "TD-020 验收条件 2/3 无法实测：tools/scripts/install-tool.sh 与 verify-tool.sh 不存在",
-    "TD-022 验收条件 2 负向传播实测 (job 缺失/改名后门禁应失败) 未执行",
-    "TD-022 验收条件 3：ADR 一致性检查退出码为 0，未严格 fail-closed",
-    "release-artifacts CI job 未在本地完整执行，无远端 run 证据 (runner_id > 0 / steps > 0)",
-    "PLAN 文档称'83 条 ADR 例外'，实际仅 1 条，不一致已登记，不默认沿用",
-    "TD-023 发布独立复核尚未执行：须由未参与 TD-019~022 实现的独立复核方完成"
+    "TD-023 发布独立复核尚未执行：须由未参与 TD-019~022 实现的独立复核方完成",
+    "release-artifacts CI job 未在本地完整执行，无远端 run 证据 (runner_id > 0 / steps > 0)；TD-022 验收条件 1 因此保持 PARTIAL",
+    "PLAN 文档称'83 条 ADR 例外'，实际为 1 条例外覆盖 83 条证据引用，措辞偏差已登记，不默认沿用",
+    "TD-020 验收条件 4（复核方独立复跑安装校验）与 TD-021 验收条件 2（例外过期分支）仍未实测：前者需独立复核方，后者需等到 expiry (2027-06-30)",
+    "TD-022 验收条件 1 的远端执行结果仍缺；本清单中的退出码均为本地实测，不等于远端 CI 结论"
   ],
   "verification": {
     "independent_reviewer": "未指定 (TD-023 待独立复核方)",
     "review_report_path": "无 (docs/reviews/ 尚无 ABE-RELEASE-ASSURANCE 复核报告)",
     "reviewed_commit": "无"
   },
-  "hash_verification_note": "Every sha256 in this manifest is the hash of the COMMITTED BLOB (LF line endings). Verify with `git show :<path> | sha256sum` or `git cat-file blob <blob>`, not with `sha256sum <file>` on a working tree that may use CRLF."
+  "hash_verification_note": "Every sha256 in this manifest is the hash of the COMMITTED BLOB CONTENT (LF line endings). Verify with 'git show :<path> | sha256sum' or 'sha256sum <file>' on an LF working tree, not on a working tree that may use CRLF. Run 'python3 scripts/check_evidence_manifest.py' to have the repository recompute and enforce this for every evidence manifest."
 }

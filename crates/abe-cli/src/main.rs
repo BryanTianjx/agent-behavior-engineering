@@ -1824,6 +1824,53 @@ fn load_ir(path: &str) -> Result<CanonicalIrPackage, String> {
     CanonicalIrPackage::from_json(&raw).map_err(|e| format!("invalid canonical ir json: {e}"))
 }
 
+/// Builds the consumer-side verifier used by the evidence verification service.
+///
+/// The service is only enabled when a trust ring is configured. When it is
+/// enabled it **must** run on the persistent SQLite replay guard: an
+/// in-memory guard loses every replay decision when the process restarts and
+/// is not shared between instances, so it cannot deliver the anti-replay
+/// guarantee that `/v1/evidence/verify` implies (audit finding ABE-N02 —
+/// "SQLite ReplayGuard implemented" is not "production API enabled it").
+///
+/// * `Ok(None)` — no trust ring configured: the verification endpoint stays
+///   unavailable and no verifier is installed.
+/// * `Ok(Some(..))` — a persistent verifier over the configured replay
+///   database.
+/// * `Err(..)` — the configuration is inconsistent, the trust ring cannot be
+///   loaded, or the replay database cannot be opened. The caller must refuse
+///   to start the server: a verification service that silently degrades to a
+///   weaker replay guarantee is exactly the defect this closes.
+fn build_verifier(
+    trust_keys: Option<&str>,
+    replay_db: Option<&str>,
+) -> Result<Option<std::sync::Arc<abe_evidence::verification::Verifier>>, String> {
+    let trust_keys = trust_keys.map(str::trim).filter(|path| !path.is_empty());
+    let replay_db = replay_db.map(str::trim).filter(|path| !path.is_empty());
+    match (trust_keys, replay_db) {
+        (None, None) => Ok(None),
+        (None, Some(_)) => Err(concat!(
+            "a replay database was configured but no trust ring was: set ABE_TRUST_KEYS to ",
+            "enable the evidence verification service, or drop the replay database configuration",
+        )
+        .to_string()),
+        (Some(_), None) => Err(concat!(
+            "the evidence verification service requires a persistent replay guard: pass ",
+            "--replay-db <path> (or set ABE_REPLAY_DB). The in-memory replay guard loses every ",
+            "replay decision on restart and is not shared between instances",
+        )
+        .to_string()),
+        (Some(keys), Some(db)) => {
+            let ring = abe_evidence::verification::TrustRing::from_path(keys)
+                .map_err(|e| format!("cannot load ABE_TRUST_KEYS {keys}: {e}"))?;
+            let verifier =
+                abe_evidence::verification::Verifier::new_persistent(ring, Path::new(db))
+                    .map_err(|e| format!("cannot open replay database {db:?}: {e}"))?;
+            Ok(Some(std::sync::Arc::new(verifier)))
+        }
+    }
+}
+
 fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCode, String> {
     let mut state = abe_api::ApiState {
         store: args.storage_root.as_ref().map(FileStore::new),
@@ -1841,14 +1888,14 @@ fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCod
     {
         state = state.with_bearer_token(token);
     }
-    if let Ok(path) = std::env::var("ABE_TRUST_KEYS") {
-        if !path.is_empty() {
-            let ring = abe_evidence::verification::TrustRing::from_path(&path)
-                .map_err(|e| format!("cannot load ABE_TRUST_KEYS {path}: {e}"))?;
-            state = state.with_verifier(std::sync::Arc::new(
-                abe_evidence::verification::Verifier::new(ring),
-            ));
-        }
+    if let Some(verifier) = build_verifier(
+        std::env::var("ABE_TRUST_KEYS").ok().as_deref(),
+        args.replay_db
+            .clone()
+            .or_else(|| std::env::var("ABE_REPLAY_DB").ok())
+            .as_deref(),
+    )? {
+        state = state.with_verifier(verifier);
     }
 
     let rt = tokio::runtime::Runtime::new()
@@ -1867,6 +1914,141 @@ fn run_serve(args: abe_cli::commands::ServeArgs) -> Result<std::process::ExitCod
     })?;
 
     Ok(std::process::ExitCode::SUCCESS)
+}
+
+#[cfg(test)]
+mod replay_guard_configuration_tests {
+    use super::*;
+
+    /// A trust ring file with a syntactically valid anchor. The key bytes are
+    /// irrelevant here: this test exercises the *configuration* path, not
+    /// signature verification.
+    fn write_trust_ring(dir: &Path) -> PathBuf {
+        let path = dir.join("trust-ring.json");
+        std::fs::write(
+            &path,
+            serde_json::json!({
+                "keys": [{
+                    "key_id": "key:test",
+                    "key_version": 1,
+                    "algorithm": "Ed25519",
+                    "public_key_hex": "11".repeat(32),
+                    "expires_at": null,
+                    "revoked": false
+                }]
+            })
+            .to_string(),
+        )
+        .expect("trust ring file is written");
+        path
+    }
+
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "abe-cli-replay-{tag}-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir is created");
+        dir
+    }
+
+    /// ABE-N02: the verification service must not silently fall back to the
+    /// in-memory replay guard. Without a replay database the server refuses to
+    /// start.
+    #[test]
+    fn verification_service_without_replay_database_is_refused() {
+        let dir = scratch_dir("no-db");
+        let ring = write_trust_ring(&dir);
+
+        let error = build_verifier(Some(ring.to_str().expect("utf-8 path")), None)
+            .expect_err("a trust ring without a replay database must be refused");
+
+        assert!(
+            error.contains("persistent replay guard"),
+            "the error must name the missing guarantee: {error}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A replay database without a trust ring is a configuration mistake that
+    /// would otherwise be a silent no-op.
+    #[test]
+    fn replay_database_without_trust_ring_is_refused() {
+        let dir = scratch_dir("no-ring");
+        let db = dir.join("replay.db");
+
+        let error = build_verifier(None, Some(db.to_str().expect("utf-8 path")))
+            .expect_err("a replay database without a trust ring must be refused");
+
+        assert!(
+            error.contains("ABE_TRUST_KEYS"),
+            "the error must name the missing trust ring: {error}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Without a trust ring there is no verification service at all — and
+    /// therefore no verifier is installed.
+    #[test]
+    fn no_trust_ring_means_no_verifier() {
+        assert!(
+            build_verifier(None, None)
+                .expect("an unconfigured service is not an error")
+                .is_none(),
+            "no trust ring must not install a verifier"
+        );
+    }
+
+    /// ABE-N02: with a trust ring and a replay database the service runs on
+    /// the persistent guard, and the database is really created on disk.
+    #[test]
+    fn configured_service_uses_the_persistent_replay_guard() {
+        let dir = scratch_dir("persistent");
+        let ring = write_trust_ring(&dir);
+        let db = dir.join("replay.db");
+
+        let verifier = build_verifier(
+            Some(ring.to_str().expect("utf-8 path")),
+            Some(db.to_str().expect("utf-8 path")),
+        )
+        .expect("a fully configured service starts")
+        .expect("a configured service installs a verifier");
+
+        assert!(
+            !verifier.ring().keys.is_empty(),
+            "the configured trust ring is the one that is used"
+        );
+        assert!(
+            db.exists(),
+            "the replay database must be created on disk, not kept in memory"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// An unreadable replay database must stop the service instead of
+    /// degrading to an in-memory guard.
+    #[test]
+    fn unopenable_replay_database_is_refused() {
+        let dir = scratch_dir("bad-db");
+        let ring = write_trust_ring(&dir);
+        // A directory is not a database file: opening it must fail.
+        let db = dir.join("replay-as-a-directory");
+        std::fs::create_dir_all(&db).expect("directory is created");
+
+        let error = build_verifier(
+            Some(ring.to_str().expect("utf-8 path")),
+            Some(db.to_str().expect("utf-8 path")),
+        )
+        .expect_err("an unopenable replay database must be refused");
+
+        assert!(
+            error.contains("replay database"),
+            "the error must name the replay database: {error}"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
 
 #[cfg(test)]
