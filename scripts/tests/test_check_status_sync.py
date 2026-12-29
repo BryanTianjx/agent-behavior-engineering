@@ -82,6 +82,17 @@ CLOSURE = """## 2.1 实施进度快照
 |---|---|---|---|
 | G1 第一项 | TD-001~002: 1 TESTED, 1 OPEN | p | x |
 | G2 第二项 | TD-003: 1 IMPLEMENTED | p | x |
+
+## 3. 任务级汇总
+
+| 状态 | 数量 | 说明 |
+| --- | --- | --- |
+| `CLOSED` | 0 / 3 | n |
+| `VERIFIED` | 0 / 3 | n |
+| `TESTED` | 1 / 3 | n |
+| `IMPLEMENTED` | 1 / 3 | n |
+| `IN_PROGRESS` | 0 / 3 | n |
+| `OPEN` | 1 / 3 | n |
 """
 
 
@@ -248,6 +259,38 @@ class StatusSyncGateTests(unittest.TestCase):
         result = self.gate()
         self.assertEqual(result.returncode, 1)
         self.assertIn("no machine-readable status cell", result.stderr)
+
+    # --------------------------------------------- closure report §3 summary
+
+    def test_closure_summary_count_mismatch_fails(self) -> None:
+        text = self.closure.read_text(encoding="utf-8").replace(
+            "| `TESTED` | 1 / 3 | n |",
+            "| `TESTED` | 9 / 3 | n |",
+        )
+        self.closure.write_text(text, encoding="utf-8")
+        result = self.gate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("says TESTED=9", result.stderr)
+
+    def test_closure_summary_total_mismatch_fails(self) -> None:
+        text = self.closure.read_text(encoding="utf-8").replace(
+            "| `OPEN` | 1 / 3 | n |",
+            "| `OPEN` | 1 / 28 | n |",
+        )
+        self.closure.write_text(text, encoding="utf-8")
+        result = self.gate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("task total is 28", result.stderr)
+
+    def test_closure_summary_missing_status_row_fails(self) -> None:
+        text = self.closure.read_text(encoding="utf-8")
+        text = "\n".join(
+            line for line in text.splitlines() if not line.startswith("| `CLOSED`")
+        )
+        self.closure.write_text(text, encoding="utf-8")
+        result = self.gate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no summary row for CLOSED", result.stderr)
 
     # --------------------------------------------------------- broken input
 

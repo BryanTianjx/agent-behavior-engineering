@@ -19,7 +19,9 @@ every restated status from the tracker and fails closed on any disagreement:
   * `ABE-REMEDIATION-PENDING-R1.md` §4 — every acceptance-item row must
     carry a machine-readable status cell;
   * `ABE-ASSURANCE-CLOSURE-REPORT.md` §2.1 — the same for the closure
-    report's implementation-progress snapshot.
+    report's implementation-progress snapshot;
+  * `ABE-ASSURANCE-CLOSURE-REPORT.md` §3 — the per-status task summary
+    (including its denominator) must equal the tracker's task rows.
 
 A machine-readable status cell looks like `TD-001~005: 5 TESTED` or
 `TD-015~018: 2 TESTED, 2 IMPLEMENTED`. It must be the *whole* cell, so a
@@ -72,6 +74,11 @@ STATUS_CELL_RE = re.compile(
 
 BREAKDOWN_RE = re.compile(
     r"(\d+)\s+(OPEN|IN_PROGRESS|IMPLEMENTED|TESTED|VERIFIED|CLOSED)"
+)
+
+# The closure report's §3 task summary rows: | `STATUS` | N / M | note |
+CLOSURE_SUMMARY_ROW_RE = re.compile(
+    r"^\|\s*`(?P<status>[A-Z_]+)`\s*\|\s*(?P<count>\d+)\s*/\s*(?P<total>\d+)\s*\|"
 )
 
 
@@ -295,6 +302,7 @@ def run(paths: Paths) -> list[str]:
         return ["the tracker has no task rows"]
     errors.extend(check_pending_summary(paths, tasks))
     errors.extend(check_pending_tasks(paths, tasks))
+    errors.extend(check_closure_summary(paths, tasks))
     errors.extend(
         check_status_cells(section(read(paths.pending), "## 4."), f"{paths.pending.name} §4", tasks)
     )
@@ -303,6 +311,39 @@ def run(paths: Paths) -> list[str]:
             section(read(paths.closure), "## 2.1"), f"{paths.closure.name} §2.1", tasks
         )
     )
+    return errors
+
+
+def check_closure_summary(paths: Paths, tasks: dict[str, str]) -> list[str]:
+    """The closure report's §3 task summary must agree with the tracker."""
+    errors: list[str] = []
+    counts = Counter(tasks.values())
+    total = len(tasks)
+    seen: set[str] = set()
+    for line in section(read(paths.closure), "## 3."):
+        match = CLOSURE_SUMMARY_ROW_RE.match(line)
+        if not match:
+            continue
+        status = match.group("status")
+        seen.add(status)
+        want = counts.get(status, 0)
+        got = int(match.group("count"))
+        if got != want:
+            errors.append(
+                f"{paths.closure.name} §3: says {status}={got}, but the tracker "
+                f"task rows give {want}"
+            )
+        declared_total = int(match.group("total"))
+        if declared_total != total:
+            errors.append(
+                f"{paths.closure.name} §3: says the task total is {declared_total}, "
+                f"but the tracker carries {total} task rows"
+            )
+    missing = sorted(set(STATUSES) - seen)
+    if missing:
+        errors.append(
+            f"{paths.closure.name} §3: has no summary row for {', '.join(missing)}"
+        )
     return errors
 
 
@@ -339,7 +380,7 @@ def main() -> int:
     counts = Counter(tasks.values())
     print(
         f"STATUS-SYNC PASS: {len(tasks)} tracker task rows agree with the "
-        f"plan's §2/§3/§4 and the closure report's §2.1"
+        f"plan's §2/§3/§4 and the closure report's §2.1/§3"
     )
     print("  " + ", ".join(f"{s}={counts.get(s, 0)}" for s in STATUSES))
     return 0

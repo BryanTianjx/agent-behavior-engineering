@@ -26,7 +26,7 @@
 | 阶段 | ABE Assurance Remediation & Closure Phase（保障整改与闭环阶段） |
 | 起点基线 | `790022045a7a4330e2965c537dc136fd714e4d5a` / tree `9438b5121217e3b4b003d8a7b3ec197c913fbe83` |
 | 上位复核 | `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`（NOT READY / Engineering Preview 维持） |
-| 任务基线 | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md`（28 项） |
+| 任务基线 | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md`（28 项整改基线 TD-001~028）+ ABE-DOC-001（跨文档状态同步，2026-12-30 追加）＝ 29 项 |
 | 状态跟踪 | `docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` |
 | 登记表 | `docs/architecture/assurance-gaps.md`（R1.25） |
 
@@ -77,12 +77,12 @@ REM-R1-F06（`windows-clippy` 作业因 T3 回归而红，已修）。
 
 | 状态 | 数量 | 说明 |
 | --- | --- | --- |
-| `CLOSED` | 0 / 28 | 已关闭（Issue 编号 + 关闭裁定） |
-| `VERIFIED` | 0 / 28 | 有独立复核证据且绑定 commit |
-| `TESTED` | 8 / 28 | 有自动化用例覆盖（含负向）：TD-001 / 002 / 003 / 004 / 005 / 006 / 015 / 024 |
-| `IMPLEMENTED` | 0 / 28 | 已实现但无独立验证 |
-| `IN_PROGRESS` | 1 / 28 | 已开工：TD-018（双平台基线已取，逐项差异归因待做） |
-| `OPEN` | 19 / 28 | 未开始 |
+| `CLOSED` | 0 / 29 | 已关闭（Issue 编号 + 关闭裁定） |
+| `VERIFIED` | 0 / 29 | 有独立复核证据且绑定 commit |
+| `TESTED` | 24 / 29 | 有自动化用例覆盖（含负向），本地门禁通过 |
+| `IMPLEMENTED` | 2 / 29 | 已实现但无独立验证：TD-016 / TD-017（Windows 符号链接变体在无权限主机上不可执行） |
+| `IN_PROGRESS` | 0 / 29 | — |
+| `OPEN` | 3 / 29 | 未开始：TD-023（待独立复核方签署）、TD-026（main 分支保护，维护者本轮决定不处理）、TD-028（最终工作区检查，待 TD-023 闭环） |
 
 > 详细逐项状态以 `ABE-REMEDIATION-TRACKER-R1.md` 为准，本节为汇总快照。
 
@@ -111,7 +111,13 @@ REM-R1-F06（`windows-clippy` 作业因 T3 回归而红，已修）。
 
 | 项 | 内容 | 影响 |
 | --- | --- | --- |
-| （待填） | — | — |
+| TD-016 / TD-017 · Windows 符号链接变体 | 符号链接变体与符号链接竞态用例在缺 `SeCreateSymbolicLinkPrivilege` 的主机上以 `ABE-STORAGE-SKIP` 显式跳过（`raw_os_error=1314`）。2026-12-30 从 WSL 经 `cmd.exe` 在原生 Windows 上复测，复现同一结果：10 例中仅 3 例真实执行。 | G4 不可据此裁定 PASS；该类 Windows 负向覆盖缺失 |
+| SKIP 的可见性 | 用例在无法创建夹具时打印标记并**提前返回**，而提前返回仍报 "ok"；Rust 测试框架对通过的用例捕获 stdout，因此未加 `--nocapture` 的运行会**隐藏该标记**。此前那份整体套件输出即在无 `--nocapture` 下运行，报出「10 passed / 0 ignored」而其中 7 条断言已被静默移除。 | 「0 ignored」不等于「全部执行」；CI 侧可判定化改造（`--nocapture` + 出现 SKIP 即失败）尚未落地 |
+| 独立复核未返回 | ABE-REV-020 / TD-023 的裁定未返回。复核包 `docs/assurance/remediation/ABE-REV-023-INDEPENDENT-REVIEW-PACK-R1.md` 已按基线 `aea6d677` 备好（命令清单 + 通过判据 + 证据归档要求 + 独立声明），待**未参与 T1–T4** 的复核方执行并签署。 | 全表无 `VERIFIED` / `CLOSED`；G1–G8 判定列全部保持 `NOT ASSESSED` |
+| main 分支保护未生效 | `gh api .../branches/main/protection` 返回 404。2026-12-30 已就 TD-026 向维护者提出，**维护者决定本轮不处理**。 | TD-026 保持 `OPEN`（外部能力阻塞）；CI 通过不构成合并授权 |
+| 真实第三方 Runtime E2E | Codex 未登录（用户专属步骤），真实第三方 Runtime 的 ToolCall 生命周期无端到端证据。 | #113 为唯一未关闭 P0，ABE-REV-019 判 INSUFFICIENT EVIDENCE |
+| ADR 证据例外 | 1 条例外覆盖 83 条证据引用，需在 2027-06-30 前重新核验。 | TD-021 的残余风险 |
+| 文档元数据门禁未接入 CI | `scripts/check_doc_metadata.py` 在 92 份文档上因缺 front-matter 失败，且未接入 CI 作业。 | 文档元数据规范未被强制执行；本轮未纳入范围 |
 
 ---
 
@@ -143,6 +149,7 @@ REM-R1-F06（`windows-clippy` 作业因 T3 回归而红，已修）。
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
+| R1.3 | 2026-12-30 | **§3 任务级汇总校正 + §5 已知限制填充 + 状态单元门禁扩展（ABE-DOC-001）**：① §3「任务级汇总」原为 2026-12-26 快照（TESTED 8/28、OPEN 19/28、IN_PROGRESS 1/28），与整改 Tracker 严重脱节——已校正为 TESTED 24/29、OPEN 3/29、IMPLEMENTED 2/29、IN_PROGRESS 0/29，分母由 28 改为 29；§1「任务基线」同步注明 28 项整改基线 + ABE-DOC-001 = 29 项；② §5「已知限制与未覆盖范围」原为空表（`（待填）`），已逐条填写 7 项真实限制，含 TD-016 / TD-017 的符号链接变体 SKIP 与「SKIP 在未加 `--nocapture` 的运行中被隐藏」这一证据读取陷阱；③ 门禁 `scripts/check_status_sync.py` 扩展至本报告 §3，逐状态计数与分母都必须等于 Tracker 的任务行（用例 14 → 17 条）。**G1–G8 判定列仍全部保持 `NOT ASSESSED`**——TD-023 独立复核的裁定未返回，判定权不在实施侧 | `python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（17 passed）；`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` R1.11 |
 | R1.2 | 2026-12-30 | **§2.1 实施进度快照刷新 + 状态单元可重算化（ABE-DOC-001）**：① §2.1 各 G 项新增 `Tracker §3 状态` 列，形式为 `TD-xxx~yyy: N STATUS`（混合状态写 `N TESTED, N IMPLEMENTED`），由 `scripts/check_status_sync.py` 以整改 Tracker §3 为唯一权威**逐项重算比对**，不一致即门禁失败；② 订正 §2.1 中与 Tracker 脱节的历史陈述——「TD-007 ~ 009 全部未实施」→ TD-006~009 全部 TESTED；「TD-010 ~ 014 全部未实施」→ 全部 TESTED；「TD-019 ~ 023 全部未实施」→ TD-019~022 TESTED；「TD-025 远端 run 证据仍缺」→ 已由远端 run `52535949089` 满足；③ G4 行如实登记 TD-016 / TD-017 的 **SKIP 实况**（符号链接变体因缺 `SeCreateSymbolicLinkPrivilege` 以 `ABE-STORAGE-SKIP` 显式跳过，未加 `--nocapture` 的运行会隐藏该标记，"10 passed / 0 ignored" 具有误导性），**阶段 3 本轮推迟**。**G1–G8 判定列仍全部保持 `NOT ASSESSED`**——独立复核 `ABE-REV-020` / TD-023 尚未返回裁定，判定权不在实施侧 | `python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（14 passed）；`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` R1.10 |
 | R1.1 | 2026-12-26 | 新增 §2.1「实施进度快照（不是裁定）」：记录首轮实施侧的实测结果（live Hermes E2E 通过、原生 Windows junction 5/5 与 workspace 873/0、两项 CI 失败已修、全量 909/0）与各 G 项仍缺项。**G1–G8 判定列全部保持 `NOT ASSESSED`**——独立复核 `ABE-REV-020` 尚未返回裁定。任务汇总同步为 22 OPEN / 1 IN_PROGRESS / 5 TESTED | `docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` R1.2；`evidence/*/manifest.json` |
 | R1.0 | 2026-12-26 | 建立闭环报告骨架：G1–G8 裁定表、任务汇总、登记表升级申请栏、已知限制栏、签署栏、关闭后 checklist。**当前全部判定为 `NOT ASSESSED`** | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` §2.2；`docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md` §8 |
