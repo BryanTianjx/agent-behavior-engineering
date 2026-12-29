@@ -26,6 +26,22 @@
       "name": "本地密钥失陷残余限制正式文档",
       "path": "evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md#第-4-章-本地密钥失陷残余限制-ac-5",
       "items": 5
+    },
+    {
+      "name": "TD-007 证据完整性负向检测边界登记（四类篡改 + 变异敏感性）",
+      "path": "evidence/evidence-trust/ABE-EVID-INTEGRITY-DETECTION-BOUNDARY.md",
+      "command": "cargo test -p abe-conformance --test evidence_integrity_negative",
+      "output": "14 passed; 0 failed",
+      "coverage": "篡改 / 删除 / 截断 / 重排四类负向共 11 例 + 3 例检测边界；逐条断言具体诊断码；定点变异 M4（关闭摘要比对）与 M5（关闭事件时序检测）实测转红 1 例 / 3 例",
+      "baseline_commit": "7cef15e4"
+    },
+    {
+      "name": "TD-008 已断言 vs 已核验分离用例",
+      "path": "crates/abe-conformance/tests/provenance_claimed_vs_verified.rs",
+      "command": "cargo test -p abe-conformance --test provenance_claimed_vs_verified",
+      "output": "5 passed; 0 failed",
+      "coverage": "已断言来源不得达到 Verified；producer 未绑定降为 PartiallyVerified；矛盾优先于不完整；链缺失判 MissingLink",
+      "separation_document": "docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md"
     }
   ],
   "independence_statement": "本会话 default Profile 实施了 TD-001~TD-005，不具备与 T1 实现方完全独立资质；下文「复核」为代码层面独立重跑，真正的独立复核列为升 VERIFIED 前置条件",
