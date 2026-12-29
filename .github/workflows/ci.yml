@@ -584,6 +584,16 @@ jobs:
       - name: Run remediation tracker consistency gate
         run: python3 scripts/check_remediation_tracker.py
 
+      # The tracker is the single source of truth for task status, but three
+      # other documents restate that status for readers who do not open it.
+      # Those restatements had drifted (ABE-DOC-001): the plan claimed "0
+      # TESTED" for packages that had four and three tested tasks, and the
+      # closure report still claimed a whole work package was unimplemented.
+      # This gate recomputes every restated status from the tracker and
+      # fails closed on any disagreement.
+      - name: Run cross-document status sync gate
+        run: python3 scripts/check_status_sync.py
+
   # Evidence manifest digest gate (ABE-AUD-007 finding ABE-N09).
   #
   # The release-assurance manifest shipped with PLACEHOLDER_PENDING_GIT_BLOB_HASH
@@ -682,6 +692,9 @@ jobs:
 
       - name: Run remediation tracker gate tests (ABE-AUD-007 ABE-N10)
         run: python3 scripts/tests/test_check_remediation_tracker.py
+
+      - name: Run status sync gate tests (ABE-DOC-001)
+        run: python3 scripts/tests/test_check_status_sync.py
 
       # Issue #45: the deep gates (fuzz / mutation / deep quality) were made
       # fail-closed, but a workflow that merely *reads* as fail-closed is not

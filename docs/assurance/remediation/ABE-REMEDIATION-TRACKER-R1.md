@@ -10,7 +10,8 @@
 
 # ABE-REMEDIATION-TRACKER-R1
 
-**本表是 28 项整改任务的唯一实时状态来源。**
+**本表是 29 项任务的唯一实时状态来源**：28 项整改基线（TD-001 ~ TD-028）
++ 1 项治理任务（ABE-DOC-001，2026-12-30 追加，28 项整改基线本身未增删）。
 
 > ⚠️ 本表**不是**登记表。登记表行状态（62 条）由 `docs/architecture/assurance-gaps.md` 维护，
 > 按 §7 规则 1 / 6 升级。本表 `VERIFIED` **不自动**导致登记表行 `VERIFIED`
@@ -38,12 +39,13 @@
 | 工作包 | 任务数 | OPEN | IN_PROGRESS | IMPLEMENTED | TESTED | VERIFIED | CLOSED |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 真实 Runtime 集成 | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
-| P1 Evidence Trust | 4 | 0 | 0 | 2 | 2 | 0 | 0 |
-| P2 Durable Execution | 5 | 3 | 0 | 0 | 2 | 0 | 0 |
+| P1 Evidence Trust | 4 | 0 | 0 | 0 | 4 | 0 | 0 |
+| P2 Durable Execution | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
 | P3 Storage Safety | 4 | 0 | 0 | 2 | 2 | 0 | 0 |
 | P4 Release Assurance | 5 | 1 | 0 | 0 | 4 | 0 | 0 |
 | P5 CI 与治理 | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
-| **合计（28）** | **28** | **6** | **0** | **4** | **18** | **0** | **0** |
+| P6 文档治理 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
+| **合计（29）** | **29** | **3** | **0** | **2** | **24** | **0** | **0** |
 
 > 2026-12-29 校正：本表 §2 汇总此前与 §3 任务状态表**不一致**（P0 记 1 OPEN + 4 TESTED，实际 5 TESTED；
 > P3 记 1 OPEN + 1 IMPLEMENTED，实际 2 IMPLEMENTED + 2 TESTED；P5 记 5 OPEN，实际 1 TESTED + 4 OPEN）。
@@ -51,19 +53,31 @@
 > **校正后**（含本轮 TD-019~022 升 TESTED、TD-025 / TD-027 升 TESTED）6 OPEN / 4 IMPLEMENTED / 18 TESTED。
 > 合计 28 项不变，VERIFIED / CLOSED 仍为 0。
 >
-> **计数口径**：本表计数由 §3 任务状态表逐行解析得出（28 行，状态列四取一），
+> **计数口径**：本表计数由 §3 任务状态表逐行解析得出（29 行，状态列四取一），
 > 不再由汇总表反推；任何一方变动都必须同步另一方。
+>
+> **2026-12-30 校正（本轮）**：① **ABE-TD-011 / TD-012 / TD-013** 由 `OPEN` → `TESTED`
+> （恢复语义与崩溃注入用例 `crates/abe-conformance/tests/durable_contract_negative.rs`，14 用例全绿，
+> 含 3 项定点变异敏感性实测）；② **ABE-TD-007 / TD-008** 由 `IMPLEMENTED` → `TESTED`
+> （TD-007 四类负向 14 例 + 2 项定点变异；TD-008 已断言/已核验分离用例 5 例，
+> 分离文档 `docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md` 已成文）；
+> ③ **新增 ABE-DOC-001**（跨文档状态同步），任务总数 28 → **29**，
+> 28 项整改基线 TD-001~028 **不变**，DOC-001 为追加的治理任务；
+> ④ **P3 Storage Safety 未推进**（TD-016 / TD-017 保持 `IMPLEMENTED`）——Windows 原生
+> 符号链接变体在可用主机上仍不具备执行条件，阶段 3 本轮**推迟**，缺口如实保留。
+> 校正后：**3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**，合计 29 项不变，
+> VERIFIED / CLOSED 仍为 0。
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
 | G1 Runtime Integration | `IN_PROGRESS` | TD-003 待独立复核（ABE-REV-020 裁定未返回） |
-| G2 Evidence Trust | `IN_PROGRESS` | TD-007 / TD-008（已实施，待独立复核）；TD-006 / TD-009 已 TESTED（本地门禁通过） |
-| G3 Durable Execution | `IN_PROGRESS` | TD-010 已 TESTED（本地）；TD-011 / TD-012 / TD-013 / TD-014 均需独立复核（TD-014 已本地实施） |
-| G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 由 `OPEN`/`IMPLEMENTED` 推进到 **Windows 原生部分覆盖**（2026-12-28，基线 `a808e9ca`：one-way junction 变体 + junction 换入竞态真实执行，组合 mutation 敏感性达成）；**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP |
+| G2 Evidence Trust | `IN_PROGRESS` | TD-006 ~ TD-009 已全部 TESTED（2026-12-30：TD-007 四类负向 14 例、TD-008 已断言/已核验分离 5 例 + ADR-015 成文）；全部待独立复核（ABE-REV-020 裁定未返回） |
+| G3 Durable Execution | `IN_PROGRESS` | TD-010 ~ TD-014 已全部 TESTED（2026-12-30：TD-011 幂等键作用域、TD-012 六态恢复语义、TD-013 exactly-once 限定措辞 + 崩溃注入矩阵 14 用例，含 3 项定点变异敏感性实测）；全部待独立复核 |
+| G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 保持 `IMPLEMENTED`（**阶段 3 本轮推迟**）。**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP。2026-12-30 复测：该 SKIP 为真实跳过而非通过——用例在无法创建符号链接时打印 `ABE-STORAGE-SKIP` 并提前返回，仍报 "ok"；未加 `--nocapture` 的运行会隐藏该标记，"10 passed / 0 ignored" 具有误导性。CI 侧的可判定化改造（`--nocapture` + skip 即失败的门禁）属阶段 3 内容，本轮**未落地** |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
 | G6 Release Assurance | `IN_PROGRESS` | TD-019~022 已 TESTED（2026-12-29：摘要补实 + 摘要自检门禁 + 失败路径实测），TD-023 待独立复核方（ABE-REV-020 裁定未返回） |
 | G7 CI & Governance | `IN_PROGRESS` | TD-025 已 TESTED（远端 run `52535949089`，main @ `65c3776a`，20/20 绿，runner_id/steps 均 > 0）；TD-026（分支保护，需维护者授权）/ TD-027 已 TESTED / TD-028 待 TD-023 闭环 |
-| G8 Documentation | `OPEN` | 全部前置 |
+| G8 Documentation | `IN_PROGRESS` | ABE-DOC-001 已 TESTED（跨文档状态同步门禁 `scripts/check_status_sync.py` + 用例）；其余全部前置（G1~G7 的独立复核与闭环报告签署） |
 
 ---
 
@@ -84,8 +98,8 @@
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-006 | 密码学路径复核 | — | `TESTED` | `evidence/evidence-trust/ABE-EVIDENCE-TRUST-REVIEW-R1.md`（6 链路重跑：信任环加载、密钥版本轮换、撤销标记、过期 expires_at、producer_kind 绑定、收据字段私有；`cargo test -p abe-evidence` → 70 passed / 0 failed） | `docs/reviews/ABE-EVIDENCE-TRUST-REVIEW-R1.md`（已归档，登记进 README.md 清单）| 复核方 default Profile 已实施 TD-001~TD-005，不具备与 T1 实现方完全独立资质；三项残留风险（信任锚加载、密钥轮换、撤销列表来源）已重跑覆盖；本地密钥失陷残余限制已界定（4.1~4.5） |
-| ABE-TD-007 | Evidence 完整性（负向） | TD-006 | `IMPLEMENTED` | `crates/abe-evidence/src/trust.rs`（`runtime_producer_without_receipt_cannot_reach_runtime_observed` 负向用例）；`crates/abe-conformance/tests/negative_trajectories.rs`（producer_kind 自称 runtime 的负向判定） | — | 篡改/删除/截断/重排四类负向中，已实现 producer 自称提权拒绝；其余三类（篡改/截断/重排）待补充，故不升 TESTED |
-| ABE-TD-008 | Provenance 可信性 | TD-006, TD-004 | `IMPLEMENTED` | `crates/abe-conformance/tests/hermes_runtime_e2e.rs`（多 ToolCall 事件关联：live 流多工具调用绑定同一 execution_id；Evidence 签名与 Consumer 验证：签名验证 + 收据绑定 evidence_id/execution_id/key_id）+ `crates/abe-conformance/tests/runtime_trace.rs`（时间语义：收集时钟不可用时 collected_at 为空字符串，不伪造 epoch） | — | 多工具调用关联 + 消费端验证已实施；「已断言」vs「已核验」的正式分离文档待补，故不升 TESTED |
+| ABE-TD-007 | Evidence 完整性（负向） | TD-006 | `TESTED` | `crates/abe-conformance/tests/evidence_integrity_negative.rs`（14 用例：篡改 / 删除 / 截断 / 重排四类负向，逐条断言**具体诊断码**；诚实基线 = `Conforming` + 0 违规 + 唯一 `ABE-CONF-025`）+ `evidence/evidence-trust/ABE-EVID-INTEGRITY-DETECTION-BOUNDARY.md`（检测边界登记，含**如实登记的检测盲区**） | — | 2026-12-30：原缺的三类（篡改 / 截断 / 重排）负向全部补齐，由 `IMPLEMENTED` 升 `TESTED`。变异敏感性实测：关闭载荷摘要比对 → `digest_mismatch_is_rejected` 转红；关闭事件时序倒置检测 → 3 条重排用例转红。检测盲区（删 `ev-cap-1` / `ev-accept-1` 仍判 `Conforming`）如实登记，未以「改判定语义」掩盖 |
+| ABE-TD-008 | Provenance 可信性 | TD-006, TD-004 | `TESTED` | `crates/abe-conformance/tests/provenance_claimed_vs_verified.rs`（5 用例：已断言 vs 已核验分离、producer 未绑定、矛盾优先于不完整、链缺失）+ `docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md`（**正式分离文档**已成文）+ `crates/abe-conformance/tests/hermes_runtime_e2e.rs`（多 ToolCall 关联 + 消费端收据绑定）+ `crates/abe-conformance/tests/runtime_trace.rs`（时间语义） | — | 2026-12-30：原阻塞「『已断言』vs『已核验』的正式分离文档待补」已解除——ADR-015 已成文（状态 `Proposed`，待独立复核方签署）；分离用例补齐，由 `IMPLEMENTED` 升 `TESTED`。**仍不升 `VERIFIED`**：ADR-015 未签署，`ChainVerdict::Verified` 的裁定权在独立复核方 |
 | ABE-TD-009 | Trust 边界 | TD-006, TD-007 | `TESTED` | `crates/abe-evidence/src/trust.rs`（`runtime_producer_without_receipt_cannot_reach_runtime_observed` 负向用例，预期 `Unverified`）；`crates/abe-conformance/src/report.rs:264`（`ConformanceEngine::new()` 默认 `strict_no_verifier = true`）+ `crates/abe-conformance/tests/negative_trajectories.rs`（生产者自称等级不得提权） | — | 生产者自称 producer_kind=runtime 无 Consumer Verification Receipt 时不得达到 RuntimeObserved；受信任 Reference Runtime 需显式绑定验证器；负向测试通过 |
 
 ### 3.3 P2 · Durable Execution 独立复核
@@ -93,9 +107,9 @@
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-010 | 崩溃一致性 | — | `TESTED` | `crates/abe-evidence/src/verification.rs`（SQLite 持久化 ReplayGuard：`ReplayKey` 复合身份 `(execution_id, tool_call_id, evidence_id)`、原子查重+写入、TTL/清理/并发/恢复语义，4 个新测试）；`crates/abe-conformance/src/runtime.rs:940`（`ExecutionOutcome`，含 `Indeterminate`）；**生产入口装配**（2026-12-29）：`crates/abe-cli/src/main.rs::build_verifier` + `--replay-db` / `ABE_REPLAY_DB`，缺 replay db 或 db 打不开一律拒绝启动；用例 `crates/abe-cli/src/main.rs` 中 `replay_guard_configuration_tests` 5 条 + `crates/abe-api/tests/integration.rs::persistent_replay_guard_rejects_replay_after_restart` | — | 2026-12-29（审计 ABE-N02）：SQLite ReplayGuard 此前**只有实现、没有生产装配**——`abe serve` 走 `Verifier::new()`（默认内存 guard）。现已 fail-closed 装配。崩溃点矩阵与完全恢复语义仍需独立复核 |
-| ABE-TD-011 | 幂等恢复 | TD-010 | `OPEN` | — | — | — |
-| ABE-TD-012 | 部分完成恢复 | TD-010 | `OPEN` | — | — | — |
-| ABE-TD-013 | 外部副作用验证 | TD-011 | `OPEN` | — | — | 须含 exactly-once 限定措辞成文 |
+| ABE-TD-011 | 幂等恢复 | TD-010 | `TESTED` | `crates/abe-conformance/tests/durable_contract_negative.rs`（`idempotency_key_is_stable_across_restart`、`duplicate_idempotency_key_is_rejected`、`start_attempt_with_consumed_key_returns_duplicate_error`、`retry_reuses_idempotency_key_without_new_consumption`）+ `evidence/durable-execution/ABE-TD-013-EXACTLY-ONCE.md` §2 | — | 2026-12-30：幂等键由 `(instance_id, contract_id, tool_call_id)` 决定性推导、跨重启稳定；重复提交被拒；重试复用原键且不新增消费记录。变异实测（去掉已消费键的重复提交拒绝）→ 3 条幂等用例转红 |
+| ABE-TD-012 | 部分完成恢复 | TD-010 | `TESTED` | `crates/abe-conformance/tests/durable_contract_negative.rs`（`partial_completion_lands_partial_not_conformant`、`per_toolcall_conclusion_is_independent`、`reconciliation_required_is_unknown_not_downgraded`、`crash_after_the_intent_but_before_the_dispatch_window_stays_retry_safe`、`crash_after_the_dispatch_window_but_before_the_result_requires_reconciliation`）+ `crates/abe-conformance/src/runtime.rs`（`ExecutionOutcome::ReconciliationRequired` → `OutcomeState::ReconciliationRequired`）+ `evidence/durable-execution/ABE-TD-011-012-013-CRASH-INJECTION-MATRIX.md` | — | 2026-12-30：六态恢复语义成立；部分完成（`FailedWithEffect` / `Indeterminate` / `LostResponse`）落 PARTIAL 不被整体覆盖；逐 ToolCall 结论独立；unknown 永不降级为 no effect。变异实测（恢复时把 unknown 降级为 `FailedNoEffect`）→ 2 条用例转红 |
+| ABE-TD-013 | 外部副作用验证 | TD-011 | `TESTED` | `crates/abe-conformance/tests/durable_contract_negative.rs`（`the_dispatch_window_opens_before_the_side_effect_and_the_result_persists_after`、`the_same_logical_call_applies_at_most_one_side_effect_across_a_restart`、`recovery_across_crash_does_not_redispatch_unknown`）+ `evidence/durable-execution/ABE-TD-013-EXACTLY-ONCE.md`（**exactly-once 限定措辞成文**）+ `evidence/durable-execution/ABE-TD-011-012-013-CRASH-INJECTION-MATRIX.md` | — | 2026-12-30：原备注「须含 exactly-once 限定措辞成文」已满足——措辞明确为 **at-most-once per idempotency key**，并写明边界（不承诺外部系统一定应用副作用）。崩溃注入矩阵按**单次失效** journal 重写，使三个持久化故障点各自对应一个真实执行的用例（原实现的"每个写入都失败"注入只在第一次写入中止，后两个故障点从未被执行到） |
 | ABE-TD-014 | Indeterminate 状态处理 | TD-010 | `TESTED` | `crates/abe-conformance/src/trace.rs`（`RuntimeEventCollector::new()` 时钟不可用时 `collected_at` 记为空字符串，不伪造 "1970-01-01T00:00:00Z" epoch）；`crates/abe-conformance/src/collector.rs`（2 个新测试：`collected_at_is_empty_when_collection_clock_is_unavailable`、`collected_at_is_a_real_stamp_under_working_clock`） | — | 时钟不可用不再伪造有效时间戳；时钟回拨/偏差/事件乱序测试待补充 |
 
 ### 3.4 P3 · Storage Safety 与 Windows 原生验证
@@ -145,6 +159,14 @@
 
 ---
 
+### 3.8 P6 · 文档治理
+
+| ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ABE-DOC-001 | 跨文档状态同步 | — | `TESTED` | `scripts/check_status_sync.py`（门禁：以本表 §3 为唯一权威，重算「未完成整改任务统一计划」§2/§3/§4 与「闭环报告」§2.1 的状态单元，逐项 fail-closed）+ `scripts/tests/test_check_status_sync.py`（14 条用例，含负向）+ 已修正的 `docs/assurance/remediation/ABE-REMEDIATION-PENDING-R1.md` 与 `docs/assurance/closure/ABE-ASSURANCE-CLOSURE-REPORT.md` | — | 2026-12-30 新增（**28 项整改基线 TD-001~028 不变**，本任务为追加的治理任务，总数 29）。修正的跨文档不一致：① 计划 §2 完成度表与本表严重脱节（P0 记 4 TESTED / 实际 5，P4 记 0 / 实际 4，P5 记 0 / 实际 3）；② 闭环报告 §2.1 仍称「TD-010 ~ 014 全部未实施」「TD-019 ~ 023 全部未实施」「TD-025 远端证据仍缺」，而这些任务早已 TESTED；③ 两处状态字段均为手写散文，无可机器校验的形式。改为携带 `TD-xxx~yyy: N STATUS` 形式的**可重算状态单元**，并由门禁逐项重算比对 |
+
+---
+
 ## 4. TUI 可视化工作包（独立，不阻塞）
 
 | ID | 功能 | 优先级 | 依赖 | 状态 |
@@ -189,6 +211,7 @@
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
+| R1.10 | 2026-12-30 | **ABE-DOC-001 跨文档状态同步 + TD-007/008/011/012/013 状态升级**：① **ABE-DOC-001**（新增治理任务，§3.8 P6 · 文档治理）——新增门禁 `scripts/check_status_sync.py`，以本表 §3 为唯一权威，重算「未完成整改任务统一计划」§2/§3/§4 与「闭环报告」§2.1 的状态单元，逐项 fail-closed；新增 `scripts/tests/test_check_status_sync.py`（14 条用例，含 10 条负向）；两份文档的状态字段由手写散文改为**可重算状态单元** `TD-xxx~yyy: N STATUS`。修正的跨文档不一致：计划 §2（P0 记 4 / 实际 5，P4 记 0 / 实际 4，P5 记 0 / 实际 3）、计划 §3（TD-007/008/011/012/013/017/019/020/021/022/025/027 共 11 处状态陈旧）、闭环报告 §2.1（「TD-010 ~ 014 全部未实施」「TD-019 ~ 023 全部未实施」「TD-025 远端证据仍缺」等 8 处）。② **ABE-TD-011 / TD-012 / TD-013** 由 `OPEN` → `TESTED`（恢复语义与崩溃注入用例 `crates/abe-conformance/tests/durable_contract_negative.rs`，14 用例；崩溃注入矩阵按**单次失效** journal 重写，使三个持久化故障点各自对应一个真实执行的用例——原「每个写入都失败」的注入只在第一次写入中止，后两个故障点从未被执行到；3 项定点变异敏感性实测）。③ **ABE-TD-007 / TD-008** 由 `IMPLEMENTED` → `TESTED`（TD-007 四类负向 14 例 + 2 项定点变异；TD-008 已断言/已核验分离 5 例 + ADR-015 成文）。④ **P3 Storage Safety 本轮推迟**——TD-016 / TD-017 保持 `IMPLEMENTED`：复测确认符号链接变体因缺 `SeCreateSymbolicLinkPrivilege` 以 `ABE-STORAGE-SKIP` 显式跳过，未加 `--nocapture` 的运行会隐藏该标记，原「10 passed / 0 ignored」具有误导性；CI 侧可判定化改造属阶段 3 内容，本轮未落地。⑤ 任务总数 28 → **29**（28 项整改基线 TD-001~028 **不变**，新增治理任务 DOC-001）；计数器 **3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**；**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回） | `cargo test -p abe-conformance --test durable_contract_negative`（14 passed）；`--test evidence_integrity_negative`（14 passed）；`--test provenance_claimed_vs_verified`（5 passed）；变异实测 M1/M2/M3/M4/M5 转红 2/2/3/1/3 例；`python3 scripts/check_remediation_tracker.py`（PASS，29 行 7 包）；`python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（14 passed）；原生 Windows `cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture`（10 passed，**7 例 ABE-STORAGE-SKIP**，raw_os_error=1314） |
 | R1.9 | 2026-12-29 | **主线收口后的状态回填与计数纠错**：① ABE-TD-025 由 `OPEN` → `TESTED`（远端 GitHub Actions run `52535949089`，main @ `65c3776a`，conclusion=success，20/20 job 全绿，20 个 job 的 `runner_id` 均 > 0、steps 均 > 0，阻塞登记「远端 run 证据缺失」随之解除）；② ABE-TD-027 由 `OPEN` → `TESTED`（github / forgejo 逐远端核对 refs：均只剩 `refs/heads/main = 65c3776a`；Forgejo LAN 与 Forgejo 经核对为同一仓库的两条通路，已统一为 `forgejo` 单一远端）；③ **修正 R1.8 的计数错误**：R1.8 把校正前后的数字写成了 11→9 / 7→4 / 10→15，实际以任务状态表逐行解析为准是 8 OPEN / 8 IMPLEMENTED / 12 TESTED → 8 OPEN / 4 IMPLEMENTED / 16 TESTED（§2 汇总表已同步，详见 §2 口径说明）；④ 阻塞登记「ADR 证据例外 83 条待核验」订正为「1 条例外覆盖 83 条证据引用」。合计 28 项不变，**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回） | `gh api repos/BryanTianjx/agent-behavior-engineering/actions/runs/52535949089/jobs`（jobs=20，with_steps=20，runner_id 1000007940~1000007959 全部 > 0）；`git ls-remote --heads github` / `--heads forgejo`（均只剩 main=65c3776a）；Tracker §3 任务状态表逐行解析（28 行） |
 | R1.8 | 2026-12-29 | **ABE-AUD-007 独立技术审计整改轮**：① 计数器以**任务状态表**为准校正（汇总表此前与任务表不一致）：校正前 8 OPEN / 8 IMPLEMENTED / 12 TESTED → 校正后 8 OPEN / 4 IMPLEMENTED / 16 TESTED，合计 28 不变；② ABE-TD-019/020/021/022 由 `IMPLEMENTED` → `TESTED`（新增可复跑自动化证据与真实退出码）；③ ABE-TD-010 补记生产入口装配（审计 ABE-N02：持久化 ReplayGuard 此前只有实现、没有生产装配）；④ 新增审计报告 `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md` 与响应登记 `docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`（N01~N10 逐条处置）；⑤ 新增证据清单摘要门禁 `scripts/check_evidence_manifest.py` + 11 条用例 + CI job `evidence-manifest`；⑥ 文档订正（frontend README / ADR 索引 / `runtime_hermes.rs` 时钟注释 / Alloy README / Roadmap 基线与 E3-A~E3-B 拆分）。**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回）；产品阶段维持 Engineering Preview — Assurance Hardening | `docs/audits/ABE-AUD-007_Independent_Technical_Audit_R1.0.md`；`docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md`；实测：`cargo test -p abe-cli --locked --bin abe replay_guard`（5 passed）；`python3 -m unittest scripts.tests.test_check_evidence_manifest`（11 passed）；`python3 scripts/check_evidence_manifest.py`（PASS 5 manifests）；`python3 -m unittest scripts.tests.test_install_tool`（18 passed）；`python3 scripts/check_adr_consistency.py`（PASS，exit 0；篡改时 exit 1） |
 | R1.7 | 2026-12-28 | P4 Release Assurance 实施侧证据产出：ABE-TD-019/020/021/022 由 `OPEN`→`IMPLEMENTED`（evidence/release-assurance/：artifact-manifest.txt、toolchain-locks.md、policy-decisions.md、release-evidence-checklist.md、manifest.json）；TD-023 保持 `OPEN`（待独立复核方）。计数器同步为 **11 OPEN / 0 IN_PROGRESS / 7 IMPLEMENTED / 10 TESTED**。G6 Release Assurance 由 `OPEN`→`IN_PROGRESS`（TD-019~022 证据已产出，TD-023 待独立复核）。无条目升 `VERIFIED`/`CLOSED`（TD-023 需未参与实现的独立复核方裁定）。 | `docs/assurance/remediation/evidence/release-assurance/`（5 产物）；`ABE-REMEDIATION-TRACKER-R1.md` |

@@ -18,6 +18,10 @@ This gate parses both tables and fails closed when they disagree:
     of task rows;
   * every task row must carry exactly one status from the allowed set.
 
+The 28-task remediation baseline (TD-001 ~ TD-028) was joined at R1.10 by the
+governance task ABE-DOC-001, which owns the cross-document status
+synchronization gate. Task ids therefore match `ABE-TD-nnn` and `ABE-DOC-nnn`.
+
 Exit 0: the two tables agree.
 Exit 1: they disagree; every mismatch is printed on stderr.
 """
@@ -48,7 +52,7 @@ TOTAL_ROW_RE = re.compile(
     r"\| \*\*(?P<verified>\d+)\*\* \| \*\*(?P<closed>\d+)\*\* \|$"
 )
 TASK_ROW_RE = re.compile(
-    r"^\| (?P<id>ABE-TD-\d{3}) \| (?P<name>[^|]*) \| (?P<deps>[^|]*) \| "
+    r"^\| (?P<id>ABE-(?:TD|DOC)-\d{3}) \| (?P<name>[^|]*) \| (?P<deps>[^|]*) \| "
     r"`(?P<status>[A-Z_]+)`"
 )
 

@@ -50,22 +50,22 @@
 
 ---
 
-## 2.1 实施进度快照（2026-12-26 · **不是裁定**）
+## 2.1 实施进度快照（2026-12-30 刷新 · **不是裁定**）
 
 > 本节只记录**实施侧**已完成的动作与实测数字。
 > **它不构成 G1–G8 的任何判定**——判定列仍一律为 `NOT ASSESSED`，
 > 因为独立复核 `ABE-REV-020` 已发起但**尚未返回裁定**。
 
-| 验收项 | 实施侧进度（非裁定） | 仍缺 |
-| --- | --- | --- |
-| G1 Runtime Integration | Hermes 适配器 + 采集器 + E2E 已落地；**live 路径实跑通过**（真实 `hermes` 进程，17.05s，真实 `session_id`，provenance 链 `Verified`）；**TD-003 异常恢复已实施**（`crates/abe-cli/tests/hermes_exception_recovery.rs`，6 用例 6 passed / 0 failed）；**TD-005 第三方 Runtime 兼容性边界已实施**（5 个集成目录能力对照表，三态齐全，Hermes 0 enforced，codex 保留 `Not logged in` 事实）；全量测试 897 → **909 passed / 0 failed** | live 用例受 `ABE_HERMES_LIVE=1` 门控，CI 不自动跑；Codex 仍被认证阻塞；TD-003 / TD-005 独立复核 ABE-REV-020 裁定未返回 |
-| G2 Evidence Trust | **密码学路径复核 TD-006 已实施**（`cargo test -p abe-evidence` → 70 passed / 0 failed；6 链路全部通过；失败路径全部 fail-closed；REV-019 §2.1 与代码逐条对照，REM-R1-F02 无不符处；本地密钥失陷残余限制已界定） | TD-007 ~ 009 全部未实施；TD-006 独立复核 ABE-REV-020 裁定未返回 |
-| G3 Durable Execution | 未动 | TD-010 ~ 014 全部未实施 |
-| G4 Storage Safety | **原生 Windows 11 实跑**：junction 负向 **5/5**（read / write / delete / rename + 经词法遍历的 junction 文件）；全量 workspace **873 passed / 0 failed**（exit 0） | TD-016（其他 reparse 变体）、TD-017（symlink-swap 竞态）、TD-018（逐项差异归因 + SQLite 已知限制正式登记） |
-| G5 Provenance | 真实事件的 8 阶段链闭合为 `Verified`，消费端重算摘要 `VERIFIED` | TD-008（绑定层与核验层的结论分离尚未由独立复核裁定） |
-| G6 Release Assurance | 未动 | TD-019 ~ 023 全部未实施 |
-| G7 CI & Governance | **两项真实 CI 失败已修**：`cargo fmt --all`（Linux 门禁自测 1 FAIL → **85 项全绿**）与 `windows-clippy` 回归（原生 Windows clippy **exit 101 → 0**，T3 引入的 `unused variable` / 死代码） | TD-025（**远端** GitHub Actions run 的 `runner_id > 0` / `steps > 0` 证据仍缺）、TD-026（分支保护需维护者操作）、TD-027、TD-028 |
-| G8 Documentation | 本目录 + 整改基线 + 跟踪表 + 三份证据清单 + 一份实施报告已归档 | 独立复核报告归档、登记表升级申请与登记轮次、闭环报告签署 |
+| 验收项 | Tracker §3 状态 | 实施侧进度（非裁定） | 仍缺 |
+| --- | --- | --- | --- |
+| G1 Runtime Integration | TD-001~005: 5 TESTED | Hermes 适配器 + 采集器 + E2E 已落地；**live 路径实跑通过**（真实 `hermes` 进程，17.05s，真实 `session_id`，provenance 链 `Verified`）；**TD-003 异常恢复已实施**（`crates/abe-cli/tests/hermes_exception_recovery.rs`，6 用例 6 passed / 0 failed）；**TD-005 第三方 Runtime 兼容性边界已实施**（5 个集成目录能力对照表，三态齐全，Hermes 0 enforced，codex 保留 `Not logged in` 事实）；全量测试 897 → **909 passed / 0 failed** | live 用例受 `ABE_HERMES_LIVE=1` 门控，CI 不自动跑；Codex 仍被认证阻塞；TD-003 / TD-005 独立复核 ABE-REV-020 裁定未返回 |
+| G2 Evidence Trust | TD-006~009: 4 TESTED | **密码学路径复核 TD-006 已实施**（`cargo test -p abe-evidence` → 70 passed / 0 failed；6 链路全部通过；失败路径全部 fail-closed；REV-019 §2.1 与代码逐条对照，REM-R1-F02 无不符处；本地密钥失陷残余限制已界定）；**TD-007 四类负向已实施**（`crates/abe-conformance/tests/evidence_integrity_negative.rs`，14 用例，逐条断言**具体诊断码**，含 2 项定点变异敏感性实测）；**TD-008 已断言/已核验分离已实施**（`provenance_claimed_vs_verified.rs` 5 用例 + ADR-015 成文）；**TD-009 Trust 边界已实施** | 独立复核 ABE-REV-020 裁定未返回（TD-006~009 全部待复核） |
+| G3 Durable Execution | TD-010~014: 5 TESTED | **TD-010 崩溃一致性已实施**（SQLite 持久化 ReplayGuard + 生产入口 fail-closed 装配）；**TD-011 幂等恢复 / TD-012 部分完成恢复 / TD-013 外部副作用验证已实施**（`crates/abe-conformance/tests/durable_contract_negative.rs`，14 用例；崩溃注入矩阵按**单次失效** journal 重写，使三个持久化故障点各自对应一个真实执行的用例；含 3 项定点变异敏感性实测）；**TD-014 Indeterminate 状态处理已实施**（时钟不可用不伪造 epoch） | 独立复核 ABE-REV-020 裁定未返回 |
+| G4 Storage Safety | TD-015~018: 2 TESTED, 2 IMPLEMENTED | **原生 Windows 11 实跑**：junction 负向 **5/**5（read / write / delete / rename + 经词法遍历的 junction 文件）；全量 workspace **873 passed / 0 failed**（exit 0）；**TD-016 / TD-017 已实施但未升 TESTED**——2026-12-30 复测确认符号链接变体因缺 `SeCreateSymbolicLinkPrivilege` 以 `ABE-STORAGE-SKIP` 显式跳过，未加 `--nocapture` 的运行会隐藏该标记，"10 passed / 0 ignored" 具有误导性；**阶段 3 本轮推迟** | TD-016 其他 reparse 变体需在具备权限的 Windows 主机实跑；TD-017 symlink-swap 竞态同理；TD-018 逐项差异归因 |
+| G5 Provenance | TD-008: 1 TESTED | 真实事件的 8 阶段链闭合为 `Verified`，消费端重算摘要 `VERIFIED`；**已断言 vs 已核验的分离已成文**（ADR-015，状态 `Proposed`） | ADR-015 未签署；绑定层与核验层的结论分离尚未由独立复核裁定 |
+| G6 Release Assurance | TD-019~023: 4 TESTED, 1 OPEN | **TD-019 制品摘要 / TD-020 工具链固化 / TD-021 策略决策 / TD-022 发布证据完整性已实施**（证据清单 + 摘要自检门禁，fail-closed 失败路径已实测） | TD-023 发布独立复核——复核方须未参与 T1–T4，裁定未返回 |
+| G7 CI & Governance | TD-024~028: 3 TESTED, 2 OPEN | **两项真实 CI 失败已修**：`cargo fmt --all`（Linux 门禁自测 1 FAIL → **85 项全绿**）与 `windows-clippy` 回归（原生 Windows clippy **exit 101 → 0**，T3 引入的 `unused variable` / 死代码）；**TD-025 已实施**（远端 run `52535949089`，main @ `65c3776a`，20/20 job 全绿，runner_id / steps 均 > 0）；**TD-027 已实施**（双远端 refs 逐字节核对一致，均只剩 `refs/heads/main`） | TD-026 分支保护需维护者授权（外部能力阻塞）；TD-028 最终工作区检查待 TD-023 闭环 |
+| G8 Documentation | DOC-001: 1 TESTED | 本目录 + 整改基线 + 跟踪表 + 证据清单 + 实施报告已归档；**跨文档状态同步已实施**（`scripts/check_status_sync.py` 门禁；本文 §2.1 与「未完成整改任务统一计划」§2/§3/§4 的状态单元均改为**可重算**形式） | 独立复核报告归档、登记表升级申请与登记轮次、闭环报告签署 |
 
 **新增发现（本轮实测，登记在计划 §10）**：REM-R1-F05（ABE-ENG-001 §5 冻结 22 crate，
 无第三方 Runtime 适配器槽位——适配器因此落在 `abe-cli` L7，未改任何冻结常量）；
@@ -143,5 +143,6 @@ REM-R1-F06（`windows-clippy` 作业因 T3 回归而红，已修）。
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
+| R1.2 | 2026-12-30 | **§2.1 实施进度快照刷新 + 状态单元可重算化（ABE-DOC-001）**：① §2.1 各 G 项新增 `Tracker §3 状态` 列，形式为 `TD-xxx~yyy: N STATUS`（混合状态写 `N TESTED, N IMPLEMENTED`），由 `scripts/check_status_sync.py` 以整改 Tracker §3 为唯一权威**逐项重算比对**，不一致即门禁失败；② 订正 §2.1 中与 Tracker 脱节的历史陈述——「TD-007 ~ 009 全部未实施」→ TD-006~009 全部 TESTED；「TD-010 ~ 014 全部未实施」→ 全部 TESTED；「TD-019 ~ 023 全部未实施」→ TD-019~022 TESTED；「TD-025 远端 run 证据仍缺」→ 已由远端 run `52535949089` 满足；③ G4 行如实登记 TD-016 / TD-017 的 **SKIP 实况**（符号链接变体因缺 `SeCreateSymbolicLinkPrivilege` 以 `ABE-STORAGE-SKIP` 显式跳过，未加 `--nocapture` 的运行会隐藏该标记，"10 passed / 0 ignored" 具有误导性），**阶段 3 本轮推迟**。**G1–G8 判定列仍全部保持 `NOT ASSESSED`**——独立复核 `ABE-REV-020` / TD-023 尚未返回裁定，判定权不在实施侧 | `python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（14 passed）；`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` R1.10 |
 | R1.1 | 2026-12-26 | 新增 §2.1「实施进度快照（不是裁定）」：记录首轮实施侧的实测结果（live Hermes E2E 通过、原生 Windows junction 5/5 与 workspace 873/0、两项 CI 失败已修、全量 909/0）与各 G 项仍缺项。**G1–G8 判定列全部保持 `NOT ASSESSED`**——独立复核 `ABE-REV-020` 尚未返回裁定。任务汇总同步为 22 OPEN / 1 IN_PROGRESS / 5 TESTED | `docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md` R1.2；`evidence/*/manifest.json` |
 | R1.0 | 2026-12-26 | 建立闭环报告骨架：G1–G8 裁定表、任务汇总、登记表升级申请栏、已知限制栏、签署栏、关闭后 checklist。**当前全部判定为 `NOT ASSESSED`** | `docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md` §2.2；`docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md` §8 |
