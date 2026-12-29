@@ -1139,6 +1139,9 @@ pub enum ExecutionOutcome {
     /// missing (timeout / lost response) — never falsely report Succeeded or
     /// FailedNoEffect.
     Indeterminate,
+    /// Recovery found an uncertain side effect and demands external
+    /// reconciliation instead of a blind redispatch (TD-012).
+    ReconciliationRequired { reason: String },
 }
 
 impl ExecutionOutcome {
@@ -1151,6 +1154,7 @@ impl ExecutionOutcome {
             ExecutionOutcome::FailedNoEffect { .. } => OutcomeState::FailedNoEffect,
             ExecutionOutcome::FailedWithEffect { .. } => OutcomeState::FailedWithEffect,
             ExecutionOutcome::Indeterminate => OutcomeState::Indeterminate,
+            ExecutionOutcome::ReconciliationRequired { .. } => OutcomeState::ReconciliationRequired,
         }
     }
 }

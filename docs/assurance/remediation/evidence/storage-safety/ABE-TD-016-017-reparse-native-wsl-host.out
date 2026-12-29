@@ -1,0 +1,106 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling hybrid-array v0.4.16
+   Compiling cpufeatures v0.3.2
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.3
+   Compiling const-oid v0.10.3
+   Compiling serde v1.0.230
+   Compiling syn v3.0.10
+   Compiling digest v0.11.3
+   Compiling cfg-if v1.0.5
+   Compiling thiserror v2.0.24
+   Compiling sha2 v0.11.3
+   Compiling zmij v1.0.23
+   Compiling semver v1.0.28
+   Compiling serde_json v1.0.157
+   Compiling itoa v1.0.19
+   Compiling hex v0.4.3
+   Compiling memchr v2.8.4
+   Compiling foldhash v0.2.0
+   Compiling hashbrown v0.17.2
+   Compiling bitflags v2.13.2
+   Compiling serde_derive v1.0.230
+   Compiling thiserror-impl v2.0.24
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling windows-link v0.101.0
+   Compiling windows-sys v0.101.0
+   Compiling rustc_version v0.4.1
+   Compiling cc v1.15.0
+   Compiling io-lifetimes v2.0.4
+   Compiling vcpkg v0.2.15
+   Compiling pkg-config v0.3.34
+   Compiling io-lifetimes v3.0.2
+   Compiling libsqlite3-sys v0.41.0
+   Compiling curve25519-dalek v5.1.0
+   Compiling abe-core v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-core)
+   Compiling syn v2.0.119
+   Compiling io-extras v0.19.1
+   Compiling abe-diagnostics v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-diagnostics)
+   Compiling abe-domain v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-domain)
+   Compiling subtle v2.6.1
+   Compiling signature v3.0.0
+   Compiling zeroize v1.9.2
+   Compiling cap-primitives v4.0.3
+   Compiling windows-link v0.2.1
+   Compiling windows-sys v0.61.2
+   Compiling ed25519 v3.0.0
+   Compiling abe-ir v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-ir)
+   Compiling curve25519-dalek-derive v0.1.1
+   Compiling fs-set-times v0.20.4
+   Compiling winx v0.36.5
+   Compiling hashlink v0.12.3
+   Compiling fallible-streaming-iterator v0.1.9
+   Compiling smallvec v1.16.7
+   Compiling equivalent v1.0.3
+   Compiling maybe-owned v0.3.4
+   Compiling fallible-iterator v0.3.0
+   Compiling ipnet v2.12.3
+   Compiling cap-std v4.0.3
+   Compiling ambient-authority v0.0.2
+   Compiling rusqlite v0.44.0
+   Compiling indexmap v2.15.0
+   Compiling ed25519-dalek v3.0.0
+   Compiling ryu v1.0.23
+   Compiling unsafe-libyaml v0.2.11
+   Compiling cap-fs-ext v4.0.3
+   Compiling abe-evidence v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-evidence)
+   Compiling serde_yaml_ng v0.10.0
+   Compiling abe-model v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-model)
+   Compiling abe-contract v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-contract)
+   Compiling abe-project v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-project)
+   Compiling abe-conformance v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-conformance)
+   Compiling abe-storage v0.1.0 (D:\temp_workspace\abe-td017-native\crates\abe-storage)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 46.57s
+     Running tests\windows_reparse_boundaries.rs (target\debug\deps\windows_reparse_boundaries-509f805ea2f64f0c.exe)
+
+running 10 tests
+ABE-STORAGE-SKIP: td016_directory_symlink_storage_root_is_refused — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td016_directory_symlink_storage_root_is_refused ... ABE-STORAGE-SKIP: td017_project_directory_swap_race_never_escapes — the platform refused a directory symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ok
+ABE-STORAGE-SKIP: td017_remove_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_project_directory_swap_race_never_escapes ... ok
+test td017_remove_through_an_existing_symlink_spares_the_outside_file ... ok
+ABE-STORAGE-SKIP: td017_rename_through_an_existing_symlink_spares_the_outside_file — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+ABE-STORAGE-SKIP: td016_file_symlink_project_directory_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_rename_through_an_existing_symlink_spares_the_outside_file ... ok
+test td016_file_symlink_project_directory_is_refused ... ok
+ABE-STORAGE-SKIP: td017_symlink_swap_race_write_never_escapes — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_symlink_swap_race_write_never_escapes ... ok
+ABE-STORAGE-SKIP: td017_write_through_an_existing_symlink_is_refused — the platform refused a file symlink (raw_os_error=Some(1314), 客户端没有所需的特权。 (os error 1314)); this needs Developer Mode or administrator rights
+test td017_write_through_an_existing_symlink_is_refused ... ok
+    rejection: ABE-STOR-004: invalid relative artifact path `linked-root`: the storage root is a symbolic link, which is never followed; the path must remain inside the project package
+  td016: one-way junction storage root => Refused
+test td016_one_way_junction_storage_root_is_refused ... ok
+    rejection: ABE-STOR-002: invalid relative artifact path `oneway/escaped.txt`: the path traverses a symbolic link, which is never followed; the path must remain inside the project package
+  td016: one-way junction (LX_SYMLINK) => Refused
+test td016_one_way_junction_inside_the_project_is_refused ... ok
+  td017: reparse-point swap race, iterations=200, accepted=198, refused=2, swaps=55
+test td017_reparse_point_swap_race_write_never_escapes ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.99s
+
