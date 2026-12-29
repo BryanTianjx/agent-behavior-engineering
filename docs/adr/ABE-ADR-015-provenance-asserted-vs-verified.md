@@ -43,9 +43,9 @@ Provenance 链由 8 个阶段组成（IR 元素 → 契约声明 → 运行绑�
 
 | 项 | 生命周期状态 | 代码路径/落点 | 提交哈希 | CI 运行 | 验证报告 | 发行版本 |
 |---|---|---|---|---|---|---|
-| `ChainLink.verified` 字段 | Implemented | `crates/abe-conformance/src/provenance.rs:58` | — | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `ChainLink.source_kind` 字段 | Implemented | `crates/abe-conformance/src/provenance.rs:53` | — | .github/workflows/ci.yml#quality | | v0.1.0 |
-| `ChainVerdict::Verified` 要求全部 verified | Implemented | `crates/abe-conformance/src/provenance.rs`（`from_execution`） | — | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `ChainLink.verified` 字段 | Implemented | `crates/abe-conformance/src/provenance.rs:58` | 2e6ed5012d67ab2626481c719f7ef51f2caef272 | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `ChainLink.source_kind` 字段 | Implemented | `crates/abe-conformance/src/provenance.rs:53` | 2e6ed5012d67ab2626481c719f7ef51f2caef272 | .github/workflows/ci.yml#quality | | v0.1.0 |
+| `ChainVerdict::Verified` 要求全部 verified | Implemented | `crates/abe-conformance/src/provenance.rs`（`from_execution`） | 99365a3377e5e8801a464382846cb985bd5607be | .github/workflows/ci.yml#quality | | v0.1.0 |
 | `TrustPolicy::unverified_policy_level` 不再因裸 Runtime 授予 RuntimeObserved | Implemented | `crates/abe-evidence/src/trust.rs:139-151` | 3b4a5eb3 | .github/workflows/ci.yml#quality | | v0.1.0 |
 | 「已断言 vs 已核验」正式分离文档 | **Proposed**（本文档） | `docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md` | — | — | — | — |
 
