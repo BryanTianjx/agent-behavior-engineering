@@ -191,6 +191,37 @@ docs/assurance/remediation/evidence/release-assurance/rev-023/
 
 ---
 
+## 8. 签署后如何完成 TD-028（最终工作区检查）与本报告闭环
+
+复核方签署后，实施侧按下列顺序收口；每一步的产出都须可复跑：
+
+1. **归档复核结论**：把复核结论写入 `docs/reviews/ABE-REV-023-INDEPENDENT-REVIEW_R1.0.md`
+   （命名按 `docs/reviews/README.md` 规则 6：`<主题>-INDEPENDENT-REVIEW-<轮次>_R<版>.md`），
+   并登记进 `docs/reviews/README.md` 的清单——**复核对象 commit / tree、结论、范围限制**
+   三项缺一不可，范围限制必须与结论同处（规则 3）。
+2. **归档复核证据**：把 §5 要求的原始输出归档到
+   `docs/assurance/remediation/evidence/release-assurance/rev-023/`，并在
+   `docs/assurance/remediation/evidence/release-assurance/manifest.json` 登记每个产物的
+   sha256。`python3 scripts/check_evidence_manifest.py` 必须 PASS——
+   该门禁会对**工作区与 git index 三方**复算摘要，摘要不一致即 fail-closed。
+3. **G1–G8 裁定**：把 `docs/assurance/closure/ABE-ASSURANCE-CLOSURE-REPORT.md` §2 的
+   `NOT ASSESSED` 逐项改为复核方裁定的 `PASS` / `PASS WITH LIMITATIONS` / `FAIL` /
+   `BLOCKED`，填入裁定人与日期。`PASS WITH LIMITATIONS` 必须写明限制范围，
+   且**不得**用于替代未覆盖的必测项。
+4. **登记表升级申请**：按闭环报告 §4 填写申请项（登记表行号、被复核 commit sha、
+   复核报告路径、独立复核方）。**该申请必须由未参与该项实现的复核方提出**，
+   实施侧不得代提；登记表升级由**登记轮次**执行。
+5. **TD-028 最终工作区检查**：`git status --short` 须为空；把闭环提交 sha 写回
+   `ABE-REMEDIATION-TRACKER-R1.md` 的 TD-028 行与 front-matter 的「基线 commit」。
+6. **闭环**：全部 G 项满足后，闭环报告方可升为正式结论并触发登记表升级登记轮次；
+   跟踪表各条目按登记表 §7 规则 1 / 6 逐条升 `VERIFIED` / `CLOSED`。
+
+> **在第 3 步之前，任何文档都不得出现 `PASS` / `VERIFIED` / `CLOSED`。**
+> 实施侧已完成的工作量不构成裁定依据——这正是本轮把 §3 汇总表改为**可重算状态单元**
+> 的原因：状态的唯一来源是复核裁定，不是实施进度。
+
+---
+
 **关联文档**：
 - `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`（冻结基线 `52dc1c4` 的 R1.0 独立复核报告）
 - `docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md`（29 项任务状态来源）
