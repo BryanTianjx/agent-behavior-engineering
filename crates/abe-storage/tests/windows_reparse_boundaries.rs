@@ -63,6 +63,9 @@
 //!    is a reparse point, so a negative cannot pass against a dead link.
 //! 3. A case that cannot run prints `ABE-STORAGE-SKIP` with the reason and
 //!    returns — it never passes silently.
+//! 4. The suite declares what each variant needs
+//!    (`ABE-REPARSE-CAPABILITIES`) so that a skipped variant is classified by
+//!    the coverage gate rather than guessed at.
 
 // The whole file is Windows-only (NTFS reparse points, symlink-swap race).
 // Without this crate-level gate the file fails to build on Linux: the
@@ -82,6 +85,77 @@ use abe_storage::FileStore;
 
 /// Marker printed when a case cannot run in this environment.
 const SKIP_MARKER: &str = "ABE-STORAGE-SKIP";
+
+/// Marker printed once per run, declaring what each variant needs.
+///
+/// A case that cannot run prints `ABE-STORAGE-SKIP` and returns — it still
+/// reports "ok", and the Rust test harness captures stdout for passing
+/// tests, so the marker is invisible unless the suite runs with
+/// `--nocapture`. A run that hides the marker cannot distinguish "the
+/// assertion passed" from "the assertion never ran": that is how the earlier
+/// "10 passed / 0 ignored" reading came to cover seven assertions that had
+/// in fact been skipped.
+///
+/// This declaration is the single source of truth for that mapping, so the
+/// coverage gate (`scripts/check_reparse_coverage.py`) never has to guess
+/// which capability a missing variant was short of.
+///
+/// | Capability | Meaning | Skippable? |
+/// |---|---|---|
+/// | `junction` | only `mklink /J` is needed — works on any stock Windows | no |
+/// | `privilege` | a native Windows symlink is needed — requires `SeCreateSymbolicLinkPrivilege` (administrator rights or Developer Mode) | only where the host lacks it |
+/// | `wsl` | a one-way junction (`IO_REPARSE_TAG_LX_SYMLINK`) is needed — the fixture is created through the WSL bridge | only where the host has no WSL |
+const VARIANT_CAPABILITIES: &[(&str, &str)] = &[
+    (
+        "td016_directory_symlink_storage_root_is_refused",
+        "privilege",
+    ),
+    (
+        "td016_file_symlink_project_directory_is_refused",
+        "privilege",
+    ),
+    (
+        "td016_one_way_junction_inside_the_project_is_refused",
+        "wsl",
+    ),
+    ("td016_one_way_junction_storage_root_is_refused", "wsl"),
+    ("td017_symlink_swap_race_write_never_escapes", "privilege"),
+    (
+        "td017_write_through_an_existing_symlink_is_refused",
+        "privilege",
+    ),
+    (
+        "td017_remove_through_an_existing_symlink_spares_the_outside_file",
+        "privilege",
+    ),
+    (
+        "td017_rename_through_an_existing_symlink_spares_the_outside_file",
+        "privilege",
+    ),
+    (
+        "td017_project_directory_swap_race_never_escapes",
+        "privilege",
+    ),
+    (
+        "td017_reparse_point_swap_race_write_never_escapes",
+        "junction",
+    ),
+];
+
+/// Print the capability contract so the coverage gate can read it.
+///
+/// This is a test so that it runs on every invocation of the suite, but it
+/// asserts nothing: the contract is data, and the gate is what judges it.
+#[cfg(windows)]
+#[test]
+fn coverage_capability_contract_is_declared() {
+    let rendered = VARIANT_CAPABILITIES
+        .iter()
+        .map(|(case, capability)| format!("{case}={capability}"))
+        .collect::<Vec<_>>()
+        .join(",");
+    println!("ABE-REPARSE-CAPABILITIES: {rendered}");
+}
 
 /// The bytes that must never be reachable through a project package.
 const SECRET: &str = "TOP-SECRET-BYTES";

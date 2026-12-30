@@ -118,6 +118,33 @@ jobs:
       - name: Run the storage suite (regression)
         run: cargo test -p abe-storage --locked
 
+      # TD-016 / TD-017: a reparse-boundary variant that cannot run prints
+      # `ABE-STORAGE-SKIP` and returns early — and an early return still
+      # reports "ok". The Rust test harness captures stdout for passing tests,
+      # so the marker is invisible unless the suite runs with `--nocapture`.
+      # A run that hides the marker cannot distinguish "the assertion passed"
+      # from "the assertion never ran": that is how an earlier evidence file
+      # came to read "10 passed / 0 ignored" while seven assertions had been
+      # silently removed.
+      #
+      # This step runs the suite with stdout visible and then judges the
+      # coverage with `scripts/check_reparse_coverage.py`, which reads the
+      # suite's own capability declaration
+      # (`ABE-REPARSE-CAPABILITIES`) rather than guessing.
+      #
+      # The gate runs in --report-only mode for now: this run MEASURES what the
+      # runner can actually do. The fail-closed policy is set in a follow-up
+      # commit, once the measured capability justifies it.
+      - name: Run the reparse-boundary suite with visible skip markers
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -uo pipefail
+          cargo test -p abe-storage --test windows_reparse_boundaries --locked -- --nocapture 2>&1 | tee reparse-boundaries.out
+          status=${PIPESTATUS[0]}
+          python3 scripts/check_reparse_coverage.py --output reparse-boundaries.out --report-only
+          exit $status
+
   # Schema fixture: verify the Schema matches the example assets (ABE-ENG-001 §14)
   schema-fixtures:
     name: Schema Fixtures
@@ -695,6 +722,9 @@ jobs:
 
       - name: Run status sync gate tests (ABE-DOC-001)
         run: python3 scripts/tests/test_check_status_sync.py
+
+      - name: Run reparse coverage gate tests (ABE-TD-016 / ABE-TD-017)
+        run: python3 scripts/tests/test_check_reparse_coverage.py
 
       # Issue #45: the deep gates (fuzz / mutation / deep quality) were made
       # fail-closed, but a workflow that merely *reads* as fail-closed is not
