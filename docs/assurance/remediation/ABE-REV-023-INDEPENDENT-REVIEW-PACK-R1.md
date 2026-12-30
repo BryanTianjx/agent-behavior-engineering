@@ -1,7 +1,7 @@
 ---
 文档类型：独立复核执行包（实施侧准备的复核说明与命令清单）
-版本：R1.0
-基线 commit：aea6d67774fd93573ae9397b1146f9c535284e47（本文件成文时的 main；复核方执行前务必 `git rev-parse HEAD` 核对并记录实际 sha）
+版本：R1.1
+基线 commit：de2b0754ace036b4fe80f68c532571dc85f28554（本包初版绑定 aea6d677，其后 main 又推进 6 个提交，基线随之更新；增量按性质列于 §1.1。复核方执行前务必 `git rev-parse HEAD` 核对并记录实际 sha）
 建立日期：2026-12-30
 关联任务：ABE-TD-023（发布独立复核）
 关联文档：docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md（冻结基线 `52dc1c4`）、docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md（状态来源）
@@ -22,15 +22,39 @@
 | 项 | 值 |
 |---|---|
 | 仓库 | `BryanTianjx/agent-behavior-engineering` |
-| 被复核基线 | `main @ aea6d67774fd93573ae9397b1146f9c535284e47`（复核方执行前用 `git rev-parse HEAD` 核对） |
+| 被复核基线 | `main @ de2b0754ace036b4fe80f68c532571dc85f28554`（复核方执行前用 `git rev-parse HEAD` 核对；自初版基线 `aea6d677` 起的增量见 §1.1） |
 | 冻结参考 | `docs/reviews/ABE-REV-019-INDEPENDENT-REVIEW_R1.0.md`（冻结基线 `52dc1c4`） |
 | 复核性质 | **独立复核**：复核方须**未参与** T1–T4（TD-001~TD-028）的任何代码实现、文档撰写或 Tracker 状态登记 |
 | 复核方权限 | 复核方**只记录证据并签署结论**；不得自行把 Tracker 条目升 `VERIFIED` / `CLOSED`——升级按登记表 §7 规则 1/6 另行申请 |
 
+
+### 1.1 自 `aea6d677` 起的增量（复核范围界定）
+
+本包初版绑定基线 `aea6d677`；此后 main 又推进 6 个提交，复核基线随之更新为
+`de2b0754ace036b4fe80f68c532571dc85f28554`。为免复核方误判哪些代码属新增、哪些属既有实现，增量按**性质**分列如下
+（复核方应自行用 `git diff` 复核，不要只信本表）：
+
+| 类别 | 路径 | 自 `aea6d677` 起的改动 | 对复核的意义 |
+| --- | --- | --- | --- |
+| **生产代码** | `crates/*/src` | **零改动**——`git diff --stat aea6d677..de2b0754` 的输出里 `crates/…/src` 一栏为空 | TD-001~TD-028 的实现部分与初版基线完全一致，复核对象未变 |
+| 测试文件 | `crates/abe-storage/tests/windows_reparse_boundaries.rs` | +74 行，**纯增量**（`ABE-REPARSE-CAPABILITIES` 能力声明 + 1 个打印该声明的测试；0 行删除、无断言改动） | TD-016 / TD-017 的用例集扩大，覆盖判定改为可判定 |
+| 门禁脚本 | `scripts/check_reparse_coverage.py`（新增）、`scripts/check_status_sync.py`（扩展）、`scripts/tests/test_check_reparse_coverage.py`（新增）、`scripts/tests/test_check_status_sync.py`（扩展） | +478 行 / -2 行 | 新增 fail-closed 覆盖门禁与跨文档状态同步门禁 |
+| 文档与 CI | 整改 Tracker、未完成任务计划、闭环报告、storage-safety 证据清单、`.github/workflows/ci.yml`、本包 | 状态与措辞同步（TD-016 / TD-017 升 `TESTED`） | G8 相关；**未改动任何判定列**（G1–G8 仍全部 `NOT ASSESSED`） |
+
+提交链（`git log --oneline aea6d677..de2b0754`）：
+
+```
+de2b0754 ci(storage): make the reparse coverage gate fail-closed (TD-016 / TD-017)
+38c757ec test(storage): make the Windows reparse coverage decidable (TD-016 / TD-017)
+128e8a3f docs(tracker): record the round remote CI runs (20/20 green, mutation gate 97.1%)
+1abe64da docs(assurance): add the TD-028 closure procedure to the TD-023 review pack
+22c2e073 feat(gov): extend the status-sync gate to the closure report task summary (ABE-DOC-001)
+acd09757 docs(assurance): bind the TD-023 review pack and the tracker to the reviewed commit
+```
 ## 2. 独立性声明（复核方签署）
 
 > 我声明：未参与本仓库 T1–T4（TD-001~TD-028）以及 ABE-DOC-001 的任何代码实现、文档撰写或 Tracker 状态登记；
-> 本复核仅基于本包所列命令在基线 `aea6d67774fd93573ae9397b1146f9c535284e47` 上的**实时输出**；
+> 本复核仅基于本包所列命令在基线 `de2b0754ace036b4fe80f68c532571dc85f28554` 上的**实时输出**；
 > 我了解：按登记表 §7 规则 1/6，本包复核结论不等同于登记表行升级，升级需另行申请。
 
 复核方姓名 / 资质：__________  
