@@ -1,7 +1,7 @@
 ---
 文档类型：整改状态跟踪表
-版本：R1.10
-基线 commit：aea6d67774fd93573ae9397b1146f9c535284e47（2026-12-30 按 R1.10 同步：TD-011/012/013 与 TD-007/008 状态升级、新增 ABE-DOC-001）
+版本：R1.13
+基线 commit：aea6d67774fd93573ae9397b1146f9c535284e47（2026-12-30 按 R1.13 同步：TD-016 / TD-017 状态升级；R1.10 起累计 TD-011/012/013、TD-007/008 状态升级与新增 ABE-DOC-001）
 建立日期：2026-12-26
 对应基线：docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md
 整改响应登记：docs/assurance/remediation/ABE-REMEDIATION-AUDIT-R2-RESPONSE.md
@@ -41,11 +41,11 @@
 | P0 真实 Runtime 集成 | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
 | P1 Evidence Trust | 4 | 0 | 0 | 0 | 4 | 0 | 0 |
 | P2 Durable Execution | 5 | 0 | 0 | 0 | 5 | 0 | 0 |
-| P3 Storage Safety | 4 | 0 | 0 | 2 | 2 | 0 | 0 |
+| P3 Storage Safety | 4 | 0 | 0 | 0 | 4 | 0 | 0 |
 | P4 Release Assurance | 5 | 1 | 0 | 0 | 4 | 0 | 0 |
 | P5 CI 与治理 | 5 | 2 | 0 | 0 | 3 | 0 | 0 |
 | P6 文档治理 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
-| **合计（29）** | **29** | **3** | **0** | **2** | **24** | **0** | **0** |
+| **合计（29）** | **29** | **3** | **0** | **0** | **26** | **0** | **0** |
 
 > 2026-12-29 校正：本表 §2 汇总此前与 §3 任务状态表**不一致**（P0 记 1 OPEN + 4 TESTED，实际 5 TESTED；
 > P3 记 1 OPEN + 1 IMPLEMENTED，实际 2 IMPLEMENTED + 2 TESTED；P5 记 5 OPEN，实际 1 TESTED + 4 OPEN）。
@@ -63,17 +63,20 @@
 > 分离文档 `docs/adr/ABE-ADR-015-provenance-asserted-vs-verified.md` 已成文）；
 > ③ **新增 ABE-DOC-001**（跨文档状态同步），任务总数 28 → **29**，
 > 28 项整改基线 TD-001~028 **不变**，DOC-001 为追加的治理任务；
-> ④ **P3 Storage Safety 未推进**（TD-016 / TD-017 保持 `IMPLEMENTED`）——Windows 原生
-> 符号链接变体在可用主机上仍不具备执行条件，阶段 3 本轮**推迟**，缺口如实保留。
-> 校正后：**3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**，合计 29 项不变，
-> VERIFIED / CLOSED 仍为 0。
+> ④ **P3 Storage Safety 已推进**（TD-016 / TD-017 由 `IMPLEMENTED` → `TESTED`）——阶段 3 恢复推进后，
+> 覆盖判定不再靠猜：测试文件内声明 `ABE-REPARSE-CAPABILITIES`（每个变体所需 `junction` / `privilege` / `wsl`），
+> 门禁 `scripts/check_reparse_coverage.py` 逐变体判定（既未执行又未报 skip → FAIL；`junction` 能力被 skip → 永远 FAIL），
+> 两台**互补**主机合计使 **10 个变体每一个都在原生 Windows 上真实执行过**（CI runner 持
+> `SeCreateSymbolicLinkPrivilege` → 七个符号链接变体全部真实执行；参考主机 WSL 可用 → 两个 one-way junction 变体真实执行）。
+> CI 侧覆盖门禁已翻 fail-closed（`--require-capability privilege`）。**残余缺口**如实登记于 §3.4 备注与 §5。
+> 校正后：**3 OPEN / 0 IN_PROGRESS / 0 IMPLEMENTED / 26 TESTED**，合计 29 项不变，VERIFIED / CLOSED 仍为 0。
 
 | G 验收项 | 状态 | 阻断项 |
 | --- | --- | --- |
 | G1 Runtime Integration | `IN_PROGRESS` | TD-003 待独立复核（ABE-REV-020 裁定未返回） |
 | G2 Evidence Trust | `IN_PROGRESS` | TD-006 ~ TD-009 已全部 TESTED（2026-12-30：TD-007 四类负向 14 例、TD-008 已断言/已核验分离 5 例 + ADR-015 成文）；全部待独立复核（ABE-REV-020 裁定未返回） |
 | G3 Durable Execution | `IN_PROGRESS` | TD-010 ~ TD-014 已全部 TESTED（2026-12-30：TD-011 幂等键作用域、TD-012 六态恢复语义、TD-013 exactly-once 限定措辞 + 崩溃注入矩阵 14 用例，含 3 项定点变异敏感性实测）；全部待独立复核 |
-| G4 Storage Safety | `IN_PROGRESS` | TD-015 / TD-018 已 TESTED；TD-016 / TD-017 保持 `IMPLEMENTED`（**阶段 3 本轮推迟**）。**仍不裁定** —— 符号链接变体与符号链接竞态用例因 `SeCreateSymbolicLinkPrivilege` 不可得而显式 SKIP。2026-12-30 复测：该 SKIP 为真实跳过而非通过——用例在无法创建符号链接时打印 `ABE-STORAGE-SKIP` 并提前返回，仍报 "ok"；未加 `--nocapture` 的运行会隐藏该标记，"10 passed / 0 ignored" 具有误导性。CI 侧的可判定化改造（`--nocapture` + skip 即失败的门禁）属阶段 3 内容，本轮**未落地** |
+| G4 Storage Safety | `IN_PROGRESS` | TD-015 ~ TD-018 已全部 TESTED（2026-12-30 阶段 3 恢复推进：TD-016 / TD-017 由 `IMPLEMENTED` → `TESTED`）。覆盖判定已**可判定化**：测试文件声明 `ABE-REPARSE-CAPABILITIES`，`scripts/check_reparse_coverage.py` 逐变体判定（既未执行又未报 skip → FAIL；`junction` 能力 skip → 永远 FAIL），CI 侧已翻 fail-closed（`--require-capability privilege`）。两台互补主机合计，10 个变体每一个都在原生 Windows 上真实执行过。**仍不裁定** —— 独立复核未返回；残余缺口如实登记（自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；只验证拒绝路径不验证跟随后逃逸；竞态与路径分量用例对 mutation 不敏感）。 |
 | G5 Provenance | `IN_PROGRESS` | TD-008 |
 | G6 Release Assurance | `IN_PROGRESS` | TD-019~022 已 TESTED（2026-12-29：摘要补实 + 摘要自检门禁 + 失败路径实测），TD-023 待独立复核方（ABE-REV-020 裁定未返回） |
 | G7 CI & Governance | `IN_PROGRESS` | TD-025 已 TESTED（远端 run `52535949089`，main @ `65c3776a`，20/20 绿，runner_id/steps 均 > 0）；TD-026（分支保护，需维护者授权）/ TD-027 已 TESTED / TD-028 待 TD-023 闭环 |
@@ -117,8 +120,8 @@
 | ID | 任务 | 依赖 | 状态 | 证据 | 独立复核 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
 | ABE-TD-015 | Windows 原生 Junction 验证 | — | `TESTED` | `evidence/storage-safety/` | 待独立复核 | **原生 Windows 11 实跑**：5 个 junction 负向全通过（read / write / delete / rename + 经词法遍历的 junction 文件），exit 0 |
-| ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `IMPLEMENTED` | `evidence/storage-safety/`（`reparse-matrix.md`、`ABE-TD-016-017-reparse-windows.out`、`ABE-TD-016-017-linux-build-gate.out`、`ABE-TD-016-017-mutation-*.out`）；代码锚点：`crates/abe-storage/src/confined.rs`（`is_symlink_refusal` 追加错误码 681 映射到 `ABE-STOR-004`，与 `confined.rs` 的 `CODE_ROOT_IS_SYMLINK` 对齐；Windows `open_root` 以 `no_follow_directory_options()` 打开根） | — | **Windows 原生实跑（2026-12-28，基线 `a808e9ca`，已 rebase 到 `c759d257`）**：新增 `crates/abe-storage/tests/windows_reparse_boundaries.rs`（blob `3ce7a242b215298673aecd8f5fbdf3cb7c850208`，带 crate 级 `#![cfg(windows)]`），10 passed / 0 failed（连续 3 次稳定，SKIP 恒为 7）。one-way junction（`IO_REPARSE_TAG_LX_SYMLINK`）变体真实执行并被拒（存储根 → `ABE-STOR-004`，项目内路径分量 → `ABE-STOR-002`）。**AC-3 已达成**：存储根用例断言**特定诊断码**且显式禁止退化为路径分量码，关闭根路径 no-follow 防御（`ABE_MUTATE_FOLLOW_SYMLINKS`）或组合关闭四层 → 该用例**必须失败**（exit 101），逐项 mutation 测得根拒绝的必要条件是根路径的 no-follow 打开。**Linux 构建门禁**：新增测试文件原本在 Linux 上**编译失败**（`E0425: cannot find function fixture_root`，共享 `TempRoot` 调用仅 Windows 存在的 `fixture_root()`），会让 Ubuntu CI job 变红；已加 crate 级 `#![cfg(windows)]`，Linux 编译通过并报 0 测试、Linux clippy exit 0、Linux 全 `abe-storage` 套件 60 passed / 0 failed。**另记上游既有缺陷**：rebase 后 `scripts/check_adr_consistency.py` exit 1，但同一门禁在基线 `c759d257` 上以**完全相同的 3 条错误**失败（`docs/adr/ABE-ADR-015-*.md` §5 三行「提交哈希」列为占位符 `—`，由上游 `c5b4afb` 引入），本工作包未触碰任何 ADR 文件，**刻意不在本范围内修复**，另按 ABE-TD-024 类单独跟踪。**仍不升 TESTED**：目录/文件符号链接变体因 `SeCreateSymbolicLinkPrivilege` 不可得而**显式 SKIP**（`raw_os_error=1314`），自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；已覆盖变体只验证**拒绝路径**，不验证"跟随后逃逸"路径 |
-| ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `IMPLEMENTED` | `evidence/storage-safety/`（`symlink-swap-runs.md`、`ABE-TD-016-017-reparse-windows.out`）；代码锚点：`crates/abe-storage/tests/windows_reparse_boundaries.rs`（新增 `td017_reparse_point_swap_race_write_never_escapes` 等 6 例） | — | **Windows 原生实跑（2026-12-28，基线 `a808e9ca`）**：junction 换入竞态真实执行（200 次写 × 多次独立运行，`escaped=false`，外部字节恒为 `TOP-SECRET-BYTES` 不等于 `PAYLOAD`，含**正向对照**证明未受约束写入确实会逃逸）。**仍不升 TESTED**：5 个符号链接竞态/负向用例**显式 SKIP**（`raw_os_error=1314`）；**已登记缺口**：竞态用例对逐项与组合 mutation **均不敏感**（零逃逸由 cap-primitives 层保证而非本模块词法层），且真实交换次数仅个位数到十位数（`mklink /J` 为进程启动） |
+| ABE-TD-016 | Windows Reparse Point 验证 | TD-015 | `TESTED` | `crates/abe-storage/tests/windows_reparse_boundaries.rs`（10 例，附 `ABE-REPARSE-CAPABILITIES` 能力声明）+ `scripts/check_reparse_coverage.py`（覆盖门禁，12 条用例）+ `docs/assurance/remediation/evidence/storage-safety/manifest.json`（原生 Windows 实跑摘要 + 限制登记） | — | 2026-12-30：**覆盖判定问题已解决**。此前「10 passed / 0 ignored」不可读——用例在无法创建符号链接时打印 `ABE-STORAGE-SKIP` 并**提前返回**，而提前返回仍报「ok」；Rust 对通过的用例捕获 stdout，未加 `--nocapture` 的运行会**隐藏该标记**，故旧数字具有误导性。实测把覆盖**分成两台互补主机**：① 参考主机（原生 Windows 11，WSL 可用，无符号链接权限）——两个 one-way junction 变体（`IO_REPARSE_TAG_LX_SYMLINK`）**真实执行**并被拒（存储根 → `ABE-STOR-004`，项目内路径分量 → `ABE-STOR-002`）；② CI 原生 Windows runner（持 `SeCreateSymbolicLinkPrivilege`，无 WSL，run `52650090556`）——**七个符号链接变体全部真实执行**，无一 SKIP（覆盖门禁判「0 would-be failure(s) across 10 declared variants」）。两台合起来，**10 个变体每一个都在原生 Windows 上真实执行过**。CI 侧覆盖门禁已改为 fail-closed（`--require-capability privilege`）：符号链接变体在此处跳过即判回归。**AC-3 就存储根用例已达成**：该用例断言**特定诊断码**且显式禁止退化为路径分量码，关闭根路径 no-follow 防御或组合关闭四层 → 该用例**必须失败**（exit 101）。**仍登记的缺口**：① 自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；② 已覆盖变体只验证**拒绝路径**，不验证「跟随后逃逸」路径；③ 路径分量与竞态用例断言的是安全属性而非特定诊断码，对逐项与组合 mutation **均不敏感**（拒绝会迁移到另一层），故其「不被跟随」属性在本模块未被单独证伪 |
+| ABE-TD-017 | Symlink Swap 竞态验证 | TD-015 | `TESTED` | `crates/abe-storage/tests/windows_reparse_boundaries.rs`（`td017_reparse_point_swap_race_write_never_escapes` 等 6 例符号链接竞态/负向 + 能力声明）+ `scripts/check_reparse_coverage.py`（覆盖门禁）+ `docs/assurance/remediation/evidence/storage-safety/manifest.json` | — | 2026-12-30：符号链接竞态的**真实执行**首次发生——CI 原生 Windows runner（持 `SeCreateSymbolicLinkPrivilege`，无 WSL）上，**六个符号链接竞态/负向用例全部真实执行**（此前在参考主机上全部 SKIP，即此前从未被验证）；junction 换入竞态在参考主机上真实执行（200 次写 × 多次独立运行，`escaped=false`，外部字节恒为 `TOP-SECRET-BYTES` 不等于 `PAYLOAD`，含**正向对照**证明未受约束写入确实会逃逸）。**仍登记的缺口**：① 竞态用例对逐项与组合 mutation **均不敏感**——零逃逸由 cap-primitives 层保证而非本模块词法层，故「竞态下不被跟随」这一属性在本模块未被单独证伪；② 真实交换次数仅个位数到十位数（`mklink /J` 为进程启动） |
 | ABE-TD-018 | 跨平台行为一致性 | TD-015 ~ 017 | `TESTED` | Linux 基线 `cargo test --workspace --locked` 838+ / 0（2026-12-19）；原生 Windows `cargo test --workspace --locked` 800 / 0（94 目标，junction 负向 5/5）；`cargo clippy --workspace --all-targets -- -D warnings` 两平台 0 诊断；`cargo fmt --all --check` 干净 | — | 双平台基线已取；逐项差异归因（Windows `/proc/self/fd` 缺失等）已在 `docs/assurance/remediation/ABE-REMEDIATION-PENDING-R1.md` §5 阻塞登记显式登记 |
 
 ### 3.5 P4 · Release Assurance
@@ -195,6 +198,7 @@
 
 ---
 
+| Windows reparse 变体覆盖残余缺口 | 覆盖缺口 | TD-016 / TD-017 | 补测自定义 reparse tag / cloud placeholder / volume mount point；验证「跟随后逃逸」路径；为竞态与路径分量用例补可被变异杀死的断言 | 实施方 |
 ## 6. 如何更新本表
 
 1. **只改状态列与备注列**，不删行（登记表 §7 规则 2 的同源纪律）。
@@ -211,6 +215,7 @@
 
 | 版本 | 日期 | 变更 | 依据 |
 | --- | --- | --- | --- |
+| R1.13 | 2026-12-30 | **阶段 3 恢复推进：TD-016 / TD-017 由 `IMPLEMENTED` → `TESTED`**：① 覆盖判定**可判定化**——`crates/abe-storage/tests/windows_reparse_boundaries.rs` 内声明 `ABE-REPARSE-CAPABILITIES`（每变体所需 `junction` / `privilege` / `wsl`），新增 `scripts/check_reparse_coverage.py`（逐变体判定：既未执行又未报 skip → FAIL；`junction` 能力 skip → 永远 FAIL；`privilege` / `wsl` skip → 报告并附原因，仅 `--require-capability` 指定时才 FAIL）+ `scripts/tests/test_check_reparse_coverage.py`（12 条用例）；② **决定性测量**：CI 原生 Windows runner（run `52650090556`）持 `SeCreateSymbolicLinkPrivilege` → **七个符号链接变体全部真实执行**、无一 SKIP；两个 one-way junction 变体因 runner 无 WSL 而 skip（理由 `WSL failed after 4 attempts`），改由 WSL 可用的参考主机真实执行——两台**互补**主机合计，**10 个变体每一个都在原生 Windows 上真实执行过**；③ CI 侧覆盖门禁由 `--report-only` 翻为 fail-closed（`--require-capability privilege`，`wsl` 故意不要求）；④ 证据清单 `docs/assurance/remediation/evidence/storage-safety/manifest.json` 同步更新（新增 CI 决定性测量条目、修正测试文件摘要 `sha256` / `git_blob`、改写限制登记）；⑤ 计数 **3 OPEN / 0 IN_PROGRESS / 0 IMPLEMENTED / 26 TESTED**，合计 29 项不变，**无条目升 `VERIFIED` / `CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回） | `gh api repos/BryanTianjx/agent-behavior-engineering/actions/runs/52650090556/jobs`（Windows job `162932964267` 日志：七个符号链接变体无 `ABE-STORAGE-SKIP`；覆盖门禁判「0 would-be failure(s) across 10 declared variants」）；`python3 scripts/check_reparse_coverage.py`（report-only，0 would-be failures）；`python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/check_remediation_tracker.py`（PASS，29 行 7 包） |
 | R1.12 | 2026-12-30 | **本轮成果推送与远端复现**：本轮 7 个提交（`30e7e20a` → `1abe64da`）已推送至 main（github 与 forgejo 两远端 refs 一致）。远端 GitHub Actions run `52570362320`（@ `22c2e073`）与 `52574128840`（@ `1abe64da`）**均 conclusion=success，20/20 job 全绿**，jobs=20、with_steps=20、runner_id 全部 > 0（1000007980~1000007999）。全量 mutation 子集（evidence + conformance + capability）实测 **MUTATION GATE PASS: score 97.1%（33/34 killed）**，阈值 80%——新增的 conformance 用例在远端同被变异门禁覆盖。计数不变：**3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**；无条目升 `VERIFIED`/`CLOSED` | `gh api repos/BryanTianjx/agent-behavior-engineering/actions/runs/52570362320/jobs`（jobs=20，success=20，with_steps=20，runner_id 1000007980~1000007999 全部 > 0）；`gh api .../runs/52574128840/jobs`（同）；CI job `Mutation Testing (Deep)` 日志：`MUTATION GATE PASS: score 97.1% (33/34 killed), min 80.0%` |
 | R1.11 | 2026-12-30 | **闭环报告任务汇总校正 + 本轮裁定登记**：① 闭环报告 §3「任务级汇总」原为 2026-12-26 的快照（`TESTED` 8/28、`OPEN` 19/28、`IN_PROGRESS` 1/28），与本表严重脱节——已校正为 `TESTED` 24/29、`OPEN` 3/29、`IMPLEMENTED` 2/29、`IN_PROGRESS` 0/29（分母亦由 28 改为 29），§1「任务基线」同步注明「28 项整改基线 + ABE-DOC-001 = 29 项」；② 闭环报告 §5「已知限制与未覆盖范围」原为空表（`（待填）`），已按实际逐条填写 7 项（Windows 符号链接变体 SKIP、SKIP 可见性陷阱、独立复核未返回、分支保护未生效、真实第三方 Runtime E2E、ADR 证据例外、文档元数据门禁未接入 CI）；③ `scripts/check_status_sync.py` 门禁扩展至闭环报告 §3（逐状态计数与分母都必须等于 Tracker 的任务行），用例由 14 条增至 **17 条**（新增计数不符 / 分母不符 / 缺状态行三条负向）；④ **ABE-TD-023** 登记：复核包 `ABE-REV-023-INDEPENDENT-REVIEW-PACK-R1.md` 已按基线 `aea6d677` 备妥并从 `docs/reviews/` 迁出（该目录规则 1 禁止实施方口径文档），维护者决定由其本人执行并签署，**裁定未返回**，本行保持 `OPEN`；⑤ **ABE-TD-026** 登记：`branches/main/protection` 实测返回 404（保护未生效），维护者决定**本轮不处理**，本行保持 `OPEN`，缺口如实保留。计数不变：**3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**；无条目升 `VERIFIED`/`CLOSED` | `python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（17 passed）；`gh api repos/BryanTianjx/agent-behavior-engineering/branches/main/protection`（HTTP 404 `"Branch not protected"`） |
 | R1.10 | 2026-12-30 | **ABE-DOC-001 跨文档状态同步 + TD-007/008/011/012/013 状态升级**：① **ABE-DOC-001**（新增治理任务，§3.8 P6 · 文档治理）——新增门禁 `scripts/check_status_sync.py`，以本表 §3 为唯一权威，重算「未完成整改任务统一计划」§2/§3/§4 与「闭环报告」§2.1 的状态单元，逐项 fail-closed；新增 `scripts/tests/test_check_status_sync.py`（14 条用例，含 10 条负向）；两份文档的状态字段由手写散文改为**可重算状态单元** `TD-xxx~yyy: N STATUS`。修正的跨文档不一致：计划 §2（P0 记 4 / 实际 5，P4 记 0 / 实际 4，P5 记 0 / 实际 3）、计划 §3（TD-007/008/011/012/013/017/019/020/021/022/025/027 共 11 处状态陈旧）、闭环报告 §2.1（「TD-010 ~ 014 全部未实施」「TD-019 ~ 023 全部未实施」「TD-025 远端证据仍缺」等 8 处）。② **ABE-TD-011 / TD-012 / TD-013** 由 `OPEN` → `TESTED`（恢复语义与崩溃注入用例 `crates/abe-conformance/tests/durable_contract_negative.rs`，14 用例；崩溃注入矩阵按**单次失效** journal 重写，使三个持久化故障点各自对应一个真实执行的用例——原「每个写入都失败」的注入只在第一次写入中止，后两个故障点从未被执行到；3 项定点变异敏感性实测）。③ **ABE-TD-007 / TD-008** 由 `IMPLEMENTED` → `TESTED`（TD-007 四类负向 14 例 + 2 项定点变异；TD-008 已断言/已核验分离 5 例 + ADR-015 成文）。④ **P3 Storage Safety 本轮推迟**——TD-016 / TD-017 保持 `IMPLEMENTED`：复测确认符号链接变体因缺 `SeCreateSymbolicLinkPrivilege` 以 `ABE-STORAGE-SKIP` 显式跳过，未加 `--nocapture` 的运行会隐藏该标记，原「10 passed / 0 ignored」具有误导性；CI 侧可判定化改造属阶段 3 内容，本轮未落地。⑤ 任务总数 28 → **29**（28 项整改基线 TD-001~028 **不变**，新增治理任务 DOC-001）；计数器 **3 OPEN / 0 IN_PROGRESS / 2 IMPLEMENTED / 24 TESTED**；**无条目升 `VERIFIED`/`CLOSED`**（ABE-REV-020 / TD-023 独立复核仍未返回） | `cargo test -p abe-conformance --test durable_contract_negative`（14 passed）；`--test evidence_integrity_negative`（14 passed）；`--test provenance_claimed_vs_verified`（5 passed）；变异实测 M1/M2/M3/M4/M5 转红 2/2/3/1/3 例；`python3 scripts/check_remediation_tracker.py`（PASS，29 行 7 包）；`python3 scripts/check_status_sync.py`（PASS）；`python3 scripts/tests/test_check_status_sync.py`（14 passed）；原生 Windows `cargo test -p abe-storage --test windows_reparse_boundaries -- --nocapture`（10 passed，**7 例 ABE-STORAGE-SKIP**，raw_os_error=1314） |

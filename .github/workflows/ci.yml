@@ -132,9 +132,16 @@ jobs:
       # suite's own capability declaration
       # (`ABE-REPARSE-CAPABILITIES`) rather than guessing.
       #
-      # The gate runs in --report-only mode for now: this run MEASURES what the
-      # runner can actually do. The fail-closed policy is set in a follow-up
-      # commit, once the measured capability justifies it.
+      # The gate is fail-closed on the `privilege` capability, because the
+      # runner was MEASURED to have it: on the 2026-12-30 run the seven
+      # symlink-based variants really executed (no ABE-STORAGE-SKIP for any of
+      # them) because the runner holds SeCreateSymbolicLinkPrivilege. Only the
+      # two one-way-junction variants skip, with the reason recorded in the
+      # log — that fixture needs a WSL bridge, and those variants really
+      # execute on the WSL-capable reference host instead.
+      #
+      # So a symlink variant that skips HERE is a regression, not an excuse:
+      # the job fails. The `wsl` capability is deliberately NOT required.
       - name: Run the reparse-boundary suite with visible skip markers
         if: runner.os == 'Windows'
         shell: bash
@@ -142,7 +149,7 @@ jobs:
           set -uo pipefail
           cargo test -p abe-storage --test windows_reparse_boundaries --locked -- --nocapture 2>&1 | tee reparse-boundaries.out
           status=${PIPESTATUS[0]}
-          python3 scripts/check_reparse_coverage.py --output reparse-boundaries.out --report-only
+          python3 scripts/check_reparse_coverage.py --output reparse-boundaries.out --require-capability privilege
           exit $status
 
   # Schema fixture: verify the Schema matches the example assets (ABE-ENG-001 §14)

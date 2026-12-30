@@ -1,9 +1,9 @@
 ---
 文档类型：未完成任务统一计划
-版本：R1.1
+版本：R1.2
 基线 commit：`a808e9caa16bd91263b484af10e6f89a95f4f92a`（与 `ABE-REMEDIATION-PLAN-R1.md` 一致）
 建立日期：2026-12-27
-最近校正：2026-12-30（§2 完成度表、§3 逐任务状态、§4 验收项状态全部改为**从 Tracker §3 重算**；新增 `scripts/check_status_sync.py` 门禁，见 ABE-DOC-001）
+最近校正：2026-12-30（§2 完成度表、§3 逐任务状态、§4 验收项状态全部改为**从 Tracker §3 重算**；新增 `scripts/check_status_sync.py` 门禁，见 ABE-DOC-001；同日阶段 3 恢复推进后 TD-016 / TD-017 由 `IMPLEMENTED` 升 `TESTED`，§2 / §3.3 / §4 已同步）
 上位依据：`docs/assurance/remediation/ABE-REMEDIATION-PLAN-R1.md`（28 项整改任务基线）、`docs/assurance/remediation/ABE-REMEDIATION-TRACKER-R1.md`（状态跟踪表）
 状态权威：`docs/architecture/assurance-gaps.md`（登记表 R1.25）
 
@@ -28,11 +28,11 @@
 || P0 阶段 A · 真实 Runtime 集成 | 5 (TD-001~005) | 0 | 0 | 0 | 5 | 0 | 0 | 100% ||
 || P1 阶段 B-1 · Evidence Trust | 4 (TD-006~009) | 0 | 0 | 0 | 4 | 0 | 0 | 100% ||
 || P2 阶段 B-2 · Durable Execution | 5 (TD-010~014) | 0 | 0 | 0 | 5 | 0 | 0 | 100% ||
-|| P3 阶段 B-3 · Storage Safety | 4 (TD-015~018) | 0 | 0 | 2 | 2 | 0 | 0 | 50% ||
+|| P3 阶段 B-3 · Storage Safety | 4 (TD-015~018) | 0 | 0 | 0 | 4 | 0 | 0 | 100% ||
 || P4 阶段 C · Release Assurance | 5 (TD-019~023) | 1 | 0 | 0 | 4 | 0 | 0 | 80% ||
 || P5 阶段 D · CI 与治理 | 5 (TD-024~028) | 2 | 0 | 0 | 3 | 0 | 0 | 60% ||
 || P6 阶段 E · 文档治理 | 1 (DOC-001) | 0 | 0 | 0 | 1 | 0 | 0 | 100% ||
-|| **合计（29）** | **29** | **3** | **0** | **2** | **24** | **0** | **0** | **~83%** ||
+|| **合计（29）** | **29** | **3** | **0** | **0** | **26** | **0** | **0** | **~90%** ||
 
 G 验收项（G1–G8）：全部 `NOT ASSESSED`（见第 4 节）。**完成度 = TESTED / 任务数**；`VERIFIED` / `CLOSED` 仍为 0，因为独立复核（TD-023）尚未返回裁定。
 
@@ -56,15 +56,17 @@ G 验收项（G1–G8）：全部 `NOT ASSESSED`（见第 4 节）。**完成度
 | TD-013 | 外部副作用幂等保障 | ABE-007 / AUD3-F06 | P0 | TD-011 | TESTED | exactly-once 限定措辞成文 | 外部副作用不确定时不得盲目重试 |
 | TD-014 | Indeterminate 状态处理 | AUD3-F06 / ABE-007 | P0 | TD-010 | TESTED | UNKNOWN / RECONCILIATION_REQUIRED | Indeterminate 进入对账；归结为 SUCCEEDED 或 FAILED_WITH_EFFECT |
 
-### 3.3 P3 阶段 B-3 · Storage Safety（2 项 IMPLEMENTED，2 项 TESTED）
+### 3.3 P3 阶段 B-3 · Storage Safety（4 项 TESTED）
 
 | ID | 任务 | 来源 finding | 风险 | 依赖 | 状态 | 所需证据 | 验收条件 |
 |---|---|---|---|---|---|---|---|
-| TD-016 | Windows Reparse Point 验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | IMPLEMENTED | Windows 原生 reparse point 负向测试 | 非 junction 的 reparse point 被拒绝 |
-| TD-017 | Symlink Swap 竞态验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | IMPLEMENTED | 符号链接竞态场景负向测试 | 竞态下符号链接不被跟随 |
+| TD-016 | Windows Reparse Point 验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | TESTED | `crates/abe-storage/tests/windows_reparse_boundaries.rs`（10 例 + `ABE-REPARSE-CAPABILITIES` 能力声明）+ `scripts/check_reparse_coverage.py`（覆盖门禁，12 条用例）+ `docs/assurance/remediation/evidence/storage-safety/manifest.json` | 非 junction 的 reparse point 被拒绝；**10 个变体每一个都在原生 Windows 上真实执行过**（两台互补主机合计） |
+| TD-017 | Symlink Swap 竞态验证 | AUD3-F12 / AUD4-F06 | P1 | TD-015 | TESTED | 同 TD-016 的套件 + 覆盖门禁；CI 原生 Windows runner 上**六个符号链接竞态/负向用例全部真实执行**（含正向对照，证明未受约束写入确实会逃逸） | 竞态下符号链接不被跟随 |
 | TD-018 | 跨平台行为一致性 | AUD3-F11 / AUD4-F05 | P1 | TD-015 ~ TD-017 | TESTED | Linux 909/0 与原生 Windows 873/0 双平台基线；逐项差异归因 | 差异逐项登记为已知限制 |
 
-TD-016 / TD-017 仍不升 `TESTED`：**符号链接变体在可用主机上不具备执行条件**（缺 `SeCreateSymbolicLinkPrivilege`，`raw_os_error=1314`），用例以 `ABE-STORAGE-SKIP` 显式跳过。需在具备该权限的 Windows 主机上实跑方可升级（阶段 3，本轮推迟）。
+TD-016 / TD-017 已于 2026-12-30（阶段 3 恢复推进）由 `IMPLEMENTED` 升 `TESTED`：覆盖判定改为**可判定**——测试文件声明每个变体所需能力（`ABE-REPARSE-CAPABILITIES`），门禁 `scripts/check_reparse_coverage.py` 逐变体判定（既未执行又未报 skip → FAIL；`junction` 能力被 skip → 永远 FAIL；`privilege` / `wsl` 被 skip → 报告并附原因，仅 `--require-capability` 指定时才 FAIL）。**两台互补主机**合计使 10 个变体每一个都在原生 Windows 上真实执行过：CI 原生 Windows runner（持 `SeCreateSymbolicLinkPrivilege`、无 WSL）覆盖 7 个符号链接变体 + 1 个 junction 竞态，参考主机（WSL 可用、无符号链接权限）覆盖 2 个 one-way junction 变体。CI 侧覆盖门禁已翻 fail-closed（`--require-capability privilege`）。
+
+**残余缺口（如实登记，不因升级而抹去）**：① 自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；② 已覆盖变体只验证**拒绝路径**，不验证「跟随后逃逸」路径；③ 竞态与路径分量用例断言的是安全属性而非特定诊断码，对逐项与组合 mutation **均不敏感**（拒绝会迁移到另一层），故「不被跟随」属性在本模块未被单独证伪；④ 真实交换次数仅个位数到十位数（`mklink /J` 为进程启动）。
 
 ### 3.4 P4 阶段 C · Release Assurance（4 项 TESTED，1 项 OPEN）
 
@@ -98,7 +100,7 @@ TD-016 / TD-017 仍不升 `TESTED`：**符号链接变体在可用主机上不�
 | G1 Runtime Integration | 真实 Hermes E2E 套件存在且连续 3 次执行结论一致；事件含真实 session_id / tool_call_id；无 mock 替身 | NOT ASSESSED | TD-001~005: 5 TESTED | 独立复核 ABE-REV-020 裁定未返回；live 用例受 `ABE_HERMES_LIVE=1` 门控 |
 | G2 Evidence Trust | 密码学路径独立复核 PASS；篡改/删除/截断/重排四类负向测试全部被拒；无 P0/P1/P2 遗留 | NOT ASSESSED | TD-006~009: 4 TESTED | 独立复核 ABE-REV-020 裁定未返回 |
 | G3 Durable Execution | 崩溃注入恢复、重复恢复幂等、部分完成恢复三项独立复核通过；exactly-once 限定措辞已写入规范 | NOT ASSESSED | TD-010~014: 5 TESTED | 独立复核 ABE-REV-020 裁定未返回 |
-| G4 Storage Safety | Windows 原生 junction / reparse / symlink-swap 负向测试全部被拒；行为差异已显式登记 | NOT ASSESSED | TD-015~018: 2 TESTED, 2 IMPLEMENTED | TD-016 / TD-017 的符号链接变体需具备权限的 Windows 主机实跑 |
+| G4 Storage Safety | Windows 原生 junction / reparse / symlink-swap 负向测试全部被拒；行为差异已显式登记 | NOT ASSESSED | TD-015~018: 4 TESTED | 独立复核未返回；残余缺口（自定义 reparse tag / cloud placeholder / volume mount point 未覆盖；只验证拒绝路径）见 §3.3 |
 | G5 Provenance | 真实执行 → Provenance 8 阶段链 → Evidence → Consumer 全链路闭合 | NOT ASSESSED | TD-008: 1 TESTED | ADR-015 未签署；独立复核未返回 |
 | G6 Release Assurance | 发布清单逐项可复现；独立复核 PASS | NOT ASSESSED | TD-019~023: 4 TESTED, 1 OPEN | TD-023 独立复核方未返回 |
 | G7 CI & Governance | 必要 CI 作业全绿；main 分支保护已生效并留证；GitHub / Forgejo 关键 ref 一致 | NOT ASSESSED | TD-024~028: 3 TESTED, 2 OPEN | TD-026 需维护者授权；TD-028 待 TD-023 闭环 |
@@ -113,7 +115,8 @@ TD-016 / TD-017 仍不升 `TESTED`：**符号链接变体在可用主机上不�
 | Codex `Not logged in` | 用户专属步骤 | TD-005 部分（第三方 Runtime 兼容性） | 用户完成 `codex login` | 用户 |
 | main 分支保护未生效 | 外部能力阻塞 | TD-026 | 维护者配置并留拒绝操作证据。2026-12-30 已向维护者提出，**维护者决定本轮不处理** | 维护者 |
 | 独立复核裁定未返回 | 外部能力阻塞 | TD-023 / TD-028 | 未参与 T1–T4 的复核方按 `ABE-REV-023-INDEPENDENT-REVIEW-PACK-R1.md` 执行并签署。2026-12-30 维护者决定由其本人执行 | 复核方 |
-| Windows 缺 `SeCreateSymbolicLinkPrivilege` | 平台限制 | TD-016 / TD-017 | 在具备该权限的 Windows 主机（原生 Windows 或管理员 / Developer Mode）上实跑；CI 侧需 `--nocapture` + skip 即失败的可判定化改造 | 实施方 + 维护者 |
+| Windows 缺 `SeCreateSymbolicLinkPrivilege` | **已解除** | TD-016 / TD-017 | 2026-12-30 阶段 3 恢复推进：覆盖判定可判定化（`ABE-REPARSE-CAPABILITIES` + `scripts/check_reparse_coverage.py`），CI runner 持该权限 → 七个符号链接变体全部真实执行；WSL 夹具的两个变体改由 WSL 可用的参考主机覆盖——10 个变体无一未被验证 | 实施方 |
+| Windows reparse 变体覆盖残余缺口 | 覆盖缺口 | TD-016 / TD-017 | 补测自定义 reparse tag / cloud placeholder / volume mount point；验证「跟随后逃逸」路径；为竞态与路径分量用例补可被变异杀死的断言 | 实施方 |
 | Windows `/proc/self/fd` 缺失 | 平台限制 | TD-018 | 显式登记为已知限制并写入正式文档 | 实施方 + 复核方 |
 | ADR 证据例外（1 条例外覆盖 83 条引用）待核验 | 待核验 | TD-021 | 到期（2027-06-30）前重新核验 | 实施方 |
 
@@ -124,7 +127,7 @@ TD-016 / TD-017 仍不升 `TESTED`：**符号链接变体在可用主机上不�
 按优先级从高到低：
 
 1. **独立复核（TD-023）**：G1–G8 的裁定权在未参与实现的独立复核方，是其余所有验收项的前置。
-2. **P3 Storage Safety 剩余**（TD-016, TD-017）：需具备 `SeCreateSymbolicLinkPrivilege` 的 Windows 主机实跑；本轮已推迟，缺口如实保留。
+2. **P3 Storage Safety 残余缺口**（TD-016, TD-017）：主覆盖已达成（10 个变体全部在原生 Windows 上真实执行过）；剩余为自定义 reparse tag / cloud placeholder / volume mount point、「跟随后逃逸」路径，以及竞态与路径分量用例的可变异断言。
 3. **P5 CI 与治理 剩余**（TD-026, TD-028）：TD-026 需维护者授权；TD-028 绑定闭环提交 sha。
 4. **P6 文档治理**（DOC-001）：已 TESTED，门禁随每次提交复跑。
 
