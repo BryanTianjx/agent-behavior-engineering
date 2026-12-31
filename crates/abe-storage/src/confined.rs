@@ -1595,4 +1595,83 @@ mod tests {
 
         let _ = std::fs::remove_dir(&link);
     }
+
+    // ---- The lexical gate (validate_relative_path): `..`, absolute paths and
+    // non-POSIX shapes are refused with ABE-STOR-001 before any filesystem
+    // access, on every platform ----
+
+    #[test]
+    fn validate_relative_path_rejects_parent_directory_traversal() {
+        for escaping in [
+            "../secret.txt",
+            "models/../../secret.txt",
+            "..",
+            "../",
+            "a/../../b",
+        ] {
+            let error = ConfinedResolver::validate_relative_path(escaping).unwrap_err();
+            assert!(
+                error.to_string().contains("ABE-STOR-001"),
+                "`{escaping}` must be rejected as a traversal, got: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_relative_path_rejects_absolute_paths() {
+        for escaping in ["/etc/passwd", "/tmp/secret.txt", "/"] {
+            let error = ConfinedResolver::validate_relative_path(escaping).unwrap_err();
+            assert!(
+                error.to_string().contains("ABE-STOR-001"),
+                "`{escaping}` must be rejected as absolute, got: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_relative_path_rejects_windows_shapes_on_every_platform() {
+        for escaping in [
+            r"C:\Windows\evil.txt",
+            "C:/Windows/System32/evil.txt",
+            r"\\server\share\evil.txt",
+            r"\\?\C:\Windows\evil.txt",
+            r"\\.\C:\Windows\evil.txt",
+            "//server/share/evil.txt",
+        ] {
+            let error = ConfinedResolver::validate_relative_path(escaping).unwrap_err();
+            assert!(
+                error.to_string().contains("ABE-STOR-001"),
+                "`{escaping}` must be rejected as a Windows shape, got: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_relative_path_rejects_empty_and_curdir_components() {
+        // `""` is rejected up front; `"."` yields a single `CurDir` component
+        // which the component gate refuses. (An internal `.` such as in
+        // `"a/./b"` is normalized away by the path parser itself and resolves
+        // to the same directory, so it cannot escape the root.)
+        for invalid in ["", "."] {
+            let error = ConfinedResolver::validate_relative_path(invalid).unwrap_err();
+            assert!(
+                error.to_string().contains("ABE-STOR-001"),
+                "`{invalid}` must be rejected, got: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_relative_path_accepts_ordinary_relative_paths() {
+        for valid in [
+            "models/canonical-ir.json",
+            "sub/deep/ok.txt",
+            "requirements/requirements.yaml",
+            "artifact.bin",
+        ] {
+            ConfinedResolver::validate_relative_path(valid).unwrap_or_else(|error| {
+                panic!("`{valid}` must be accepted as a relative path, got: {error}")
+            });
+        }
+    }
 }
